@@ -31,7 +31,7 @@ var modified = regexp.MustCompile(`(?m)^ *"mdat"<timedate>=0x[0-9A-F]+ +"(\d{14}
 
 // services are where each secret stands, under the account of its name. A name that is not here is
 // no secret of Reel's.
-var services = map[secrets.Name]string{secrets.ClaudeCode: "reel.node-token", secrets.TelegramBot: "reel.telegram-bot"}
+var services = map[secrets.Name]string{secrets.ClaudeCode: "reel.node-token", secrets.TelegramBot: "reel.telegram-bot", secrets.Slack: "reel.slack"}
 
 // Store reads the secrets a person saved. Its zero value asks the person's own keychains.
 type Store struct {

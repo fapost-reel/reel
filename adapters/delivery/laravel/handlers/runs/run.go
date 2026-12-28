@@ -41,6 +41,8 @@ type Run struct {
 	Review *Review `json:"review"`
 	// Card is that of its issue on the team's board; null where there is none to follow.
 	Card *Card `json:"card"`
+	// Channel is what was said to the team about it; null while nothing was asked.
+	Channel *Channel `json:"channel"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
 	// Approved is the yes to the design, null while there is none.
@@ -344,6 +346,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	if err := l.loadCard(tx, run); err != nil {
+		return l, err
+	}
+	if err := l.loadChannel(tx, run); err != nil {
 		return l, err
 	}
 

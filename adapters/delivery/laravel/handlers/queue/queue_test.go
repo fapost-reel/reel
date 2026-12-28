@@ -24,12 +24,12 @@ type shown struct {
 	Revision int64
 	Items    []struct {
 		ID, Title, Goal, Class, Level, Priority, Hold, Why, Run, Last, Mode string
-		Started, Finished, PauseAsked, Asks, Card                           bool
+		Started, Finished, PauseAsked, Asks, Card, Message                  bool
 		Waits                                                               []struct{ Ref, On, State, Stop, Reason string }
 	}
 	Beside []struct {
-		ID, Title, Hold, Run, Last string
-		Outside, Started, Card     bool
+		ID, Title, Hold, Run, Last      string
+		Outside, Started, Card, Message bool
 	}
 	Next, Reason string
 	Blocked      []struct{ ID, Kind string }
@@ -209,6 +209,64 @@ func TestATaskWhoseCardAsks(t *testing.T) {
 	got, _ = read(e, e.Get(at))
 	if i := got.Items[0]; !i.Card || !i.Started || i.Last != "r-over" {
 		t.Errorf("with a run that is over: %+v", i)
+	}
+}
+
+// So is a message to the team, in the queue and beside it, until the person has said what comes of it.
+func TestATaskWhoseMessageToTheTeamAsks(t *testing.T) {
+	e, at := project(t, "a")
+	e.Serve(e.Deps())
+	r, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "lone", Title: "Lone", Goal: "It is.", Class: process.T1}))
+	say := func(id, task, kind string, record external.MessageRecord) (seq int64) {
+		t.Helper()
+		record.Pull, record.Moment, record.Name = "https://example.invalid/pull/"+task, external.MomentMerged, "backend"
+		reason, err := record.Reason()
+		e.Must(err)
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			now := time.Now()
+			if err := tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: task, Run: id}, Type: kind, Actor: journal.Reel,
+				Reason: reason, Version: "t", OccurredAt: now, RecordedAt: now}); err != nil {
+				return err
+			}
+			seq, err = tx.LastEvent()
+			return err
+		}))
+		return seq
+	}
+	merged := func(id, task string) int64 {
+		t.Helper()
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			one := r
+			one.ID, one.Task, one.Status, one.Tree = id, task, nodes.RunCompleted, "/work/trees/"+id
+			if err := tx.InsertRun(one); err != nil {
+				return err
+			}
+			now := time.Now()
+			for _, one := range [][2]string{{nodes.PullOpened, "https://example.invalid/pull/" + task}, {nodes.PullMerged, ""}} {
+				if err := tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: task, Run: id}, Type: one[0], Actor: journal.Reel,
+					Reason: one[1], Version: "t", OccurredAt: now, RecordedAt: now}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		return say(id, task, external.MessageAsks, external.MessageRecord{Text: "It is in", Place: &external.ChannelPlace{Channel: "C1", Name: "backend"}})
+	}
+	e.Must(e.Engine.Cancel(e.Ctx, r.ID, ""))
+	merged("r-a", "a")
+	lone := merged("r-lone", "lone")
+	got, _ := read(e, e.Get(at))
+	if i := got.Items[0]; !i.Message || i.Card || i.Last != "r-a" {
+		t.Errorf("in the queue: %+v", i)
+	}
+	if len(got.Beside) != 1 || got.Beside[0].ID != "lone" || !got.Beside[0].Message || got.Beside[0].Last != "r-lone" {
+		t.Errorf("beside it: %+v", got.Beside)
+	}
+	say("r-lone", "lone", external.MessageSkipped, external.MessageRecord{Asks: lone})
+	if got, _ = read(e, e.Get(at)); len(got.Beside) != 0 {
+		t.Errorf("after the answer: %+v", got.Beside)
 	}
 }
 

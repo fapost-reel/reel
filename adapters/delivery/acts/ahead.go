@@ -4,16 +4,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 // readAhead are the events that say what became of a run after its stages, asked of every completed one.
-var readAhead = []string{"pull.", "script.", "decision.", "external."}
+var readAhead = []string{"pull.", "script.", "decision.", "external.", external.ChannelEvents}
 
 // ahead is a reading that has these events of every run already, and the runs of a project once asked.
 type ahead struct {
 	nodes.Tx
+	every  []journal.Event
 	events map[string][]journal.Event
 	runs   map[nodes.RunFilter][]nodes.Run
 }
@@ -25,7 +27,7 @@ func Ahead(tx nodes.Tx) (nodes.Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &ahead{Tx: tx, events: map[string][]journal.Event{}, runs: map[nodes.RunFilter][]nodes.Run{}}
+	a := &ahead{Tx: tx, every: list, events: map[string][]journal.Event{}, runs: map[nodes.RunFilter][]nodes.Run{}}
 	for _, e := range list {
 		a.events[e.Run] = append(a.events[e.Run], e)
 	}
@@ -44,14 +46,18 @@ func (a *ahead) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
 }
 
 func (a *ahead) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
-	known := f.Run != "" && !f.Every && len(f.Types) > 0 && !slices.ContainsFunc(f.Types, func(t string) bool {
+	known := (f.Run != "" || f.Every) && len(f.Types) > 0 && !slices.ContainsFunc(f.Types, func(t string) bool {
 		return !slices.ContainsFunc(readAhead, func(family string) bool { return strings.HasPrefix(t, family) })
 	})
 	if !known {
 		return a.Tx.RunEvents(f)
 	}
+	from := a.events[f.Run]
+	if f.Every {
+		from = a.every
+	}
 	var out []journal.Event
-	for _, e := range a.events[f.Run] {
+	for _, e := range from {
 		typed := slices.ContainsFunc(f.Types, func(t string) bool {
 			return e.Type == t || strings.HasSuffix(t, ".") && strings.HasPrefix(e.Type, t)
 		})

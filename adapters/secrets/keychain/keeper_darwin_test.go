@@ -105,3 +105,44 @@ echo "$@" >> '` + said + `.args'
 		t.Error("removed, though it is there")
 	}
 }
+
+// The token of Slack stands beside that of the bot, each in a form of its own and in a place of its own.
+func TestTheKeeperWritesTwoTokensAndNoThird(t *testing.T) {
+	ctx := context.Background()
+	k := Keeper{Store{keychain: testKeychain(t)}}
+	slack := "xox" + "p-1234567890-" + strings.Repeat("aB3", 7)
+	for name, value := range map[secrets.Name]string{secrets.TelegramBot: bot("aB3_-"), secrets.Slack: slack} {
+		if err := k.Save(ctx, name, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range map[secrets.Name]string{secrets.TelegramBot: bot("aB3_-"), secrets.Slack: slack} {
+		if got, err := k.Read(ctx, name); err != nil || string(got) != value {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for what, err := range map[string]error{
+		"a third name":               k.Save(ctx, "other", []byte(slack)),
+		"the token of the nodes":     k.Save(ctx, secrets.ClaudeCode, []byte(slack)),
+		"a bot's in Slack's place":   k.Save(ctx, secrets.Slack, []byte(bot("aB3_-"))),
+		"Slack's in the bot's":       k.Save(ctx, secrets.TelegramBot, []byte(slack)),
+		"another command":            k.Save(ctx, secrets.Slack, []byte(slack+"\ndelete-keychain x")),
+		"another argument":           k.Save(ctx, secrets.Slack, []byte(slack+" -s other")),
+		"a Slack bot":                k.Save(ctx, secrets.Slack, []byte(strings.Replace(slack, "xoxp", "xoxb", 1))),
+		"removing a third":           k.Remove(ctx, "other"),
+		"removing that of the nodes": k.Remove(ctx, secrets.ClaudeCode),
+	} {
+		if err == nil || strings.Contains(err.Error(), "1234567890") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if err := k.Remove(ctx, secrets.Slack); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.SavedAt(ctx, secrets.Slack); !errors.Is(err, secrets.ErrMissing) {
+		t.Errorf("after the removal: %v", err)
+	}
+	if _, err := k.SavedAt(ctx, secrets.TelegramBot); err != nil {
+		t.Errorf("the bot's token went with it: %v", err)
+	}
+}

@@ -87,6 +87,8 @@ type Deps struct {
 	NoTokens string
 	// Messages sends the messages to the person; without it NoRuns says why none is sent.
 	Messages settings.Messages
+	// Team sends the messages to a project's team; nil where none is sent.
+	Team runs.Team
 	// Places finds the containers projects live in; nil leaves that out, for the reason NoRuns says.
 	Places settings.Places
 	// HomeTools finds the tools of the home folder a person may allow; nil leaves that out, as Places.
@@ -240,7 +242,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
-		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Team: d.Team, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
 		Projects:      &projects.Handler{Store: d.Store, Engine: d.Engine, Acts: d.Acts, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
 		Connect:       &connect.Handler{Acts: d.Acts, Home: d.Home, NoAgents: noTalks, Words: d.Words, Log: d.Log},

@@ -65,6 +65,8 @@ type item struct {
 	Asks bool   `json:"asks"`
 	// Card says that the card of its issue on the team's board asks for the person's word.
 	Card bool `json:"card"`
+	// Message says so of a message to the team about its pull request.
+	Message bool `json:"message"`
 	// Outside says that it is not in the queue.
 	Outside bool `json:"outside"`
 }
@@ -173,27 +175,27 @@ func rowOf(ctx context.Context, engine *nodes.Engine, log *slog.Logger, i nodes.
 const stagesOver = "its stages are over: its merge or a script is still ahead"
 
 // complete adds to the queue what the list of runs beside it knows: the tasks whose stages are over
-// while their merge or its scripts are not, those whose card on the team's board asks, and the titles
-// of the tasks that are not in the queue.
+// while their merge or its scripts are not, those whose card on the team's board or whose message to the
+// team asks, and the titles of the tasks that are not in the queue.
 func (h *Handler) complete(v *View, f frame.Frame) {
-	// calledOff are the runs beside the queue that stand there for their card alone.
+	// calledOff are the runs beside the queue that stand there for such a question alone.
 	calledOff := map[string]bool{}
 	for _, r := range f.Runs {
 		over := r.Status == string(nodes.RunCompleted)
-		if r.Finished || !over && !r.CardAsks {
+		if r.Finished || !over && !r.CardAsks && !r.MessageAsks {
 			continue
 		}
 		same := func(i item) bool { return i.ID == r.Task && !i.Finished }
 		if n := slices.IndexFunc(v.Items, same); n >= 0 {
 			one := &v.Items[n]
-			one.Card = one.Card || r.CardAsks
+			one.Card, one.Message = one.Card || r.CardAsks, one.Message || r.MessageAsks
 			// One that runs again stands where its new run does, and of several that ended the newest speaks.
-			// One called off whose card asks speaks only where no other does.
+			// One called off that still asks speaks only where no other does.
 			if one.Run != "" || one.Started && one.Last != "" || one.Last != "" && !over {
 				continue
 			}
 			one.Last = r.ID
-			// The task of a cancelled run whose card asks is in the backlog as before.
+			// The task of a cancelled run that still asks is in the backlog as before.
 			if over {
 				one.Asks, one.Mode, one.Started = r.AsksMerge, r.Mode, true
 				if one.Hold != string(nodes.HoldPaused) {
@@ -205,7 +207,7 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 		// A task that runs, or an earlier run of one that runs again.
 		if n := slices.IndexFunc(v.Beside, same); n >= 0 {
 			one := &v.Beside[n]
-			one.Card = one.Card || r.CardAsks
+			one.Card, one.Message = one.Card || r.CardAsks, one.Message || r.MessageAsks
 			if over && calledOff[one.Last] {
 				one.Last, one.Asks, one.Mode = r.ID, r.AsksMerge, r.Mode
 			}
@@ -213,7 +215,8 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 		}
 		calledOff[r.ID] = !over
 		v.Beside = append(v.Beside, item{ID: r.Task, Class: r.Class, Level: "-", Priority: "-", Hold: string(nodes.HoldInProgress),
-			Why: stagesOver, Started: true, Mode: r.Mode, Waits: []wait{}, Last: r.ID, Asks: r.AsksMerge, Card: r.CardAsks, Outside: true})
+			Why: stagesOver, Started: true, Mode: r.Mode, Waits: []wait{}, Last: r.ID, Asks: r.AsksMerge, Card: r.CardAsks,
+			Message: r.MessageAsks, Outside: true})
 	}
 	if len(v.Beside) == 0 {
 		return

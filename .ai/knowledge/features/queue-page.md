@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/components/QueueCard.vue
   - adapters/tasks/jig/parked.go
 summary: "What the queue page lets a person arrange, as a board or a list: what each column and a drop on it mean, why a move over a group's edge changes the priority, and what it leaves to Jig."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-28
 ---
 # The queue page
 
@@ -49,7 +49,8 @@ the commands or the numbers behind the order.
   else it and the list of runs beside it would tell two stories. The advice does not speak of those.
 - A task whose stages are over while its merge or a script is ahead is under way too, and takes no pause here: one of the queue would hold neither. Of a task
   that runs again the new run speaks; the earlier one keeps its row in the list of runs.
-- A question about the card of the task's issue puts it in "Waiting for you" whatever its run does. After a cancelled run it keeps the buttons of the backlog.
+- A question about the card of the task's issue, or about a message to the team, puts it in "Waiting for you" whatever its run does. After a cancelled run it
+  keeps the buttons of the backlog.
 - One rule, `columnOf` in `queue.ts`, says the column. A pause stands before all else, then what asks the person.
 - A drop means what the column says: onto "Paused" pauses, out of it resumes, onto "In progress" starts a run by hand, and within the backlog it orders. It asks
   first where the start would pass over a wait or a hotfix, or the task has no goal. A column that nothing can be dropped on takes nothing.

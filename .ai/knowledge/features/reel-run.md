@@ -13,8 +13,9 @@ paths:
   - cmd/reel/switcher.go
   - domain/nodes/reviews.go
   - domain/nodes/board.go
+  - domain/nodes/channel.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # How the daemon carries a run
 
@@ -35,10 +36,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 ## Constraints
 
 - What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
-  memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a merge, an update of a branch, the
+  memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a message to the team, a merge, an update of a branch, the
   sending of a change, the connecting of a folder). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
-  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, connecting a folder and whatever would set a waiting manual run
+  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, messages to the team, connecting a folder and whatever would set a waiting manual run
   going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
@@ -227,6 +228,27 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day.
 - A column outside the list is anybody's text. It is shown on the page alone, cut to 100 characters: no message and no answer of Reel's tools names a column.
 - Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards.
+
+## Messages to the team
+
+- A loop of its own (`domain/lead/channel.go`) asks the person about what is due, says that a sending cut off by the end of Reel is unknown, looks for it once and
+  reads the thread of a request while its pull request is open. Only the press sends, not the loop.
+- What is due is decided in the transaction, from the records alone; the network is asked only then. With no token nobody is asked and nothing is said of it.
+- The events are written under the newest run that sent the pull request and folded by its address: a second run with the same address asks nothing twice.
+- "Fixed" is due when a commit was pushed after the last review of a person, not of a bot, and that review is newer than the one already asked about.
+- The question about a pull request that is merged or closed is over, except for that about the merge. A message that is being sent keeps a newer moment
+  waiting, for a minute at most.
+- A yes given on an old page is refused by the number of its question. An answer that arrives after the person said "It did not arrive" is believed, unless the
+  message was sent again meanwhile.
+- A look at the channel that fails at the press is `channel.failed` too, though nothing was begun: the reason and the text the person left stay above a reload.
+  With no token, or with a locked Keychain, the press is only refused.
+- Nothing is said of a channel where no section is known to be. With the forge silent the branch as it was fetched last tells that: most projects have none.
+- Failures are counted for each message apart. Counted for the project, single ones of different weeks would add up to "a day of silence".
+- A failure that may pass is said after a day of silence, as for the board. Where the moment itself would be over by then, it is said on the last look before that:
+  else the person would never learn why nobody was asked.
+- The press takes no lock of the page's actions: Slack may take half a minute, and the records let one press through.
+- The page of the journal says what happened in a sentence: a draft stays in the record. No message to the person names the channel or holds the text.
+- `asks`, `heard` and `unread` are no work that going back to the previous build would lose; whatever was sent, skipped or answered is.
 
 ## Scripts after a merge
 

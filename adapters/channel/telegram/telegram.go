@@ -5,19 +5,17 @@ package telegram
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/channel/once"
 	"github.com/fapost-reel/reel/domain/notices"
 )
 
@@ -98,13 +96,6 @@ func (b Bot) ask(ctx context.Context, token []byte, method string, form url.Valu
 	if base == "" {
 		base = address
 	}
-	ctx, cancel := context.WithTimeout(ctx, bound)
-	defer cancel()
-	var wrote atomic.Bool
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		WroteHeaders: func() { wrote.Store(true) },
-		WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
-	})
 	verb, payload := http.MethodGet, io.Reader(nil)
 	if form != nil {
 		verb, payload = http.MethodPost, strings.NewReader(form.Encode())
@@ -116,29 +107,8 @@ func (b Bot) ask(ctx context.Context, token []byte, method string, form url.Valu
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	// One connection for one request, and HTTP/1: nothing is then sent a second time by the transport.
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DisableKeepAlives, transport.ForceAttemptHTTP2 = true, false
-	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
-	if err != nil {
-		return 0, nil, wrote.Load(), bare(ctx)
-	}
-	defer res.Body.Close()
-	body, err = io.ReadAll(io.LimitReader(res.Body, limit))
-	if err != nil {
-		return res.StatusCode, nil, true, bare(ctx)
-	}
-	return res.StatusCode, body, true, nil
-}
-
-// bare is a failed request without anything net/http said of it.
-func bare(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return errors.New("telegram: the request failed")
+	answer, left, err := once.Do(req, bound, limit)
+	return answer.Status, answer.Body, left, err
 }
 
 type chatOf struct {

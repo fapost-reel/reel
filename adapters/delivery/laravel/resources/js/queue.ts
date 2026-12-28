@@ -89,13 +89,15 @@ export interface Column {
 /** The page paused it, or asked for that, so the page takes it back; a task paused in Jig is brought back there. */
 export const resumable = (item: QueueItem) => item.pauseAsked || !!item.runPaused
 const isPaused = (item: QueueItem) => item.hold === 'paused' || resumable(item)
+/** Something beside its run asks for the person's word, whatever the run does. */
+const asksBeside = (item: QueueItem) => !isPaused(item) && !!(item.card || item.message)
 /** Whether a pause can be asked or taken back here. Where only a merge or a script is ahead, no pause of the queue would hold it. */
 export const pausable = (item: QueueItem) => resumable(item) || (item.hold !== 'paused' && !(item.started && item.last && !item.run))
 
 /** The column a task stands in, told by its state alone; the first that fits, in Jig UI's order. */
 export function columnOf(item: QueueItem): ColumnKey {
     if (isPaused(item)) return 'paused'
-    if (item.card) return 'needs'
+    if (asksBeside(item)) return 'needs'
     if (!item.started) return 'backlog'
     if (item.asks || item.hold in stops) return 'needs'
     if (item.parked === 'review') return 'review'
@@ -188,7 +190,7 @@ const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({
 
 /** How a task of the queue stands, in one shape and word. */
 export function standing(item: QueueItem, queue: Queue): Said {
-    if (item.card && !isPaused(item)) return said('waiting', 'Waiting for you', 'wait')
+    if (asksBeside(item)) return said('waiting', 'Waiting for you', 'wait')
     if (item.started) {
         if (item.asks || item.hold === 'stopped') return said('waiting', 'Waiting for you', 'wait')
         if (item.hold === 'paused') return said('pause', 'Paused', 'quiet')
@@ -211,7 +213,7 @@ const sentence = (text: string) => (text ? text[0].toUpperCase() + text.slice(1)
 
 /** Why a task stands where it does, beside its waits; "" when they or its status say all. */
 export function words(item: QueueItem, queue: Queue, autopilot: Autopilot): string {
-    if (item.card && !isPaused(item)) return 'The card of its issue asks for your word.'
+    if (asksBeside(item)) return item.card ? 'The card of its issue asks for your word.' : 'A message to the team asks for your word.'
     if (item.started) {
         if (item.pauseAsked) return 'A pause is asked for. Its session in Jig pauses it.'
         if (item.runPaused && item.hold !== 'paused') return item.hold === 'stopped' ? 'Its run waits for you. After your answer it pauses.' : 'It pauses once its stage has ended.'

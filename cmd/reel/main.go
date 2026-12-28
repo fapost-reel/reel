@@ -181,7 +181,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				// Where a press on a notification leads.
 				leading.leader.Page = origin
 				if o.line == daemon.Stable {
-					deps.Messages = leading.leader
+					deps.Messages, deps.Team = leading.leader, leading.leader
 				}
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading

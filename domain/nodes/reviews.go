@@ -40,13 +40,12 @@ type ReviewsStanding struct {
 	Closed   bool
 }
 
-// LastMove is the last event of a run, none for one without any. A reading of the reviews and what happens
-// to the card of its issue are passed over: neither says that the run moved.
+// LastMove is the last event of a run that says it moved, none for one without any.
 func LastMove(tx Tx, run string) ([]journal.Event, error) {
 	f := EventFilter{Run: run, Limit: 1}
 	for {
 		last, err := tx.RunEvents(f)
-		if err != nil || len(last) == 0 || last[0].Type != PullReviews && last[0].Type != PullReviewsUnread && !strings.HasPrefix(last[0].Type, external.CardEvents) {
+		if err != nil || len(last) == 0 || !aside(last[0].Type) {
 			return last, err
 		}
 		f.Before = last[0].Seq

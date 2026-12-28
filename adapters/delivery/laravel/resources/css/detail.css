@@ -158,6 +158,7 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--card-pad); }
 .review .banner { padding: 8px; border: 0; overflow-wrap: anywhere; }
 .review-scroll { overflow-x: auto; }
+.review .said { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .review table { min-width: 640px; border-collapse: collapse; }
 .review :is(th, td) { padding: 4px 24px 4px 0; text-align: left; vertical-align: top; white-space: nowrap; }
 .review .num { text-align: right; }

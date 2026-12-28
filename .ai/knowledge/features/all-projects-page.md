@@ -10,7 +10,7 @@ paths:
   - adapters/delivery/laravel/resources/css/projects.css
   - adapters/delivery/acts/ahead.go
 summary: Where each number on the card of a project comes from, how a project is added and disconnected there, what a dead folder does, and what keeps it fast.
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # The page of all projects
 
@@ -47,7 +47,7 @@ Before it `/` opened one project, and what another one needed was seen only by g
 ## Known limits
 
 - A stage outside Reel that ends with the person's word, and a script after a merge that waits for them, are not counted under what waits. A question about a
-  card of the team's board is, and its run counts under what goes on as well: it waits for nothing.
+  card of the team's board or a message to the team is, and its run counts under what goes on as well: it waits for nothing.
 - A task that Jig's own autopilot stopped for the person counts under "under way in Jig" and not under what waits: `acts.ForPerson` knows Reel's runs alone.
   The queue's page says that it waits.
 - The page of one project whose folder does not answer still hangs with it, as before.

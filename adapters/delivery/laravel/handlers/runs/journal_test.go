@@ -1,10 +1,13 @@
 package runs_test
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -81,5 +84,34 @@ func TestTheJournalNamesWhatFailed(t *testing.T) {
 	}
 	if got := said(j); got != ", " {
 		t.Errorf("a file that is gone says %q", got)
+	}
+}
+
+// A record of a message to the team is shown as a sentence: its draft and the ids of people stay out of the journal
+// of the page.
+func TestTheJournalSaysWhatWasToldTheTeam(t *testing.T) {
+	c := newChannelled(t)
+	c.asks("The secret plan of the draft")
+	c.say(external.MessageSending, external.MessageRecord{Moment: external.MomentOpened, Text: "The secret plan of the draft"})
+	c.say(external.MessageUnknown, external.MessageRecord{Moment: external.MomentOpened, Why: "Slack did not answer", Looked: true})
+	c.say(external.ChannelHeard, external.MessageRecord{Heard: &external.Heard{Reactions: []external.Reaction{{Name: "eyes", Count: 2}}, Replies: 3}})
+	c.say(external.ChannelUnread, external.MessageRecord{Why: "you are not in this channel"})
+	var j toldJournal
+	c.Get(c.at).Prop(t, "journal", &j)
+	said := map[string]string{}
+	for _, e := range j.Events {
+		if strings.HasPrefix(e.Type, external.ChannelEvents) {
+			said[e.Type] += e.Reason + "|"
+		}
+	}
+	want := map[string]string{
+		external.MessageAsks:    "review request to #backend|",
+		external.MessageSending: "review request to #backend|",
+		external.MessageUnknown: "review request to #backend, not found in the channel: Slack did not answer|",
+		external.ChannelHeard:   "replies: 3, reactions: 2|",
+		external.ChannelUnread:  "you are not in this channel|",
+	}
+	if !maps.Equal(said, want) {
+		t.Errorf("%q", said)
 	}
 }

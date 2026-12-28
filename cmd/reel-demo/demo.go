@@ -31,6 +31,8 @@ type demo struct {
 	dir    string
 	delay  time.Duration
 	out    io.Writer
+	// pulls is how many pull requests were made up: each has a number of its own, as on a forge.
+	pulls int
 }
 
 // repository is a project of the demo and the commit its runs start from.
@@ -112,6 +114,7 @@ stages:
 		func() error { return d.waitingOutside(bookshelf) },
 		func() error { return d.reviewUnread(bookshelf) },
 		func() error { return d.cards(bookshelf) },
+		func() error { return d.messages(shop, bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err

@@ -48,9 +48,9 @@ func change() *executors.Result {
 var sentCommit = strings.Repeat("c", 40)
 
 // sent is where a made-up run sent its work.
-func sent() *executors.Result {
+func sent(number int) *executors.Result {
 	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
-		URL: "https://example.invalid/shop/pull/1", Number: 1, Branch: "reel/demo", Commit: sentCommit,
+		URL: fmt.Sprintf("https://example.invalid/shop/pull/%d", number), Number: number, Branch: "reel/demo", Commit: sentCommit,
 		// A raise, so that the question about the merge shows what one looks like.
 		Version: artifacts.VersionChange{Known: true, File: "package.json", Old: "1.4.0", New: "1.5.0"},
 	})
@@ -119,10 +119,11 @@ func (d *demo) stages(run string, results ...*executors.Result) error {
 	return nil
 }
 
-func rest() []*executors.Result {
+func (d *demo) rest() []*executors.Result {
+	d.pulls++
 	return []*executors.Result{
 		done(artifacts.Specification, specification), change(),
-		done(artifacts.Verification, verification), patched(artifacts.Knowledge, knowledge), sent(),
+		done(artifacts.Verification, verification), patched(artifacts.Knowledge, knowledge), sent(d.pulls),
 	}
 }
 
@@ -149,7 +150,7 @@ func (d *demo) askedAndAnswered(r repository) error {
 	// The question about the merge names what waits for CI.
 	left := done(artifacts.Verification, leftToCheck)
 	left.Checked, left.Framed = true, true
-	results := rest()
+	results := d.rest()
 	results[2] = left
 	if err := d.stages(run.ID, results...); err != nil {
 		return err
@@ -200,7 +201,7 @@ func (d *demo) decidedByItself(r repository) error {
 	if err := d.attempt(run.ID, done(artifacts.Questions, questions), "One thing is not clear."); err != nil {
 		return err
 	}
-	return d.stages(run.ID, rest()...)
+	return d.stages(run.ID, d.rest()...)
 }
 
 // lost ends with nobody knowing how.
@@ -225,7 +226,7 @@ func (d *demo) waitingToSend(r repository) error {
 	if err != nil {
 		return err
 	}
-	if err := d.stages(run.ID, rest()[:4]...); err != nil {
+	if err := d.stages(run.ID, d.rest()[:4]...); err != nil {
 		return err
 	}
 	n, err := d.node(run.ID)
@@ -460,6 +461,61 @@ func (d *demo) cards(r repository) error {
 	return nil
 }
 
+// messages are three requests to the team's channel: one was sent and answered, one waits for the person's yes, and
+// of one nobody knows whether it arrived.
+func (d *demo) messages(projects ...repository) error {
+	place := external.ChannelPlace{
+		ChannelPerson: external.ChannelPerson{Workspace: "T0DEMO", Team: "Paper Moon", Person: "U0DEMO", As: "Ada Reader"},
+		Channel:       "C0DEMO", Name: "books-dev", Link: "https://example.invalid/archives/C0DEMO",
+	}
+	for _, r := range projects {
+		due, err := d.engine.MessagesDue(d.ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		for _, one := range due {
+			task, run := one.Run.Task, one.Run.ID
+			if task != "add-currency" && task != "night-theme" && task != "large-print" {
+				continue
+			}
+			at := place
+			at.Shared = task == "night-theme"
+			text := "Please review: " + d.engine.MessageTitle(r.Project, task) + "\n" + one.Pull
+			if err := d.engine.AskMessage(d.ctx, one, at, text); err != nil {
+				return err
+			}
+			if task == "night-theme" {
+				continue
+			}
+			var asked nodes.PullTalk
+			if err := d.store.Read(d.ctx, func(tx nodes.Tx) (err error) { asked, _, err = nodes.TalkOfRun(tx, one.Run); return err }); err != nil {
+				return err
+			}
+			now := time.Now().UTC()
+			m, err := d.engine.BeginMessage(d.ctx, run, asked.Open().Seq, text, now)
+			if err != nil {
+				return err
+			}
+			end := external.MessageEnd{State: external.MessageSent, ID: "1.000001", Link: at.Link + "/p1000001"}
+			if task == "large-print" {
+				end = external.MessageEnd{State: external.MessageUnknown, Why: "Slack did not answer in time"}
+			}
+			if err := d.engine.EndMessage(d.ctx, run, m, end, false); err != nil {
+				return err
+			}
+			if task == "large-print" {
+				err = d.engine.EndMessage(d.ctx, run, m, end, true)
+			} else {
+				_, err = d.engine.HearTeam(d.ctx, run, external.Heard{Reactions: []external.Reaction{{Name: "eyes", Count: 2}, {Name: "tada", Count: 1}}, Replies: 3, Last: now})
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // sentOutside carries a run of a new task as far as its pull request.
 func (d *demo) sentOutside(r repository, task, title string) (string, error) {
 	if err := d.engine.SetReach(d.ctx, r.ID, reach.PullRequest); err != nil {
@@ -469,7 +525,7 @@ func (d *demo) sentOutside(r repository, task, title string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := d.stages(run.ID, rest()...); err != nil {
+	if err := d.stages(run.ID, d.rest()...); err != nil {
 		return "", err
 	}
 	if err := d.pause(); err != nil {

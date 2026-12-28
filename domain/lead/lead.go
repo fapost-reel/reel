@@ -136,6 +136,10 @@ type Leader struct {
 	// nil, no card is read or moved.
 	Board       external.Board
 	BoardSource BoardSource
+	// Channel speaks to the channel of a team with a token Keys holds, and ChannelSource reads what a project says of
+	// it. With one of them or Bases nil, nobody is asked about a message to a team.
+	Channel       external.Channel
+	ChannelSource ChannelSource
 	// Telegram and Desktop carry the messages to the person; with neither, none is made. Keys holds
 	// the bot's token, which Keeper writes, and Page is the address the daemon's page is served at.
 	Telegram notices.Telegram
@@ -166,11 +170,15 @@ type Leader struct {
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
 	// WatchPoll is how often one pull request that Reel does not merge is looked at, how often the
-	// reviews of one are read, and how often it is asked whether a card is to be read, 30 s when zero.
+	// reviews of one are read, and how often it is asked whether a card is to be read or a team to be told
+	// something, 30 s when zero.
 	WatchPoll time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
 	// start was refused is left alone, 10 min when zero.
 	QueuePoll, Aside time.Duration
+
+	// newToken says that a token of Slack was saved since the loop last looked.
+	newToken atomic.Bool
 
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
@@ -283,6 +291,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	}
 	if l.Board != nil && l.BoardSource != nil && l.Bases != nil {
 		l.wg.Go(func() { l.movingCards(ctx) })
+	}
+	if l.speaks() && l.ChannelSource != nil && l.Bases != nil {
+		l.wg.Go(func() { l.tellingTheTeam(ctx) })
 	}
 	if l.tells() {
 		l.wg.Go(func() { l.noticing(ctx) })

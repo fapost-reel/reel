@@ -32,7 +32,7 @@ func TestReadingAheadAnswersAsTheStore(t *testing.T) {
 	var first int64
 	f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error {
 		for _, e := range [][2]string{{"a", "pull.opened"}, {"a", "run.waiting"}, {"b", "pull.merged"}, {"a", "script.planned"},
-			{"a", "pull.ready"}, {"a", "decision.merge"}, {"", "pull.merged"}, {"a", "external.waiting"}, {"a", "pull.merged"}} {
+			{"a", "pull.ready"}, {"a", "decision.merge"}, {"", "pull.merged"}, {"a", "external.waiting"}, {"b", "channel.asks"}, {"a", "pull.merged"}} {
 			now := time.Now()
 			if err := tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: f.project, Run: e[0]}, Type: e[1], Reason: e[1],
 				Actor: journal.Reel, Version: "v", OccurredAt: now, RecordedAt: now}); err != nil {
@@ -40,7 +40,7 @@ func TestReadingAheadAnswersAsTheStore(t *testing.T) {
 			}
 		}
 		last, err := tx.LastEvent()
-		first = last - 8
+		first = last - 9
 		return err
 	}))
 	f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
@@ -55,12 +55,14 @@ func TestReadingAheadAnswersAsTheStore(t *testing.T) {
 			"names of families":    {nodes.EventFilter{Run: "a", Types: []string{"pull.opened", "decision.merge", "external.waiting"}}, 0},
 			"part of a name":       {nodes.EventFilter{Run: "a", Types: []string{"pull.open"}}, 0},
 			"the newest":           {nodes.EventFilter{Run: "a", Types: []string{"pull."}, Limit: 2}, 0},
-			"between":              {nodes.EventFilter{Run: "a", Types: []string{"pull.", "script."}, After: first, Before: first + 8}, 0},
+			"between":              {nodes.EventFilter{Run: "a", Types: []string{"pull.", "script."}, After: first, Before: first + 9}, 0},
 			"a run with none":      {nodes.EventFilter{Run: "c", Types: []string{"pull."}}, 0},
 			"another family":       {nodes.EventFilter{Run: "a", Types: []string{"pull.", "run."}}, 1},
 			"every type":           {nodes.EventFilter{Run: "a"}, 1},
 			"the events of no run": {nodes.EventFilter{Types: []string{"pull."}}, 1},
-			"every run":            {nodes.EventFilter{Every: true, Types: []string{"pull."}}, 1},
+			"every run":            {nodes.EventFilter{Every: true, Types: []string{"pull.", "channel."}}, 0},
+			"the last of any run":  {nodes.EventFilter{Every: true, Types: []string{"pull."}, Limit: 1}, 0},
+			"every run, all else":  {nodes.EventFilter{Every: true, Types: []string{"run."}}, 1},
 		} {
 			want, err := tx.RunEvents(c.filter)
 			f.must(err)

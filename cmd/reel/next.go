@@ -204,35 +204,35 @@ func holds(folders []string, path string) bool {
 	})
 }
 
-// mute takes from next's machine every way to send a message and to write or read the bot's token,
+// mute takes from next's machine every way to send a message and to write or read the tokens of the bot and of Slack,
 // which the two lines would share.
 func mute(m *machine) {
-	m.telegram, m.desktop, m.keeper = nil, nil, nil
+	m.telegram, m.desktop, m.keeper, m.channel = nil, nil, nil, nil
 	if m.secrets != nil {
-		m.secrets = withoutBot{m.secrets}
+		m.secrets = nodesOnly{m.secrets}
 	}
 }
 
-// withoutBot gives every secret but the bot's token.
-type withoutBot struct{ secrets.Store }
+// nodesOnly gives the token of the nodes and no other secret.
+type nodesOnly struct{ secrets.Store }
 
-var errBot = errors.New("next does not use the token of the Telegram bot")
+var errShared = errors.New("next uses neither the token of the Telegram bot nor that of Slack")
 
-func (s withoutBot) SavedAt(ctx context.Context, name secrets.Name) (time.Time, error) {
-	if name == secrets.TelegramBot {
-		return time.Time{}, errBot
+func (s nodesOnly) SavedAt(ctx context.Context, name secrets.Name) (time.Time, error) {
+	if name != secrets.ClaudeCode {
+		return time.Time{}, errShared
 	}
 	return s.Store.SavedAt(ctx, name)
 }
 
-func (s withoutBot) Read(ctx context.Context, name secrets.Name) ([]byte, error) {
-	if name == secrets.TelegramBot {
-		return nil, errBot
+func (s nodesOnly) Read(ctx context.Context, name secrets.Name) ([]byte, error) {
+	if name != secrets.ClaudeCode {
+		return nil, errShared
 	}
 	return s.Store.Read(ctx, name)
 }
 
 const (
-	noMessagesNext = "Next sends no messages, neither to macOS nor to Telegram. The bot’s token stays stable’s, which the two would share: it is saved and removed there."
+	noMessagesNext = "Next sends no messages, not to macOS, to Telegram or to a team. The tokens of the bot and of Slack stay stable’s, which the two would share: they are saved and removed there."
 	closedNext     = "Next keeps this closed whatever is chosen, so that its checks cannot reach your stable Reel. It runs none in a container either."
 )

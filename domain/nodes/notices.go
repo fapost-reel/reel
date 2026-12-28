@@ -99,11 +99,14 @@ const (
 	noticeOutside       = "outside"
 	noticeCardAsks      = "card_asks"
 	noticeCardUnread    = "card_unread"
+	noticeMessageAsks   = "message_asks"
+	noticeChannelUnread = "channel_unread"
 )
 
 // onMac are the kinds a person is waited for in: macOS tells of these alone.
 var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
-	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread}
+	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread,
+	noticeMessageAsks, noticeChannelUnread}
 
 const suspendedEvent = "autopilot.suspended"
 
@@ -161,7 +164,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			return out, false, nil
 		}
 	case PullReviews, PullReviewsUnread:
-	case external.CardFailed, external.CardAsks, external.CardUnread:
+	case external.CardFailed, external.CardAsks, external.CardUnread, external.MessageAsks, external.ChannelUnread:
 	case external.Waiting:
 		// One that a person's press began is on the page they pressed on.
 		if e.Actor == journal.Person {
@@ -270,6 +273,10 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		}
 	case external.CardFailed, external.CardAsks, external.CardUnread:
 		if kind, err = cardKind(tx, r, e); err != nil {
+			return out, false, err
+		}
+	case external.MessageAsks, external.ChannelUnread:
+		if kind, err = messageKind(tx, r, e); err != nil {
 			return out, false, err
 		}
 	case PullReviews, PullReviewsUnread:
@@ -814,7 +821,7 @@ const askedUnread = "A stage asks you a question"
 var marks = map[string]string{
 	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
 	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸", noticeOutside: "⏸",
-	noticeCardAsks: "⏸", noticeCardUnread: "⏸",
+	noticeCardAsks: "⏸", noticeCardUnread: "⏸", noticeMessageAsks: "⏸", noticeChannelUnread: "⏸",
 	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
 }
 
@@ -905,6 +912,10 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			m.Body = external.Asked{Why: record.Why}.Said(r.Issue)
 		case noticeCardUnread:
 			m.Body = "The team's board has not been read for a day, the card of " + r.Issue + " on it"
+		case noticeMessageAsks:
+			m.Body = "A message to the team waits for your yes"
+		case noticeChannelUnread:
+			m.Body = "The team's channel cannot be used or read. The page of the run says why"
 		case noticeFailed:
 			m.Body = "Failed at " + last.Stage
 		case noticeClosed:

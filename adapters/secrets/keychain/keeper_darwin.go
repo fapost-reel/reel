@@ -12,23 +12,35 @@ import (
 	"github.com/fapost-reel/reel/domain/secrets"
 )
 
-// Keeper is the port secrets.Keeper: it writes the token of the Telegram bot and nothing else. Its zero
-// value writes into the person's own keychain.
+// Keeper is the port secrets.Keeper: it writes the tokens of forms and nothing else. Its zero value writes into the
+// person's own keychain.
 type Keeper struct {
 	Store
 }
 
 var _ secrets.Keeper = Keeper{}
 
+// forms are the secrets Reel writes, each with what says that a value has not its form.
+var forms = map[secrets.Name]func(value []byte) error{
+	secrets.TelegramBot: func(value []byte) error {
+		if !notices.TokenOK(value) {
+			return errors.New("the value has not the form of a bot token")
+		}
+		return nil
+	},
+	secrets.Slack: secrets.CheckSlack,
+}
+
 // Save gives the value to `security -i` on its standard input, so that it is in no argument. security
 // does not reliably end with an error when a command of it fails, so the value is read back.
 func (k Keeper) Save(ctx context.Context, name secrets.Name, value []byte) error {
-	switch {
-	case name != secrets.TelegramBot:
-		return errors.New("keychain: Reel writes the token of the Telegram bot alone")
-	// Before anything: what has this form cannot be a second command or another argument.
-	case !notices.TokenOK(value):
-		return errors.New("keychain: the value has not the form of a bot token")
+	check := forms[name]
+	if check == nil {
+		return errors.New("keychain: Reel writes no secret of this name")
+	}
+	// Before anything: what has its form cannot be a second command or another argument.
+	if err := check(value); err != nil {
+		return fmt.Errorf("keychain: %w", err)
 	}
 	command := fmt.Appendf(nil, "add-generic-password -U -s %s -a %s -w ", services[name], name)
 	command = append(command, value...)
@@ -53,8 +65,8 @@ func (k Keeper) Save(ctx context.Context, name secrets.Name, value []byte) error
 
 // Remove takes the token out, and asks whether it is gone.
 func (k Keeper) Remove(ctx context.Context, name secrets.Name) error {
-	if name != secrets.TelegramBot {
-		return errors.New("keychain: Reel removes the token of the Telegram bot alone")
+	if forms[name] == nil {
+		return errors.New("keychain: Reel removes no secret of this name")
 	}
 	args := []string{"delete-generic-password", "-s", services[name], "-a", string(name)}
 	if k.keychain != "" {

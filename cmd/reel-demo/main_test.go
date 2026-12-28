@@ -286,6 +286,24 @@ func TestDemoShowsEveryState(t *testing.T) {
 				t.Errorf("the card of %s: %+v", r.Task, card)
 			}
 		}
+		// Of the messages to the team one was sent, one waits for a yes and one may not have arrived.
+		said := map[string]string{}
+		for _, r := range runs {
+			talk, _, err := nodes.TalkOfRun(tx, r)
+			if err != nil {
+				return err
+			}
+			for _, m := range talk.All {
+				said[r.Task] += fmt.Sprintf("%s %s looked=%t replies=%d", m.Moment, m.State, m.Looked, talk.Heard.Replies)
+			}
+		}
+		if want := map[string]string{
+			"add-currency": "opened channel.sent looked=false replies=3",
+			"night-theme":  "opened channel.asks looked=false replies=0",
+			"large-print":  "opened channel.unknown looked=true replies=0",
+		}; !maps.Equal(said, want) {
+			t.Errorf("messages to the team %q, want %q", said, want)
+		}
 		// What can come of a conversation: a text that waits at a gate, one about a stage still at work,
 		// and a talk that broke off before the next stage.
 		talks := map[string]string{}
