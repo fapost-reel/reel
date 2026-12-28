@@ -101,8 +101,7 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 	if err := r.Sandbox.Check(ctx); err != nil {
 		return "", false, misconfigured("the sandbox does not work here: %w", err)
 	}
-	limits := r.limits(id, cli, home, tree, state)
-	limits.Hosts = nil
+	limits := r.limits(id, cli, home, tree, state).Offline()
 	for _, f := range folders {
 		limits.Tools = append(limits.Tools, f.Read...)
 	}

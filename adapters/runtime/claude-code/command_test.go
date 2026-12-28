@@ -66,13 +66,26 @@ func TestWhatANodeGets(t *testing.T) {
 
 	before, node := f.sandbox.limits[0], f.sandbox.limits[len(f.sandbox.limits)-1]
 	for _, limits := range f.sandbox.limits {
-		if limits.Hosts != nil {
+		if limits.Own != nil {
 			node = limits
 		}
 	}
 	state := filepath.Join(f.runtime.Data, "state", "attempt-1")
-	if before.Hosts != nil || !slices.Equal(node.Hosts, []string{"api.anthropic.com"}) {
-		t.Errorf("git reaches %v, the node %v", before.Hosts, node.Hosts)
+	// The CLI alone reaches the provider, and no command that is not it has a network.
+	if node.Hosts != nil || !slices.Equal(node.Own, []string{"api.anthropic.com"}) {
+		t.Errorf("the node reaches %v, and only itself %v", node.Hosts, node.Own)
+	}
+	networked := 0
+	for _, limits := range f.sandbox.limits {
+		if len(limits.Hosts)+len(limits.Own) > 0 {
+			networked++
+		}
+	}
+	if networked != 1 {
+		t.Errorf("%d commands have a network, want the CLI alone", networked)
+	}
+	if before.Hosts != nil || before.Own != nil {
+		t.Errorf("git reaches %v %v", before.Hosts, before.Own)
 	}
 	if node.Attempt != "attempt-1" || node.Tree != f.request.Tree || node.State != state {
 		t.Errorf("limits %+v", node)

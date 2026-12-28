@@ -243,10 +243,12 @@ func (r *Runtime) layOutIssue(dir, id string, c tracker.Config, server, program,
 	if err := os.WriteFile(config, setting, 0o600); err != nil {
 		return limits, "", err
 	}
-	hosts := slices.Concat(r.hosts(), c.Hosts)
+	// The server is a command of the CLI: it has the hosts of the tracker's settings and not the
+	// provider's, unless they name one, which the sandbox then keeps to the CLI all the same.
+	hosts := slices.Clone(c.Hosts)
 	slices.Sort(hosts)
 	return workspace.Limits{
-		Attempt: id, Tree: tree, State: state, Hosts: slices.Compact(hosts),
+		Attempt: id, Tree: tree, State: state, Own: r.hosts(), Hosts: slices.Compact(hosts),
 		Read: append([]string{ownDir(program, home), server}, places...),
 	}, config, nil
 }

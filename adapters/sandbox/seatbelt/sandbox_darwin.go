@@ -31,6 +31,9 @@ type Sandbox struct {
 	kill  func(pid int) error
 	bound time.Duration
 
+	// dial reaches a host for a proxy, the network's own dialer when nil; a test stands for the host.
+	dial dialer
+
 	// docker are the paths StartDocker starts, the fixed ones unless a test sets it.
 	docker []string
 
@@ -60,11 +63,15 @@ var _ workspace.Sandbox = (*Sandbox)(nil)
 var interrupts = make(chan os.Signal, 1)
 
 // New returns the sandbox of this machine.
-func New() *Sandbox {
+func New() *Sandbox { return newFor(nil) }
+
+// newFor is New with another way to the hosts.
+func newFor(dial dialer) *Sandbox {
 	if signal.Ignored(os.Interrupt) {
 		signal.Notify(interrupts, os.Interrupt)
 	}
 	return &Sandbox{
+		dial:  dial,
 		mark:  sandboxCheck,
 		kill:  func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
 		bound: 5 * time.Second, spare: spareProxies,
@@ -143,7 +150,7 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 		}
 		// A proxy is allowed after the denials of the ports, which a rule of that order does not hold
 		// for every port.
-		if len(l.Hosts) > 0 {
+		if len(l.Hosts)+len(l.Own) > 0 {
 			return nil, nil, errors.New("seatbelt: a command that reaches the loopback gets no hosts")
 		}
 		ports, err := s.reach(l.Attempt)
@@ -158,8 +165,12 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	}
 	env := append([]string{}, c.Env...) // never nil, which would hand over Reel's own environment
 	var out *proxy
-	if len(l.Hosts) > 0 {
-		if out, err = s.wayOut(ctx, l.Hosts); err != nil {
+	// The proxy is there before the command, which is asked about once it has started.
+	var command holder
+	if len(l.Hosts)+len(l.Own) > 0 {
+		command.set = make(chan struct{})
+		defer close(command.set)
+		if out, err = s.wayOut(ctx, l.Hosts, gate{own: l.Own, ask: command.why, refused: c.Refused}); err != nil {
 			return nil, nil, fmt.Errorf("seatbelt: the proxy: %w", err)
 		}
 		_, port, _ := net.SplitHostPort(out.addr())
@@ -190,6 +201,10 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 		return nil, nil, fmt.Errorf("seatbelt: %w", err)
 	}
 	p := &process{cmd: cmd, done: make(chan struct{})}
+	// Before the reaping: until then the pid is nobody else's, so what the kernel says is of this one.
+	if len(l.Own) > 0 {
+		command.owner = newOwner(cmd.Process.Pid, p.over)
+	}
 	// Reaped at once, whoever waits or not.
 	go func() { p.err = cmd.Wait(); close(p.done) }()
 	s.mu.Lock()

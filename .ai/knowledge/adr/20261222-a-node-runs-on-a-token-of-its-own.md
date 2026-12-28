@@ -69,7 +69,7 @@ decision with both changes, so that one document says what a node may touch. Dec
 - The descriptor (`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`) is not documented by Anthropic. A CLI that drops it makes
   every node fail to log in, loudly; `TestTheCLITakesTheToken` catches it.
 - The token sits in the CLI's memory. A debugger cannot reach it there only because the CLI is signed with the hardened
-  runtime; Reel does not check that.
+  runtime; Reel checks that before the CLI reaches Claude (adr-20261228-only-the-agent-itself-reaches-claude).
 - Any program of the person's outside the sandbox can read the token through `security`, as it could the login.
 - A node still reads the environment of the person's other processes; Reel's token is not there, other secrets may be.
 - Whoever uses Reel brings access to Claude of their own, and how it is paid for is their choice

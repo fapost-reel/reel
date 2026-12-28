@@ -109,8 +109,7 @@ func (a *attempt) greenKey(ctx, git context.Context, until time.Time, open check
 		return "", err
 	}
 	// The PATH as the login shell of a check gives it. It runs nothing of the project.
-	limits := a.limits
-	limits.Hosts = nil
+	limits := a.limits.Offline()
 	out, err := a.runtime.Sandbox.Run(git, limits, workspace.Command{
 		Path: "/bin/zsh", Args: []string{"-lc", `print -r -- "$PATH"`}, Env: a.env(),
 	})

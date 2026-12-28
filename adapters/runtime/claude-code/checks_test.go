@@ -79,8 +79,8 @@ func TestARedCheckRunsNoAgent(t *testing.T) {
 	}
 	// Every command of a check is stopped, and none has a network.
 	for _, l := range f.sandbox.limits {
-		if len(l.Hosts) > 0 {
-			t.Errorf("a command of the checks has a network: %v", l.Hosts)
+		if len(l.Hosts)+len(l.Own) > 0 {
+			t.Errorf("a command of the checks has a network: %v %v", l.Hosts, l.Own)
 		}
 	}
 	if f.sandbox.stops < len(f.sandbox.checkedCalls) || !slices.ContainsFunc(f.sandbox.checkedCalls, func(l string) bool { return strings.HasSuffix(l, "/verify.sh") }) {

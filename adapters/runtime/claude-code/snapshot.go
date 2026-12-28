@@ -75,7 +75,7 @@ func (a *attempt) gitIn(ctx context.Context, program string, limits workspace.Li
 		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
 	// Nor any tool of the home folder: one removed while the agent worked must not cost what it left.
-	limits.Hosts, limits.Tools = nil, nil
+	limits, limits.Tools = limits.Offline(), nil
 	return func(args ...string) ([]byte, error) {
 		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
 	}

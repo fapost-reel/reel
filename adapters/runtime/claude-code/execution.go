@@ -42,9 +42,30 @@ type attempt struct {
 	// Both are written before done is closed.
 	result  executors.Result
 	stopErr error
+	// mu keeps an event off a channel that is closed, which over says.
+	mu   sync.Mutex
+	over bool
+	// told are the refusals of the sandbox that were told.
+	told sync.Map
+}
+
+// refusals is what the sandbox tells of a name it kept from a command: each sentence of it is told
+// once in an attempt.
+func (a *attempt) refusals(tell func(why string)) func(host, why string) {
+	return func(_, why string) {
+		if _, told := a.told.LoadOrStore(why, true); !told {
+			tell(why)
+		}
+	}
 }
 
 func (a *attempt) emit(kind, message string) {
+	// The sandbox's proxy tells of a refusal from a goroutine of its own, which may come after the end.
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.over {
+		return
+	}
 	select {
 	case a.events <- executors.Event{Type: kind, Message: message, At: a.runtime.now()}:
 	default:
@@ -135,7 +156,12 @@ func (a *attempt) prepare() (state string, err error) {
 func (a *attempt) background(follow func()) {
 	go func() {
 		defer close(a.done)
-		defer close(a.events)
+		defer func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.over = true
+			close(a.events)
+		}()
 		follow()
 	}()
 }
@@ -292,6 +318,7 @@ func (a *attempt) startCLI(ctx context.Context) (cli, error) {
 		Path: a.program, Args: arguments(a.request.Executor.Model, filepath.Join(a.limits.State, "out")),
 		Env:   append(a.env(), tokenVariable+"=3"),
 		Extra: []*os.File{token}, Stdin: stdin, Stdout: toStdout, Stderr: toStderr,
+		Refused: a.refusals(func(why string) { a.emit("network", why) }),
 	})
 	// Only the node's processes may hold the writing ends, so that the reading ends with them, and
 	// the token.

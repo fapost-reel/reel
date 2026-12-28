@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,4 +94,58 @@ func TestProxyExactHosts(t *testing.T) {
 	if _, err := p.listener.Accept(); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("the proxy still listens: %v", err)
 	}
+}
+
+// Who a guarded name is for is told by ask alone, and a name in both lists is guarded.
+func TestProxyGuardsItsOwnNames(t *testing.T) {
+	t.Parallel()
+	type told struct{ host, why string }
+	refused := make(chan told, 8)
+	var why atomic.Value
+	why.Store("not the command")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nothing is dialled: an answer of 502 is one that was let through.
+	none := func(string, string) (net.Conn, error) { return nil, errors.New("no network in a test") }
+	p := serveProxy(listener, []string{"own.example.invalid", "free.example.invalid"}, gate{
+		own:     []string{"own.example.invalid"},
+		ask:     func(net.Conn, string) string { return why.Load().(string) },
+		refused: func(host, why string) { refused <- told{host, why} },
+	}, none)
+	t.Cleanup(func() { p.Close() })
+	nobody, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unasked := serveProxy(nobody, nil, gate{own: []string{"own.example.invalid"}}, none)
+	t.Cleanup(func() { unasked.Close() })
+
+	want := func(p *proxy, target, status string) {
+		t.Helper()
+		c, err := net.Dial("tcp", p.addr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		io.WriteString(c, "CONNECT "+target+" HTTP/1.1\r\n\r\n")
+		if line, _ := bufio.NewReader(c).ReadString('\n'); !strings.Contains(line, " "+status+" ") {
+			t.Errorf("%s: answered %q, want %s", target, line, status)
+		}
+	}
+	want(p, "own.example.invalid:443", "403")
+	want(p, "own.example.invalid:80", "403") // no port of anybody's, and nothing to tell
+	want(p, "free.example.invalid:443", "502")
+	if got := <-refused; got != (told{"own.example.invalid", "not the command"}) || len(refused) != 0 {
+		t.Errorf("told %v and %d more", got, len(refused))
+	}
+	why.Store("")
+	want(p, "own.example.invalid:443", "502")
+	if len(refused) != 0 {
+		t.Errorf("told of the command: %v", <-refused)
+	}
+	// With nobody to ask, the name is nobody's.
+	want(unasked, "own.example.invalid:443", "403")
 }

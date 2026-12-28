@@ -99,7 +99,7 @@ func (s *Sandbox) lookAgain(ctx context.Context) {
 
 // wayOut starts the proxy of a command: on a port that was taken for it, or on any free one while no
 // command reaches the loopback. Else it waits for that, as long as ctx lets it.
-func (s *Sandbox) wayOut(ctx context.Context, hosts []string) (*proxy, error) {
+func (s *Sandbox) wayOut(ctx context.Context, hosts []string, own gate) (*proxy, error) {
 	for {
 		s.mu.Lock()
 		var listener net.Listener
@@ -111,7 +111,7 @@ func (s *Sandbox) wayOut(ctx context.Context, hosts []string) (*proxy, error) {
 			listener, err = listen()
 		}
 		if listener != nil {
-			p := serveProxy(listener, hosts, nil)
+			p := serveProxy(listener, hosts, own, s.dial)
 			s.live = append(slices.DeleteFunc(s.live, (*proxy).gone), p)
 			s.mu.Unlock()
 			return p, nil

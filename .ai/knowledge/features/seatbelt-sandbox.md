@@ -10,7 +10,7 @@ paths:
   - "adapters/trees/**"
   - "adapters/secrets/**"
 summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-28
 ---
 # Seatbelt sandbox
 
@@ -77,7 +77,13 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   the project, which could name another compiler there. Asked side by side the questions lose answers. A file made under another `HOME` stays valid (both tried on macOS 27, Xcode 27.3). Rejected: opening the person's file, and
   `DEVELOPER_DIR`, which would take the choice of Xcode from the person.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
-  exact host names on port 443.
+  exact host names on port 443. **Of these the agent's own (`Limits.Own`) open for the started process alone** (adr-20261228-only-the-agent-itself-reaches-claude):
+  `owner_darwin.go` asks the kernel who holds the other end. Its start time is taken before the process may be reaped, while the pid
+  cannot be anybody else's. A copy of a socket between a child's fork and its exec is waited out, for up to 500 ms. A process the kernel is
+  silent about is passed over: it is another user's, which nothing in a sandbox becomes, or it has ended.
+- **What Homebrew's programs keep is closed** (`/opt/homebrew/var`, `/usr/local/var`: databases, dumps, logs, sites), but for `homebrew` and
+  `cache/fontconfig`. The denial stands before the allowances, so a project that lies there is open to its own run. `brew`, `php`, `node`, `psql`,
+  `mysql`, `magick` and `fc-list` start without it.
 - **A check of an open project reaches this machine's ports** (`Limits.Loopback`,
   adr-20261224-a-person-opens-this-macs-ports-to-the-checks). Its profile denies all but the loopback in one rule, `(deny network*
   (require-not (remote ip "localhost:*")))`, and closes Reel's ports after it. The plain order, `(deny network*)`, an allowance of
@@ -107,10 +113,12 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 
 - **A node can read the environment of the person's other processes** (`kern.procargs2`). No profile rule tried
   closes it. A token exported in a shell, or given to Reel in its environment, is readable by a node. Reel's own token
-  is never there; the host list and the search for secrets are what stands between another read secret and the
-  outside, and the search knows only known kinds of keys.
+  is never there. A command of a stage or a conversation reaches no host. The ways that stay are the agent's own talk with Claude, the change it
+  leaves, the hosts of a tracker's or a board's server and what checks with open ports reach; the search for secrets knows only known kinds of keys.
 - The token sits in the CLI's memory, out of a debugger's reach only because the CLI is signed with the hardened
-  runtime. Reel does not check that signature.
+  runtime. Reel asks for that signature when the CLI first connects, not before the start. One without it is not let out, and stays open to a debugger.
+- An agent that replaced its own program by `exec` would still count as the agent: whoever can make it do so runs inside it already.
+- `/opt/homebrew/etc`, `/Library` and `/private/etc` can be read.
 - `trustd` is closed: a tool that checks certificates through the system's services rather than its own may fail in a
   node. The CLI, Go and git do not.
 - An agent cannot listen on a port, so the tests it runs itself that start a server fail. The checks of an open project can, one

@@ -231,8 +231,7 @@ func (r *checkRunner) cp(ctx context.Context, dir string, from ...string) error 
 		// A clone of APFS: the copy takes no room and no time.
 		flag = "-cR"
 	}
-	limits := a.limits
-	limits.Hosts = nil
+	limits := a.limits.Offline()
 	_, err := a.runtime.Sandbox.Run(ctx, limits, workspace.Command{
 		Path: "/bin/cp", Args: append(append([]string{flag}, from...), filepath.Join(a.limits.State, copyDir, dir)),
 		Env: a.env(),

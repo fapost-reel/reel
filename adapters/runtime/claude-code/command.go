@@ -130,7 +130,8 @@ func (r *Runtime) hosts() []string {
 	return r.Hosts
 }
 
-// limits are what the CLI and everything it starts may touch.
+// limits are what the CLI and everything it starts may touch, but for the provider's hosts, which are
+// the CLI's alone.
 func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
 	read := []string{ownDir(program, home)}
 	for _, place := range r.Read {
@@ -140,7 +141,7 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 		}
 	}
 	return workspace.Limits{
-		Attempt: attempt, Tree: tree, State: state, Hosts: r.hosts(),
+		Attempt: attempt, Tree: tree, State: state, Own: r.hosts(),
 		Read:   read,
 		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
 	}
