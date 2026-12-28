@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,106 @@ func BranchOf(ctx context.Context, root string) (attach.Branch, error) {
 		return attach.Branch{}, a.failed
 	}
 	return b, nil
+}
+
+// The messages of the two commits that connect a folder. By them, with the rest, one is known later.
+const (
+	connectSubject = "Run the project with Reel in place of Jig"
+	beginSubject   = "Run the project with Reel"
+)
+
+const attachRef = "refs/heads/" + attach.AttachBranch
+
+// Empty reports whether the repository holds no commit: HEAD names none and there is no ref.
+func Empty(ctx context.Context, root string) (bool, error) {
+	if _, err := Head(ctx, root); !errors.Is(err, nodes.ErrNotFound) {
+		return false, err
+	}
+	refs, err := git(ctx, root, nil, "for-each-ref", "--count=1")
+	return err == nil && len(refs) == 0, err
+}
+
+// stays is why the branch of a connection is left. It is an attach.ErrRefused without its words: the
+// forge's side may be gone by the time this is asked again, so "nothing was changed" would not hold.
+type stays string
+
+func (s stays) Error() string { return string(s) }
+
+func (stays) Is(target error) bool { return target == attach.ErrRefused }
+
+// Removable refuses, unless the branch of the connection holds commit, Reel made it and nothing has
+// moved the branch since, and no checkout stands on that branch.
+func Removable(ctx context.Context, root, commit string) error {
+	if !fullHash.MatchString(commit) {
+		return stays("the commit of the branch " + attach.AttachBranch + " is not named by its full hash. Look at the folder again")
+	}
+	a := &asking{ctx: ctx, root: root}
+	held, made := a.commit(attachRef), a.madeByReel(commit)
+	// A commit made again can look like Reel's in all it holds. The branch's history here cannot: making
+	// it writes one entry, and any later move, rename or making anew adds or changes one.
+	var history string
+	if held == commit {
+		history = a.text("log", "-g", "--format=%H%x09%gs", attachRef, "--")
+	}
+	// The main folder's HEAD is asked by itself: the list of checkouts does not know it here.
+	head, others := a.text("symbolic-ref", "-q", "HEAD"), a.text("worktree", "list", "--porcelain", "-z")
+	switch {
+	case a.failed != nil:
+		return a.failed
+	case held == "":
+		return stays("the branch " + attach.AttachBranch + " is not in this folder any more. Look at the folder again")
+	case held != commit:
+		return stays("the branch " + attach.AttachBranch + " holds another commit than the one Reel made, so it is left. " +
+			"Keep it under another name with `git branch -m " + attach.AttachBranch + " reel-attach-kept`, then look again")
+	case made && history == "":
+		return stays("Reel cannot show that the commit on " + attach.AttachBranch + " is as it made it, since this folder keeps no history of the branch, so the branch is left. " +
+			"Where nothing on it is wanted, remove it with `git branch -D " + attach.AttachBranch + "`")
+	case !made || history != commit+"\t"+connectSubject && history != commit+"\t"+beginSubject:
+		return stays("the commit on " + attach.AttachBranch + " is not as Reel made it, so the branch is left. " +
+			"Where nothing on it is wanted, remove it with `git branch -D " + attach.AttachBranch + "`")
+	case head == attachRef || slices.Contains(strings.Split(others, "\x00"), "branch "+attachRef):
+		return stays("the branch " + attach.AttachBranch + " is checked out. Check out another branch there, then take it back")
+	}
+	return nil
+}
+
+// madeByReel says whether a commit is as Reel makes one: it adds the record to its one parent, its
+// whole message is one of the two, and its author and committer are the same in name, address and time.
+// git commit-tree writes both at once; an amend or a rebase writes the second anew.
+func (a *asking) madeByReel(commit string) bool {
+	if a.commit(commit) != commit {
+		return false
+	}
+	head, message, _ := strings.Cut(a.text("cat-file", "commit", commit), "\n\n")
+	lines := strings.Split(head, "\n")
+	if len(lines) != 4 {
+		return false
+	}
+	parent, one := strings.CutPrefix(lines[1], "parent ")
+	author, by := strings.CutPrefix(lines[2], "author ")
+	committer, too := strings.CutPrefix(lines[3], "committer ")
+	message = strings.TrimSpace(message)
+	return one && by && too && author == committer && (message == connectSubject || message == beginSubject) &&
+		a.has(commit, attach.RecordPath) && !a.has(parent, attach.RecordPath)
+}
+
+// Remove removes the branch of the connection while it holds the commit. One that is gone is done.
+func Remove(ctx context.Context, root, commit string) error {
+	a := &asking{ctx: ctx, root: root}
+	if a.commit(attachRef) == "" {
+		return a.failed
+	}
+	if err := Removable(ctx, root, commit); err != nil {
+		return err
+	}
+	return removeAt(ctx, root, commit)
+}
+
+// removeAt deletes the branch on the condition that it still holds the commit: git checks and deletes
+// under one lock, so a commit put there since the look is not lost.
+func removeAt(ctx context.Context, root, commit string) error {
+	_, err := git(ctx, root, nil, "update-ref", "--no-deref", "-d", attachRef, commit)
+	return err
 }
 
 // asking reads a repository and keeps the first thing git could not answer.
@@ -123,11 +224,20 @@ func (a *asking) ours(b *attach.Branch, commit string) {
 // shownPlan is the commit the page shows and makes: the command's, or for a folder that never had Jig the
 // one that begins it, with the files of the commit it stands on.
 func shownPlan(ctx context.Context, root string) (Move, commitTree, error) {
+	if _, err := Head(ctx, root); errors.Is(err, nodes.ErrNotFound) {
+		switch empty, err := Empty(ctx, root); {
+		case err != nil:
+			return Move{}, commitTree{}, err
+		case empty:
+			return Move{}, commitTree{}, attach.NoCommit(root)
+		}
+		return Move{}, commitTree{}, notMoved("%s stands on a branch with no commit. Check out a branch that has one, then look again", root)
+	}
 	m, err := PlanAttach(ctx, root)
 	if !errors.Is(err, attach.ErrNoJig) {
 		return m, commitTree{}, err
 	}
-	m, tree, err := opened(ctx, root, attach.AttachBranch, "Run the project with Reel")
+	m, tree, err := opened(ctx, root, attach.AttachBranch, beginSubject)
 	if err != nil {
 		return Move{}, tree, err
 	}
@@ -140,9 +250,6 @@ func shownPlan(ctx context.Context, root string) (Move, commitTree, error) {
 // Propose works out the connection of the project and all a person is shown of it. It writes nothing.
 func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 	var none attach.Proposal
-	if _, err := Head(ctx, root); errors.Is(err, nodes.ErrNotFound) {
-		return none, notMoved("%s has no commit yet: make the first one with `git commit`, then look again", root)
-	}
 	m, tree, err := shownPlan(ctx, root)
 	if err != nil {
 		return none, err

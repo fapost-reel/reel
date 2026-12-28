@@ -6,6 +6,7 @@ import { web, type Look, type Request, type Sent } from '../connect'
 import { forgeWords } from '../forge'
 import ChooseAccount from './ChooseAccount.vue'
 import Command from './Command.vue'
+import ConnectTakeBack from './ConnectTakeBack.vue'
 import Icon from './Icon.vue'
 
 /**
@@ -13,7 +14,7 @@ import Icon from './Icon.vue'
  * the way out where it cannot.
  */
 const props = defineProps<{ look: Look; adding: boolean; refusal: string }>()
-const emit = defineEmits<{ again: []; add: [] }>()
+const emit = defineEmits<{ again: []; add: []; taken: [] }>()
 
 const forge = computed(() => forgeWords(props.look.forge ?? undefined))
 const state = computed(() => props.look.state)
@@ -40,14 +41,21 @@ async function askForge() {
         asking.value = false
     }
 }
+// Asked where nothing can be sent from here too: an open request is said, whatever bars another.
 onMounted(() => {
-    // Where nothing can be sent from here, the reason is said already.
-    if (waiting.value && !props.look.barred) void askForge()
+    if (waiting.value) void askForge()
 })
 
 const link = computed(() => opened.value || (request.value?.pull === 'open' ? web(request.value.url) : ''))
 const closed = computed(() => !opened.value && request.value?.pull === 'closed')
 const merged = computed(() => !opened.value && request.value?.pull === 'merged')
+/** Whether the forge said what it holds of the branch: where it did not, a request may be open there. */
+const heard = computed(() => !!request.value && ['none', 'ours'].includes(request.value.remote) && ['none', 'open', 'closed', 'merged', 'unattributed'].includes(request.value.pull))
+/** What of the forge's stays beside the branch where the folder is added as it is. */
+const staying = computed(() => {
+    if (link.value) return `, and so does its open ${forge.value.request}`
+    return asking.value || !request.value || heard.value ? '' : `, and so does its ${forge.value.request} if one is open`
+})
 const canOpen = computed(() => waiting.value && !props.look.barred && !link.value && !closed.value && !merged.value)
 const held = computed(() => (props.look.unpushed.length ? `Push ${on.value} first: the commits below would go out with the branch.` : ''))
 
@@ -80,6 +88,8 @@ function choose(login: string) {
     })
 }
 
+const takingBack = ref(false)
+
 const forgetting = ref(false)
 async function forget() {
     forgetting.value = true
@@ -102,7 +112,7 @@ async function forget() {
                 <h2>{{ look.name }} is ready to be merged</h2>
                 <p>One commit, <code>{{ look.branch?.commit.slice(0, 7) }}</code>, is on the branch <code>reel/attach</code>. Your folder is as it was. It joins your projects once <code>{{ on }}</code> has this commit and you add it.</p>
                 <p class="c2">Files in the commit: {{ look.branch?.files }}.</p>
-                <p v-if="state === 'behind'"><b><code>{{ on }}</code> moved on since the commit was made.</b> If the merge conflicts, remove the branch and connect again.</p>
+                <p v-if="state === 'behind'"><b><code>{{ on }}</code> moved on since the commit was made.</b> If the merge conflicts, take the connection back, then connect again.</p>
             </template>
             <template v-else-if="state === 'old'">
                 <h2>{{ look.name }}: an earlier connection is in the way</h2>
@@ -135,8 +145,7 @@ async function forget() {
                 <div class="cn-ask">
                     <p>Without a {{ forge.request }}, in the folder of the project:</p>
                     <Command :text="state === 'behind' ? 'git merge reel/attach' : 'git merge --ff-only reel/attach'" />
-                    <p v-if="look.noted" class="c2">“Forget it” takes the folder off Reel’s list and leaves the branch. To remove that too:</p>
-                    <Command v-if="look.noted" text="git branch -D reel/attach" />
+                    <p v-if="look.noted" class="c2">“Forget it” takes the folder off Reel’s list and leaves the branch. “Take it back” removes it too.</p>
                 </div>
             </section>
             <section v-if="look.unpushed.length" aria-label="Not pushed">
@@ -154,19 +163,16 @@ async function forget() {
                 <p v-if="asking" class="c2" role="status">Asking what the forge holds</p>
                 <p v-else-if="sending" class="c2" role="status">Opening the {{ forge.request }}</p>
                 <p v-else-if="link" role="status">The {{ forge.request }} is open. Your team merges it, Reel never does.</p>
-                <template v-else-if="closed">
-                    <p>The {{ forge.request }} was closed without a merge. To connect again, remove the branch here and on the server:</p>
-                    <Command text="git branch -D reel/attach" />
-                    <Command text="git push origin --delete reel/attach" />
-                </template>
+                <p v-else-if="closed">The {{ forge.request }} was closed without a merge. To connect again, take the connection back, then connect.</p>
                 <template v-else-if="merged">
                     <p>The {{ forge.request }} is merged. Bring <code>{{ on }}</code> up to date, then look again:</p>
                     <Command text="git pull" />
                 </template>
                 <p v-else-if="look.barred">{{ look.barred }}</p>
                 <p v-else class="c2">{{ held || `Reel sends the branch and opens the ${forge.request}. Your team merges it, Reel never does.` }}</p>
-                <p v-if="request?.error" class="tone-fail" role="alert">{{ request.error }}</p>
+                <p v-if="request?.error && !look.barred" class="tone-fail" role="alert">{{ request.error }}</p>
                 <p v-else-if="canOpen && request?.pull === 'unknown'" class="c2">The forge did not say whether there is a {{ forge.request }} already.</p>
+                <p v-if="look.add" class="c2">“Add without changing it” adds the folder as it is now. The branch reel/attach stays{{ staying }}.</p>
             </template>
             <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
             <p v-if="account.refusal.value" class="tone-fail" role="alert">{{ account.refusal.value }}</p>
@@ -177,9 +183,10 @@ async function forget() {
             </template>
         </div>
         <div class="actions">
-            <button v-if="look.add && state !== 'connected' && !waiting" type="button" class="btn" :disabled="adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add without changing it' }}</button>
+            <button v-if="look.add && state !== 'connected'" type="button" class="btn" :disabled="adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add without changing it' }}</button>
             <button v-if="waiting && failed" type="button" class="btn" @click="emit('again')">Look again</button>
             <button v-if="look.noted" type="button" class="btn" :disabled="forgetting || sending" @click="forget">{{ forgetting ? 'Forgetting' : 'Forget it' }}</button>
+            <button v-if="waiting" type="button" class="btn" :disabled="sending" @click="takingBack = true">Take it back</button>
             <button v-if="canOpen" type="button" class="btn primary" :disabled="sending || asking || !!held" @click="send()">{{ sending ? 'Opening' : 'Open a ' + forge.request }}</button>
             <a v-else-if="link" class="btn primary" :href="link" target="_blank" rel="noopener">See the {{ forge.request }}</a>
             <button v-else-if="state === 'connected' && look.add" type="button" class="btn primary" :disabled="adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add to my projects' }}</button>
@@ -187,4 +194,5 @@ async function forget() {
             <button v-else type="button" class="btn primary" @click="emit('again')">Look again</button>
         </div>
     </div>
+    <ConnectTakeBack v-if="takingBack" :look="look" @close="takingBack = false" @taken="emit('taken')" />
 </template>

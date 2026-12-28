@@ -46,6 +46,16 @@ func (f *folder) Commit(ctx context.Context, root string, a attach.Answer) (stri
 	return git.CommitShown(ctx, root, a)
 }
 
+func (f *folder) Empty(ctx context.Context, root string) (bool, error) { return git.Empty(ctx, root) }
+
+func (f *folder) Removable(ctx context.Context, root, commit string) error {
+	return git.Removable(ctx, root, commit)
+}
+
+func (f *folder) Remove(ctx context.Context, root, commit string) error {
+	return git.Remove(ctx, root, commit)
+}
+
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)

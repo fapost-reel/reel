@@ -40,7 +40,7 @@ func notMoved(format string, args ...any) error {
 
 // PlanAttach works out the commit that attaches Reel to the project whose main folder is root.
 func PlanAttach(ctx context.Context, root string) (Move, error) {
-	m, tree, err := opened(ctx, root, attach.AttachBranch, "Run the project with Reel in place of Jig")
+	m, tree, err := opened(ctx, root, attach.AttachBranch, connectSubject)
 	if err != nil {
 		return Move{}, err
 	}

@@ -39,7 +39,7 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
   proposed for it (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted). All else is read from git
   and the forge each time. The folder becomes a project only when a person adds it after the merge, and takes the account along. Until then it
   stands under "Being connected", and "Forget it" takes the row away and leaves the branch.
-- **"Add without changing it"** stays for every folder that could be added before. For a folder with Jig it is an exception to "Jig and Reel
+- **"Add without changing it"** stays for every folder that could be added before, but one without a commit (adr-20261228-a-connection-is-taken-back-by-one-press). For a folder with Jig it is an exception to "Jig and Reel
   never run on one project at the same time" (adr-20261221-reel-is-a-separate-successor-of-jig), and it ends with the
   task `the-cutover`.
 
@@ -53,6 +53,7 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
 ## Consequences
 
 - A folder without Jig is connected as adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted says.
-- After a closed pull request the branch has to be removed here and on the forge before connecting again: Reel deletes neither.
+- After a closed pull request the branch has to be removed here and on the forge before connecting again: Reel deletes neither,
+  but by the press of adr-20261228-a-connection-is-taken-back-by-one-press.
 - An older build refuses the records once migration `0024_connections` ran.
 - The list of folders being connected starts git for each, so it is read when the page opens or gets the focus, and never by the live refresh.

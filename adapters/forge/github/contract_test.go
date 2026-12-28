@@ -23,6 +23,8 @@ type standing struct {
 	onMerge string
 	// checksOf is the branch whose workflow run the checks are of, "" for another app's.
 	checksOf string
+	// unheeded has the next closing answered as done and not made.
+	unheeded bool
 }
 
 func (s *standing) add(branch, from string, open bool, sha string) object {
@@ -97,6 +99,10 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				found = append(found, p)
 			}
 		}
+		if page, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil {
+			size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+			found = found[min((page-1)*size, len(found)):min(page*size, len(found))]
+		}
 		reply(200, append([]object{}, found...))
 	case strings.HasSuffix(path, "/merge"):
 		s.merges++
@@ -125,6 +131,18 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			listed = append(listed, object{"sha": sha})
 		}
 		reply(200, listed)
+	case strings.HasPrefix(path, "/pulls/") && r.Method == http.MethodPatch:
+		n, _ := strconv.Atoi(strings.TrimPrefix(path, "/pulls/"))
+		var body object
+		json.NewDecoder(r.Body).Decode(&body)
+		if n < 1 || n > len(s.pulls) || body["state"] != "closed" {
+			reply(422, object{})
+			return
+		}
+		if !s.unheeded {
+			s.pulls[n-1]["state"] = "closed"
+		}
+		reply(200, s.pulls[n-1])
 	case strings.HasPrefix(path, "/pulls/"):
 		n, _ := strconv.Atoi(strings.TrimPrefix(path, "/pulls/"))
 		if n < 1 || n > len(s.pulls) {
@@ -174,6 +192,13 @@ func TestContract(t *testing.T) {
 				}
 				do(func() { s.add(branch, from, open, head) })
 			},
+			Into: func(branch, base string, fork bool) {
+				from := "owner/name"
+				if fork {
+					from = "stranger/name"
+				}
+				do(func() { s.add(branch, from, true, head)["base"] = object{"ref": base} })
+			},
 			Opened:   func() (n int) { do(func() { n = s.opened }); return },
 			Merges:   func() (n int) { do(func() { n = s.merges }); return },
 			Lose:     func() { do(func() { s.lose = true }) },
@@ -196,6 +221,7 @@ func TestContract(t *testing.T) {
 			Close:       func() { do(func() { s.pulls[0]["state"] = "closed" }) },
 			Move:        func(sha string) { do(func() { s.pulls[0]["head"].(object)["sha"] = sha }) },
 			MoveOnMerge: func(sha string) { do(func() { s.onMerge = sha }) },
+			Unheeded:    func() { do(func() { s.unheeded = true }) },
 		}
 		return stand
 	})

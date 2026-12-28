@@ -205,6 +205,10 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		tool, _, _ := strings.Cut(w.SignIn, " ")
 		out.Forge = &words{w.Service, w.Request, tool}
 	}
+	// Nothing to add in a repository that has no commit.
+	if errors.Is(seen.Why, attach.ErrNoCommit) {
+		out.Add = false
+	}
 	switch {
 	case seen.Why != nil:
 		out.Error = plain(seen.Why)
@@ -344,6 +348,9 @@ type form struct {
 	Account string `json:"account"`
 	// Commit is the one the page showed on the branch.
 	Commit string `json:"commit"`
+	// Sent and Pull are what was shown of the forge to the one who takes the connection back.
+	Sent bool   `json:"sent"`
+	Pull string `json:"pull"`
 	// Yes are the IDs of the questions that were answered.
 	Yes []string `json:"yes"`
 	// Decisions are on the proposed documents.
@@ -412,23 +419,54 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	return web.JSON(sent{URL: pr.URL, Number: pr.Number})
 }
 
+// TakeBack gives up the connection of the folder.
+func (h *Handler) TakeBack(r *web.Request) *web.Response {
+	in, err := r.Bind[form]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	ctx, cancel := context.WithTimeout(r, sendWithin)
+	defer cancel()
+	err = h.Acts.TakeBack(ctx, h.Home, in.Path, in.Account, forge.Taken{Commit: in.Commit, Sent: in.Sent, Pull: in.Pull})
+	var choose *runs.ChooseAccount
+	switch {
+	case errors.As(err, &choose) && len(choose.Logins) > 0:
+		return web.JSON(sent{Accounts: choose.Logins, Service: choose.Service})
+	case err != nil:
+		h.Log.Info("a connection was not taken back", "error", plain(err))
+		return web.JSON(sent{Error: plain(err)})
+	}
+	return web.JSON(sent{})
+}
+
 type request struct {
 	Error string `json:"error"`
 	// Remote is what the forge holds of the branch, Pull what it has of its pull request.
 	Remote string `json:"remote"`
 	Pull   string `json:"pull"`
 	URL    string `json:"url"`
+	// NoOrigin says that there is no forge to hold anything.
+	NoOrigin bool `json:"noOrigin"`
+	// Accounts are the logins to choose from, of the service they are of.
+	Accounts []string `json:"accounts"`
+	Service  string   `json:"service"`
 }
 
 // Request answers with what the forge holds of the folder's branch.
 func (h *Handler) Request(r *web.Request) *web.Response {
 	ctx, cancel := context.WithTimeout(r, lookWithin)
 	defer cancel()
-	got, err := h.Acts.ConnectionRequest(ctx, h.Home, r.URL.Query().Get("path"), "")
-	if err != nil {
-		return web.JSON(request{Error: plain(err)})
+	query := r.URL.Query()
+	got, err := h.Acts.ConnectionRequest(ctx, h.Home, query.Get("path"), query.Get("account"))
+	out := request{Remote: string(got.Remote), Pull: string(got.Pull), URL: got.PullRequest.URL, NoOrigin: got.NoOrigin}
+	var choose *runs.ChooseAccount
+	switch {
+	case errors.As(err, &choose) && len(choose.Logins) > 0:
+		out.Accounts, out.Service = choose.Logins, choose.Service
+	case err != nil:
+		out.Error = plain(err)
 	}
-	return web.JSON(request{Remote: string(got.Remote), Pull: string(got.Pull), URL: got.PullRequest.URL})
+	return web.JSON(out)
 }
 
 // Forget takes the folder off the list of those being connected.

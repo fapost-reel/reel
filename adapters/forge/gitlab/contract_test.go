@@ -51,6 +51,13 @@ func TestContract(t *testing.T) {
 				}
 				do(func() { s.Add(branch, "main", state, head, from) })
 			},
+			Into: func(branch, base string, fork bool) {
+				from := gitlabtest.ProjectID
+				if fork {
+					from++
+				}
+				do(func() { s.Add(branch, base, "opened", head, from) })
+			},
 			Opened:   func() (n int) { do(func() { n = s.Opened }); return },
 			Merges:   func() (n int) { do(func() { n = s.MergeCalls }); return },
 			Lose:     func() { do(func() { s.Lose = true }) },
@@ -66,6 +73,7 @@ func TestContract(t *testing.T) {
 				Close:       func() { do(func() { s.Merges[0].State = "closed" }) },
 				Move:        func(sha string) { do(func() { s.Push(1, sha) }) },
 				MoveOnMerge: func(sha string) { do(func() { s.OnMerge = sha }) },
+				Unheeded:    func() { do(func() { s.Unheeded = true }) },
 				Underway:    func() { do(func() { s.Underway = true }) },
 			},
 		}

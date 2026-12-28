@@ -824,3 +824,82 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 	}
 	return refused(r, account, http.MethodPut, res)
 }
+
+// Close closes an open pull request whose last commit is commit, without a merge.
+func (f *Forge) Close(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	if !fullHash.MatchString(commit) {
+		return failed(executors.Configuration, "the commit of the pull request to close is not a full hash")
+	}
+	ctx, done, err := f.once(ctx, account)
+	if err != nil {
+		return err
+	}
+	defer done()
+	p, err := f.pullRequest(ctx, r, account, number)
+	switch {
+	case err != nil:
+		return err
+	case p.Merged:
+		return notMerged("the pull request is merged already")
+	case p.State == "closed":
+		return nil
+	case p.Head.SHA != commit:
+		return notMerged("the branch holds another commit, " + p.Head.SHA)
+	}
+	res, err := f.ask(ctx, r, account, http.MethodPatch, "/pulls/"+strconv.Itoa(number), map[string]string{"state": "closed"})
+	if err != nil {
+		return err
+	}
+	if res.status >= 300 {
+		return refused(r, account, http.MethodPatch, res)
+	}
+	var now struct {
+		State string `json:"state"`
+	}
+	if res.status != http.StatusOK || json.Unmarshal(res.content, &now) != nil || now.State != "closed" {
+		return failed(executors.Unknown, "GitHub did not say that the pull request is closed", forge.ErrUnknown)
+	}
+	return nil
+}
+
+// Touching returns the open pull requests from the branch of this repository and into it, from
+// whatever repository.
+func (f *Forge) Touching(ctx context.Context, r forge.Repository, account, branch string) ([]forge.PullRequest, error) {
+	ctx, done, err := f.once(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	var all []forge.PullRequest
+	seen := map[int]bool{}
+	for _, side := range []url.Values{{"head": {r.Owner + ":" + branch}}, {"base": {branch}}} {
+		side.Set("state", "open")
+		side.Set("per_page", strconv.Itoa(pageSize))
+		for page := 1; ; page++ {
+			side.Set("page", strconv.Itoa(page))
+			var found []pull
+			if err := f.get(ctx, r, account, "/pulls?"+side.Encode(), &found); err != nil {
+				return nil, err
+			}
+			for _, p := range found {
+				// GitHub passes over a filter it cannot read and lists everything.
+				from := p.Head.Ref == branch && strings.EqualFold(p.Head.Repo.FullName, r.Owner+"/"+r.Name)
+				if !from && p.Base.Ref != branch || seen[p.Number] {
+					continue
+				}
+				pr, err := p.checked()
+				if err != nil {
+					return nil, failed(executors.Validation, "GitHub named a pull request: "+err.Error())
+				}
+				seen[p.Number], all = true, append(all, pr)
+			}
+			if len(found) < pageSize {
+				break
+			}
+			if page == maxPages {
+				return nil, failed(executors.Validation, "the pull requests of the branch cannot all be read: there are too many")
+			}
+		}
+	}
+	return all, nil
+}

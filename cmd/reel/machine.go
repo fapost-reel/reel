@@ -183,10 +183,14 @@ func (s *starter) ConnectionBarred(ctx context.Context, path string) error {
 	return s.leader.ConnectionBarred(ctx, path)
 }
 
-// SendConnection and ConnectionRequest are the leader's, for the page that connects a folder.
+// SendConnection, TakeBackConnection and ConnectionRequest are the leader's, for the page that connects a folder.
 func (s *starter) SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error) {
 	sent, err := s.leader.SendConnection(ctx, path, account, commit)
 	return sent, choosing(err)
+}
+
+func (s *starter) TakeBackConnection(ctx context.Context, path, account string, taken forge.Taken) error {
+	return choosing(s.leader.TakeBackConnection(ctx, path, account, taken))
 }
 
 func (s *starter) ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error) {
