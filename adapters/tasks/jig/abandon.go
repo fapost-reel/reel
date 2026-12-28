@@ -14,7 +14,7 @@ import (
 // under the claim of Jig's revision. It does not do what Jig does beside them for a task of a
 // specification, its roadmap, and refuses that one. The task's folder stays.
 func (a Tasks) Abandon(root, id, reason string) error {
-	day := a.Now().Format(time.DateOnly)
+	day := a.now().Format(time.DateOnly)
 	refuse, err := a.givable(root, id)
 	if err != nil {
 		return err

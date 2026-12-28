@@ -51,6 +51,63 @@ func jigsProject(t *testing.T) string {
 	return root
 }
 
+// openInUse are the tasks of projectInUse that are open, in the order of their ids.
+var openInUse = []string{"ended", "lapsed", "parked", "paused", "taken"}
+
+// projectInUse is a project Jig was at work in: queued tasks that sessions hold or held, a paused one, one parked on the
+// staging flow, and two worktrees, the folder of one already deleted.
+func projectInUse(t *testing.T) string {
+	t.Helper()
+	root := jigsProject(t)
+	put(t, filepath.Join(root, ".ai/config.yaml"), "git.flow: staging\ngit.staging_branch: dev\n")
+	commitIn(t, root, "the staging flow")
+	gitOut(t, root, nil, "update-ref", "refs/remotes/origin/main", "HEAD")
+	trees := t.TempDir()
+	for _, name := range []string{"stays", "gone"} {
+		gitOut(t, root, nil, "worktree", "add", "-q", "-b", "task/"+name, filepath.Join(trees, name))
+	}
+	if err := os.RemoveAll(filepath.Join(trees, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	tasks := jig.Tasks{Now: time.Now}
+	for _, id := range openInUse {
+		made := nodes.NewTask{ID: id, Title: id, Goal: "A goal.", Class: process.T1}
+		if err := errors.Join(tasks.Create(root, made), tasks.Enqueue(root, id, 2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := "checkout: " + root + "\nsince: 2026-10-30T15:09:12Z\n"
+	for id, more := range map[string]string{"taken": "", "ended": "ended: 2026-10-30T16:00:00Z\n", "lapsed": ""} {
+		put(t, filepath.Join(root, ".ai/runtime/taken", id, "s1"), record+more)
+	}
+	old := time.Now().Add(-13 * time.Hour)
+	if err := os.Chtimes(filepath.Join(root, ".ai/runtime/taken/lapsed/s1"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	amend := func(id, was, now string) {
+		t.Helper()
+		at := filepath.Join(root, ".ai/workspace/tasks", id, "state")
+		content, err := os.ReadFile(at)
+		if err != nil || !strings.Contains(string(content), was) {
+			t.Fatalf("%s: %v\n%s", id, err, content)
+		}
+		put(t, at, strings.Replace(string(content), was, now, 1))
+	}
+	amend("paused", "status: active\n", "status: active\npaused: true\n")
+	amend("parked", "status: active\n", "status: ready\nbranch: task/parked\npr_url: https://example.invalid/1\n")
+	put(t, filepath.Join(root, ".ai/runtime/forge-cache"), "task/parked\tdev\tmerged\t-\t1\t-\thttps://example.invalid/1\n")
+	return root
+}
+
+// A task a session of Jig holds does not keep the command from showing its plan.
+func TestAttachShowsItsPlanOfAProjectInUse(t *testing.T) {
+	t.Parallel()
+	said, err := move(t, projectInUse(t), t.TempDir(), "n\n", false)
+	if !errors.Is(err, errNo) || !strings.Contains(said, "  "+strings.Join(openInUse, "\n  ")+"\n") {
+		t.Errorf("%v\n%s", err, said)
+	}
+}
+
 func commitIn(t *testing.T, root, message string) {
 	t.Helper()
 	gitOut(t, root, nil, "add", "-A")

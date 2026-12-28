@@ -178,7 +178,7 @@ func (a Tasks) ChangeQueue(root string, c nodes.QueueChange) error {
 		case "remove":
 			return q.Remove(ref)
 		case "request":
-			return q.Ask(ref, "pause", a.Now().UTC().Format("2006-01-02T15:04:05Z"), reason)
+			return q.Ask(ref, "pause", a.now().UTC().Format("2006-01-02T15:04:05Z"), reason)
 		}
 		return q.Cancel(ref, "pause")
 	})

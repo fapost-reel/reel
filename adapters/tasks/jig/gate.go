@@ -134,7 +134,7 @@ func (a Tasks) setGateState(path, expected string, keys [][2]string) error {
 	if digest(b) != expected {
 		return fmt.Errorf("%w: %s", nodes.ErrFileChanged, path)
 	}
-	for _, k := range append(keys, [2]string{"updated_at", a.Now().Format(time.DateOnly)}) {
+	for _, k := range append(keys, [2]string{"updated_at", a.now().Format(time.DateOnly)}) {
 		if err := state.Set(k[0], k[1]); err != nil {
 			return err
 		}
