@@ -6,15 +6,13 @@
 .sought summary { min-height: 28px; font-weight: 600; cursor: pointer; }
 .sought-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px) 64px; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .sought-since { text-align: right; font-variant-numeric: tabular-nums; }
-.pulls > li + li { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pulls > li + li { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .reviews .pull { padding: 0; }
 .pull-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; overflow-wrap: anywhere; }
 .pull-head .copy-id { margin-left: -8px; }
 .pull-wait { display: flex; align-items: center; gap: 6px; }
 .reviews .board { padding: 0; }
 .reviews .board-column > h3 { padding: 8px 12px; overflow-wrap: anywhere; }
-.reviews .board-card { font-size: 12.5px; }
-.reviews .board-card > b { font-size: 14px; }
 .board-ask { display: flex; gap: 6px; }
 .board-ask > .icon { flex: none; margin-top: 2px; }
 @media (max-width: 719px) {

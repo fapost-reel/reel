@@ -459,8 +459,10 @@ const copied = "/data/bases/app"
 type bases struct {
 	mu     sync.Mutex
 	commit string
-	err    error
-	asked  int
+	// fetched is the tip Reel's copy holds, "" for no copy.
+	fetched string
+	err     error
+	asked   int
 	// slow holds a fetch of the project at this root until the daemon stops.
 	slow string
 	// during is what happens while the forge is asked.
@@ -511,6 +513,12 @@ func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {
 		return "", err
 	}
 	return commit, nil
+}
+
+func (b *bases) Fetched(context.Context, string) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.fetched, nil
 }
 
 func (b *bases) Mend(context.Context, string, string) (bool, error) {

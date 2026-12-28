@@ -9,7 +9,7 @@ paths:
   - "adapters/project/**"
   - domain/lead/language.go
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # The process file and the stage instructions
 
@@ -78,7 +78,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   stops no run and changes no version of a route, and it is read apart, from the default branch. A fault of YAML in it, a key written twice included, stops the runs as anywhere in the file, and
   the likeliest one does not: `{issueId: {issue}}` without quotes is told by the settings. `moves.stages` names only stages with a `signal`.
 - The section `channel` is taken out and read apart in the same way (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes): the channel by its id, since
-  a name changes, and a text for `opened`, `fixed` and `merged`, each of which may be left out. In a text stand `{title}` and `{url}` and no other word in
+  a name changes, and a text for `opened`, `fixed` and `merged`, each of which may be left out, though not all three, and `fixed` needs `opened`, in whose
+  thread it answers. In a text stand `{title}` and `{url}` and no other word in
   braces. A fault of it is shown under the runs that had something to say.
 - The gate stands in no process file: Reel puts it before the first stage of a T3 or T4 route that writes a change. A route of
   such a class with no design before that still builds, so that it does not take the other routes with it, and is refused at every start.

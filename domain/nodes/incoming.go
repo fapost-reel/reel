@@ -25,6 +25,18 @@ func IncomingOf(tx Tx) ([]external.KeptIncoming, error) {
 	return known, err
 }
 
+// IncomingToAsk are those and what is left of the disconnected projects: a request that only a message told of is found
+// by no search again, so whoever is connected to its repository takes it over.
+func IncomingToAsk(tx Tx) ([]external.KeptIncoming, error) {
+	known, gone, err := incoming(tx)
+	for _, left := range gone {
+		if left.Mention != nil && left.State != external.Done && !slices.ContainsFunc(known, func(k external.KeptIncoming) bool { return k.Same(left.Incoming) }) {
+			known = append(known, left)
+		}
+	}
+	return known, err
+}
+
 // incoming are the requests of the connected projects and those of the disconnected ones.
 func incoming(tx Tx) (known, gone []external.KeptIncoming, err error) {
 	projects, err := tx.Projects()
@@ -66,8 +78,8 @@ func IncomingAt(tx Tx, project string, seq int64) (in external.Incoming, err err
 }
 
 // RecordIncoming keeps how a request stands, where that is another turn or the person reviewed since. It keeps none
-// that is over when it is first seen, and lets no state go for one that could not be read. A disconnected project
-// takes nothing.
+// that is over when it is first seen, unless a disconnected project knows it as one that is not: it would be asked about
+// for good. It lets no state go for one that could not be read. A disconnected project takes nothing.
 func (e *Engine) RecordIncoming(ctx context.Context, project string, in external.Incoming) error {
 	in.Title, in.Author, in.Unread = notices.OneLine(in.Title, ""), notices.OneLine(in.Author, ""), notices.OneLine(in.Unread, "")
 	return e.write(ctx, journal.Reel, func(c *change) error {
@@ -83,7 +95,9 @@ func (e *Engine) RecordIncoming(ctx context.Context, project string, in external
 		}
 		was := slices.IndexFunc(known, func(k external.KeptIncoming) bool { return k.Same(in) })
 		switch {
-		case was < 0 && in.State == external.Done, was >= 0 && stands(known[was]):
+		case was >= 0 && stands(known[was]):
+			return nil
+		case was < 0 && in.State == external.Done && !slices.ContainsFunc(gone, func(k external.KeptIncoming) bool { return k.Same(in) && k.State != external.Done }):
 			return nil
 		case was >= 0 && in.State == "" && known[was].State != "" && (in.Reviewed.IsZero() || in.Reviewed.Equal(known[was].Reviewed)):
 			return nil
@@ -208,6 +222,21 @@ func (e *Engine) IncomingRead(ctx context.Context, project string, s external.In
 func (e *Engine) IncomingUnread(ctx context.Context, project string, s external.IncomingSource) error {
 	s.Why = notices.OneLine(s.Why, "")
 	return e.noteSource(ctx, project, external.IncomingUnread, s)
+}
+
+// IncomingLeft ends the silence of a source that nobody looks at any more.
+func (e *Engine) IncomingLeft(ctx context.Context, project, kind string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		was, err := sourceOf(c, project, kind)
+		if err != nil || was.Unread.IsZero() {
+			return err
+		}
+		reason, err := external.IncomingSource{Kind: kind, Name: was.Name}.Reason()
+		if err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: project}, external.IncomingRead, reason)
+	})
 }
 
 func (e *Engine) noteSource(ctx context.Context, project, kind string, s external.IncomingSource) error {

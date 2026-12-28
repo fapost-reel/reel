@@ -16,7 +16,7 @@ paths:
   - domain/nodes/channel.go
   - domain/nodes/incoming.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # How the daemon carries a run
 
@@ -167,7 +167,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   same function as a run's (`judge`), and right before the merge the default branch is read anew: when it no longer holds what the
   person saw, the pull request stays open (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does).
 - "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
-  one is there: `PullOf`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
+  one is there: `PullOf`, `PullTalks`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
   the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
   new tasks waiting, also while a person is asked about a raise of the version.
@@ -226,7 +226,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   board is counted for it; only words of silence that were said already are read back.
 - A question about a card keeps no run waiting, and a run that goes on or asks about its merge shows both. It is told once; that a board is not read once a day
   for the project, not for each card. The day of silence begins with the first failure, that of reading the default branch included, and goes on over restarts
-  of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day.
+  of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day. A reading ends the count at once, whatever comes of the move after
+  it, and so does a time in which nothing led the card.
 - A column outside the list is anybody's text. It is shown on the page alone, cut to 100 characters: no message and no answer of Reel's tools names a column.
 - Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards.
 
@@ -234,7 +235,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - A loop of its own (`domain/lead/channel.go`) asks the person about what is due, says that a sending cut off by the end of Reel is unknown, looks for it once and
   reads the thread of a request while its pull request is open. Only the press sends, not the loop.
-- What is due is decided in the transaction, from the records alone; the network is asked only then. With no token nobody is asked and nothing is said of it.
+- What is due is decided in the transaction, from the records alone; the network is asked only then. With no token nobody is asked and nothing is said of
+  it. A request that was sent already is the exception: that its thread is read no more is said, also to a person who took the token away themself.
 - The events are written under the newest run that sent the pull request and folded by its address: a second run with the same address asks nothing twice.
 - "Fixed" is due when a commit was pushed after the last review of a person, not of a bot, and that review is newer than the one already asked about.
 - The question about a pull request that is merged or closed is over, except for that about the merge. A message that is being sent keeps a newer moment
@@ -243,8 +245,17 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   message was sent again meanwhile.
 - A look at the channel that fails at the press is `channel.failed` too, though nothing was begun: the reason and the text the person left stay above a reload.
   With no token, or with a locked Keychain, the press is only refused.
-- Nothing is said of a channel where no section is known to be. With the forge silent the branch as it was fetched last tells that: most projects have none.
+- Nothing is said of a channel where no section is known to be: most projects have none. With the forge silent what this Mac holds of the branch tells that, Reel's copy
+  and then the person's clone, since either may be the older one.
 - Failures are counted for each message apart. Counted for the project, single ones of different weeks would add up to "a day of silence".
+- A reason that is said names what it is about: a message, a moment, or with neither the thread. It ends with that, so a reading of the thread takes back its own reason
+  alone. Once the pull request is merged or closed, only those of the word about the merge and of a message that is still looked for stay.
+- Why nobody was asked about an answer is over when none is due any more, since the reviewer looked again, and of any moment when the team took its text out: a
+  `channel.unread` without a reason says so, and is told to nobody. Where it was only too late to ask, the reason stays: it says why nobody was asked.
+- A reading of the thread with nothing new is written only when it is the first, so that the page tells "Not read yet" from "No reply or reaction yet", and when it ends a
+  silence. It says of nobody that they answered.
+- A lost message is not taken for another of the same words. That other counts only in the same channel and where it was sent within six minutes: one of long ago would keep
+  every later one from being found.
 - A failure that may pass is said after a day of silence, as for the board. Where the moment itself would be over by then, it is said on the last look before that:
   else the person would never learn why nobody was asked.
 - The press takes no lock of the page's actions: Slack may take half a minute, and the records let one press through.
@@ -257,6 +268,12 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   failure of one does not stop the other, and one pull request that cannot be read stops none of the rest.
 - A mention waits in memory until its pull request was read, however long the forge is silent. Then it stands in the record: the channel is read seven days back only, and a
   restart would else forget why there is a request.
+- Whether a project names a channel is read from what this Mac holds of its default branch. Only one that does is fetched, every five minutes: else each connected repository
+  would be copied to learn that it has none.
+- A channel that was silent and is looked at no more, since the team took it out of the file or the person took the token away, is silent no longer: `incoming.read` ends that,
+  though nobody read it. Else the page would never say again that nobody waits.
+- What the channel alone told of is asked about by every folder of the repository in use as the same account, also once the folder that recorded it is disconnected: no search
+  finds it again. Nobody is told twice. One that ended meanwhile is recorded as done, or it would be asked about for good.
 - What is new is counted against the last record, not against a list of what was seen: another state, or a later review of the person. So a second round between two looks is
   told, and pushes that cannot be read for a moment tell nothing twice.
 - "The first look at a source" is since the project was connected last, by the source's name: the repository and the account, or the workspace, the channel and the person. Another

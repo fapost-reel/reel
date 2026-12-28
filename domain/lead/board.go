@@ -90,6 +90,8 @@ type boardTurns struct {
 	// next is when a card is due, and seen its last event then.
 	next map[string]time.Time
 	seen map[string]int64
+	// idle are the cards that nothing leads, once the failures before that are forgotten.
+	idle map[string]bool
 }
 
 func (l *Leader) movingCards(ctx context.Context) {
@@ -134,7 +136,7 @@ func (l *Leader) lookAtBoards(ctx context.Context, turns map[string]*boardTurns,
 			continue
 		}
 		if turns[p.ID] == nil {
-			turns[p.ID] = &boardTurns{next: map[string]time.Time{}, seen: map[string]int64{}}
+			turns[p.ID] = &boardTurns{next: map[string]time.Time{}, seen: map[string]int64{}, idle: map[string]bool{}}
 		}
 		if !l.lookAtBoard(ctx, p, closed, turns[p.ID], stuck) {
 			return false
@@ -166,8 +168,19 @@ func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []stri
 	}
 	due := slices.DeleteFunc(cards, func(c nodes.IssueCard) bool {
 		// Without anything that leads the card, a reading says nothing but that the board is there again.
-		idle := c.Want.Column == "" && c.Card.Order == nil && c.Card.Moving == nil && c.Card.Unread == ""
-		return c.Over || idle || c.Last <= turns.seen[c.Issue] && now.Before(turns.next[c.Issue])
+		if c.Over || c.Want.Column == "" && c.Card.Order == nil && c.Card.Moving == nil && c.Card.Unread == "" {
+			// The time in which nobody read it is no silence of the board.
+			if !turns.idle[c.Issue] {
+				if err := l.Engine.Heard(ctx, cardSilence(p, c.Issue)); err == nil {
+					turns.idle[c.Issue] = true
+				} else if ctx.Err() == nil {
+					log.Error("whether a card is read could not be written", "error", err)
+				}
+			}
+			return true
+		}
+		delete(turns.idle, c.Issue)
+		return c.Last <= turns.seen[c.Issue] && now.Before(turns.next[c.Issue])
 	})
 	if len(due) == 0 {
 		return true
@@ -187,17 +200,14 @@ func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []stri
 			return
 		}
 		turns.seen[c.Issue], turns.next[c.Issue] = c.Last, now.Add(watched{shipped: c.LastAt}.every(now))
-		// Another yes begins another count.
-		live, silence := context.WithoutCancel(ctx), fmt.Sprintf("card %s %d %s", p.ID, p.BoardSince, c.Issue)
 		if err == nil {
-			err = l.Engine.Heard(live, silence)
-		} else {
-			log.Debug("a card cannot be read", "error", err)
-			why := string(artifacts.Redact([]byte(err.Error())))
-			var long bool
-			if long, err = l.Engine.Silent(live, silence, readPatience); long {
-				err = l.Engine.CardUnread(live, look(c.Issue), why)
-			}
+			return
+		}
+		log.Debug("a card cannot be read", "error", err)
+		live, why := context.WithoutCancel(ctx), string(artifacts.Redact([]byte(err.Error())))
+		long, err := l.Engine.Silent(live, cardSilence(p, c.Issue), readPatience)
+		if long {
+			err = l.Engine.CardUnread(live, look(c.Issue), why)
 		}
 		if err != nil && !errors.Is(err, nodes.ErrRefused) {
 			log.Error("whether a card is read could not be written", "error", err)
@@ -252,11 +262,20 @@ func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []stri
 	return true
 }
 
+// cardSilence names the count of the failures to read a card. Another yes begins another.
+func cardSilence(p nodes.Project, issue string) string {
+	return fmt.Sprintf("card %s %d %s", p.ID, p.BoardSince, issue)
+}
+
 // followCard reads one card and moves it where the records say, reading it again after each move. Its error
 // is that of a reading, or of the records.
 func (l *Leader) followCard(ctx context.Context, board external.Cards, p nodes.Project, look nodes.CardLook) (err error) {
 	live := context.WithoutCancel(ctx)
 	if look.Column, err = board.Column(ctx, look.Issue); err != nil {
+		return err
+	}
+	// The board answered, whatever comes of a move.
+	if err := l.Engine.Heard(live, cardSilence(p, look.Issue)); err != nil {
 		return err
 	}
 	// After the last of them the next look says where the card came to.

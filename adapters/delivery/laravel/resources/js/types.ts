@@ -841,8 +841,8 @@ export interface QueueItem {
     asks?: boolean
     /** The card of its issue on the team's board asks for the person's word. */
     card?: boolean
-    /** A message to the team about its pull request does. */
-    message?: boolean
+    /** The run whose message to the team about its pull request does, "" for none. */
+    message?: string
     /** It is under way and not in the queue. */
     outside?: boolean
 }

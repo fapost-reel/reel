@@ -3,6 +3,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -65,8 +66,8 @@ type item struct {
 	Asks bool   `json:"asks"`
 	// Card says that the card of its issue on the team's board asks for the person's word.
 	Card bool `json:"card"`
-	// Message says so of a message to the team about its pull request.
-	Message bool `json:"message"`
+	// Message is the newest of its runs with such a question about a message to the team, "" for none.
+	Message string `json:"message"`
 	// Outside says that it is not in the queue.
 	Outside bool `json:"outside"`
 }
@@ -186,9 +187,13 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 			continue
 		}
 		same := func(i item) bool { return i.ID == r.Task && !i.Finished }
+		asks := ""
+		if r.MessageAsks {
+			asks = r.ID
+		}
 		if n := slices.IndexFunc(v.Items, same); n >= 0 {
 			one := &v.Items[n]
-			one.Card, one.Message = one.Card || r.CardAsks, one.Message || r.MessageAsks
+			one.Card, one.Message = one.Card || r.CardAsks, cmp.Or(one.Message, asks)
 			// One that runs again stands where its new run does, and of several that ended the newest speaks.
 			// One called off that still asks speaks only where no other does.
 			if one.Run != "" || one.Started && one.Last != "" || one.Last != "" && !over {
@@ -207,7 +212,7 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 		// A task that runs, or an earlier run of one that runs again.
 		if n := slices.IndexFunc(v.Beside, same); n >= 0 {
 			one := &v.Beside[n]
-			one.Card, one.Message = one.Card || r.CardAsks, one.Message || r.MessageAsks
+			one.Card, one.Message = one.Card || r.CardAsks, cmp.Or(one.Message, asks)
 			if over && calledOff[one.Last] {
 				one.Last, one.Asks, one.Mode = r.ID, r.AsksMerge, r.Mode
 			}
@@ -216,7 +221,7 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 		calledOff[r.ID] = !over
 		v.Beside = append(v.Beside, item{ID: r.Task, Class: r.Class, Level: "-", Priority: "-", Hold: string(nodes.HoldInProgress),
 			Why: stagesOver, Started: true, Mode: r.Mode, Waits: []wait{}, Last: r.ID, Asks: r.AsksMerge, Card: r.CardAsks,
-			Message: r.MessageAsks, Outside: true})
+			Message: asks, Outside: true})
 	}
 	if len(v.Beside) == 0 {
 		return

@@ -62,7 +62,7 @@ var certain = []string{
 // passing are the errors of a reading that go by themselves.
 var passing = []string{"ratelimited", "rate_limited", "accesslimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout", "team_added_to_org"}
 
-const deadToken = "Slack does not take the saved token any more: save a new one on the page This Mac"
+const deadToken = "Slack does not take the token: copy it from your Slack app once more and save it on the page This Mac"
 
 // words are what the errors a person can do something about mean.
 var words = map[string]string{

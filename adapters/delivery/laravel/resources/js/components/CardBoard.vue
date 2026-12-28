@@ -22,13 +22,13 @@ const columns = computed(() => {
     ]
 })
 
-/** The default branch describes another board than the one the person allowed. Then no card is read, and nothing records that. */
-const other = ref(false)
+/** The default branch describes another board than the one the person allowed, or none that can be taken. Then no card is read, and nothing records that. */
+const branch = ref<'other' | 'none' | ''>('')
 onMounted(async () => {
     if (!props.board.allowed) return
     try {
         const got = await ask<{ board: Board | null; error: string }>(props.address + '/settings/board')
-        other.value = !got.error && !got.board?.allowed
+        if (!got.error && !got.board?.allowed) branch.value = got.board?.found && !got.board.problem ? 'other' : 'none'
     } catch {
         // A branch that cannot be read says nothing of its text, and the silence of the board is said at the cards.
     }
@@ -42,9 +42,10 @@ onMounted(async () => {
         <p v-if="!board.allowed" class="c2">Reel follows no board in this project. You allow it in <Link :href="address + '/settings'">Settings</Link>.</p>
         <p v-else-if="board.error" class="c2">{{ board.error }}</p>
         <template v-else>
-            <p v-if="other" class="banner quiet">
+            <p v-if="branch" class="banner quiet">
                 <Icon name="unknown" />
-                <span class="banner-text">The board on the default branch is not the one you allowed, so no card is read until you allow it in <Link :href="address + '/settings'">Settings</Link>.</span>
+                <span v-if="branch === 'none'" class="banner-text">The default branch describes no board that Reel can take, so no card is read. <Link :href="address + '/settings'">Settings</Link> says more.</span>
+                <span v-else class="banner-text">The board on the default branch is not the one you allowed, so no card is read until you allow it in <Link :href="address + '/settings'">Settings</Link>.</span>
             </p>
             <p v-if="!board.cards.length && !board.over" class="c2">No run carries an issue of the board</p>
             <div v-if="board.cards.length" class="board" tabindex="0" role="region" aria-label="Columns of the board">

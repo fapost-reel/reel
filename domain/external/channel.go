@@ -128,7 +128,8 @@ const (
 	MessageFailed  = "channel.failed"
 	// MessageUnknown says that nobody knows whether it arrived.
 	MessageUnknown = "channel.unknown"
-	// ChannelHeard is what the team did under the request, ChannelUnread why the channel cannot be used or read.
+	// ChannelHeard is what the team did under the request. ChannelUnread is why the channel cannot be used or read for
+	// what its record names, or, without a reason, that there is nothing to use it for any more.
 	ChannelHeard  = "channel.heard"
 	ChannelUnread = "channel.unread"
 	// ChannelEvents begins each.
@@ -166,16 +167,18 @@ type Reaction struct {
 	Count int    `json:"count"`
 }
 
-// Heard is what the team did under the request. Replies are those of others, the last at Last.
+// Heard is what the team did under the request. Replies are those of others, the last at Last. More says that the
+// thread was longer than what was read of it: then there are more of them, and Last is not when the last one came.
 type Heard struct {
 	Reactions []Reaction `json:"reactions,omitempty"`
 	Replies   int        `json:"replies,omitempty"`
+	More      bool       `json:"more,omitempty"`
 	Last      time.Time  `json:"last,omitzero"`
 }
 
 // Equal reports whether both say the same.
 func (h Heard) Equal(o Heard) bool {
-	return h.Replies == o.Replies && h.Last.Equal(o.Last) && slices.Equal(h.Reactions, o.Reactions)
+	return h.Replies == o.Replies && h.More == o.More && h.Last.Equal(o.Last) && slices.Equal(h.Reactions, o.Reactions)
 }
 
 // MessageRecord is what such an event holds.
@@ -261,13 +264,35 @@ func (m Message) What() string { return momentWords[m.Moment] + " to #" + m.Plac
 type PullMessages struct {
 	All   []Message
 	Heard Heard
-	// Unread is why the channel cannot be used or read, since UnreadAt; "" when it can.
+	// Read says that the thread of the request was read.
+	Read bool
+	// Unread is why the channel cannot be used or read, since UnreadAt; "" when it can. Of several reasons it is the
+	// one said last.
 	Unread   string
 	UnreadAt time.Time
+	silent   []silence
 }
 
-// MessagesOf tells them from the events about one pull request, oldest first.
-func MessagesOf(events []journal.Event) (p PullMessages, err error) {
+// silence is why the channel does not serve one thing, since when. The record names that thing: a message that is
+// looked for, a moment that is to be asked about, or, with neither, the thread of the request.
+type silence struct {
+	MessageRecord
+	since time.Time
+}
+
+func (s silence) about(r MessageRecord) bool { return s.Asks == r.Asks && s.Moment == r.Moment }
+
+// WhySilent is the reason that stands for what the record names, "" for none.
+func (p PullMessages) WhySilent(r MessageRecord) string {
+	if i := slices.IndexFunc(p.silent, func(s silence) bool { return s.about(r) }); i >= 0 {
+		return p.silent[i].Why
+	}
+	return ""
+}
+
+// MessagesOf tells them from the events about one pull request, oldest first. ended says that it is merged or closed:
+// then nobody reads its thread or asks for a review any more, and why that failed is over.
+func MessagesOf(events []journal.Event, ended bool) (p PullMessages, err error) {
 	for _, e := range events {
 		r, err := ReadMessage(e)
 		if err != nil {
@@ -275,21 +300,25 @@ func MessagesOf(events []journal.Event) (p PullMessages, err error) {
 		}
 		switch e.Type {
 		case ChannelUnread:
-			if p.Unread == "" {
-				p.UnreadAt = e.RecordedAt
+			now := silence{r, e.RecordedAt}
+			if i := slices.IndexFunc(p.silent, func(s silence) bool { return s.about(r) }); i >= 0 {
+				now.since = p.silent[i].since
+				p.silent = slices.Delete(p.silent, i, i+1)
 			}
-			p.Unread = r.Why
-			continue
+			if r.Why != "" {
+				p.silent = append(p.silent, now)
+			}
 		case ChannelHeard:
-			if r.Heard != nil {
+			if p.Read = true; r.Heard != nil {
 				p.Heard = *r.Heard
 			}
+			p.silent = slices.DeleteFunc(p.silent, func(s silence) bool { return s.about(MessageRecord{}) })
 		case MessageAsks:
 			m := Message{Seq: e.Seq, Moment: r.Moment, Text: r.Text, Review: r.Review, State: e.Type, At: e.RecordedAt}
 			if r.Place != nil {
 				m.Place = *r.Place
 			}
-			p.All = append(p.All, m)
+			p.All, p.silent = append(p.All, m), nil
 		default:
 			at := slices.IndexFunc(p.All, func(m Message) bool { return m.Seq == r.Asks })
 			if at < 0 {
@@ -301,14 +330,18 @@ func MessagesOf(events []journal.Event) (p PullMessages, err error) {
 			case MessageSending:
 				m.Try, m.Tried, m.Text, m.Thread, m.From = e.Seq, e.RecordedAt, r.Text, r.Thread, r.From
 			case MessageSent:
-				m.ID, m.Link = r.ID, r.Link
+				m.ID, m.Link, p.silent = r.ID, r.Link, nil
 			case MessageFailed:
 				m.Text = cmp.Or(r.Text, m.Text)
 			}
+			p.silent = slices.DeleteFunc(p.silent, func(s silence) bool { return s.Asks == m.Seq })
 		}
-		if e.Type == MessageAsks || e.Type == MessageSent || e.Type == ChannelHeard {
-			p.Unread, p.UnreadAt = "", time.Time{}
-		}
+	}
+	if ended {
+		p.silent = slices.DeleteFunc(p.silent, func(s silence) bool { return s.Asks == 0 && s.Moment != MomentMerged })
+	}
+	if n := len(p.silent); n > 0 {
+		p.Unread, p.UnreadAt = p.silent[n-1].Why, p.silent[n-1].since
 	}
 	return p, nil
 }
@@ -407,8 +440,8 @@ func addresses(text string) []string {
 	return slices.Compact(all)
 }
 
-// HeardIn is what the team did under the message, by what was read of its thread.
-func (m Message) HeardIn(read []ChannelMessage) (h Heard) {
+// HeardIn is what the team did under the message, by what was read of its thread. more says that this was not all.
+func (m Message) HeardIn(read []ChannelMessage, more bool) (h Heard) {
 	for _, one := range read {
 		switch {
 		case one.ID == m.ID:
@@ -422,6 +455,7 @@ func (m Message) HeardIn(read []ChannelMessage) (h Heard) {
 			}
 		}
 	}
+	h.More = more
 	return h
 }
 
@@ -437,11 +471,14 @@ func MessageSaid(e journal.Event) string {
 		if r.Heard == nil {
 			return ""
 		}
-		put := 0
+		put, more := 0, ""
 		for _, one := range r.Heard.Reactions {
 			put += one.Count
 		}
-		return fmt.Sprintf("replies: %d, reactions: %d", r.Heard.Replies, put)
+		if r.Heard.More {
+			more = "+"
+		}
+		return fmt.Sprintf("replies: %d%s, reactions: %d", r.Heard.Replies, more, put)
 	case ChannelUnread:
 		return r.Why
 	case MessageUnknown:

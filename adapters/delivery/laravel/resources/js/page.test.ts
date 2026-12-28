@@ -199,7 +199,7 @@ describe('answering', () => {
             const ask: ChannelMessage | null = state
                 ? { seq: 41, moment: 'opened', state, text: '', channel: 'backend', team: 'Acme', as: 'Olena', place: '', private: false, shared: false, at: at(20), link: '', why: '', looked: false }
                 : null
-            const channel = { ask, sent: [], replies: 0, lastReply: null, reactions: [], unread: '', unreadAt: null }
+            const channel = { ask, sent: [], read: true, replies: 0, more: false, lastReply: null, reactions: [], unread: '', unreadAt: null }
             return !!show({ run: { ...run, channel } }).find('.run-tab').attributes('aria-label')
         }
         expect([marks('asks'), marks('failed'), marks('unknown'), marks('sending'), marks()]).toEqual([true, true, true, false, false])

@@ -100,9 +100,26 @@ func (l *Leader) lookAtChannel(ctx context.Context, p nodes.Project, next map[st
 	if err = errors.Join(err, dueErr); err != nil && ctx.Err() == nil {
 		l.log().Error("the messages to the team cannot be read or written", "project", p.ID, "error", err)
 	}
+	for _, t := range talks {
+		// An answer is due until it is asked about, or the next review comes.
+		if dueErr == nil && !slices.ContainsFunc(due, func(d nodes.MessageDue) bool { return d.Pull == t.Pull && d.Moment == external.MomentFixed }) {
+			l.nothingToAsk(ctx, t, external.MomentFixed)
+		}
+	}
 	due = slices.DeleteFunc(due, func(d nodes.MessageDue) bool { return !takes(askOf(d), d.Since()) })
 	if len(due) > 0 {
 		l.askAboutMessages(ctx, p, due)
+	}
+}
+
+// nothingToAsk ends the reason why the person was not asked about a moment, once there is nothing to ask.
+func (l *Leader) nothingToAsk(ctx context.Context, t nodes.PullTalk, moment external.Moment) {
+	over := external.MessageRecord{Moment: moment}
+	if t.WhySilent(over) == "" {
+		return
+	}
+	if err := l.Engine.ChannelUnread(context.WithoutCancel(ctx), t.Run.ID, over); err != nil {
+		l.log().Error("that there is nothing to tell the team could not be written", "run", t.Run.ID, "error", err)
 	}
 }
 
@@ -113,8 +130,8 @@ func askOf(d nodes.MessageDue) string {
 
 // answered notes whether the channel answered. A failure that goes by itself is said under the run once it has
 // lasted as long as patience, any other at once. silence names what was asked for: failures of another message, days
-// before, are not counted with it.
-func (l *Leader) answered(ctx context.Context, silence string, patience time.Duration, err error, run string) {
+// before, are not counted with it. about names the same in the records of the run.
+func (l *Leader) answered(ctx context.Context, silence string, patience time.Duration, err error, run string, about external.MessageRecord) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -127,9 +144,9 @@ func (l *Leader) answered(ctx context.Context, silence string, patience time.Dur
 		if !says {
 			says, silent = l.Engine.Silent(live, silence, patience)
 		}
-		why := string(artifacts.Redact([]byte(err.Error())))
+		about.Why = string(artifacts.Redact([]byte(err.Error())))
 		if err = silent; says {
-			err = errors.Join(err, l.Engine.ChannelUnread(live, run, why))
+			err = errors.Join(err, l.Engine.ChannelUnread(live, run, about))
 		}
 	}
 	if err != nil {
@@ -144,16 +161,17 @@ func (l *Leader) askAboutMessages(ctx context.Context, p nodes.Project, due []no
 		return
 	}
 	section, found, unread := l.sectionOf(ctx, p)
-	if !found {
-		return
-	}
 	type look struct {
 		place external.ChannelPlace
 		err   error
 	}
 	looks, now := map[string]look{}, l.Engine.Now()
 	for _, d := range due {
-		if section.ID != "" && section.Text(d.Moment) == "" {
+		if !found || section.ID != "" && section.Text(d.Moment) == "" {
+			// A branch that was not read may say something by now.
+			if unread == nil {
+				l.nothingToAsk(ctx, d.PullTalk, d.Moment)
+			}
 			continue
 		}
 		// An answer goes where its request stands, whatever the section names by now.
@@ -180,30 +198,49 @@ func (l *Leader) askAboutMessages(ctx context.Context, p nodes.Project, due []no
 		if until := d.Until(); !until.IsZero() && now.Add(watched{shipped: d.Since()}.every(now)).After(until) {
 			patience = 0
 		}
-		l.answered(ctx, askOf(d), patience, at.err, d.Run.ID)
+		l.answered(ctx, askOf(d), patience, at.err, d.Run.ID, external.MessageRecord{Moment: d.Moment})
 	}
 }
 
 // sectionOf is what the default branch says of the team's channel, false for nothing. Why it cannot be read is given
-// only where a section is known to be: with the forge silent, by the branch as it was fetched last. Most projects
-// have none, and are told nothing of a channel.
+// only where a section is known to be: with the forge silent, by what this Mac holds of the branch. Most projects have
+// none, and are told nothing of a channel.
 func (l *Leader) sectionOf(ctx context.Context, p nodes.Project) (section external.DeclaredChannel, found bool, err error) {
 	tip, unread := l.Bases.Fresh(ctx, p.Path, p.Account)
 	if unread != nil {
-		tip, err = l.Base(ctx, p.Path)
+		section, found, err = l.sectionHere(ctx, p)
+		return section, found, cmp.Or(unread, err)
 	}
-	if err == nil {
-		section, found, err = l.ChannelSource.Channel(ctx, p.Path, tip)
-	}
+	section, found, err = l.ChannelSource.Channel(ctx, p.Path, tip)
 	if found = found || errors.Is(err, external.ErrChannel); !found && err != nil && ctx.Err() == nil {
 		l.log().Warn("whether the team has a channel cannot be read", "project", p.ID, "error", err)
 	}
-	return section, found, cmp.Or(unread, err)
+	return section, found, err
+}
+
+// sectionHere is the same by what this Mac holds of the branch: Reel's copy, then the person's clone, for either may be
+// the older one. Nothing is fetched.
+func (l *Leader) sectionHere(ctx context.Context, p nodes.Project) (section external.DeclaredChannel, found bool, err error) {
+	var unread error
+	for _, branch := range []func(context.Context, string) (string, error){l.Bases.Fetched, l.Base} {
+		tip, err := branch(ctx, p.Path)
+		if err == nil && tip != "" {
+			section, found, err = l.ChannelSource.Channel(ctx, p.Path, tip)
+		}
+		if found || errors.Is(err, external.ErrChannel) {
+			return section, true, err
+		}
+		unread = errors.Join(unread, err)
+	}
+	if unread != nil && ctx.Err() == nil {
+		l.log().Warn("whether the team has a channel cannot be read", "project", p.ID, "error", unread)
+	}
+	return section, false, unread
 }
 
 // readAs reads the channel of a message by the token of the person it goes out as, and by no other: another may see
-// another channel, and cannot tell their messages.
-func (l *Leader) readAs(ctx context.Context, m external.Message, thread string, after, before time.Time) (read []external.ChannelMessage, err error) {
+// another channel, and cannot tell their messages. more says that there was more than fits a page.
+func (l *Leader) readAs(ctx context.Context, m external.Message, thread string, after, before time.Time) (read []external.ChannelMessage, more bool, err error) {
 	err = l.asPerson(ctx, func(token []byte) error {
 		who, err := l.Channel.Who(ctx, token)
 		if err != nil {
@@ -212,17 +249,17 @@ func (l *Leader) readAs(ctx context.Context, m external.Message, thread string, 
 		if !who.Same(m.Place.ChannelPerson) {
 			return external.ChannelFault{Why: "the saved token of Slack is not of " + m.Place.As + " in " + m.Place.Team + ", who the message goes out as", Lasts: true}
 		}
-		read, _, err = l.Channel.Read(ctx, token, m.Place, thread, after, before)
+		read, more, err = l.Channel.Read(ctx, token, m.Place, thread, after, before)
 		return err
 	})
-	return read, err
+	return read, more, err
 }
 
 // findMessage looks in the channel for a message nobody confirmed. One that is not there may have arrived all the
 // same, so it stays unknown until the person says.
 func (l *Leader) findMessage(ctx context.Context, t nodes.PullTalk, m external.Message) {
-	read, err := l.readAs(ctx, m, m.Thread, m.From.Add(-lookBefore), m.From.Add(lookAfter))
-	if l.answered(ctx, "message "+strconv.FormatInt(m.Try, 10), readPatience, err, t.Run.ID); err != nil {
+	read, _, err := l.readAs(ctx, m, m.Thread, m.From.Add(-lookBefore), m.From.Add(lookAfter))
+	if l.answered(ctx, "message "+strconv.FormatInt(m.Try, 10), readPatience, err, t.Run.ID, external.MessageRecord{Asks: m.Seq}); err != nil {
 		return
 	}
 	end := external.MessageEnd{State: external.MessageUnknown, Why: m.Why}
@@ -236,6 +273,10 @@ func (l *Leader) findMessage(ctx context.Context, t nodes.PullTalk, m external.M
 		return err
 	})
 	if err == nil {
+		// One that nobody found may be what was read only where the two were looked for at one time and in one place.
+		known = slices.DeleteFunc(known, func(o external.Message) bool {
+			return o.ID == "" && (o.Place.Channel != m.Place.Channel || o.From.Sub(m.From).Abs() > lookBefore+lookAfter)
+		})
 		if found := m.Find(read, known); found != nil {
 			end = external.MessageEnd{State: external.MessageSent, ID: found.ID, Link: found.Link}
 		}
@@ -249,11 +290,11 @@ func (l *Leader) findMessage(ctx context.Context, t nodes.PullTalk, m external.M
 // hearTeam reads what the team did under the request. It is a hint to read the reviews now, and changes nothing by
 // itself.
 func (l *Leader) hearTeam(ctx context.Context, t nodes.PullTalk, request external.Message) {
-	read, err := l.readAs(ctx, request, request.ID, time.Time{}, time.Time{})
-	if l.answered(ctx, "thread "+t.Pull, readPatience, err, t.Run.ID); err != nil {
+	read, more, err := l.readAs(ctx, request, request.ID, time.Time{}, time.Time{})
+	if l.answered(ctx, "thread "+t.Pull, readPatience, err, t.Run.ID, external.MessageRecord{}); err != nil {
 		return
 	}
-	news, err := l.Engine.HearTeam(context.WithoutCancel(ctx), t.Run.ID, request.HeardIn(read))
+	news, err := l.Engine.HearTeam(context.WithoutCancel(ctx), t.Run.ID, request.HeardIn(read, more))
 	if err != nil || !news {
 		if err != nil {
 			l.log().Error("what the team did under a request could not be written", "run", t.Run.ID, "error", err)

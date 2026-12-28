@@ -91,6 +91,8 @@ export const resumable = (item: QueueItem) => item.pauseAsked || !!item.runPause
 const isPaused = (item: QueueItem) => item.hold === 'paused' || resumable(item)
 /** Something beside its run asks for the person's word, whatever the run does. */
 const asksBeside = (item: QueueItem) => !isPaused(item) && !!(item.card || item.message)
+/** The run its name leads to: where the question is that the queue tells of, else the one that goes on. */
+export const runOf = (item: QueueItem) => (asksBeside(item) && !item.card && item.message) || item.run || item.last
 /** Whether a pause can be asked or taken back here. Where only a merge or a script is ahead, no pause of the queue would hold it. */
 export const pausable = (item: QueueItem) => resumable(item) || (item.hold !== 'paused' && !(item.started && item.last && !item.run))
 

@@ -24,12 +24,13 @@ type shown struct {
 	Revision int64
 	Items    []struct {
 		ID, Title, Goal, Class, Level, Priority, Hold, Why, Run, Last, Mode string
-		Started, Finished, PauseAsked, Asks, Card, Message                  bool
+		Message                                                             string
+		Started, Finished, PauseAsked, Asks, Card                           bool
 		Waits                                                               []struct{ Ref, On, State, Stop, Reason string }
 	}
 	Beside []struct {
-		ID, Title, Hold, Run, Last      string
-		Outside, Started, Card, Message bool
+		ID, Title, Hold, Run, Last, Message string
+		Outside, Started, Card              bool
 	}
 	Next, Reason string
 	Blocked      []struct{ ID, Kind string }
@@ -258,11 +259,17 @@ func TestATaskWhoseMessageToTheTeamAsks(t *testing.T) {
 	merged("r-a", "a")
 	lone := merged("r-lone", "lone")
 	got, _ := read(e, e.Get(at))
-	if i := got.Items[0]; !i.Message || i.Card || i.Last != "r-a" {
+	if i := got.Items[0]; i.Message != "r-a" || i.Card || i.Last != "r-a" {
 		t.Errorf("in the queue: %+v", i)
 	}
-	if len(got.Beside) != 1 || got.Beside[0].ID != "lone" || !got.Beside[0].Message || got.Beside[0].Last != "r-lone" {
+	if len(got.Beside) != 1 || got.Beside[0].ID != "lone" || got.Beside[0].Message != "r-lone" || got.Beside[0].Last != "r-lone" {
 		t.Errorf("beside it: %+v", got.Beside)
+	}
+	// The task is started again: its new run has no such question, and the message names the one that does.
+	again, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	if got, _ = read(e, e.Get(at)); got.Items[0].Run != again.ID || got.Items[0].Message != "r-a" {
+		t.Errorf("started again: %+v", got.Items[0])
 	}
 	say("r-lone", "lone", external.MessageSkipped, external.MessageRecord{Asks: lone})
 	if got, _ = read(e, e.Get(at)); len(got.Beside) != 0 {

@@ -132,7 +132,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   project is held by the daemon (`terminal.live`, with its replay in memory) and its page only attaches: up to three live, it
   ends on a press, the agent's exit, its limits or the daemon's stop, and one cut off by a killed daemon is offered to be
   continued, never resumed by itself (adr-20261226-a-project-conversation-lives-in-the-daemon).
-- **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
+- **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage that Reel carries out, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`

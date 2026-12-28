@@ -169,6 +169,13 @@ func (r requested) keeps(want ...string) {
 	}
 }
 
+// held are the requests the connected projects know.
+func (r requested) held() (out []external.KeptIncoming) {
+	r.t.Helper()
+	r.read(func(tx nodes.Tx) (err error) { out, err = nodes.IncomingOf(tx); return err })
+	return out
+}
+
 func (r requested) shown() (out []string) {
 	r.phone.mu.Lock()
 	defer r.phone.mu.Unlock()
@@ -374,6 +381,50 @@ func TestEachSourceIsReadWithoutTheOther(t *testing.T) {
 	})
 }
 
+// A channel that nobody reads any more is not silent: there is none, or the person took the token away.
+func TestAChannelThatIsLeftIsNotSilent(t *testing.T) {
+	for name, leave := range map[string]func(requested){
+		"the team took it out":             func(r requested) { *r.section = external.DeclaredChannel{} },
+		"the person took the token away":   func(r requested) { r.keys.put("") },
+		"the forge does not answer either": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRequested(t)
+				silent := func() bool {
+					var here nodes.Requests
+					r.read(func(tx nodes.Tx) error {
+						p, err := tx.Project(r.project)
+						if err == nil {
+							here, err = nodes.IncomingHere(tx, p)
+						}
+						return err
+					})
+					return !here.Channel.Unread.IsZero()
+				}
+				r.room.set(func(c *room) { c.err = notInChannel })
+				defer run(r.world, r.Leader)()
+				settle()
+				if !silent() {
+					t.Fatal("the channel is read")
+				}
+				if leave == nil {
+					r.bases.mu.Lock()
+					r.bases.err = noNetwork
+					r.bases.mu.Unlock()
+				} else {
+					leave(r)
+				}
+				r.waits(time.Hour)
+				if got := silent(); got != (leave == nil) {
+					t.Errorf("silent %v", got)
+				}
+				r.keeps("no channel: you are not in this channel")
+			})
+		})
+	}
+}
+
 func TestTheChannelTheProjectNamesIsRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRequested(t)
@@ -486,6 +537,110 @@ func TestAForgeWithoutReviewsAndAProjectThatGoes(t *testing.T) {
 		r.keeps("no forge: configuration")
 		if n := len(r.desk.asked); n > 30 {
 			t.Errorf("a disconnected project was asked about %d times", n)
+		}
+	})
+}
+
+// To learn that a project names no channel, nothing is fetched: the branch says so as Reel or the person fetched it last.
+func TestOnlyAProjectThatNamesAChannelIsFetchedForIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		copied, clone, section string
+		fetched                bool
+	}{
+		"there is no copy, and the clone names none":   {"", head, "C1", false},
+		"neither names one":                            {head, head, "C1", false},
+		"the clone names it, and there is no copy":     {"", base, "C1", true},
+		"the clone alone names it":                     {head, base, "C1", true},
+		"the copy alone names it":                      {base, head, "C1", true},
+		"the section is there, and nobody can read it": {base, head, "broken", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRequested(t)
+				r.bases.fetched, r.section.ID = c.copied, c.section
+				r.Leader.Base = func(context.Context, string) (string, error) { return c.clone, nil }
+				r.asks(7)
+				defer run(r.world, r.Leader)()
+				r.waits(time.Hour)
+				if n := r.bases.times(); n > 0 != c.fetched {
+					t.Errorf("fetched %d times", n)
+				}
+				if n := len(r.room.reads); n > 0 != (c.fetched && c.section == "C1") {
+					t.Errorf("the channel was read %d times", n)
+				}
+				// The forge is asked all the same.
+				if got := r.kept(); !slices.Contains(got, "7 new") || slices.ContainsFunc(got, func(s string) bool { return strings.HasPrefix(s, "no channel") }) != (c.section == "broken") {
+					t.Errorf("kept %q", got)
+				}
+			})
+		})
+	}
+}
+
+// What the channel alone told of stands in the records of one folder of the repository. Once that is disconnected,
+// the other takes it over without telling of it twice.
+func TestARequestOfTheChannelOutlivesItsFolder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRequested(t)
+		other := r.second(nodes.Off).ID
+		r.must(r.Engine.SetAccount(r.ctx, other, "olena"))
+		r.desk.pulls[7] = &forge.Reviews{Author: "ada", Opened: []time.Time{time.Now()}}
+		defer run(r.world, r.Leader)()
+		settle()
+		r.names(pulls + "7")
+		settle()
+		r.keeps("7 new @")
+		folder, left := r.held()[0].Project, other
+		if folder == other {
+			left = r.project
+		}
+		r.must(r.Engine.DisconnectProject(r.ctx, folder))
+		settle()
+		r.keeps("7 new @", "7 new @")
+		if got := r.held(); len(got) != 1 || got[0].Project != left || len(r.shown()) != 1 {
+			t.Fatalf("taken over: %+v, shown %q", got, r.shown())
+		}
+		r.desk.set(func(d *desk) {
+			p := *d.pulls[7]
+			p.Reviews = []forge.Review{{Who: me, At: time.Now(), Verdict: forge.VerdictChanges, Commit: "a"}}
+			p.Pushes = []forge.Push{{At: time.Now().Add(time.Minute), Before: "a", After: "b"}}
+			d.pulls[7] = &p
+		})
+		settle()
+		if got := r.shown(); len(got) != 2 || got[1] != "Back for your review: #7 Change 7, by ada" {
+			t.Errorf("shown %q", got)
+		}
+	})
+}
+
+// One that ended while its folder was gone is over for the next folder of the same account, and is asked about no more.
+func TestARequestThatEndedWithoutItsFolderIsOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRequested(t)
+		r.desk.pulls[7] = &forge.Reviews{Author: "ada", Opened: []time.Time{time.Now()}}
+		defer run(r.world, r.Leader)()
+		settle()
+		r.names(pulls + "7")
+		settle()
+		r.keeps("7 new @")
+		r.must(r.Engine.DisconnectProject(r.ctx, r.project))
+		// The message is read no more, so only the record tells of it.
+		r.keys.put("")
+		r.desk.set(func(d *desk) { p := *d.pulls[7]; p.Ended = time.Now(); d.pulls[7], d.asked, d.read = &p, nil, nil })
+		other := r.second(nodes.Off).ID
+		r.must(r.Engine.SetAccount(r.ctx, other, "taras"))
+		named := func(a []string) bool { return len(a) != 0 }
+		r.waits(2 * time.Hour)
+		if r.keeps("7 new @"); len(r.desk.asked) == 0 || slices.ContainsFunc(r.desk.asked, named) || len(r.desk.read) != 0 {
+			t.Errorf("as another account asked %q, read %q", r.desk.asked, r.desk.read)
+		}
+		r.must(r.Engine.SetAccount(r.ctx, other, "olena"))
+		settle()
+		r.keeps("7 new @", "7 done @")
+		r.desk.set(func(d *desk) { d.asked = nil })
+		r.waits(3 * time.Hour)
+		if slices.ContainsFunc(r.desk.asked, named) || len(r.shown()) != 1 {
+			t.Errorf("asked %q, shown %q", r.desk.asked, r.shown())
 		}
 	})
 }

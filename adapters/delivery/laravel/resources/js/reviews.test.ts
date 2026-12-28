@@ -12,7 +12,7 @@ vi.mock('./actions', () => ({ ask: vi.fn() }))
 enableAutoUnmount(afterEach)
 beforeEach(() => {
     vi.mocked(reload).mockClear()
-    vi.mocked(ask).mockReset().mockResolvedValue({ board: { allowed: true }, error: '' })
+    vi.mocked(ask).mockReset().mockResolvedValue({ board: { found: true, problem: '', allowed: true }, error: '' })
 })
 
 const now = Date.parse('2026-12-28T12:00:00Z')
@@ -153,14 +153,20 @@ describe('the cards', () => {
             await flushPromises()
             return board(page)
         }
-        const other = await said({ board: { allowed: false }, error: '' })
+        const other = await said({ board: { found: true, problem: '', allowed: false }, error: '' })
         expect(other.text()).toContain(text)
         expect(other.find('.banner a').attributes('href')).toBe('/projects/p/settings')
         expect(ask).toHaveBeenCalledWith('/projects/p/settings/board')
-        expect((await said({ board: { allowed: true }, error: '' })).text()).not.toContain(text)
+        expect((await said({ board: { found: true, problem: '', allowed: true }, error: '' })).text()).not.toContain(text)
+        // There is nothing to allow in a branch that describes no board, or one that cannot be taken.
+        for (const gone of [{ found: false, problem: '', allowed: false }, { found: true, problem: 'columns: write two', allowed: false }]) {
+            const none = await said({ board: gone, error: '' })
+            expect(none.find('.banner').text()).toBe('The default branch describes no board that Reel can take, so no card is read. Settings says more.')
+            expect(none.find('.banner a').attributes('href')).toBe('/projects/p/settings')
+        }
         // A branch that cannot be read says nothing of its text.
         expect((await said({ board: null, error: 'no network' })).text()).not.toContain(text)
-        await said({ board: { allowed: false }, error: '' }, cards([], { allowed: false }))
+        await said({ board: { found: true, problem: '', allowed: false }, error: '' }, cards([], { allowed: false }))
         expect(ask).not.toHaveBeenCalled()
         vi.mocked(ask).mockReset().mockRejectedValue(new Error('Reel answered 500.'))
         const failed = show(cards([card('FP-1', 'Open')]))

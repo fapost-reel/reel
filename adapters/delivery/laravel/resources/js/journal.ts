@@ -231,8 +231,10 @@ const kinds: Record<string, Row> = {
     'channel.sent': row('own', (e) => ({ parts: ['Sent the ' + e.reason], icon: 'completed', tone: 'plain' })),
     'channel.failed': row('own', (e) => ({ parts: ['Could not send the ' + e.reason], icon: 'failed', tone: 'fail' })),
     'channel.unknown': row('own', (e) => ({ parts: ['Nobody knows whether this arrived: the ' + e.reason], icon: 'unknown', tone: 'unknown' })),
-    'channel.heard': row('own', (e) => ({ parts: ['The team answered in its channel: ' + e.reason] })),
-    'channel.unread': row('own', (e) => ({ parts: ['The channel of the team: ' + e.reason], icon: 'unknown', tone: 'unknown' })),
+    'channel.heard': row('own', (e) => ({ parts: [e.reason ? 'The team answered in its channel: ' + e.reason : 'The thread of the request was read, with nothing new'] })),
+    'channel.unread': row('own', (e) => e.reason
+        ? { parts: ['The channel of the team: ' + e.reason], icon: 'unknown', tone: 'unknown' }
+        : { parts: ['The message to the team that was not asked about is no longer due'] }),
     'external.ended': row('own', (e) => ({ parts: ['The wait outside ended: ' + e.reason], icon: 'completed', tone: 'plain' })),
     'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
     'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),

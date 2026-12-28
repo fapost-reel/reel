@@ -17,7 +17,7 @@ const message = (over: Partial<ChannelMessage> = {}): ChannelMessage => ({
     seq: 41, moment: 'opened', state: 'asks', text: 'Please look\nhttps://example.invalid/1', channel: 'backend', team: 'Acme', as: 'Olena',
     private: false, shared: false, place: 'https://acme.slack.com/archives/C1', link: '', why: '', looked: false, at: '2026-12-27T10:00:00', ...over,
 })
-const channel = (over: Partial<Channel> = {}): Channel => ({ ask: null, sent: [], replies: 0, lastReply: null, reactions: [], unread: '', unreadAt: null, ...over })
+const channel = (over: Partial<Channel> = {}): Channel => ({ ask: null, sent: [], over: false, read: true, replies: 0, more: false, lastReply: null, reactions: [], unread: '', unreadAt: null, ...over })
 const panel = (over: Partial<Channel> = {}, busy = false) => mount(ChannelPanel, { props: { channel: channel(over), busy } })
 type View = ReturnType<typeof panel>
 const said = (view: View) => view.text().replace(/\s+/g, ' ')
@@ -39,7 +39,11 @@ describe('a message to the team', () => {
     })
 
     it('says that people of another company read the channel, and that it is private', () => {
-        expect(said(panel({ ask: message({ shared: true }) }))).toContain('People of another company read this channel.')
+        const view = panel({ ask: message({ shared: true }) })
+        const warning = view.findAll('p').find((p) => p.text() === 'People of another company read this channel.')!
+        // Amber is what waits for the person, and a colour never stands alone.
+        expect(warning.find('.icon').exists()).toBe(true)
+        expect(warning.classes()).not.toContain('tone-wait')
         expect(said(panel({ ask: message({ private: true }) }))).toContain('The channel is private.')
     })
 
@@ -48,7 +52,8 @@ describe('a message to the team', () => {
         await view.find('textarea').setValue('My own words')
         await view.setProps({ channel: channel({ ask: message({ state: 'failed', why: 'you are not in this channel' }) }) })
         expect(typed(view)).toBe('My own words')
-        expect(said(view)).toContain('Not sent: you are not in this channel')
+        expect(view.find('[role="alert"]').text()).toBe('Not sent: you are not in this channel')
+        expect(view.find('[role="alert"] .icon').exists()).toBe(true)
         await view.setProps({ channel: channel({ ask: message({ seq: 50, moment: 'merged', text: 'It is in' }) }) })
         expect(typed(view)).toBe('It is in')
     })
@@ -79,6 +84,25 @@ describe('a message to the team', () => {
         expect(view.find('a').attributes('href')).toBe('https://acme.slack.com/archives/C1/p1')
         expect(view.findAll('button')).toHaveLength(0)
         expect(said(panel({ sent: [sent], replies: 1, lastReply: '2026-12-27T11:00:00' }))).toContain('1 reply, the last')
+    })
+
+    it('tells a thread nobody read from one nobody answered, and does not count a long one to its end', () => {
+        const sent = message({ state: 'sent', link: 'https://acme.slack.com/archives/C1/p1' })
+        expect(said(panel({ sent: [sent] }))).toContain('No reply or reaction yet')
+        expect(said(panel({ sent: [sent], read: false }))).toContain('Not read yet')
+        expect(said(panel({ sent: [{ ...sent, moment: 'merged' }] }))).not.toContain('yet')
+        // It arrived by the person's word: Reel does not know where it stands.
+        expect(said(panel({ sent: [{ ...sent, link: '' }], read: false }))).not.toContain('yet')
+        // The pull request is merged: nobody will read it, and what an earlier Reel read is not known.
+        for (const read of [true, false]) {
+            const over = said(panel({ sent: [sent], read, over: true }))
+            expect(over).toContain('No reply or reaction is known')
+            expect(over).not.toContain('yet')
+        }
+        const long = said(panel({ sent: [sent], replies: 199, more: true }))
+        expect(long).toContain('199+ replies')
+        expect(long).not.toContain('the last at')
+        expect(long).not.toContain('yet')
     })
 
     it('says why the channel is silent, and shows names as text', () => {
@@ -115,7 +139,7 @@ describe('the token of Slack', () => {
 
     it('says that the channel is looked through, before a token is given and after', () => {
         for (const view of [section(), section({ state: 'saved', saved: '2026-12-27T10:00:00' })]) {
-            expect(view.text()).toContain('looks through that channel for messages that name you, and keeps their links to pull requests, never their text')
+            expect(view.text()).toContain('Reel also looks through the channel each project names for messages that name you, and keeps their links to pull requests, never their text')
         }
     })
 

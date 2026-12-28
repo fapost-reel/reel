@@ -85,6 +85,7 @@ type shownMessage struct {
 }
 
 type shownChannel struct {
+	Over      bool `json:"over"`
 	Ask       *shownMessage
 	Sent      []shownMessage
 	Replies   int
@@ -183,9 +184,17 @@ func TestThePageShowsWhatBecameOfAMessage(t *testing.T) {
 	if got.Ask != nil || len(got.Sent) != 1 || got.Sent[0].Link == "" || got.Replies != 3 || got.LastReply == nil || len(got.Reactions) != 1 || got.Reactions[0].Count != 2 {
 		t.Errorf("sent: %+v", got)
 	}
+	c.say(external.ChannelHeard, external.MessageRecord{Heard: &external.Heard{Replies: 199, More: true, Last: time.Now()}})
+	if got := c.shown(); got.Replies != 199 || got.LastReply != nil {
+		t.Errorf("a long thread: %+v", got)
+	}
 	c.say(external.ChannelUnread, external.MessageRecord{Why: "you are not in this channel"})
-	if got := c.shown(); got.Unread == "" || got.UnreadAt == nil {
+	if got := c.shown(); got.Unread == "" || got.UnreadAt == nil || got.Over {
 		t.Errorf("not read: %+v", got)
+	}
+	c.event(nodes.PullUnwatched, "closed")
+	if got := c.shown(); !got.Over {
+		t.Errorf("closed: %+v", got)
 	}
 }
 

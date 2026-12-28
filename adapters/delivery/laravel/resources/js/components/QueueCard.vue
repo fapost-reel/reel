@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
-import { how, name, pausable, resumable, target, unmet, words } from '../queue'
+import { how, name, pausable, resumable, runOf, target, unmet, words } from '../queue'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Command from './Command.vue'
 import CopyId from './CopyId.vue'
@@ -42,7 +42,7 @@ function grab(event: DragEvent) {
         @dragstart="grab" @dragend="emit('release')" @dragover.stop="emit('over', $event)" @drop.stop.prevent="emit('drop')"
     >
         <div class="board-name">
-            <Link v-if="item.run || item.last" :href="at + '/runs/' + (item.run || item.last)" draggable="false"><b>{{ item.id }}</b></Link>
+            <Link v-if="runOf(item)" :href="at + '/runs/' + runOf(item)" draggable="false"><b>{{ item.id }}</b></Link>
             <button v-else-if="!item.started" type="button" class="queue-id" aria-haspopup="dialog" @click="emit('open')"><b>{{ item.id }}</b></button>
             <b v-else>{{ item.id }}</b>
             <CopyId :id="item.id" />

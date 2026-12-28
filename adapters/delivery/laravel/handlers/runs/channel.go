@@ -23,8 +23,13 @@ type Channel struct {
 	// Ask is the message nobody has decided about yet, or one on its way; null for none.
 	Ask  *ChannelMessage  `json:"ask"`
 	Sent []ChannelMessage `json:"sent"`
-	// What the team did under the request.
+	// Over says that the pull request ended: nobody reads the thread any more.
+	Over bool `json:"over"`
+	// Read says that the thread of the request was read, and what follows is what the team did there. More says that there
+	// are more replies than were read; then nobody knows the last.
+	Read      bool       `json:"read"`
 	Replies   int        `json:"replies"`
+	More      bool       `json:"more"`
 	LastReply *time.Time `json:"lastReply"`
 	Reactions []reaction `json:"reactions"`
 	Unread    string     `json:"unread"`
@@ -66,7 +71,7 @@ func (l *loaded) loadChannel(tx nodes.Tx, run nodes.Run) error {
 			Channel: m.Place.Name, Team: m.Place.Team, As: m.Place.As, Private: m.Place.Private, Shared: m.Place.Shared, Place: m.Place.Link,
 			Link: m.Link, Why: m.Why, Looked: m.Looked, At: m.At}
 	}
-	out := &Channel{Sent: []ChannelMessage{}, Replies: t.Heard.Replies, Reactions: []reaction{}, Unread: t.Unread}
+	out := &Channel{Sent: []ChannelMessage{}, Over: t.Ended, Read: t.Read, Replies: t.Heard.Replies, More: t.Heard.More, Reactions: []reaction{}, Unread: t.Unread}
 	for _, m := range t.All {
 		if m.State == external.MessageSent {
 			out.Sent = append(out.Sent, shown(m))
@@ -79,7 +84,7 @@ func (l *loaded) loadChannel(tx nodes.Tx, run nodes.Run) error {
 	for _, r := range t.Heard.Reactions {
 		out.Reactions = append(out.Reactions, reaction(r))
 	}
-	if t.Heard.Replies > 0 {
+	if !t.Heard.Last.IsZero() && !t.Heard.More {
 		out.LastReply = &t.Heard.Last
 	}
 	if t.Unread != "" {

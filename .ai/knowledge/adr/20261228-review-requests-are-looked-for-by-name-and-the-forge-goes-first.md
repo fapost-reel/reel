@@ -13,7 +13,7 @@ paths:
   - adapters/delivery/laravel/handlers/runs/incoming.go
   - domain/nodes/notices.go
 summary: Who asks for the person's review is looked for by their name every five minutes, on the forge and in the team's channel; the forge's word goes first, the turn follows the rounds, macOS tells each turn once, and no text of a colleague's message is kept.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # Review requests are looked for by the person's name; the forge's word goes first, and the channel only adds
 
@@ -65,10 +65,10 @@ It changes, and leaves the rest standing:
 
 - A mention in a thread, one written into a message later and one older than seven days at the start of Reel are not seen.
 - More than a thousand messages between two looks are not read to the end. The record `incoming.unread` says from when.
-- A request known from the channel alone is forgotten when the folder that keeps its record is disconnected, though another folder of the repository stays. A start of Reel
-  within seven days of the message finds it again.
-- With a token of Slack saved, the default branch of every connected project is fetched every five minutes, since only it says whether there is a channel: Reel keeps a copy of
-  each such repository, whether its autopilot is on or not.
+- A request known from the channel alone is taken over by another folder of the repository once the one that keeps its record is disconnected.
+- With a token of Slack saved, the default branch of every connected project that names a channel is fetched every five minutes: Reel keeps a copy of each such repository,
+  whether its autopilot is on or not. Whether it names one is read from what this Mac has of the branch already. So a channel that was just described is seen only after the
+  person fetches or Reel does for a run, a card or a message, with no bound and without a word; what is asked on the forge is seen all the same.
 - What was asked of an account the project no longer uses stays as it was and is read no more.
 - After going back to the build before, a request younger than a day may be told a second time.
 - GitLab has no such requests until Reel reads its reviews.

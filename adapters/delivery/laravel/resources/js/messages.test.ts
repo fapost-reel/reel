@@ -38,6 +38,10 @@ describe('the messages of This Mac', () => {
         expect(page.text()).toContain('Save the bot first')
     })
 
+    it('names all that macOS tells of', () => {
+        expect(mount(Messages, { props: { notices: notices(), bot: missing } }).text()).toContain('when a run waits for you or your review is asked for')
+    })
+
     it('has the person choose a chat that was found', async () => {
         const page = mount(Messages, { props: { notices: notices(), bot: saved } })
         await button(page, 'Find my chat').trigger('click')

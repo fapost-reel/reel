@@ -2,7 +2,9 @@ package keychain
 
 import (
 	"context"
+	"flag"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,12 +14,12 @@ import (
 )
 
 // TestTheKeptTokenWritesToSlack is the one test that reaches Slack. It writes two messages as the person whose token
-// is in the Keychain, into the channel a person names, and is skipped without one. What the channel looks like then
-// is for whoever runs it to see.
+// is in the Keychain, into the channel a person names, and is skipped unless they ask for it. What the channel looks
+// like then is for whoever runs it to see.
 func TestTheKeptTokenWritesToSlack(t *testing.T) {
 	channel := os.Getenv("REEL_SLACK_CHANNEL")
-	if channel == "" {
-		t.Skip("REEL_SLACK_CHANNEL names no channel to try in, by its id")
+	if !asksToWrite(channel, flag.Lookup("test.run").Value.String(), testing.Verbose()) {
+		t.Skip("it writes to a team: name the channel by its id in REEL_SLACK_CHANNEL, and run this test alone with -v -run TestTheKeptTokenWritesToSlack")
 	}
 	ctx := context.Background()
 	token, err := Store{}.Read(ctx, secrets.Slack)
@@ -60,4 +62,25 @@ func TestTheKeptTokenWritesToSlack(t *testing.T) {
 		}
 	}
 	t.Log("now look at the channel: the text stands letter for letter, with no preview, and nobody was called; then delete both messages there")
+}
+
+// asksToWrite reports whether a person asked for the test that writes to Slack: a channel left in the environment is
+// not enough, or a check of everything would write to the team.
+func asksToWrite(channel, run string, verbose bool) bool {
+	return channel != "" && verbose && strings.Contains(run, "TestTheKeptTokenWritesToSlack")
+}
+
+func TestOnlyWhoeverNamesTheProbeWritesToSlack(t *testing.T) {
+	const probe = "TestTheKeptTokenWritesToSlack"
+	if !asksToWrite("C1", "^"+probe+"$", true) {
+		t.Error("asked for, and it is skipped")
+	}
+	for what, asked := range map[string]bool{
+		"every test, loudly": asksToWrite("C1", "", true), "another test": asksToWrite("C1", "TestTheKept", true),
+		"without the text shown": asksToWrite("C1", probe, false), "no channel": asksToWrite("", probe, true),
+	} {
+		if asked {
+			t.Errorf("%s: it writes", what)
+		}
+	}
 }
