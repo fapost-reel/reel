@@ -142,6 +142,15 @@ describe('a move on the queue page', () => {
         expect(last()).toEqual({ op: 'move', task: 'c', place: 'before', anchor: 'a', priority: 1, revision: 9 })
     })
 
+    it('shows no place to drop in the room between two groups, which takes nothing', async () => {
+        const page = show(usual())
+        await row(page, 'c').find('.grip').trigger('dragstart')
+        await row(page, 'a').trigger('dragover', { clientY: -1 })
+        expect(row(page, 'a').classes()).toContain('above')
+        await page.find('.queue').trigger('dragover')
+        expect(row(page, 'a').classes()).not.toContain('above')
+    })
+
     it('by dragging stays within an epic', async () => {
         const page = show(usual())
         await row(page, 'g').find('.grip').trigger('dragstart')

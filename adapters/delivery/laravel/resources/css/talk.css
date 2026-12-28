@@ -21,9 +21,8 @@
 .discuss-gate { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 /* The conversations of a project: the past ones, the terminal, what waits. */
-.talks { display: grid; grid-template-columns: minmax(200px, 256px) minmax(0, 1fr); height: 100%; min-height: 0; overflow-wrap: anywhere; }
+.talks { display: grid; grid-template-columns: minmax(200px, 256px) minmax(0, 1fr); gap: var(--card-gap); height: 100%; min-height: 0; overflow-wrap: anywhere; }
 .talks > section { min-width: 0; min-height: 0; overflow: auto; }
-.talks-past { border-right: 1px solid var(--line); }
 .talks-spent { padding: 8px 12px; }
 .talks-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
 .talks-new .btn.primary { flex: 1; justify-content: center; }
@@ -36,7 +35,7 @@
 .talk-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .talk-head { position: relative; display: flex; align-items: center; gap: 8px; }
 .talk-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.talks-main { display: flex; flex-direction: column; gap: 8px; padding: 18px; }
+.talks-main { display: flex; flex-direction: column; gap: 8px; padding: var(--card-pad); }
 .talks-main .terminal-frame { flex: 1; height: auto; min-height: 320px; }
 .talks-main .empty { padding: 0; }
 .talks-main .actions:empty { display: none; }
@@ -46,7 +45,6 @@
     .talks { grid-template-columns: minmax(0, 1fr); height: auto; }
     .talks > section { overflow: visible; }
     .talks-main { order: -1; }
-    .talks-past { border: 0; border-top: 1px solid var(--line); }
     .talks-main .terminal-frame { flex: none; height: clamp(320px, 60vh, 720px); }
 }
 /* The ring goes round the whole row, not across it before the dots. */

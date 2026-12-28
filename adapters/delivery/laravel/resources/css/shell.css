@@ -56,7 +56,7 @@ button.rail-item { border: 0; font: inherit; background: none; cursor: pointer; 
 .autopilot { display: flex; align-items: center; gap: 8px; }
 .reaches { white-space: nowrap; }
 .list-button { display: none; }
-.content { flex: 1; min-height: 0; overflow: auto; }
+.content { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 .stale .content, .stale .runs, .stale .dock { opacity: .5; }
 /* What stands in the page is dimmed with the page, not twice. */
 .stale .run-window > :is(.dock, .conversation) { opacity: 1; }
@@ -73,7 +73,7 @@ button.rail-item { border: 0; font: inherit; background: none; cursor: pointer; 
 }
 
 @media (max-width: 719px) {
-    :root { --control-height: 36px; }
+    :root { --control-height: 36px; --card-gap: 12px; }
     .shell { flex-direction: column; }
     .main { order: 1; min-height: 0; border-left: 0; }
     .rail { order: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 0; width: auto; padding: 4px 12px; border-top: 1px solid var(--line); }

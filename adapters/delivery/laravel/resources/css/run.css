@@ -1,9 +1,16 @@
 /* The run's page: what it says of itself, tabs, and under them the window of the chosen one. The page
    never scrolls: each window does by itself. */
 .content:has(> .run-view) { overflow: hidden; }
-.run-view { display: flex; flex-direction: column; height: 100%; }
+.run-view { display: flex; flex-direction: column; gap: var(--card-gap); height: 100%; padding: var(--card-gap) var(--card-gap) 0; }
 .run-view > * { flex: none; }
-.run-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+/* What the run says of itself, a line for each. */
+.run-said:empty { display: none; }
+.run-said > .banner { padding: 8px var(--card-pad); }
+.run-said > .banner.quiet { background: none; }
+.run-said > .banner:first-child { border-radius: 7px 7px 0 0; }
+.run-said > .banner:last-child { border-bottom: 0; border-radius: 0 0 7px 7px; }
+.run-said > .banner:only-child { border-radius: 7px; }
+.run-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line2); }
 .run-tab {
     flex: none; height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none;
     color: var(--ink2); font-weight: 500; white-space: nowrap; cursor: pointer;
@@ -13,23 +20,27 @@
 .run-tab.asks { color: var(--wait); }
 :is(.run-tab, .arts-item).asks > .icon { margin-right: 6px; vertical-align: -2px; }
 .run-tab:focus-visible { outline-offset: -2px; }
-.run-view > .run-window { flex: 1; min-height: 0; overflow: auto; }
+.run-view > .run-window { flex: 1; min-height: 0; padding-bottom: var(--card-gap); overflow: auto; }
+.run-window > * + * { margin-top: var(--card-gap); }
+.run-work > * + * { margin-top: 0; }
 
 /* The route over the node and the journal, side by side. */
-.run-work { container-type: inline-size; display: flex; flex-direction: column; }
+.run-work { container-type: inline-size; }
 /* Isolated, so that its sticky heads stay under the list of runs that opens over the page. */
 .run-work > .route { isolation: isolate; flex: none; max-height: 50%; overflow: auto; }
+/* The frame is the line under what stands last. */
+.run-work > .route > :last-child, .run-work > .route > [role='table'] > :last-child { border-bottom: 0; }
 .run-work > .route .row.head { position: sticky; top: 40px; z-index: 2; }
 .run-work > .review { flex: none; max-height: 40%; overflow: auto; }
 .run-work > .detail { flex: 1; min-height: 180px; grid-template-rows: minmax(0, 1fr); }
 .run-work .node, .run-work .journal { min-height: 0; overflow: auto; }
 .run-work :is(.node, .journal) > * { flex: none; }
 /* Its tabs stay in sight while a window scrolls. */
-.run-work :is(.node-head, .journal > h2) { position: sticky; z-index: 2; top: -14px; margin: -14px 0 -12px; padding: 14px 0 12px; background: var(--pane); }
+.run-work :is(.node-head, .journal > h2) { position: sticky; z-index: 2; top: calc(-1 * var(--card-pad)); margin: calc(-1 * var(--card-pad)) 0 -12px; padding: var(--card-pad) 0 12px; background: var(--pane); }
 .run-work .node .artifact-text { max-height: none; overflow: visible; }
 /* In one column two windows would be two slits, so the tab is one window. */
-@container (max-width: 759px) {
-    .run-work > :is(.route, .review) { max-height: none; overflow: visible; }
+@container (max-width: 777px) {
+    .run-work > :is(.route, .review) { max-height: none; overflow: clip; }
     .run-work > .route :is(.route-bar, .row.head) { position: relative; top: 0; }
     .run-work > .detail { flex: none; grid-template-rows: none; }
     .run-work .node, .run-work .journal { overflow: visible; }
@@ -40,7 +51,7 @@
 .route-fold[aria-expanded='false'] .icon { transform: rotate(-90deg); }
 
 /* The route as blocks: they wrap, so that no stage is out of sight. */
-.flow { display: flex; flex-wrap: wrap; gap: 8px 4px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.flow { display: flex; flex-wrap: wrap; gap: 12px 4px; padding: var(--card-pad); }
 .flow > li { display: flex; align-items: center; gap: 4px; }
 .flow-arrow { color: var(--line2); transform: rotate(-90deg); transition: color 300ms; }
 .passed > .flow-arrow { color: var(--ink2); }
@@ -88,8 +99,8 @@
 
 /* The artifacts: their list and the chosen one, each with a scroll of its own. */
 .run-view > .run-window:has(> .arts) { overflow: hidden; }
-.arts { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100%; }
-.arts-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; padding: 12px 8px; border-right: 1px solid var(--line); }
+.arts { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--card-gap); height: 100%; }
+.arts-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; padding: 12px 8px; }
 /* A tree: a branch folds, and a thin line holds what is in it together. */
 .arts-branch { flex: none; }
 .arts-list > .arts-branch + .arts-branch { margin-top: 8px; }
@@ -109,14 +120,16 @@
 .arts-item.asks { color: var(--wait); }
 .arts-none { padding: 6px 23px; }
 .arts-text { min-width: 0; min-height: 0; overflow: auto; }
-.arts-made { padding: 12px 18px; }
+.arts-made { padding: var(--card-pad); }
+/* The last block needs no line: the frame is there. */
+.arts-text > :last-child, .arts-text > div > :last-child { border-bottom: 0; }
 .arts-made .artifact { padding-top: 0; border-top: 0; }
 .arts-made .artifact-text { max-height: none; overflow: visible; }
 
 @media (max-width: 719px) {
     .run-view > .run-window:has(> .arts) { overflow: auto; }
-    .arts { display: block; height: auto; }
-    .arts-list { overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
+    .arts { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .arts-list { overflow: visible; }
     .arts-text { overflow: visible; }
     .flow { padding: 12px; }
     .flow > li { flex: 1 1 148px; min-width: 0; }

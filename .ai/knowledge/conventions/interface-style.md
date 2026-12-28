@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # How the interface looks
 
@@ -46,8 +46,8 @@ chose light or dark, which the browser keeps (`theme.ts`).
 
 | Name | Use |
 |---|---|
-| `--bg` | frame around the work area |
-| `--pane` | work area |
+| `--bg` | the desk a page's cards lie on, the rail and the list |
+| `--pane` | a card, the header, the bar at the bottom |
 | `--sunk` | table headers, second plane |
 | `--raise` | buttons, fields, menus |
 | `--sel` | selected, hovered |
@@ -102,16 +102,21 @@ chose light or dark, which the browser keeps (`theme.ts`).
 
 | What | Size |
 |---|---|
-| spacing | 4, 8, 12, 18, 24; screen margin 18 |
+| spacing | 4, 8, 12, 18, 24 |
+| between cards and at the edge of the screen, `--card-gap` | 18; in a narrow window 12 |
+| inside a card, `--card-pad` | 18 |
 | button and field, `--control-height` | 28; the main ones in a narrow window 36 |
 | route row, table row, screen header | 30, 32, 46 |
 | rail, list | 48, 256 |
 | radius of a button and a field, `--radius-control` | 5 |
 | radius of an answer option, `--radius-option` | 6 |
-| radius of a menu and a window, `--radius-overlay` | 8 |
+| radius of a card, a menu and a window, `--radius-overlay` | 8 |
 
-- Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. Cards are the projects on their page, the tasks on the queue's board and the open
-  step of a release. A shadow belongs to menus, windows, notifications and a name of the rail that lies over the page.
+- A page is a desk, `--bg`, with cards on it: every section is a card, `--pane` with a line around it, and `--card-gap` parts it from the next.
+  Lines divide only the rows inside a card. Which section is a card is said in `resources/css/cards.css`. Three have a frame of their own in the file of their page: a
+  decision, in the colour of waiting (`detail.css`), a project (`projects.css`) and a column of the queue's board, a `--sunk` one, 12 from the next
+  (`queue.css`). The header, the tabs of a run and the bar with a page's main button are not cards.
+- A card has no shadow. A shadow belongs to menus, windows, notifications and a name of the rail that lies over the page.
 - The page never scrolls as a whole: each window in it does, and what says where the person is stays in sight.
 - Below 1100 the list hides behind a button. Opened, it lies over the page and covers that button, so it has a Close
   button of its own; Escape and a press beside it close it too. Below 720 there is one column, the rail moves to the
@@ -161,5 +166,7 @@ grey flag "Not accepted yet". Nothing in it is green. If its CLI reported no usa
   end" off as "it is good" (adr-20261221-success-is-a-checker-and-numbers-stay-apart). Green has to be earned for the
   same reason.
 - Amber works only while it is rare: whatever is amber has an answer to give or a time to wait for.
+- The areas were first divided by lines alone. The owner found on 2026-12-28 that sections ran into one another, on the settings and on the page of a run,
+  and asked for cards.
 - Values stand in the stylesheet only: written twice, they would come apart. Names and meanings stay here, because a
   stylesheet does not say what a colour must never be used for.

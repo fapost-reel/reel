@@ -237,3 +237,13 @@ describe('what an agent proposes about a run', () => {
         expect(sent()[0][0]).toBe('/projects/p/runs/r1/answer')
     })
 })
+
+it('what a run says of itself stands together over the tabs, and nothing stands there when it says nothing', () => {
+    const page = show({ status: 'superseded', next: 'r2', left: 'a changed file' })
+    const block = page.get('.run-said')
+    expect(block.findAll('.banner')).toHaveLength(2)
+    expect(block.element.nextElementSibling!.classList).toContain('run-tabs')
+    page.unmount()
+    // The stylesheet hides the empty block, which takes room else.
+    expect(show().get('.run-said').element.matches(':empty')).toBe(true)
+})

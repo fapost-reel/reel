@@ -298,26 +298,28 @@ function loadOlder() {
             <RunStatus :run="run" :clock="clock" :step="step" @step="showStep">
                 <RunOn :project="project.id" :run="run" :waiting="waiting" :again="startsAgain" :busy="busy" @act="act" />
             </RunStatus>
-            <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
-                <Icon name="pending" />
-                <span class="banner-text">
-                    {{ run.class ? 'Another run goes on with this work.' : 'This run judged the class. The work goes on in the next run.' }}
-                    <Link :href="'/projects/' + project.id + '/runs/' + run.next">Open the next run</Link>
-                </span>
-            </p>
-            <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
-            <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
-            <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
-            <p v-if="startsAgain && run.mode === 'manual'" class="banner quiet">
-                <Icon name="pending" />
-                <span v-if="run.left" class="banner-text">To run {{ run.task }} again, first commit, stash or undo these changes.</span>
-                <span v-else class="banner-text">To run {{ run.task }} again, the project folder must have no uncommitted changes.</span>
-            </p>
-            <p v-if="run.approved" class="banner quiet">
-                <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
-            </p>
-            <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
-            <p v-if="broke && talking !== 'broken'" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ broke }}</span></p>
+            <div class="run-said">
+                <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
+                    <Icon name="pending" />
+                    <span class="banner-text">
+                        {{ run.class ? 'Another run goes on with this work.' : 'This run judged the class. The work goes on in the next run.' }}
+                        <Link :href="'/projects/' + project.id + '/runs/' + run.next">Open the next run</Link>
+                    </span>
+                </p>
+                <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
+                <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
+                <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
+                <p v-if="startsAgain && run.mode === 'manual'" class="banner quiet">
+                    <Icon name="pending" />
+                    <span v-if="run.left" class="banner-text">To run {{ run.task }} again, first commit, stash or undo these changes.</span>
+                    <span v-else class="banner-text">To run {{ run.task }} again, the project folder must have no uncommitted changes.</span>
+                </p>
+                <p v-if="run.approved" class="banner quiet">
+                    <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
+                </p>
+                <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
+                <p v-if="broke && talking !== 'broken'" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ broke }}</span></p>
+            </div>
             <div class="run-tabs" role="group" aria-label="Show of the run">
                 <button v-for="v in views" :key="v.view" type="button" class="run-tab" :class="{ asks: v.asks }" :aria-label="v.asks ? v.name + ', waits for you' : undefined" :aria-pressed="v.view === view" @click="picked = v.view"><Icon v-if="v.asks" name="waiting" />{{ v.name }}</button>
             </div>

@@ -1,6 +1,5 @@
 /* The release: what it says of itself, and rows of what is in it and what could be. */
-.release { display: flex; flex-direction: column; }
-.rel-head { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 0; }
+.rel-head { display: flex; flex-direction: column; gap: 8px; }
 .rel-head h2 { font-size: 16px; }
 .rel-head p { max-width: 90ch; }
 .rel-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -12,14 +11,14 @@
 .rel-line { padding: 6px 18px; border-bottom: 1px solid var(--line); }
 .rel-row > .btn { grid-column: 4; justify-self: end; }
 .rel-row > .rel-refused { grid-column: 1 / -1; }
-.rel-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 16px 18px 0; }
+.rel-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .rel-steps li { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 3px solid var(--line2); color: var(--ink2); }
 .rel-steps li.done { border-top-color: var(--ink3); }
 .rel-steps li.now { border-top-color: var(--acc); color: var(--ink); }
 .rel-steps li.now .rel-step { font-weight: 600; }
 .rel-step { display: inline-flex; align-items: center; gap: 6px; }
 /* The one thing to do now, above all that it is about. */
-.rel-now { margin: 16px 18px; padding: 14px 16px; border: 1px solid var(--line2); border-radius: var(--radius-control); background: var(--pane); }
+.rel-now { padding: var(--card-pad); }
 .rel-now .rel-held { margin-top: 8px; }
 .rel-dock { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .rel-way { display: flex; flex-wrap: wrap; gap: 6px 20px; flex-basis: 100%; }
@@ -42,7 +41,7 @@
 .rel-bar > .rel-text { flex-basis: 100%; }
 .rel-rules { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 18px; padding: 12px 18px; overflow-wrap: anywhere; }
 .rel-document { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rel-form { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.rel-form { padding-bottom: var(--card-pad); }
 .rel-form > :not(h2) { margin: 8px 18px 0; max-width: 60ch; overflow-wrap: anywhere; }
 .rel-form label, .rel-dock label { display: flex; flex-direction: column; gap: 4px; }
 .rel-dock p, .rel-dock a { overflow-wrap: anywhere; }

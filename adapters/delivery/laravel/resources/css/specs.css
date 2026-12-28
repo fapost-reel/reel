@@ -1,7 +1,7 @@
 /* Specifications: the list on the left, as knowledge has it, and a roadmap by phases on the right. */
 .know.specs { grid-template-columns: 280px minmax(0, 1fr); }
 .spec-body { min-width: 0; overflow-wrap: anywhere; }
-.spec-head { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 18px; border-bottom: 1px solid var(--line); }
+.spec-head { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: var(--card-pad); }
 .spec-head h2 { font-size: 16px; }
 .spec-head p { max-width: 90ch; }
 .spec-head .know-back { align-self: flex-start; }
@@ -35,7 +35,9 @@
 .road-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
 .road-bar p { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
 .specs .more { padding: 4px 18px; border-bottom: 1px solid var(--line); }
-.spec-text { margin: 0; padding: 18px; max-width: calc(68ch + 36px); font: 400 15px/1.6 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+.spec-body > .set-change { margin: 0; }
+/* The card is as wide as the others, its lines are as long as one reads. */
+.spec-text { margin: 0; padding: var(--card-pad); padding-right: max(var(--card-pad), calc(100% - 68ch - var(--card-pad))); font: 400 15px/1.6 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1099px) {
     .know.specs { grid-template-columns: 240px minmax(0, 1fr); }
     .item { grid-template-columns: minmax(0, 1fr) 112px; }

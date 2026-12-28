@@ -3,6 +3,7 @@
 @import './tokens.css';
 @import './base.css';
 @import './shell.css';
+@import './cards.css';
 @import './route.css';
 @import './detail.css';
 @import './run.css';

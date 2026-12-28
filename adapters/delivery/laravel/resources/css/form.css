@@ -4,9 +4,10 @@ textarea { font: inherit; color: inherit; }
 .side-actions .btn { justify-content: center; text-align: center; }
 
 .new-task { display: flex; flex-direction: column; min-height: 100%; }
-.new-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
-.new-main, .task-route { min-width: 0; padding: 18px; }
-.task-form { display: flex; flex-direction: column; gap: 18px; max-width: 680px; margin: 0 auto; }
+.new-task > .banner { margin: var(--card-gap) var(--card-gap) 0; }
+.new-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--card-gap); }
+.new-main, .task-route { align-self: start; min-width: 0; padding: var(--card-pad); }
+.task-form { display: flex; flex-direction: column; gap: 18px; max-width: 680px; }
 .form-field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .form-field > label, .form-field > span { font-size: 12.5px; color: var(--ink2); }
 .form-field .seg { flex-wrap: wrap; }
@@ -16,21 +17,20 @@ textarea.field { height: auto; min-height: var(--control-height); padding: 8px; 
 .seg[aria-invalid='true'] { border-color: var(--fail); }
 .field-error { color: var(--fail); overflow-wrap: anywhere; }
 
-.issue-field { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 680px; margin: 0 auto 18px; overflow-wrap: anywhere; }
+.issue-field { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 680px; margin: 0 0 18px; overflow-wrap: anywhere; }
 .issue-field > .form-field, .issue-field > .banner, .issue-row { align-self: stretch; }
 .issue-row { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .issue-row > input { flex: 1; min-width: 0; }
 .issue-command { font-family: var(--font-mono); font-size: 12.5px; }
 
-.task-route { display: flex; flex-direction: column; gap: 12px; background: var(--sunk); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.task-route { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
 .task-route ul { display: flex; flex-direction: column; gap: 8px; }
 .task-route li { display: flex; align-items: baseline; gap: 8px; }
 .task-route li > b { flex: none; min-width: 3ch; }
 .task-route li > span { min-width: 0; }
 
 /* The dialog with the agent: one quiet row above the form until it is opened. */
-.agent-dialog { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px 18px 0; overflow-wrap: anywhere; }
-.agent-dialog:not(.open) { width: 100%; max-width: 716px; margin: 0 auto; }
+.agent-dialog { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px var(--card-pad); overflow-wrap: anywhere; }
 .agent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .agent-dialog .banner { border: 0; padding: 8px; }
 .terminal-frame { height: clamp(320px, 60vh, 720px); min-width: 0; padding: 8px; background: var(--term); }
@@ -41,19 +41,19 @@ textarea.field { height: auto; min-height: var(--control-height); padding: 8px; 
 @media (min-width: 1100px) {
     .new-grid { grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto 1fr; align-content: stretch; }
     .new-grid > .agent-dialog, .new-main { grid-column: 1; }
-    .task-route { grid-column: 2; grid-row: 1 / 3; border-top: 0; border-left: 1px solid var(--line); }
+    .task-route { grid-column: 2; grid-row: 1 / 3; }
     /* Open: the form and the terminal side by side, the terminal the wider, the routes under both. */
     .new-grid:has(> .agent-dialog.open) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto auto; align-content: start; }
     .new-grid:has(> .agent-dialog.open) > .new-main { grid-row: 1; }
-    .new-grid > .agent-dialog.open { grid-column: 2; grid-row: 1; padding: 18px 18px 18px 0; }
-    .new-grid:has(> .agent-dialog.open) > .task-route { grid-column: 1 / 3; grid-row: 2; border-left: 0; border-top: 1px solid var(--line); }
+    .new-grid > .agent-dialog.open { grid-column: 2; grid-row: 1; }
+    .new-grid:has(> .agent-dialog.open) > .task-route { grid-column: 1 / 3; grid-row: 2; }
     .agent-dialog.open .terminal-frame { height: clamp(420px, 68vh, 900px); }
 }
 
 /* Neutral: amber is for a question a run waits on. */
 .new-bar {
     display: flex; flex-direction: column; gap: 8px; flex: none; max-height: 50%; overflow: auto;
-    padding: 12px 18px; border-top: 1px solid var(--line); overflow-wrap: anywhere;
+    padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); overflow-wrap: anywhere;
 }
 .new-bar > .actions { justify-content: flex-end; }
 /* An id or a reason may be one long word, which must not widen a narrow page. */

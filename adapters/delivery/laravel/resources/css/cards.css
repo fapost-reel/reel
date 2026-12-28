@@ -1,0 +1,26 @@
+/* A page is a desk with cards on it: a section has a frame and room around it. Inside a card lines
+   divide rows, and no card lies in the plane of another. What a card holds is in the file of its page. */
+.settings > section, .release > :is(section, details, .rel-now), .queue > section, .first,
+.run-status, .run-said, .run-work > :is(.route, .review), .node, .journal, .arts-list, .arts-text,
+.run-window > .conversation, :is(.run-window, .queue, .know-top) > .proposals, :is(.know-top, .spec-body) > .set-change,
+.know-list, .know-tree, .know-doc, .spec-head, .spec-text, .spec-body > section,
+.new-main, .task-route, .agent-dialog, .talks-past, .talks-main,
+.content > :is(section:not(.cn-rows), .cn-lead, .cn-form), .know-top.cn-lead, .cn-screen > .cn-lead {
+    border: 1px solid var(--line); border-radius: var(--radius-overlay); background: var(--pane);
+}
+/* A message that is a section by itself. */
+:is(.queue, .release, .know-top, .spec-body, .content, .new-task) > .banner { border: 1px solid var(--line); border-radius: var(--radius-overlay); }
+/* The plane of a quiet one is nearly that of the desk. */
+:is(.queue, .release, .know-top, .spec-body, .content, .new-task) > .banner.quiet { background: var(--pane); }
+:is(.know-top, .spec-body) > .set-change.fails { background: var(--failbg); }
+
+/* The desks whose cards stand one under another. */
+.settings, .release, .queue:not(.as-board), .run-work, .spec-body, .content:has(> :is(.cn-lead, .cn-form)) { display: flex; flex-direction: column; gap: var(--card-gap); }
+.settings, .release, .queue:not(.as-board), .content:has(> :is(.cn-lead, .cn-form)), .know, .talks, .new-grid { padding: var(--card-gap); }
+:where(.release, .queue:not(.as-board), .spec-body, .content:has(> :is(.cn-lead, .cn-form))) > * { flex: none; }
+
+/* A head is a plane that reaches the frame, and so does the last row, which needs no line under it. */
+:is(.queue, .release, .content, .spec-body) > :is(section:not(.cn-rows), details) > :is(.queue-head, .phase-head, summary):first-child { border-radius: 7px 7px 0 0; }
+:is(.queue, .release, .content, .spec-body) > :is(section:not(.cn-rows), details) > :last-child,
+:is(.queue, .release, .content, .spec-body) > :is(section:not(.cn-rows), details) > :is(ul, ol):last-child > :last-child { border-bottom: 0; border-radius: 0 0 7px 7px; }
+:is(.queue, .release, .content, .spec-body) > :is(section:not(.cn-rows), details:not([open])) > :is(.queue-head.none, .phase-head.shut, summary):first-child { border-bottom: 0; border-radius: 7px; }
