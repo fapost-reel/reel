@@ -2,7 +2,6 @@ package jig
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,7 +12,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // private refuses a project whose git would take a task's files or the queue into a commit. They
@@ -26,14 +25,11 @@ func private(root, id string) error {
 	defer done()
 	task := ".ai/workspace/tasks/" + id + "/"
 	paths := []string{task + briefFile, task + stateFile, ".ai/runtime/queue", ".ai/runtime/revision/1"}
-	cmd := git(ctx, root, append([]string{"check-ignore", "--"}, paths...)...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := git(ctx, root, append([]string{"check-ignore", "--"}, paths...)...)
 	// It names those it ignores, one a line, and ends with 1 when there is none.
 	if exit := (*exec.ExitError)(nil); err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
-		return fmt.Errorf("%w: git does not say whether it ignores the task's files (%w: %s): put that right, then try again",
-			nodes.ErrRefused, err, bytes.TrimSpace(stderr.Bytes()))
+		return fmt.Errorf("%w: git does not say whether it ignores the task's files (%w): put that right, then try again",
+			nodes.ErrRefused, err)
 	}
 	if bytes.Count(out, []byte("\n")) < len(paths) {
 		return fmt.Errorf("%w: git does not ignore .ai/workspace and .ai/runtime here, so the task's own files would be sent with the work: add both to .gitignore, commit, then try again", nodes.ErrRefused)
@@ -41,16 +37,21 @@ func private(root, id string) error {
 	return nil
 }
 
-// git is a command in the repository of root that only reads. It runs outside the sandbox: a
-// program the project's settings name must not start, and the file monitor would stay and write into
-// the person's .git. It reads no settings of the person or the system: the git of a run reads none
-// either.
-func git(ctx context.Context, root string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+// git runs a command in the repository of root that only reads, and gives what it printed. It runs
+// outside the sandbox, so git reads none of the folder's settings. Nor those of the person or the
+// system: the git of a run reads none either. An error says what git said.
+func git(ctx context.Context, root string, args ...string) ([]byte, error) {
+	folder, err := foldergit.Open(ctx, "git", root)
+	if err != nil {
+		return nil, err
 	}
-	cmd.Err = cmp.Or(workspace.GitHeld(root), cmd.Err)
-	return cmd
+	defer folder.Close()
+	cmd := folder.Command(ctx, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if said := bytes.TrimSpace(stderr.Bytes()); err != nil && len(said) > 0 {
+		err = fmt.Errorf("%w: %s", err, said)
+	}
+	return out, err
 }

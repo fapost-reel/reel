@@ -75,7 +75,7 @@ func (r *Runtime) Mend(ctx context.Context, root, commit string) (bool, error) {
 		return false, err
 	}
 	// The ref is what a copy is judged by: without it the next one is made beside this one.
-	if _, err := source(git, dir).run(ctx, nil, "update-ref", "-d", copyRef); err != nil {
+	if _, err := ofReel(git, dir).run(ctx, nil, "update-ref", "-d", copyRef); err != nil {
 		return false, refuse(executors.Configuration, "%w", err)
 	}
 	return true, nil
@@ -174,7 +174,7 @@ func (r *Runtime) intact(ctx context.Context, git, dir, commit string, check ...
 	} else if err != nil {
 		return false, refuse(executors.Configuration, "%w", err)
 	}
-	_, err := source(git, dir).run(ctx, nil, check...)
+	_, err := ofReel(git, dir).run(ctx, nil, check...)
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -202,7 +202,7 @@ func sweep(dir string) {
 // fetch brings the branch with its history into the copy and returns its commit. No tag, submodule or
 // hook comes with it, and no setting of git's but the copy's own is read. from is kept beside it.
 func fetch(ctx context.Context, there remote, dir, branch, from string) (string, error) {
-	mine := source(there.program, dir)
+	mine := ofReel(there.program, dir)
 	record := func(key, value string) error {
 		if _, err := mine.run(ctx, nil, "config", key, value); err != nil {
 			return refuse(executors.Configuration, "%w", err)

@@ -44,7 +44,7 @@ func (r *Runtime) Since(ctx context.Context, root, base string, documents map[st
 	} else if err != nil {
 		return none, refuse(executors.Configuration, "%w", err)
 	}
-	mine := source(git, kept)
+	mine := ofReel(git, kept)
 	// Without the setting, or with that of another repository, what the copy holds counts for nothing.
 	setting := func(key string) (string, error) {
 		value, err := mine.text(ctx, "config", "--get", key)

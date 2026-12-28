@@ -81,8 +81,9 @@ domain/release/**  ./domain/release/ ./adapters/builds/local/ ./adapters/deliver
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
 domain/verify/**  ./domain/verify/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/hometools/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/hometools/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/foldergit/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
+internal/foldergit/**  ./internal/foldergit/ ./internal/verifymap/
 internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
 internal/putfile/**  ./internal/putfile/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/

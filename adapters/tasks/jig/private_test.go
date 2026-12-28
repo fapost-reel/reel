@@ -90,3 +90,55 @@ func TestAskingGitRunsNothingOfTheProject(t *testing.T) {
 		t.Errorf("the project's program ran: %v", err)
 	}
 }
+
+// A repository may name where a missing object is to be had, and a program that fetches it. A read
+// of the team's settings does not start it.
+func TestAMissingObjectOfTheFolderIsNotFetched(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	program, mark := filepath.Join(dir, "program"), filepath.Join(dir, "ran")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	must := func(args ...string) string {
+		t.Helper()
+		out, err := run(args...)
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return out
+	}
+	must("init", "-q", "-b", "main")
+	if err := errors.Join(os.Mkdir(filepath.Join(root, ".ai"), 0o755),
+		os.WriteFile(filepath.Join(root, ".ai/config.yaml"), []byte("git.base_branch: trunk\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	must("add", "-A")
+	must("commit", "-qm", "one")
+	must("update-ref", "refs/remotes/origin/main", "HEAD")
+	blob := must("rev-parse", "HEAD:.ai/config.yaml")
+	if err := os.Remove(filepath.Join(root, ".git/objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	must("config", "core.repositoryformatversion", "1")
+	must("config", "extensions.partialClone", "o")
+	must("config", "remote.o.url", dir)
+	must("config", "remote.o.promisor", "true")
+	must("config", "remote.o.uploadpack", program)
+
+	_, _ = run("cat-file", "blob", blob)
+	if err := os.Remove(mark); err != nil {
+		t.Fatalf("the control starts nothing: %v", err)
+	}
+	if base, err := baseBranch(t.Context(), root); err == nil {
+		t.Errorf("read %q from an object that is not there", base)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("the folder's program ran")
+	}
+}

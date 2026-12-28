@@ -28,6 +28,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 const (
@@ -111,7 +112,13 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 	if err != nil {
 		return tree, err
 	}
-	find := command(ctx, git, repo, "rev-parse", "--verify", "-q", commit+"^{commit}")
+	// The repository is the person's: git reads none of its settings.
+	theirs, err := foldergit.Open(ctx, git, repo)
+	if err != nil {
+		return tree, fmt.Errorf("apfs: %w", err)
+	}
+	defer theirs.Close()
+	find := reading(ctx, theirs, "rev-parse", "--verify", "-q", commit+"^{commit}")
 	if found, err := find.Output(); err != nil || strings.TrimSpace(string(found)) != commit {
 		return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: %s has no commit %s: %v", repo, commit, err))
 	}
@@ -304,6 +311,13 @@ func seen(ctx context.Context, git, tree, name string) (bool, error) {
 	return len(out) > 0, nil
 }
 
+// reading is git in the person's repository.
+func reading(ctx context.Context, theirs *foldergit.Folder, args ...string) *exec.Cmd {
+	cmd := theirs.Command(ctx, args...)
+	cmd.Env = append(cmd.Env, gitEnv("/var/empty")...)
+	return cmd
+}
+
 // command is git in a directory of a repository no node wrote.
 func command(ctx context.Context, git, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, git, append(append([]string{"-C", dir}, quiet...), args...)...)
@@ -312,7 +326,7 @@ func command(ctx context.Context, git, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// transfer packs the commit and its history in one repository straight into the other.
+// transfer packs the commit and its history in the person's repository straight into the other.
 func transfer(ctx context.Context, git, from, to, commit string) error {
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -323,7 +337,12 @@ func transfer(ctx context.Context, git, from, to, commit string) error {
 	defer write.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	pack := command(ctx, git, from, "pack-objects", "--revs", "--stdout", "-q")
+	theirs, err := foldergit.Open(ctx, git, from)
+	if err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	defer theirs.Close()
+	pack := reading(ctx, theirs, "pack-objects", "--revs", "--stdout", "-q")
 	index := command(ctx, git, to, "index-pack", "--stdin")
 	var packed, indexed bytes.Buffer
 	pack.Stdin, pack.Stdout, pack.Stderr = strings.NewReader(commit+"\n"), write, &packed

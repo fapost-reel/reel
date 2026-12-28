@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // Attaching and detaching make one commit on a branch of its own, from the files of a commit. The
@@ -148,19 +149,25 @@ func opened(ctx context.Context, root, branch, subject string) (m Move, tree com
 		out, _ := git(ctx, root, nil, args...)
 		return string(bytes.TrimSpace(out))
 	}
-	out, err := git(ctx, root, nil, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
-	if err != nil {
+	// Where the repository lies is read from its files: git would answer with the stand-in it is given.
+	if err := workspace.GitHeld(root); err != nil {
 		return m, tree, notMoved("%w", err)
 	}
-	at := strings.Split(strings.TrimSpace(string(out)), "\n")
+	at, err := foldergit.Find(root)
+	switch {
+	case errors.Is(err, foldergit.ErrNoRepository):
+		return m, tree, notMoved("%s is not a git repository", root)
+	case err != nil:
+		return m, tree, notMoved("%w", err)
+	}
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return m, tree, err
 	}
-	if len(at) != 3 || at[0] != real {
+	if at.Top != real {
 		return m, tree, notMoved("%s is not the top folder of its repository", root)
 	}
-	if at[1] != at[2] {
+	if at.Git != at.Common {
 		return m, tree, notMoved("%s is a second working copy: run this in the project's main folder", root)
 	}
 	name, found := defaultBranch(text)
@@ -310,7 +317,8 @@ func (m Move) Commit(ctx context.Context, yes map[string]bool) (string, error) {
 	return commit, nil
 }
 
-// identity is who commits in the checkout, by the settings of the person too.
+// identity is who commits in the checkout, by the settings of the person too. It only prints two of
+// them, which starts no program, and needs the folder's own: so this one git reads them.
 func identity(ctx context.Context, root string) (name, email string, err error) {
 	for _, one := range []struct {
 		key string

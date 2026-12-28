@@ -258,7 +258,7 @@ func (f *facts) epic(spec string) string {
 	// The branch as origin has it, else the repository's own.
 	ref := func(name string) string {
 		for _, full := range []string{"refs/remotes/origin/" + name, "refs/heads/" + name} {
-			if git(ctx, f.root, "show-ref", "--verify", "--quiet", full).Run() == nil {
+			if _, err := git(ctx, f.root, "show-ref", "--verify", "--quiet", full); err == nil {
 				return full
 			}
 		}
@@ -268,7 +268,7 @@ func (f *facts) epic(spec string) string {
 	if branch == "" || onto == "" {
 		return nodes.DepUnknown
 	}
-	if git(ctx, f.root, "merge-base", "--is-ancestor", branch, onto).Run() == nil {
+	if _, err := git(ctx, f.root, "merge-base", "--is-ancestor", branch, onto); err == nil {
 		return nodes.DepFinished
 	}
 	return nodes.DepBroken
@@ -288,7 +288,7 @@ func baseBranch(ctx context.Context, root string) (string, error) {
 // (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel).
 func teamConfig(ctx context.Context, root string) (*jigformat.Config, error) {
 	for _, ref := range []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main"} {
-		out, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}").Output()
+		out, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
 			continue
 		}
@@ -296,14 +296,14 @@ func teamConfig(ctx context.Context, root string) (*jigformat.Config, error) {
 			return nil, err
 		}
 		commit := strings.TrimSpace(string(out))
-		there, err := git(ctx, root, "ls-tree", commit, "--", ".ai/config.yaml").Output()
+		there, err := git(ctx, root, "ls-tree", commit, "--", ".ai/config.yaml")
 		if err != nil {
 			return nil, err
 		}
 		if len(there) == 0 {
 			break
 		}
-		b, err := git(ctx, root, "cat-file", "blob", commit+":./.ai/config.yaml").Output()
+		b, err := git(ctx, root, "cat-file", "blob", commit+":./.ai/config.yaml")
 		if err != nil {
 			return nil, err
 		}
