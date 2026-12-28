@@ -50,8 +50,14 @@ What you can do now
   their text, on your subscription; you accept or leave out each, word for word. Without that they are empty forms. The
   commit also brings Reel's skill and tools for Claude Code and Codex, and a section in AGENTS.md, for everybody in the
   project. You can open every file before you press.
-- Undo a connection with the command reel detach, which makes a commit for you to merge. It brings Jig back where Jig was;
-  where it was not, it takes Reel out and leaves the knowledge and the checks.
+- Change your mind while the branch of a connection waits for its merge. "Take it back" names what goes before you press:
+  the open pull request is closed, the branch is deleted on the server and in the folder, and the folder leaves "Being
+  connected". Your files and other branches stay. It refuses, and says why, for example when the pull request is merged
+  already, when the branch is checked out or holds anything but the commit Reel made, when another pull request hangs on
+  it, or when the server does not answer. You can also add the folder without changing it; the branch and the pull request
+  then stay.
+- Undo a connection after its merge: the command reel detach makes a commit for you to merge. It brings Jig back where Jig
+  was; where it was not, it takes Reel out and leaves the knowledge and the checks.
 - See the queue as a board: what waits for you, what is in progress, the backlog and what is paused, with two more columns
   in a project on Jig's staging flow, in which Reel itself still starts no run. Drag a card to pause a task, resume it,
   start it or change the order. Where a start would pass over something, Reel asks first. Runs that you started outside the
@@ -84,6 +90,12 @@ What behaves differently
 - The settings of a project are in two tabs, yours and the team's. Report a fault is no longer on This Mac but in the bar
   at the side.
 - A repository that uses a form of git Reel does not know is refused, and the refusal names it.
+- A repository without a single commit is refused when you add or connect it, and Reel says why.
+
+What was fixed
+
+- In a project of Jig, the commands reel attach and reel detach broke off with an error when the queue held a task that a
+  session of Jig had taken. They now read such a project, and so does the page that connects it.
 
 What it does not do yet
 
@@ -101,10 +113,9 @@ What it does not do yet
 
 Tried only against stand-ins or in tests so far, so watch the first time you use them:
 
-- agents at work on Anthropic's real service in the new sandbox: the real Claude Code was tried in it against a server of
-  the tests;
-- a connection sent to GitHub or GitLab as a pull request;
-- a real agent of Reel's reading a project without Jig;
+- the stages of a run, and the reading of an issue, on Anthropic's real service in the new sandbox. A conversation was tried
+  there: the agent answered and ran a command;
+- a connection sent to GitHub or GitLab as a pull request, and one taken back there;
 - moving a card on a real team's board;
 - a stage ended by a real approval. Reading reviews was tried on real pull requests of GitHub;
 - the chosen languages and the names of conversations with a real agent;
