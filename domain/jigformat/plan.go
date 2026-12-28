@@ -73,6 +73,13 @@ func clean(s string) string {
 // Parts are what a person reads of an item: its title, what follows the title's dash, and the names
 // its "(after: …)" gives.
 func Parts(text string) (title, goal string, waits []string) {
+	title, goal, waits = parts(text)
+	return clean(title), goal, waits
+}
+
+// parts is Parts with the title as written: an empty one stays empty, since a wave entry is compared
+// with that and never with the "-" shown for it.
+func parts(text string) (title, goal string, waits []string) {
 	_, _, rest := cut(text)
 	if at := afterMark.FindStringIndex(rest); at != nil {
 		for _, part := range strings.Split(rest[at[1]:], "after:") {
@@ -88,7 +95,7 @@ func Parts(text string) (title, goal string, waits []string) {
 	if at := dash.FindStringIndex(rest); at != nil {
 		rest, goal = rest[:at[0]], strings.Trim(rest[at[1]:], asciiBlanks)
 	}
-	return clean(rest), goal, waits
+	return rest, goal, waits
 }
 
 // norm is how a wave entry and a title are compared: no backticks, one space, A to Z folded.
@@ -167,7 +174,8 @@ func (r *Roadmap) Plan() Plan {
 	for i, it := range items {
 		task, kind, _ := cut(it.text)
 		title, _, _ := Parts(it.text)
-		titles[i] = norm(title)
+		written, _, _ := parts(it.text)
+		titles[i] = norm(written)
 		p.Items = append(p.Items, Planned{Line: it.line, Phase: it.phase, Wave: -1, Checked: it.checked, Task: task, Kind: kind, Title: title})
 	}
 	// The entry that named each item first, and the items two entries name.

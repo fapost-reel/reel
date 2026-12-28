@@ -6,7 +6,7 @@ domains: []
 paths:
   - "domain/jigformat/**"
 summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-28
 ---
 # Reading and writing Jig's files
 
@@ -47,6 +47,8 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 - The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
 - A roadmap is counted (`Roadmap.Count`, `Roadmap.Plan`) by the line rules of `jig spec list` and `jig spec plan`, on bytes:
   blanks are the six ASCII ones and a handle hashes the UTF-8 bytes. `Roadmap.Items`, which edits an item, has its own rules.
+  An item with no title is shown as `-` (`Parts`) but a wave entry is compared with the title as written (`parts`), so
+  no entry, `-` included, names it; only its task id can. Comparing after the stand-in made it join a wave that Jig leaves it out of.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
   is refused. So the major version of the Jig that wrote the project, in its manifest, stands for that of the format
   (`ParseManifest`, `KnownMajor`), and another one than 1 is refused.
