@@ -2,6 +2,7 @@
 import { duration } from './format'
 import { bar, duration as lasted, scale, type Bar, type Scale } from './timeline'
 import { execution, outsideStatus, type Said } from './status'
+import type { Card } from './board'
 import type { NodeBrief, Outside, RouteAttempt, Run, Span, Stage, Sum, Waiting } from './types'
 
 export interface Row {
@@ -23,6 +24,8 @@ export interface Row {
     /** The words beside the last bar, and of a stage outside Reel, which has no bar, all there is. */
     label: string
     words: string
+    /** What else is known of a stage outside: the rounds of the review, whose turn it is, where the card is. */
+    more?: string[]
 }
 
 export function spans(stages: Stage[]): Span[] {
@@ -108,16 +111,24 @@ export function rows(stages: Stage[], now: number, chosen: string): { scale: Sca
     return { scale: on, rows: out }
 }
 
-/** The rows of the stages outside Reel. They stand apart from the scale: days outside would leave the work no room. */
-export function rowsOutside(stages: Outside[], completed: boolean, now: number, request: string): Row[] {
+/**
+ * The rows of the stages outside Reel. They stand apart from the scale: days outside would leave the work no room.
+ * review is what is said of the rounds: it stands at the stage an approval ends, once that began. The card is at the
+ * stage the run is at, or came to last.
+ */
+export function rowsOutside(stages: Outside[], completed: boolean, now: number, request: string, review: string[] = [], card?: Card | null): Row[] {
     const none = completed && stages.every((s) => !s.span)
+    const reviewed = stages.findLast((s) => s.span && s.signal === 'approved')
+    const last = stages.findLast((s) => s.span)
     return stages.map((stage) => {
+        const more = stage === reviewed ? [...review] : []
+        if (stage === last && card?.column) more.push('card ' + (card.unread ? 'was in ' : 'in ') + card.column)
         const words = stage.span
             ? (stage.span.open ? 'waiting outside for ' : 'completed in ') + duration(lasted(stage.span, now) ?? 0)
             : none ? 'no ' + request + ' was opened' : 'not started'
         return {
             key: 'outside ' + stage.name, stage: stage.name, node: '', said: outsideStatus(stage), note: '', tokens: null,
-            ms: null, unknown: 0, bars: [], label: words, words,
+            ms: null, unknown: 0, bars: [], label: words, words, more,
         }
     })
 }

@@ -156,6 +156,64 @@ export interface ReviewWait {
     why: '' | 'not_asked' | 'untold' | 'overlapped'
 }
 
+/** What goes on with people outside Reel: the page of a project's reviews and board. */
+export interface Reviews {
+    /** Git is held off the project, so nothing of this is read. */
+    held: boolean
+    requests: {
+        /** The forge was read at least once as the account in use. */
+        read: boolean
+        /** The sources that are not read, and whether each was before. */
+        silent: { source: 'forge' | 'channel'; why: string; since: string; read: boolean }[]
+        /** Each group in its order. */
+        items: ReviewRequest[]
+        /** All that are over, those that are left out too. */
+        done: number
+    }
+    pulls: OpenPull[]
+    board: {
+        allowed: boolean
+        /** Why the cards cannot be shown. */
+        error: string
+        columns: string[]
+        cards: BoardCard[]
+        /** The cards nothing leads further, which are left out. */
+        over: number
+    }
+}
+
+/** A pull request of somebody else that the person was asked by name to review. */
+export interface ReviewRequest {
+    url: string
+    number: number
+    title: string
+    author: string
+    /** Whose turn it is, "" when that is not known: unread says why. */
+    state: Reviewer['state']
+    unread: string
+    /** Since when it is that turn, null when it is not known or is over. */
+    since: string | null
+    /** The team's channel made it a request. */
+    named: boolean
+}
+
+export interface OpenPull {
+    url: string
+    run: string
+    task: string
+    opened: string
+    /** The stages outside that go on. */
+    waits: Outside[]
+    review: Review
+}
+
+export interface BoardCard extends Card {
+    run: string
+    task: string
+    /** Nothing leads it since the board was allowed, so it is not read. */
+    idle: boolean
+}
+
 export interface Sum {
     metric: string
     unit: string

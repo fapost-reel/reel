@@ -115,6 +115,7 @@ stages:
 		func() error { return d.reviewUnread(bookshelf) },
 		func() error { return d.cards(bookshelf) },
 		func() error { return d.messages(shop, bookshelf) },
+		func() error { return d.askedToReview(bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err

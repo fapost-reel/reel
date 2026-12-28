@@ -61,6 +61,7 @@ const on = (b: Block) => b.passes.some((r) => props.selected(r.node, r.stage))
                     <button type="button" class="row-button" :aria-current="on(b) ? 'true' : undefined" @click="$emit('choose', b.last)">{{ b.name }}</button>
                 </span>
                 <span class="flow-who c3" :title="b.executor">{{ b.who }}</span>
+                <span v-for="line in b.last.more" :key="line" class="flow-more">{{ line }}</span>
                 <span class="flow-foot">
                     <span class="flow-said">{{ b.told }}</span>
                     <!-- The number alone, so that a block keeps its size however often it is gone through. -->

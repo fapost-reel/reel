@@ -1,9 +1,11 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/external"
@@ -90,10 +92,11 @@ func (e *Engine) RecordIncoming(ctx context.Context, project string, in external
 		if in.Mention != nil {
 			kind = external.SourceChannel
 		}
-		_, _, first, err := sourceOf(c, project, kind)
+		source, err := sourceOf(c, project, kind)
 		if err != nil {
 			return err
 		}
+		first := source.First
 		if first.IsZero() {
 			first = c.now
 		}
@@ -106,35 +109,93 @@ func (e *Engine) RecordIncoming(ctx context.Context, project string, in external
 	})
 }
 
-// sourceOf is the last word on a kind of source in a project, and since when the one of that name is read. Another name
-// is another source, and what was before the project was disconnected is over.
-func sourceOf(tx Tx, project, kind string) (event string, last external.IncomingSource, first time.Time, err error) {
+// Looked is what the events say of one kind of source in a project. What was before the project was disconnected is over.
+type Looked struct {
+	// Event is the newest of them, "" for none, and Last its record.
+	Event string
+	Last  external.IncomingSource
+	// Name is the one it was read by last, First since when and Seq the event that says so. Another name is another
+	// source.
+	Name  string
+	First time.Time
+	Seq   int64
+	// Unread is since when it is not read, zero while it is.
+	Unread time.Time
+}
+
+// sourceOf is how the last reading of a source of a project ended: the zero Looked when nothing read it yet.
+func sourceOf(tx Tx, project, kind string) (out Looked, err error) {
 	events, err := tx.RunEvents(EventFilter{Types: []string{projectDisconnected, external.IncomingRead, external.IncomingUnread}})
 	if err != nil {
-		return "", last, first, err
+		return out, err
 	}
-	var read string
 	for _, e := range events {
 		if e.Project != project {
 			continue
 		}
 		if e.Type == projectDisconnected {
-			event, last, first, read = "", external.IncomingSource{}, time.Time{}, ""
+			out = Looked{}
 			continue
 		}
 		s, err := external.ReadSource(e)
 		if err != nil {
-			return "", last, first, err
+			return Looked{}, err
 		}
 		if s.Kind != kind {
 			continue
 		}
-		event, last = e.Type, s
-		if e.Type == external.IncomingRead && (first.IsZero() || s.Name != read) {
-			first, read = e.RecordedAt, s.Name
+		out.Event, out.Last = e.Type, s
+		switch {
+		case e.Type == external.IncomingUnread:
+			if out.Unread.IsZero() {
+				out.Unread = e.RecordedAt
+			}
+			continue
+		case out.First.IsZero() || s.Name != out.Name:
+			out.Name, out.First, out.Seq = s.Name, e.RecordedAt, e.Seq
+		}
+		out.Unread = time.Time{}
+	}
+	return out, nil
+}
+
+// Requests are what the person was asked to review in the repository of a project, and how its sources are read.
+type Requests struct {
+	Known          []external.KeptIncoming
+	Forge, Channel Looked
+}
+
+// IncomingHere are the requests to the account in use. One may stand under another folder of the repository, which
+// found it first: its address tells. The forge has no name while nobody has read it as this account.
+func IncomingHere(tx Tx, p Project) (out Requests, err error) {
+	if out.Forge, err = sourceOf(tx, p.ID, external.SourceForge); err != nil {
+		return out, err
+	}
+	if out.Channel, err = sourceOf(tx, p.ID, external.SourceChannel); err != nil {
+		return out, err
+	}
+	known, err := IncomingOf(tx)
+	if err != nil {
+		return out, err
+	}
+	repository, looked, _ := strings.Cut(out.Forge.Name, " ")
+	account := cmp.Or(p.Account, looked)
+	if !strings.EqualFold(account, looked) {
+		// What another account was asked says nothing of this one.
+		out.Forge.Name = ""
+	}
+	for _, k := range known {
+		// A repository that was renamed has another address than its origin: what this folder found since it has that
+		// origin is its own all the same.
+		here := k.Project == p.ID && k.Seq > out.Forge.Seq
+		if _, address, _ := strings.Cut(k.Pull, "://"); repository != "" && !here {
+			here = strings.HasPrefix(strings.ToLower(address), strings.ToLower(repository)+"/")
+		}
+		if here && (account == "" || strings.EqualFold(k.As, account)) {
+			out.Known = append(out.Known, k)
 		}
 	}
-	return event, last, first, nil
+	return out, nil
 }
 
 // IncomingRead notes that a source was read, where that is news.
@@ -158,8 +219,8 @@ func (e *Engine) noteSource(ctx context.Context, project, kind string, s externa
 		if _, err := c.Project(project); err != nil {
 			return err
 		}
-		event, last, _, err := sourceOf(c, project, s.Kind)
-		if err != nil || event == kind && last.Name == s.Name && last.Why == s.Why {
+		was, err := sourceOf(c, project, s.Kind)
+		if err != nil || was.Event == kind && was.Last.Name == s.Name && was.Last.Why == s.Why {
 			return err
 		}
 		return c.event(journal.Scope{Project: project}, kind, reason)

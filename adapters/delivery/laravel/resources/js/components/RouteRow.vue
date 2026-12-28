@@ -10,6 +10,8 @@ import Status from './Status.vue'
 const props = defineProps<{ row: Row; selected: boolean; track: number }>()
 defineEmits<{ choose: [] }>()
 
+/** One line for all that is known of a stage outside. */
+const said = (words: string) => [words, ...(props.row.more ?? [])].join(' · ')
 const label = computed(() => {
     // With no bar the words stand where the track begins.
     if (props.row.label && !props.row.bars.length) return { kind: props.row.said.tone === 'wait' ? 'waiting' : '', side: 'after', at: { left: '0' } }
@@ -21,7 +23,7 @@ const label = computed(() => {
 </script>
 
 <template>
-    <div class="row" :class="{ sub: row.attempt, on: selected }" role="row">
+    <div class="row" :class="{ sub: row.attempt, on: selected, more: row.more?.length }" role="row">
         <span class="name" role="cell">
             <Status :said="row.said" wordless />
             <span v-if="row.attempt">Attempt {{ row.attempt.number }}</span>
@@ -36,7 +38,7 @@ const label = computed(() => {
             <NoData v-else-if="row.unknown" />
         </span>
         <span class="track" role="cell">
-            <span class="sr">{{ row.words }}</span>
+            <span class="sr">{{ said(row.words) }}</span>
             <span
                 v-for="(b, i) in row.bars"
                 :key="i"
@@ -45,7 +47,7 @@ const label = computed(() => {
                 :style="{ left: b.left + '%', width: b.width + '%' }"
                 aria-hidden="true"
             />
-            <span v-if="label" class="clip-label" :class="[label.kind, label.side]" :style="label.at" aria-hidden="true">{{ row.label }}</span>
+            <span v-if="label" class="clip-label" :class="[label.kind, label.side]" :style="label.at" aria-hidden="true">{{ said(row.label) }}</span>
         </span>
     </div>
 </template>

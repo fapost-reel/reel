@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -284,6 +285,27 @@ func TestDemoShowsEveryState(t *testing.T) {
 			asks, unread := r.Task == "BOOK-12-audio-books", r.Task == "BOOK-15-gift-cards"
 			if (card.Ask != nil) != asks || (card.Unread != "") != unread || unread && (card.Column != "In Progress" || !card.ByReel) {
 				t.Errorf("the card of %s: %+v", r.Task, card)
+			}
+		}
+		// A review is asked of the person at every turn it may be at.
+		for _, r := range runs {
+			if r.Task != "night-theme" {
+				continue
+			}
+			p, err := tx.Project(r.Project)
+			if err != nil {
+				return err
+			}
+			asked, err := nodes.IncomingHere(tx, p)
+			if err != nil {
+				return err
+			}
+			turns := map[external.State]int{}
+			for _, k := range asked.Known {
+				turns[k.State]++
+			}
+			if want := map[external.State]int{external.New: 2, external.FollowUp: 1, external.Author: 1, "": 1, external.Done: 1}; !maps.Equal(turns, want) || asked.Channel.Unread.IsZero() {
+				t.Errorf("the reviews asked of the person %v, want %v; the channel %+v", turns, want, asked.Channel)
 			}
 		}
 		// Of the messages to the team one was sent, one waits for a yes and one may not have arrived.

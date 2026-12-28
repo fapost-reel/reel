@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import RouteTable from './components/RouteTable.vue'
 import RunArtifacts from './components/RunArtifacts.vue'
 import { stepOf } from './route'
-import type { Node, NodeBrief, Outside, Run, Stage, Waiting } from './types'
+import type { Card } from './board'
+import type { Node, NodeBrief, Outside, Review, Reviewer, Run, Stage, Waiting } from './types'
 
 enableAutoUnmount(afterEach)
 afterEach(() => localStorage.clear())
@@ -149,5 +150,65 @@ describe('the artifacts of a run', () => {
 
     it('say there is nothing yet', () => {
         expect(show({ stages: [stage('analyze')], others: [] }).find('.arts-list').text()).toContain('Nothing yet.')
+    })
+})
+
+describe('the rounds and the card at the stage outside', () => {
+    const minute = 60_000
+    const ago = (minutes: number) => new Date(clock - minutes * minute).toISOString()
+    const open = (name: string, signal = 'person'): Outside => ({ name, signal, wait: 1, span: { from: ago(200), to: ago(0), open: true, outcome: '' } })
+    const over = (name: string, signal = 'person'): Outside => ({ name, signal, wait: 1, span: { from: ago(200), to: ago(100), open: false, outcome: '' } })
+    const idle = (name: string, signal = 'person'): Outside => ({ name, signal, wait: 0, span: null })
+    const asked = (name: string, minutes: number, kind: Reviewer['kind'] = 'person'): Reviewer => ({
+        name, kind, state: 'new', rounds: [{ verdict: '', reviewed: false, review: { from: ago(minutes), to: null, why: '' }, fixes: null }],
+    })
+    const answered = (name: string, minutes: number): Reviewer => ({
+        name, kind: 'person', state: 'author', rounds: [{ verdict: 'changes_requested', reviewed: true, review: { from: ago(150), to: ago(minutes), why: '' }, fixes: { from: ago(minutes), to: null, why: '' } }],
+    })
+    const review = (reviewers: Reviewer[], more: Partial<Review> = {}): Review => ({ read: true, over: false, error: '', unread: '', unreadAt: null, rounds: 2, reviewers, ...more })
+    const card = (more: Partial<Card> = {}): Card => ({ issue: 'FP-1', column: 'QA', byReel: false, at: null, instead: '', left: false, moving: '', order: '', ask: null, unread: '', unreadAt: null, ...more })
+    const ship = [stage('ship', node('n1'))]
+    const said = (outside: Outside[], more: object) => {
+        const page = table(ship, { outside, completed: true, ...more })
+        return Object.fromEntries(blocks(page).map((b) => [b.find('button').text(), b.findAll('.flow-more').map((m) => m.text())]))
+    }
+
+    it('says the rounds, whose turn it is and since when, by the one who waits longest', () => {
+        expect(said([open('team-review', 'approved'), idle('qa')], { review: review([asked('ada', 20), asked('bo', 130), answered('cy', 65)]) }))
+            .toEqual({ ship: [], 'team-review': ['2 rounds', 'ada and bo to review, 2h 10m', 'fixes awaited, 1h 05m'], qa: [] })
+        expect(said([open('team-review', 'approved')], { review: review([asked('', 20, 'team')], { rounds: 1 }) })['team-review'])
+            .toEqual(['1 round', 'a team GitHub does not name to review, 20m 00s'])
+        expect(said([open('team-review', 'approved')], { review: review([asked('a', 1), asked('b', 2), asked('c', 3)]) })['team-review'][1]).toBe('3 to review, 3m 00s')
+    })
+
+    it('counts no bot, no unknown time as a number, and no time after the forge fell silent', () => {
+        const lines = (r: Review) => said([open('team-review', 'approved')], { review: r })['team-review']
+        expect(lines(review([asked('copilot', 20, 'bot')], { rounds: 0 }))).toEqual([])
+        const untold = asked('ada', 0)
+        untold.rounds[0].review = { from: null, to: null, why: 'untold' }
+        expect(lines(review([untold], { rounds: 0 }))).toEqual(['ada to review, wait: no data'])
+        // The longest wait is not known either while one of them is not.
+        expect(lines(review([untold, asked('bo', 5)], { rounds: 0 }))).toEqual(['ada and bo to review, wait: no data'])
+        expect(lines(review([asked('ada', 130)], { unread: 'no token', unreadAt: ago(120) }))[1]).toBe('ada to review, 10m 00s')
+        expect(lines(review([asked('ada', 130)], { over: true }))).toEqual(['2 rounds'])
+        expect(lines(review([], { read: false, rounds: 0 }))).toEqual([])
+    })
+
+    it('has the card at the stage the run is at, or came to last', () => {
+        const stages = [over('team-review', 'approved'), open('qa'), idle('release')]
+        expect(said(stages, { card: card(), review: review([], { over: true }) })).toEqual({ ship: [], 'team-review': ['2 rounds'], qa: ['card in QA'], release: [] })
+        expect(said([over('team-review'), over('qa')], { card: card({ unread: 'no program', unreadAt: ago(5) }) })).toEqual({ ship: [], 'team-review': [], qa: ['card was in QA'] })
+        expect(said([open('qa')], { card: card({ column: '' }) }).qa).toEqual([])
+        expect(said([idle('qa')], { card: card() }).qa).toEqual([])
+    })
+
+    it('says the same on the timeline', () => {
+        localStorage.setItem('reel.route.timed', 'yes')
+        const page = table(ship, { outside: [open('team-review', 'approved')], completed: true, review: review([asked('ada', 20)]), card: card({ column: '<b>QA</b>' }) })
+        const words = 'waiting outside for 3h 20m · 2 rounds · ada to review, 20m 00s · card in <b>QA</b>'
+        expect(page.findAll('.clip-label').at(-1)!.text()).toBe(words)
+        // Only such a row grows with its words.
+        expect(page.findAll('.row.more')).toHaveLength(1)
+        expect(page.findAll('.track .sr').at(-1)!.text()).toBe(words)
     })
 })

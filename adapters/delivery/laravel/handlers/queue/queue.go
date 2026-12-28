@@ -122,7 +122,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 func Read(ctx context.Context, engine *nodes.Engine, log *slog.Logger, project frame.Project) View {
 	out := View{Items: []item{}, Beside: []item{}, Blocked: []blocked{}, Alone: []string{}}
 	// To Jig a project without the file has an empty queue, and so would one whose folder is gone.
-	if why := missing(project.Path); why != "" {
+	if why := Missing(project.Path); why != "" {
 		out.Error = why
 		return out
 	}
@@ -249,8 +249,8 @@ func pausedAt(ctx context.Context, engine *nodes.Engine, run string) (*acts.Name
 	return &at, nil
 }
 
-// missing is why nothing can be read in a project's folder, "" when it is there.
-func missing(root string) string {
+// Missing is why nothing can be read in a project's folder, "" when it is there.
+func Missing(root string) string {
 	info, err := os.Stat(root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

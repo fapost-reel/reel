@@ -7,12 +7,13 @@ import ThemeSwitch from './ThemeSwitch.vue'
 import Window from './Window.vue'
 
 // counts is what waits for the person in a section, by its name.
-withDefaults(defineProps<{ href?: string; counts?: Partial<Record<string, number>>; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
+withDefaults(defineProps<{ href?: string; counts?: Partial<Record<string, number>>; section?: 'runs' | 'conversations' | 'queue' | 'reviews' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
 
 const entries = [
     { section: 'runs', path: '', name: 'Runs' },
     { section: 'conversations', path: '/conversations', name: 'Conversations' },
     { section: 'queue', path: '/queue', name: 'Queue' },
+    { section: 'reviews', path: '/reviews', name: 'Reviews' },
     { section: 'release', path: '/release', name: 'Release' },
     { section: 'specs', path: '/specs', name: 'Specs' },
     { section: 'knowledge', path: '/knowledge', name: 'Knowledge' },

@@ -328,7 +328,7 @@ function loadOlder() {
             </div>
             <!-- Hidden, never taken away: what was written, unfolded or scrolled to is there on the way back. -->
             <div v-show="view === 'work'" class="run-window run-work">
-                <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
+                <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :review="run.review" :card="run.card" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
                 <ReviewRounds v-if="run.review" :review="run.review" :clock="clock" />
                 <CardPanel v-if="run.card" :card="run.card" :busy="busy" @answer="act('card', $event)" />
                 <ChannelPanel v-if="run.channel" :key="run.id" :channel="run.channel" :busy="busy" @answer="act('message', $event)" />

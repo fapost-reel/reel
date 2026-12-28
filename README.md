@@ -95,8 +95,8 @@ The order may change, and there are no dates.
 - **Reel leads its own development.** Today its own repository is still led by Jig.
 - **Your choice of access to Claude**: a subscription or an API key, asked when you connect Claude and changed at any time.
 - **A program to download**, signed, updated by a button, with a guide through the first run.
-- **The team around a task**: its card on the board, the reviews of colleagues and a notification of a review asked of
-  you are there; a page with all of them is still ahead.
+- **The team around a task**: its card on the board, the reviews of colleagues, the reviews asked of you and a page with all of
+  them are there; reviews on GitLab, and messengers other than Slack, are still ahead.
 - **Other agents and models**: Codex CLI and OpenCode, OpenRouter, local models through Ollama.
 - **Comparing**: one task done in several ways side by side, and measurements of which way works better.
 

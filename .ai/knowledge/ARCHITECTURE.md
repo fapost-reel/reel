@@ -104,7 +104,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals on the page of
     what they are about (`handlers/proposals`, pressed through `handlers/waiting`), holds conversations (`handlers/conversations`), shows and arranges the queue (feature-queue-page), takes a person's
-    decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
+    decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page) and the reviews with the team's board (feature-reviews-and-board-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the programs it finds, of the trees and of the containers, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
