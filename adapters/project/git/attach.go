@@ -326,9 +326,23 @@ func identity(ctx context.Context, root string) (name, email string, err error) 
 	}{{"user.name", &name}, {"user.email", &email}} {
 		cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "--get", one.key)
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "XDG_CONFIG_HOME=" + os.Getenv("XDG_CONFIG_HOME")}
+		// Whoever starts Reel may name other settings than those of the home folder, as a sandbox that closes it does.
+		for _, name := range []string{"GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"} {
+			if value, set := os.LookupEnv(name); set {
+				cmd.Env = append(cmd.Env, name+"="+value)
+			}
+		}
 		cmd.Err = cmp.Or(workspace.GitHeld(root), cmd.Err)
 		out, err := cmd.Output()
-		if *one.to = string(bytes.TrimSpace(out)); err != nil || *one.to == "" {
+		// git ends with 1 where the setting is missing, and with another code where it could not look.
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() != 1 {
+			return "", "", notMoved("git could not read %s: %s", one.key, bytes.TrimSpace(exit.Stderr))
+		}
+		if err != nil && exit == nil {
+			return "", "", notMoved("git could not read %s: %w", one.key, err)
+		}
+		if *one.to = string(bytes.TrimSpace(out)); *one.to == "" {
 			return "", "", notMoved("git has no %s for this project; set it with: git config %s \"…\"", one.key, one.key)
 		}
 	}

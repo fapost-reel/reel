@@ -207,6 +207,25 @@ PATH="` + realPath + `" exec git "$@"
 	}
 }
 
+// A sandbox that closes the home folder names other settings; git gives up on a file it cannot read.
+func TestWhoCommitsIsFoundWhereTheHomesSettingsCannotBeRead(t *testing.T) {
+	root, home := ownedByJig(t), t.TempDir()
+	runGit(t, root, "config", "user.name", "Ada")
+	runGit(t, root, "config", "user.email", "ada@example.com")
+	lay(t, home, map[string]string{".gitconfig": "[user"})
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	if name, email, err := identity(t.Context(), root); err != nil || name != "Ada" || email != "ada@example.com" {
+		t.Fatalf("got %q, %q, %v", name, email, err)
+	}
+	os.Unsetenv("GIT_CONFIG_GLOBAL")
+	if _, _, err := identity(t.Context(), root); !errors.Is(err, attach.ErrRefused) || !strings.Contains(err.Error(), "bad config") {
+		t.Fatalf("git's own failure is told as %v", err)
+	}
+}
+
 func TestABranchThatIsThereIsNotMoved(t *testing.T) {
 	root := ownedByJig(t)
 	first, err := PlanAttach(t.Context(), root)
