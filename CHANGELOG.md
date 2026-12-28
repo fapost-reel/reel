@@ -4,6 +4,113 @@ What each release of Reel brings, for the people who use it. A release is a sect
 of `VERSION`, then lines that begin with `- `, as plain text: no markup and no names of tasks. A plain line may
 stand before them, to say what they are about.
 
+## 0.3.0
+
+You can now connect a project from the page, with Jig or without it, and see the queue as a board. Reel follows the reviews of a pull request and the card on your team's board. And in an agent's sandbox, only the agent itself reaches Anthropic, not the commands it starts.
+
+Before you upgrade
+
+- The records are kept in a new way, and 0.2.0 refuses them afterwards. Reel copies them first. On the page This Mac you
+  can go back only as long as nothing new was recorded since the switch; later a fault is mended by a newer release.
+- Coming from 0.2.0, the way back may close within minutes. The part of Reel that carries out the switch is still that of
+  0.2.0, and it counts even a reading of reviews as something new. 0.3.0 reads every pull request it ever sent soon after
+  it starts. This Mac then still offers the way back, but pressing it only starts 0.3.0 again and says why. To renew that
+  part, bring your copy of Reel's sources to 0.3.0, run make build, stop Reel and start it again with bin/reel serve. If
+  Reel starts at login, turn that off and on on This Mac once 0.3.0 runs, then log out and in. From then on, readings of
+  reviews and of cards no longer count.
+- Agents need a Claude Code that macOS protects from a debugger, as the official build is. Another one, or one started by
+  a script of yours that stays in front of it, gets no connection, and its stages and conversations fail. The run's journal,
+  or a notice beside the conversation, says that something was kept from the network. To check yours, run codesign -dv with
+  the path of claude: a protected one shows runtime among its flags.
+- If a project is to use your team's board, or a stage that ends with the approval, upgrade everybody first. 0.2.0 refuses
+  a process file with either one and starts no run there.
+
+What this release closes
+
+- In 0.2.0, everything an agent started in its sandbox, the project's own code included, could also reach Anthropic's
+  servers. Now only the agent's own process, which Reel started, reaches them: Reel asks macOS who is calling. What was
+  refused stands in the run's journal, or beside the terminal of a conversation.
+- Git keeps settings in a folder that can have it start programs. In 0.2.0, a folder somebody else had prepared could have
+  such a program started outside the sandbox as soon as Reel looked at the folder. Now Reel has git start none of them
+  there. An ordinary clone brings none along.
+- Agents and checks could read what Homebrew's programs keep, such as databases and logs. That is now closed, unless the
+  project itself lies there.
+- What stays open: the agent itself still talks to Anthropic, and what it reads goes there. What a command read can still
+  end up in the change; Reel looks for keys in it, but knows only the usual kinds. Nor does any of this restrain what you
+  allowed to run outside the sandbox, or the programs of your Mac that checks reach once you opened its ports to them.
+
+What you can do now
+
+- Connect a project step by step, on a page of its own. For a project that Jig runs, you see what goes, what comes and
+  every file of Jig's that was edited by hand, and you say yes to each of those. Reel then makes one commit on a branch of
+  its own; your files and your branch stay as they are. Reel opens the pull request when you press, and never merges it.
+  Once it is merged, Jig stops for everybody in the project.
+- Connect a project that never had Jig the same way. The commit brings settings, the checks its files ask for, the lines
+  for .gitignore and three documents: glossary, architecture and rules. An agent can read the code in a copy and propose
+  their text, on your subscription; you accept or leave out each, word for word. Without that they are empty forms. The
+  commit also brings Reel's skill and tools for Claude Code and Codex, and a section in AGENTS.md, for everybody in the
+  project. You can open every file before you press.
+- Undo a connection with the command reel detach, which makes a commit for you to merge. It brings Jig back where Jig was;
+  where it was not, it takes Reel out and leaves the knowledge and the checks.
+- See the queue as a board: what waits for you, what is in progress, the backlog and what is paused, with two more columns
+  in a project on Jig's staging flow, in which Reel itself still starts no run. Drag a card to pause a task, resume it,
+  start it or change the order. Where a start would pass over something, Reel asks first. Runs that you started outside the
+  queue stand there too.
+- See the reviews of a pull request on the page of its run: who was asked, what each said in which round, and how long each
+  side waited. Reel only reads, and counts bots apart. What GitHub does not tell is shown as no data.
+- Have a stage that your process puts after the pull request end by itself when the pull request is approved, with the
+  signal approved. You can still end it yourself.
+- Have the card of an issue follow the run on your team's board: started, pull request opened, merged, and the stages
+  outside Reel. The project describes the board in .reel/process.yaml, and nothing moves before you allow exactly that text
+  in the settings; a changed text asks again. No agent takes part. Reel reads the card before and after, never repeats a
+  move by itself, and asks you when a move failed or somebody took the card back.
+- Choose on This Mac the language in which agents speak to you and the one for documents. A project whose own rules name a
+  language keeps it for documents.
+- Read and search the knowledge in force on the page Knowledge. What waits for your yes is on its second tab.
+- Pause a run while it waits for you: it pauses once you have answered. And start a task again from the page of its run
+  after the run failed or was cancelled.
+- Report a fault from every page, even with no project.
+
+What behaves differently
+
+- "Connect project" stands where "Add project" stood. There, "Add without changing it" does what adding did.
+- What an agent proposes now stands on the page it is about, no longer beside the conversations: on the run, on the queue
+  or on Specs. A drafted answer is filled in where you decide.
+- Conversations lists the open ones; the closed ones are behind the three dots. Each is named by its tasks. Before it has
+  any, an open one goes by the first words you typed and a closed one by the time it began. The icon of an open one says
+  whether the agent works or waits for you.
+- The page Release is four steps with one button each: what goes in, the number, the notes and the release.
+- The queue opens as a board. The list is one press away, and your browser remembers your choice.
+- The settings of a project are in two tabs, yours and the team's. Report a fault is no longer on This Mac but in the bar
+  at the side.
+- A repository that uses a form of git Reel does not know is refused, and the refusal names it.
+
+What it does not do yet
+
+- What 0.1.0 and 0.2.0 list under this heading still holds, but for one thing: Reel now sets up a project without Jig when
+  you connect it. One you only add is as before.
+- Do not give Reel a project you do not trust. It does not yet ask for your yes to the project's own instructions, and
+  agents follow them. And it installs no packages: you do that in the project's folder, outside the sandbox, and whatever a
+  package runs then has all your rights.
+- Reel gives a project in Java, .NET or Dart its settings, but still runs no checks there.
+- Reviews on GitLab are not read; a stage that waits for the approval is yours to end there.
+- To move cards on your team's board, Reel needs a server for the Model Context Protocol that runs as a program on your
+  Mac. A tracker that offers one only over the network needs a program in between. Reel sees no tasks of the same issue in
+  other clones, so a card may move on while a colleague still works.
+- You read the knowledge in force on the page, but cannot edit it there.
+
+Tried only against stand-ins or in tests so far, so watch the first time you use them:
+
+- agents at work on Anthropic's real service in the new sandbox: the real Claude Code was tried in it against a server of
+  the tests;
+- a connection sent to GitHub or GitLab as a pull request;
+- a real agent of Reel's reading a project without Jig;
+- moving a card on a real team's board;
+- a stage ended by a real approval. Reading reviews was tried on real pull requests of GitHub;
+- the chosen languages and the names of conversations with a real agent;
+- the way back from 0.3.0 to 0.2.0;
+- what 0.2.0 lists here: take it as still untried.
+
 ## 0.2.0
 
 You can now lead a whole project inside Reel: talk with an agent about it, take tasks from its roadmap, change its specifications and make its releases. A run also stops less often for what is no fault of the work.
