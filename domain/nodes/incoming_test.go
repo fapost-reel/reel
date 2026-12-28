@@ -318,3 +318,85 @@ func TestARequestIsFoundByItsEvent(t *testing.T) {
 		}
 	}
 }
+
+// The page of a project has the requests of its repository, whichever folder of it they stand under, and of the
+// account in use alone.
+func TestTheRequestsOfARepositoryAreThoseOfAnyOfItsFolders(t *testing.T) {
+	h := watching(t)
+	add := func(path, source string) string {
+		t.Helper()
+		p, err := h.engine.AddProject(h.ctx, path)
+		h.must(err)
+		h.must(h.engine.IncomingRead(h.ctx, p.ID, external.IncomingSource{Kind: external.SourceForge, Name: source}))
+		return p.ID
+	}
+	second, other := add("/work/copy", "GitHub.com/O/r Olena"), add("/work/other", "github.com/o/two olena")
+	now := h.goes(time.Hour)
+	put := func(project, repository string, number int, as string) {
+		t.Helper()
+		in := toReview(number, external.New, now)
+		in.As, in.Pull = as, fmt.Sprintf("https://github.com/%s/pull/%d", repository, number)
+		h.must(h.engine.RecordIncoming(h.ctx, project, in))
+	}
+	put(second, "o/r", 7, "olena")
+	put(h.project, "o/r", 8, "olena")
+	put(other, "o/two", 9, "olena")
+	put(h.project, "o/r", 10, "petro")
+	// The forge gives the new name of a repository that was renamed.
+	put(other, "o/renamed", 11, "olena")
+	read := func(project string) (out nodes.Requests, numbers []int) {
+		t.Helper()
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+			p, err := tx.Project(project)
+			if err != nil {
+				return err
+			}
+			out, err = nodes.IncomingHere(tx, p)
+			return err
+		}))
+		for _, k := range out.Known {
+			numbers = append(numbers, k.Number)
+		}
+		return out, numbers
+	}
+	for project, want := range map[string][]int{h.project: {7, 8}, second: {7, 8}, other: {9, 11}} {
+		if _, got := read(project); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", project, got, want)
+		}
+	}
+	// Another origin is another repository, and what was asked in the one before is not of this folder any more.
+	h.must(h.engine.IncomingRead(h.ctx, other, ourForge))
+	if _, got := read(other); !slices.Equal(got, []int{7, 8}) {
+		t.Errorf("of another origin: %v", got)
+	}
+	// The account the person chose goes before the one the forge was read as.
+	h.must(h.engine.SetAccount(h.ctx, h.project, "Petro"))
+	if out, got := read(h.project); !slices.Equal(got, []int{10}) || out.Forge.Name != "" {
+		t.Errorf("of the other account: %v, and it was read as %q", got, out.Forge.Name)
+	}
+	h.must(h.engine.SetAccount(h.ctx, h.project, "olena"))
+
+	// A forge that is not read any more names no repository; the one it was read as stands, and the silence is as old as
+	// its first word.
+	since := h.goes(time.Hour)
+	silent := external.IncomingSource{Kind: external.SourceForge, Why: "the token is not taken"}
+	h.must(h.engine.IncomingUnread(h.ctx, h.project, silent))
+	h.goes(time.Hour)
+	silent.Why = "nobody is signed in"
+	h.must(h.engine.IncomingUnread(h.ctx, h.project, silent))
+	got, numbers := read(h.project)
+	if !slices.Equal(numbers, []int{7, 8}) || !got.Forge.Unread.Equal(since) || got.Forge.Last.Why != silent.Why || !got.Channel.Unread.IsZero() || got.Channel.Event != external.IncomingRead {
+		t.Errorf("%v %+v", numbers, got)
+	}
+	h.must(h.engine.IncomingRead(h.ctx, h.project, ourForge))
+	if got, _ := read(h.project); !got.Forge.Unread.IsZero() {
+		t.Errorf("read again: %+v", got.Forge)
+	}
+	// Nobody has looked since the folder was connected again: only what stands under it is known to be its own.
+	h.must(h.engine.DisconnectProject(h.ctx, h.project))
+	_, err := h.engine.AddProject(h.ctx, "/work/app")
+	h.must(err)
+	if got, numbers := read(h.project); got.Forge.Event != "" || slices.Contains(numbers, 7) {
+		t.Errorf("before the first look: %v %+v", numbers, got.Forge)
+	}
+}

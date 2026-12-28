@@ -27,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/report"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/reviews"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -253,6 +254,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Conversations: &conversations.Handler{Store: d.Store, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
 		Release:       &release.Handler{Store: d.Store, Leader: d.Releases, NoLeader: d.NoReleases, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
+		Reviews:       &reviews.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Report:        &report.Handler{Store: d.Store, Reel: reelVersion(d), OS: d.OS, Home: d.Home, User: d.User},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns, Boards: d.Boards,

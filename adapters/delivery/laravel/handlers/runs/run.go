@@ -330,19 +330,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		})
 	}
 
-	outside, err := nodes.WaitsOf(tx, run)
-	if err != nil {
-		return l, err
-	}
-	l.Outside = []Outside{}
-	for _, w := range outside {
-		out := Outside{Name: w.Name, Signal: string(w.Signal), Wait: w.Seq}
-		if w.Seq != 0 {
-			out.Span = &Span{From: w.Began, To: w.Began.Add(w.Lasted(now)), Open: w.Open()}
-		}
-		l.Outside = append(l.Outside, out)
-	}
-	if err := l.loadReview(tx, run); err != nil {
+	if l.Outside, l.Review, err = OutsideOf(tx, run, now); err != nil {
 		return l, err
 	}
 	if err := l.loadCard(tx, run); err != nil {

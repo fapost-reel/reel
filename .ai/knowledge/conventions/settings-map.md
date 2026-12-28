@@ -147,6 +147,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it; `endedFor` 1 day that a merged or failed set of roadmap edits stands on the page |
 | `domain/lead/release_run.go` | To fill the form of a project's release rules, `lookedAt` 80 files at the top of the default branch are read for the last number and `hinted` 12 lines of `CONTRIBUTING.md` are shown; the forge is asked within `forgeWithin` |
 | `domain/nodes/files.go` | `MaxCheckedFile` 8 MB, the greatest file a check of a release reads |
+| `handlers/reviews/reviews.go` | `doneShown` 20 requests to the person that are over go to the page |
 | `handlers/release/release.go` | `within` 2 min for a request that reads the release |
 | `resources/js/pages/Release.vue` | `freshFor` 30 s before the window's focus reads the default branch again; 5 changes and 3 queued tasks are shown, the rest behind "more" |
 | `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
@@ -286,6 +287,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
+| `resources/js/pages/Reviews.vue` | `pause` 1 s between two refreshes of the page of the reviews and the board |
 | `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, in the tool `waiting` |
 | `adapters/runtime/claude-code/firstwords.go` | `askedLimit` 4096 bytes of the person's first message are told, less than a pipe takes at once; `topicRunes` 80 of them name the conversation |
 | `resources/js/pages/Conversations.vue` | Whose turn it is is asked every 5 s while a conversation is open |

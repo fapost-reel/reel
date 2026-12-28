@@ -90,6 +90,8 @@
 .flow-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .flow-name .row-button { font-weight: 600; white-space: nowrap; }
 .flow-who { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* A stage outside says more than its time: those lines wrap, and its block grows. */
+.flow-more { font-size: 12.5px; line-height: 16px; color: var(--ink2); overflow-wrap: anywhere; }
 .flow-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 20px; margin-top: auto; }
 .flow-said { min-width: 0; overflow: hidden; font-size: 12.5px; color: var(--ink2); text-overflow: ellipsis; white-space: nowrap; }
 .flow-block.waiting .flow-said { color: var(--wait); }

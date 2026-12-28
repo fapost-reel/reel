@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -52,63 +53,87 @@ type ReviewWait struct {
 	Why  string     `json:"why"`
 }
 
-// loadReview fills in what the records say of the review, null for a run that opened no pull request.
-func (l *loaded) loadReview(tx nodes.Tx, run nodes.Run) error {
+// OutsideOf are the stages of a run outside Reel, and what the records say of the review of its pull request, nil for a
+// run that opened none.
+func OutsideOf(tx nodes.Tx, run nodes.Run, now time.Time) ([]Outside, *Review, error) {
+	waits, err := nodes.WaitsOf(tx, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	outside := []Outside{}
+	for _, w := range waits {
+		out := Outside{Name: w.Name, Signal: string(w.Signal), Wait: w.Seq}
+		if w.Seq != 0 {
+			out.Span = &Span{From: w.Began, To: w.Began.Add(w.Lasted(now)), Open: w.Open()}
+		}
+		outside = append(outside, out)
+	}
 	opened, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullOpened}, Limit: 1})
 	if err != nil || len(opened) == 0 {
-		return err
+		return outside, nil, err
 	}
 	standing, err := nodes.ReviewsOf(tx, run.ID)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	pull, err := nodes.PullOf(tx, run.ID)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	l.Review = &Review{Read: standing.Digest != "", Over: standing.Over, Unread: standing.Unread, Reviewers: []Reviewer{}, digest: standing.Digest}
-	// The names of the adapters, which begin their errors, tell a person nothing.
-	for _, name := range []string{"ship: ", "github: ", "gitlab: "} {
-		l.Review.Unread = strings.TrimPrefix(l.Review.Unread, name)
-	}
+	review := &Review{Read: standing.Digest != "", Over: standing.Over, Unread: Unread(standing.Unread), Reviewers: []Reviewer{}, digest: standing.Digest}
 	if standing.Unread != "" {
-		l.Review.UnreadAt = &standing.UnreadAt
+		review.UnreadAt = &standing.UnreadAt
 	}
 	for _, u := range pull.Updates {
-		l.Review.updates = append(l.Review.updates, u.Commit)
+		review.updates = append(review.updates, u.Commit)
 	}
-	for i, o := range l.Outside {
+	for i, o := range outside {
 		switch {
 		case o.Signal != string(external.Approved):
 		case standing.Unread != "":
-			l.Outside[i].Stuck = "unread"
+			outside[i].Stuck = "unread"
 		case standing.Over:
-			l.Outside[i].Stuck = "over"
+			outside[i].Stuck = "over"
 		}
 	}
-	return nil
+	return outside, review, nil
 }
 
-// withReview counts the rounds of what was read. A reading that cannot be opened says so in their place.
-func (h *Handler) withReview(ctx context.Context, run *Run) *Run {
-	if run == nil || run.Review == nil || run.Review.digest == "" {
-		return run
+// Unread is why something is not read, for a person: the names of the adapters, which begin their errors, tell them
+// nothing.
+func Unread(why string) string {
+	for _, name := range []string{"ship: ", "github: ", "gitlab: "} {
+		why = strings.TrimPrefix(why, name)
 	}
-	read, err := h.Engine.Reviews(ctx, run.Review.digest)
+	return why
+}
+
+// WithRounds counts the rounds of what was read. A reading that cannot be opened says so in their place.
+func WithRounds(ctx context.Context, engine *nodes.Engine, log *slog.Logger, run string, review *Review) {
+	if review == nil || review.digest == "" {
+		return
+	}
+	read, err := engine.Reviews(ctx, review.digest)
 	if err != nil {
-		h.Log.Warn("the reviews of a run cannot be read", "run", run.ID, "digest", run.Review.digest, "error", err)
-		run.Review.Error = "What was read of the reviews cannot be opened: its file was changed or removed outside Reel."
-		return run
+		log.Warn("the reviews of a run cannot be read", "run", run, "digest", review.digest, "error", err)
+		review.Error = "What was read of the reviews cannot be opened: its file was changed or removed outside Reel."
+		return
 	}
-	rounds := external.RoundsOf(read, run.Review.updates)
-	run.Review.Rounds = rounds.Pull.Count
+	rounds := external.RoundsOf(read, review.updates)
+	review.Rounds = rounds.Pull.Count
 	for _, r := range rounds.Reviewers {
 		one := Reviewer{Name: r.Who.Name, Kind: string(r.Who.Kind), State: string(r.State), Rounds: []ReviewRound{}}
 		for _, round := range r.Rounds {
 			one.Rounds = append(one.Rounds, ReviewRound{Verdict: string(round.Verdict), Reviewed: !round.First.IsZero(),
 				Review: waited(round.Review), Fixes: waited(round.Fixes)})
 		}
-		run.Review.Reviewers = append(run.Review.Reviewers, one)
+		review.Reviewers = append(review.Reviewers, one)
+	}
+}
+
+func (h *Handler) withReview(ctx context.Context, run *Run) *Run {
+	if run != nil {
+		WithRounds(ctx, h.Engine, h.Log, run.ID, run.Review)
 	}
 	return run
 }

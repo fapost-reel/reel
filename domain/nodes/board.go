@@ -130,14 +130,22 @@ type IssueCard struct {
 
 var cardEvents = []string{"run.started", PullOpened, PullMerged, external.Waiting, external.Ended, external.CardEvents}
 
+// BoardOf is the board of a project as the person allowed it, empty for none.
+func BoardOf(p Project) (board external.Leads, err error) {
+	if p.BoardLeads != "" {
+		if err := json.Unmarshal([]byte(p.BoardLeads), &board); err != nil {
+			return board, fmt.Errorf("the board a person allowed cannot be read: %w", err)
+		}
+	}
+	return board, nil
+}
+
 // BoardCards are the cards of the issues that the runs of a project carry, in the order the issues first
 // came, and where each belongs by the board the person allowed.
 func BoardCards(tx Tx, p Project, files BoardFiles) ([]IssueCard, error) {
-	var board external.Leads
-	if p.BoardLeads != "" {
-		if err := json.Unmarshal([]byte(p.BoardLeads), &board); err != nil {
-			return nil, fmt.Errorf("the board a person allowed cannot be read: %w", err)
-		}
+	board, err := BoardOf(p)
+	if err != nil {
+		return nil, err
 	}
 	runs, err := tx.Runs(RunFilter{Project: p.ID})
 	if err != nil {

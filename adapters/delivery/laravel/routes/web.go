@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/report"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/reviews"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -28,6 +29,7 @@ type Handlers struct {
 	Autopilot *autopilot.Handler
 	Knowledge *knowledge.Handler
 	Queue     *queue.Handler
+	Reviews   *reviews.Handler
 	Report    *report.Handler
 	Projects  *projects.Handler
 	Settings  *settings.Handler
@@ -65,6 +67,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
+	r.Get("/projects/{project}/reviews", h.Reviews.Show)
 	r.Get("/projects/{project}/release", h.Release.Show)
 	// The forge is asked; the handler has its own limit.
 	r.Get("/projects/{project}/release/read", h.Release.Read).Timeout(0)

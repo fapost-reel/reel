@@ -2,25 +2,20 @@
 import { computed } from 'vue'
 import { useForge } from '../forge'
 import { duration, moment } from '../format'
+import { readTo, reviewer as name, rounds } from '../review'
 import type { Review, Reviewer, ReviewRound, ReviewWait } from '../types'
 import Icon from './Icon.vue'
 import NoData from './NoData.vue'
 
-/** The review of the pull request outside Reel: a row for each round of each reviewer. */
+/** The review of the pull request outside Reel: a row for each round of each reviewer. A page of several puts its own head in the slot. */
 const props = defineProps<{ review: Review; clock: number }>()
 const forge = useForge()
 
-// What nobody reads any more does not go on counting.
-const now = computed(() => (props.review.unreadAt ? Date.parse(props.review.unreadAt) : props.clock))
-const count = computed(() => props.review.rounds + (props.review.rounds === 1 ? ' round' : ' rounds'))
+const now = computed(() => readTo(props.review, props.clock))
 
 const states: Record<Reviewer['state'], string> = { new: 'new', follow_up: 'follow-up', author: 'waiting for the author', done: 'done', '': '' }
 const verdicts: Record<string, string> = { approved: 'approved', changes_requested: 'asked for changes', commented: 'commented', dismissed: 'dismissed since' }
 
-function name({ name, kind }: Reviewer) {
-    if (!name) return (kind === 'team' ? 'a team ' : 'an account ') + forge.value.Service + ' does not name'
-    return kind === 'person' ? name : name + ' ' + kind
-}
 const said = (round: ReviewRound) => (round.reviewed ? (verdicts[round.verdict] ?? 'reviewed') : 'not yet')
 const lasted = (wait: ReviewWait) =>
     duration(Math.max(0, (wait.to ? Date.parse(wait.to) : now.value) - Date.parse(wait.from!))) + (wait.to || props.review.unreadAt ? '' : ' so far')
@@ -34,7 +29,7 @@ const why = (wait: ReviewWait) => ({
 
 <template>
     <section class="review" aria-label="Review">
-        <h2>Review<template v-if="review.rounds">: {{ count }}</template></h2>
+        <slot><h2>Review<template v-if="review.rounds">: {{ rounds(review.rounds) }}</template></h2></slot>
         <p v-if="review.unread" class="banner quiet">
             <Icon name="unknown" />
             <span class="banner-text"><template v-if="review.read">{{ forge.Service }} has not been read since {{ moment(review.unreadAt!) }}: </template>{{ review.unread }}</span>
@@ -57,7 +52,7 @@ const why = (wait: ReviewWait) => ({
                 <tbody v-for="(reviewer, i) in review.reviewers" :key="i">
                     <tr v-for="(round, n) in reviewer.rounds" :key="n">
                         <template v-if="n === 0">
-                            <th scope="rowgroup" :rowspan="reviewer.rounds.length">{{ name(reviewer) }}</th>
+                            <th scope="rowgroup" :rowspan="reviewer.rounds.length">{{ name(reviewer, forge.Service) }}</th>
                             <td class="review-state" :rowspan="reviewer.rounds.length">
                                 <template v-if="reviewer.state">{{ states[reviewer.state] }}</template>
                                 <NoData v-else :why="forge.Service + ' did not let Reel read whether anything was pushed since'" />

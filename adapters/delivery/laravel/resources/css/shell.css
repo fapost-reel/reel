@@ -76,8 +76,10 @@ button.rail-item { border: 0; font: inherit; background: none; cursor: pointer; 
     :root { --control-height: 36px; --card-gap: 12px; }
     .shell { flex-direction: column; }
     .main { order: 1; min-height: 0; border-left: 0; }
-    .rail { order: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 0; width: auto; padding: 4px 12px; border-top: 1px solid var(--line); }
+    .rail { order: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 0; width: auto; padding: 4px 8px; border-top: 1px solid var(--line); }
     .rail-last { margin-top: 0; }
+    /* All twelve fit across 360. */
+    .rail-item { min-width: 28px; padding: 0 7px; }
     .side.open { left: 0; }
     .autopilot { flex-wrap: wrap; }
 }

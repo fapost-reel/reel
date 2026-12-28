@@ -29,6 +29,10 @@
 .clip-label.waiting { color: var(--wait); }
 .clip-label.running { color: var(--run); }
 .clip-label.unknown { color: var(--unk); }
+/* A stage outside with more to say than its time has no bar: its words wrap, and the row grows. */
+.row.more { height: auto; min-height: 30px; }
+.row.more > .track { height: auto; }
+.row.more .clip-label { position: static; display: block; padding: 5px 0 5px 8px; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
 
 @media (max-width: 719px) {
     .row { grid-template-columns: minmax(0, 1fr) 104px 64px; gap: 0 12px; height: auto; min-height: 36px; }

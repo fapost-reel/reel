@@ -631,11 +631,11 @@ describe('the release page', () => {
         })
     })
 
-    it('stands in the rail after the queue', () => {
+    it('stands in the rail after the queue and the reviews', () => {
         const rail = mount(Rail, { props: { href: '/projects/p', section: 'release' }, global: { stubs: { Link: { template: '<a><slot /></a>' } } } })
         const names = rail.findAll('a').map((a) => a.attributes('aria-label'))
         const queue = names.indexOf('Queue')
-        expect(names.slice(queue, queue + 3)).toEqual(['Queue', 'Release', 'Specs'])
+        expect(names.slice(queue, queue + 4)).toEqual(['Queue', 'Reviews', 'Release', 'Specs'])
         expect(rail.find('[aria-current="page"]').attributes('aria-label')).toBe('Release')
     })
 })

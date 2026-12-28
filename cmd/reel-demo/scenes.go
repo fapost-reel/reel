@@ -461,6 +461,36 @@ func (d *demo) cards(r repository) error {
 	return nil
 }
 
+// askedToReview are pull requests of colleagues, one for each turn a review may be at, and a channel that is not read
+// any more.
+func (d *demo) askedToReview(r repository) error {
+	since := func(hours float64) time.Time {
+		return time.Now().UTC().Add(-time.Duration(hours * float64(time.Hour)))
+	}
+	forge, channel := external.IncomingSource{Kind: external.SourceForge, Name: "example.invalid/bookshelf reader"}, external.IncomingSource{Kind: external.SourceChannel, Name: "T1 C1 U1"}
+	for _, source := range []external.IncomingSource{forge, channel} {
+		if err := d.engine.IncomingRead(d.ctx, r.ID, source); err != nil {
+			return err
+		}
+	}
+	for _, in := range []external.Incoming{
+		{Number: 41, Title: "Show how many copies are left", Author: "ada", State: external.New, Since: since(2)},
+		{Number: 38, Title: "Sort the search by the year of the first edition, not of the last one", Author: "bo", State: external.FollowUp, Since: since(27), Reviewed: since(50)},
+		{Number: 42, Title: "Send the receipt again", Author: "cy", State: external.New, Since: since(.5), Mention: &external.Mention{At: since(.5)}},
+		{Number: 35, Title: "Keep a wish list", Author: "ada", State: external.Author, Since: since(75), Reviewed: since(75)},
+		{Number: 40, Title: "Print the labels in batches", Author: "bo", Unread: "the forge does not show whether anything was pushed after the review", Reviewed: since(20)},
+		{Number: 29, Title: "Round the prices once", Author: "cy", State: external.New, Since: since(100)},
+		{Number: 29, Title: "Round the prices once", Author: "cy", State: external.Done, Reviewed: since(80)},
+	} {
+		in.Pull, in.As = fmt.Sprintf("https://example.invalid/bookshelf/pull/%d", in.Number), "reader"
+		if err := d.engine.RecordIncoming(d.ctx, r.ID, in); err != nil {
+			return err
+		}
+	}
+	channel.Why = "Slack does not take the token any more; save another one on the page This Mac"
+	return d.engine.IncomingUnread(d.ctx, r.ID, channel)
+}
+
 // messages are three requests to the team's channel: one was sent and answered, one waits for the person's yes, and
 // of one nobody knows whether it arrived.
 func (d *demo) messages(projects ...repository) error {

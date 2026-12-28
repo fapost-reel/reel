@@ -65,6 +65,10 @@ const reasons: Record<string, (ask: CardAsk) => string> = {
 }
 export const asks = (ask: CardAsk) => reasons[ask.why]?.(ask) ?? `The card is in ${ask.column}.`
 
+/** Where a move of the card that is not over leads, "" for none. */
+export const goes = ({ moving, order }: Card) =>
+    moving ? `A move to ${moving} is under way.` : order ? `Reel moves it to ${order} once the board answers.` : ''
+
 /** What each policy does with a card that is not where an event leads. */
 export const policies: Record<string, string> = {
     forward: 'Cards go forward by themselves. An event that leads back moves nothing.',

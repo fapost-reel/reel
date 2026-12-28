@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { asks, type Card } from '../board'
+import { asks, goes, type Card } from '../board'
 import { moment } from '../format'
 import Icon from './Icon.vue'
 
@@ -26,8 +26,7 @@ defineEmits<{ answer: [data: { ask: number; leave: boolean }] }>()
             <template v-else-if="card.byReel">An event led back to {{ card.instead }}. The policy of the project leaves the card where it is.</template>
             <template v-else>Reel expected it in {{ card.instead }}. Somebody else put it further, so it is left there.</template>
         </p>
-        <p v-if="card.moving" class="c2">A move to {{ card.moving }} is under way.</p>
-        <p v-if="card.order" class="c2">Reel moves it to {{ card.order }} once the board answers.</p>
+        <p v-if="goes(card)" class="c2">{{ goes(card) }}</p>
         <template v-if="card.ask">
             <p class="waits-line"><Icon name="waiting" class="tone-wait" /><span>{{ asks(card.ask) }}</span></p>
             <div class="actions">

@@ -72,4 +72,4 @@ It changes, and leaves the rest standing:
 - What was asked of an account the project no longer uses stays as it was and is read no more.
 - After going back to the build before, a request younger than a day may be told a second time.
 - GitLab has no such requests until Reel reads its reviews.
-- Until the task `review-and-board-screen` there is no page of them: a notification that was missed is seen nowhere.
+- They stand on the page of the reviews and the board (feature-reviews-and-board-page), where a notification that was missed is found.

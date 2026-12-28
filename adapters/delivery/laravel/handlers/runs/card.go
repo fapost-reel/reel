@@ -47,6 +47,12 @@ func (l *loaded) loadCard(tx nodes.Tx, run nodes.Run) error {
 	if err != nil {
 		return err
 	}
+	l.Card = CardOf(run.Issue, card)
+	return nil
+}
+
+// CardOf is the card of an issue as a page shows it.
+func CardOf(issue string, card external.Card) *Card {
 	// What is asked, ordered or under way holds where the card was read last, which may be another column than
 	// the one it was put in.
 	for _, open := range []*external.Asked{card.Ask, card.Order, card.Moving} {
@@ -54,7 +60,7 @@ func (l *loaded) loadCard(tx nodes.Tx, run nodes.Run) error {
 			card.Column, card.ByReel, card.At = open.Column, false, time.Time{}
 		}
 	}
-	out := &Card{Issue: run.Issue, Column: card.Column, ByReel: card.ByReel, Instead: card.Instead, Left: card.Left, Unread: card.Unread}
+	out := &Card{Issue: issue, Column: card.Column, ByReel: card.ByReel, Instead: card.Instead, Left: card.Left, Unread: card.Unread}
 	if !card.At.IsZero() {
 		out.At = &card.At
 	}
@@ -70,8 +76,7 @@ func (l *loaded) loadCard(tx nodes.Tx, run nodes.Run) error {
 	if a := card.Ask; a != nil {
 		out.Ask = &CardAsk{Seq: a.Seq, Why: a.Why, Column: a.Column, To: a.To}
 	}
-	l.Card = out
-	return nil
+	return out
 }
 
 type cardForm struct {

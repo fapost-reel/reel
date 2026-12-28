@@ -4,7 +4,9 @@ import { useForge } from '../forge'
 import { remember } from '../remember'
 import { rows, rowsOutside, type Row, type Step } from '../route'
 import { tickLabels } from '../timeline'
-import type { Outside, Stage } from '../types'
+import { turns } from '../review'
+import type { Card } from '../board'
+import type { Outside, Review, Stage } from '../types'
 import Icon from './Icon.vue'
 import RouteFlow from './RouteFlow.vue'
 import RouteRow from './RouteRow.vue'
@@ -13,7 +15,7 @@ const folded = remember('reel.route.folded')
 /** Bars on a scale of time, rather than blocks with arrows. */
 const timed = remember('reel.route.timed')
 
-const props = defineProps<{ stages: Stage[]; outside?: Outside[]; completed?: boolean; clock: number; node?: string; stage?: string; step?: Step | null }>()
+const props = defineProps<{ stages: Stage[]; outside?: Outside[]; review?: Review | null; card?: Card | null; completed?: boolean; clock: number; node?: string; stage?: string; step?: Step | null }>()
 const emit = defineEmits<{ node: [id: string]; stage: [name: string] }>()
 
 /** The stage the person looks at: the one not started, or that of the node shown. */
@@ -22,7 +24,7 @@ const table = computed(() => rows(props.stages, props.clock, chosen.value))
 /** Where the run is now: said here too, for the rows may be folded. */
 const place = computed(() => (props.step ? `${props.step.stage}, ${props.step.at} of ${props.stages.length}` : props.stages.length + ' stages'))
 const forge = useForge()
-const outside = computed(() => rowsOutside(props.outside ?? [], props.completed, props.clock, forge.value.request))
+const outside = computed(() => rowsOutside(props.outside ?? [], props.completed, props.clock, forge.value.request, turns(props.review, props.clock, forge.value.Service), props.card))
 // The ticks start at the left edge, so the second one is the distance between the gridlines.
 const grid = computed(() => (table.value.scale?.ticks[1]?.left ?? 100) + '%')
 // How wide the bars' column is decides which words have room in it.
