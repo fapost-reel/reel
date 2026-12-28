@@ -24,7 +24,20 @@ type connectorFake struct {
 	// pushed are the branches of the forge, as the adapter keeps them: one that holds the commit is left.
 	pushed map[string]string
 	pushes []string
+	// taken are the presses that reached the forge, asked how often the branch there was looked at, and
+	// unreachable why the forge cannot be asked.
+	taken       []string
+	asked       int
+	unreachable error
+	sent        *forge.Sent
 }
+
+func (c *connectorFake) TakeBack(_ context.Context, root, account, branch string, taken forge.Taken) error {
+	c.taken = append(c.taken, strings.Join([]string{root, account, branch, taken.Commit, taken.Pull}, " "))
+	return nil
+}
+
+func (c *connectorFake) Reachable(context.Context, string, string) error { return c.unreachable }
 
 func (c *connectorFake) Branch(context.Context, string) (attach.Branch, error) { return c.branch, nil }
 
@@ -44,6 +57,10 @@ func (c *connectorFake) PushReady(_ context.Context, root, account, branch, comm
 }
 
 func (c *connectorFake) BranchSent(_ context.Context, root, _, branch, commit string) forge.Sent {
+	c.asked++
+	if c.sent != nil {
+		return *c.sent
+	}
 	held := forge.HeldNone
 	if c.pushed[root] == commit {
 		held = forge.HeldOurs
@@ -208,7 +225,7 @@ func TestARepeatedSendingOpensOnePullRequest(t *testing.T) {
 func TestAClosedOrMergedRequestIsNotOpenedAgain(t *testing.T) {
 	w := newConnecting(t)
 	w.pub.ended["reel/attach"] = false
-	w.refused(root, "git push origin --delete reel/attach")
+	w.refused(root, "Take it back")
 	w.pub.ended["reel/attach"] = true
 	w.refused(root, "merged")
 }
@@ -231,4 +248,60 @@ func TestAPullRequestOfAFolderWithoutJigSaysNothingOfJig(t *testing.T) {
 	if n.Title == "" || strings.Contains(n.Title, "Jig") || strings.Contains(n.Body, "Jig will stop") || strings.Contains(n.Body, "stops working") || !strings.Contains(n.Body, "reel detach") {
 		t.Errorf("%+v", n)
 	}
+}
+
+// A connection is taken back at any level: the level bounds what goes out.
+func TestAConnectionIsTakenBackAsTheProjectsAccount(t *testing.T) {
+	w := newConnecting(t)
+	w.level(reach.Commit)
+	w.must(w.l.TakeBackConnection(w.ctx, root, "somebody-else", forge.Taken{Commit: connection, Pull: "u"}))
+	if !slices.Equal(w.c.taken, []string{strings.Join([]string{root, "octocat", "reel/attach", connection, "u"}, " ")}) {
+		t.Errorf("%v", w.c.taken)
+	}
+}
+
+func TestAFolderWithNoOriginAsksNoForge(t *testing.T) {
+	w := newConnecting(t)
+	w.pub.origin = false
+	w.c.attached = true
+	w.must(w.l.TakeBackConnection(w.ctx, root, "", forge.Taken{Commit: connection}))
+	at, err := w.l.ConnectionRequest(w.ctx, root, "")
+	w.must(err)
+	if len(w.c.taken) != 0 || w.c.asked != 0 || !at.NoOrigin || at.Remote != forge.HeldNone || at.Pull != forge.PullNone {
+		t.Errorf("%v %d %+v", w.c.taken, w.c.asked, at)
+	}
+	// An origin that went since the look takes what was shown there out of reach: the proof here stays.
+	if err := w.l.TakeBackConnection(w.ctx, root, "", forge.Taken{Commit: connection, Sent: true}); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestAConnectionMergedOnTheForgeIsNotTakenBack(t *testing.T) {
+	w := newConnecting(t)
+	w.c.attached = true
+	err := w.l.TakeBackConnection(w.ctx, root, "", forge.Taken{Commit: connection})
+	if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "git pull") || len(w.c.taken) != 0 {
+		t.Errorf("%v %v", err, w.c.taken)
+	}
+}
+
+// Where the forge did not answer, the page gets the reason or the accounts to choose from.
+func TestAForgeThatCannotBeAskedSaysWhy(t *testing.T) {
+	w := newConnecting(t)
+	w.c.unreachable = errors.New("choose an account")
+	for _, held := range []forge.Sent{
+		{Remote: forge.HeldUnknown, Pull: forge.PullUnknown},
+		{Remote: forge.HeldUnasked, Pull: forge.PullUnasked},
+		{Remote: forge.HeldNoForge, Pull: forge.PullNoForge},
+		{Remote: forge.HeldOurs, Pull: forge.PullUnknown},
+	} {
+		w.c.sent = &held
+		at, err := w.l.ConnectionRequest(w.ctx, root, "")
+		if !errors.Is(err, w.c.unreachable) || at != held {
+			t.Errorf("%+v: %+v %v", held, at, err)
+		}
+	}
+	w.c.sent = &forge.Sent{Remote: forge.HeldOurs, Pull: forge.PullNone}
+	_, err := w.l.ConnectionRequest(w.ctx, root, "")
+	w.must(err)
 }

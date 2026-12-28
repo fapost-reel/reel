@@ -24,6 +24,9 @@ type Stand struct {
 	Account    string
 	// Put places a pull request of a branch, of this repository or of a fork, open or closed.
 	Put func(branch string, fork, open bool)
+	// Into places an open pull request of a head branch, of this repository or of a fork, into a base
+	// branch of this repository. They are numbered from 1 with those of Put.
+	Into func(head, base string, fork bool)
 	// Opened is how many pull requests were opened through the API.
 	Opened func() int
 	// Lose cuts the answer of the next change, after it took effect.
@@ -53,6 +56,8 @@ type Merging struct {
 	// Underway has the forge still be merging when it answers the next merge. It is nil for a forge
 	// that merges at once.
 	Underway func()
+	// Unheeded has the forge answer the next closing as done, and close nothing.
+	Unheeded func()
 }
 
 // Run holds the adapter to the port. stand is asked for a new one for each case.
@@ -135,6 +140,9 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			t.Error("no error")
 		}
 		if _, err := s.Forge.Open(ctx, s.Repository, s.Account, open); err == nil {
+			t.Error("no error")
+		}
+		if _, err := s.Forge.Touching(ctx, s.Repository, s.Account, "work"); err == nil {
 			t.Error("no error")
 		}
 		if asked.Load() != 0 {
@@ -314,6 +322,87 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil)
 		if !errors.Is(err, forge.ErrMerging) || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) || s.Merges() != 1 {
 			t.Errorf("again: %v, %d merges", err, s.Merges())
+		}
+	})
+	closing := func(t *testing.T, s Stand) error {
+		t.Helper()
+		return s.Forge.Close(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+	}
+	shut := func(t *testing.T, s Stand, closed bool) {
+		t.Helper()
+		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || got.Merged || got.Open == closed {
+			t.Errorf("%+v %v", got, err)
+		}
+	}
+	with("a merge request is closed as its last commit, and once", func(t *testing.T, s Stand) {
+		for range 2 {
+			if err := closing(t, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		shut(t, s, true)
+	})
+	with("a merge request with another commit is not closed", func(t *testing.T, s Stand) {
+		s.Merging.Move(strings.Repeat("cd", 20))
+		if err := closing(t, s); !errors.Is(err, forge.ErrRefused) {
+			t.Errorf("%v", err)
+		}
+		shut(t, s, false)
+	})
+	with("a merged one is not closed", func(t *testing.T, s Stand) {
+		s.Merging.ByHand([]string{s.Merging.Head}, "main")
+		if err := closing(t, s); !errors.Is(err, forge.ErrRefused) {
+			t.Errorf("%v", err)
+		}
+	})
+	with("a lost answer of a closing of a merge request is unknown, and the next look finds it closed", func(t *testing.T, s Stand) {
+		s.Lose()
+		if err := closing(t, s); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		shut(t, s, true)
+		if err := closing(t, s); err != nil {
+			t.Errorf("again: %v", err)
+		}
+	})
+	with("an answer that leaves the merge request open is not a closing", func(t *testing.T, s Stand) {
+		s.Merging.Unheeded()
+		if err := closing(t, s); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		shut(t, s, false)
+	})
+	touching := func(t *testing.T, s Stand) (numbers []int) {
+		t.Helper()
+		got, err := s.Forge.Touching(ctx, s.Repository, s.Account, "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pr := range got {
+			numbers = append(numbers, pr.Number)
+		}
+		slices.Sort(numbers)
+		return numbers
+	}
+	with("the pull requests that hang on a branch are those from it and those into it", func(t *testing.T, s Stand) {
+		s.Into("work", "main", false)
+		s.Into("work", "release", false)
+		s.Into("other", "work", false)
+		s.Into("other", "work", true)
+		// Not these: a fork's branch of the same name, a closed one, and one that has nothing to do with it.
+		s.Into("work", "main", true)
+		s.Put("work", false, false)
+		s.Put("other", false, true)
+		if got := touching(t, s); !slices.Equal(got, []int{1, 2, 3, 4}) {
+			t.Errorf("%v", got)
+		}
+	})
+	with("every pull request on a branch is read, past the first page", func(t *testing.T, s Stand) {
+		for range 101 {
+			s.Into("other", "work", false)
+		}
+		if got := touching(t, s); len(got) != 101 {
+			t.Errorf("%d", len(got))
 		}
 	})
 }

@@ -1136,11 +1136,11 @@ func (s *shipping) fetch(ctx context.Context, dir string) (repo, error) {
 	return s.runtime.bareAt(ctx, s.program, dir, s.request.Run.Repository, s.request.BaseCommit)
 }
 
-// bareAt makes a bare repository of Reel's under dir that holds the commit of the project at root,
-// with its history.
-func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (repo, error) {
+// emptyRepository makes a bare repository of Reel's under dir, for commits named as commit is. No
+// setting of the person's reaches it.
+func emptyRepository(ctx context.Context, program, dir, commit string) (repo, error) {
 	format := "sha1"
-	if len(base) == 64 {
+	if len(commit) == 64 {
 		format = "sha256"
 	}
 	bare := repo{program: program, dir: filepath.Join(dir, "repo"), env: isolated(dir)}
@@ -1148,6 +1148,16 @@ func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (
 	start := repo{program: program, dir: dir, env: bare.env}
 	if _, err := start.run(ctx, nil, "init", "-q", "--bare", "--template=", "--object-format="+format, bare.dir); err != nil {
 		return bare, refuse(executors.Configuration, "%w", err)
+	}
+	return bare, nil
+}
+
+// bareAt makes a bare repository of Reel's under dir that holds the commit of the project at root,
+// with its history.
+func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (repo, error) {
+	bare, err := emptyRepository(ctx, program, dir, base)
+	if err != nil {
+		return bare, err
 	}
 	holding, err := r.Holding(ctx, root, base)
 	if err != nil {
@@ -1585,6 +1595,20 @@ func (r remote) head(ctx context.Context, branch string) (string, error) {
 func (r remote) push(ctx context.Context, commit, branch string) error {
 	git, args := r.git("push", "--porcelain", "--no-verify", "--no-follow-tags", r.address, commit+":refs/heads/"+branch)
 	out, err := git.run(ctx, nil, args...)
+	return r.refusedRef(branch, out, err)
+}
+
+// delete removes the branch from the forge while it holds the commit, and no other way. With an
+// expected value the flag forces nothing: it is git's only deletion on such a condition.
+func (r remote) delete(ctx context.Context, commit, branch string) error {
+	git, args := r.git("push", "--porcelain", "--no-verify", "--no-follow-tags",
+		"--force-with-lease=refs/heads/"+branch+":"+commit, r.address, ":refs/heads/"+branch)
+	out, err := git.run(ctx, nil, args...)
+	return r.refusedRef(branch, out, err)
+}
+
+// refusedRef is why a push of one branch failed, nil where it did not.
+func (r remote) refusedRef(branch string, out []byte, err error) error {
 	if err == nil {
 		return nil
 	}

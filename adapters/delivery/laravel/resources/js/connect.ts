@@ -44,7 +44,7 @@ export interface Look {
 }
 
 export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
-export interface Request { error: string; remote: string; pull: string; url: string }
+export interface Request { error: string; remote: string; pull: string; url: string; noOrigin?: boolean; accounts?: string[] | null; service?: string }
 export interface Row { path: string; name: string; state: string; why: string; since: string; reading: boolean }
 
 export const connectAt = (path: string) => '/connect?path=' + encodeURIComponent(path)

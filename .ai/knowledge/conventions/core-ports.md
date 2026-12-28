@@ -345,6 +345,9 @@ attempt alone.
 - MUST send a token only to the host of the repository it was asked for, over https, and follow no redirect.
 - MUST take a state it has no word for as not known, never as closed, merged or passed.
 - MUST give the words a person reads of it, and break in `Defuse` what it would act on in a text beyond what every forge does.
+- MUST name in `Touching` every open pull request from the branch or into it, a fork's into it too, or fail.
+- MUST close in `Close` only an open pull request whose last commit is the one it is given, say `ErrRefused` of a merged one or another commit, and give nil
+  only when the forge says that it is closed.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Outbox** (`domain/lead`), `Sent`, what is out there of a sending with no known outcome
@@ -402,12 +405,14 @@ attempt alone.
 **Folder** (`domain/attach`), a folder being connected, and **Connector** (`domain/lead`), the sending of its branch
 
 - MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
-- MUST write nothing in `Branch`, `Propose` and `Unpushed`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST write nothing in `Branch`, `Propose`, `Unpushed`, `Empty`, `Removable` and `Reachable`, and name a branch that does not add Reel's record foreign, never one that waits.
 - MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the
   answer takes the place of an empty form of that plan and of nothing else.
 - MUST push in `PushReady` only the commit the branch of the folder holds, one commit on its parent that adds the record, from a
   repository of Reel's own; ask `may` right before; do nothing for a branch of the forge that holds it already.
-- MUST NOT merge, force a push, or delete a branch, here or on the forge.
+- MUST remove in `Remove` and `TakeBack` only the branch of a connection, in one step on the condition that it holds the commit it is given, `Remove` only a commit that
+  `Removable` takes for Reel's own, and the caller asks `Removable` before `TakeBack`; close in `TakeBack` only the pull request that was shown, and refuse where another hangs on the branch; and count what is gone already as done (adr-20261228-a-connection-is-taken-back-by-one-press).
+- MUST NOT merge, force a push of a commit, or delete any other branch, here or on the forge.
 
 **Tasks** (`domain/nodes`)
 

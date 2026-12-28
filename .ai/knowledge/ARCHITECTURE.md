@@ -232,6 +232,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
    removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
    merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project. On the page a project
    that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted.
+   Until the merge one press takes the connection back, there and here (adr-20261228-a-connection-is-taken-back-by-one-press).
 
 ## System-wide constraints and invariants
 

@@ -84,3 +84,15 @@ func (f connectFolder) Unpushed(ctx context.Context, root, on, of string) ([]att
 func (f connectFolder) Commit(ctx context.Context, root string, a attach.Answer) (string, error) {
 	return git.CommitShown(ctx, root, a)
 }
+
+func (f connectFolder) Empty(ctx context.Context, root string) (bool, error) {
+	return git.Empty(ctx, root)
+}
+
+func (f connectFolder) Removable(ctx context.Context, root, commit string) error {
+	return git.Removable(ctx, root, commit)
+}
+
+func (f connectFolder) Remove(ctx context.Context, root, commit string) error {
+	return git.Remove(ctx, root, commit)
+}

@@ -85,3 +85,9 @@ func (f Forges) Merge(ctx context.Context, r forge.Repository, a string, n int, 
 func (f Forges) MergeUnchecked(ctx context.Context, r forge.Repository, a string, n int, c string) error {
 	return f.of(r).MergeUnchecked(ctx, r, a, n, c)
 }
+func (f Forges) Close(ctx context.Context, r forge.Repository, a string, n int, c string) error {
+	return f.of(r).Close(ctx, r, a, n, c)
+}
+func (f Forges) Touching(ctx context.Context, r forge.Repository, a, b string) ([]forge.PullRequest, error) {
+	return f.of(r).Touching(ctx, r, a, b)
+}

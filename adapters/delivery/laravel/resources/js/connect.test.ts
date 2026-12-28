@@ -170,12 +170,153 @@ describe('connecting a folder', () => {
         expect(primary(page)[0]!.attributes('href')).toBe('https://x/pr/1')
     })
 
-    it('shows both commands for a pull request that was closed', async () => {
-        answers['/connect/request'] = [{ error: '', remote: 'there', pull: 'closed', url: 'https://x/pr/1' }]
+    it('leads from a closed pull request to taking the connection back', async () => {
+        answers['/connect/request'] = [{ error: '', remote: 'ours', pull: 'closed', url: 'https://x/pr/1' }]
         const page = await show(look('waits'))
-        expect(page.text()).toContain('git branch -D reel/attach')
-        expect(page.text()).toContain('git push origin --delete reel/attach')
+        expect(page.text()).toContain('was closed without a merge')
+        expect(page.text()).not.toContain('git branch -D reel/attach')
+        expect(button(page, 'Take it back')).toBeDefined()
         expect(button(page, 'Open a pull request')).toBeUndefined()
+    })
+})
+
+const held = (remote: string, pull: string, more: object = {}) => ({ error: '', remote, pull, url: '', ...more })
+
+/** The window that asks before a connection is taken back. */
+async function takingBack(first: Look, ...forge: unknown[]) {
+    answers['/connect/request'] = forge
+    const page = await show(first)
+    await button(page, 'Take it back').trigger('click')
+    await flushPromises()
+    return page
+}
+const dialog = (page: Page) => page.find('[role="dialog"]')
+const goes = (page: Page) => dialog(page).findAll('li').map((l) => l.text().replace(/\s+/g, ' '))
+const danger = (page: Page) => page.find('[role="dialog"] .btn.danger')
+
+describe('taking a connection back', () => {
+    it.each(['waits', 'behind'] as const)('offers to add the folder while the branch %s, and says what stays', async (state) => {
+        const page = await show(look(state))
+        expect(page.text()).toContain('“Add without changing it” adds the folder as it is now. The branch reel/attach stays.')
+        await button(page, 'Add without changing it').trigger('click')
+        expect(post.mock.calls.at(-1)!.slice(0, 2)).toEqual(['/projects', { path: '/work/a b' }])
+        answers['/connect/request'] = [held('ours', 'open', { url: 'https://x/pr/1' })]
+        expect((await show(look(state))).text()).toContain('The branch reel/attach stays, and so does its open pull request.')
+        const listed = await show(look(state, { add: false, project: 'p' }))
+        expect(button(listed, 'Add without changing it')).toBeUndefined()
+        expect(listed.text()).not.toContain('adds the folder as it is now')
+    })
+
+    it('names everything that goes, sends what was named, and shows the folder anew', async () => {
+        const page = await takingBack(look('waits', { noted: true }), held('ours', 'open', { url: 'https://x/pr/1' }))
+        expect(dialog(page).attributes('aria-label')).toBe('Take the connection of a b back?')
+        expect(goes(page)).toEqual([
+            'The pull request https://x/pr/1 is closed',
+            'The branch reel/attach on GitHub, commit 9d20c7e',
+            'The branch reel/attach in this folder, commit 9d20c7e',
+            'The folder’s place under “Being connected”',
+        ])
+        expect(dialog(page).find('a').attributes('href')).toBe('https://x/pr/1')
+        expect(dialog(page).text().replace(/\s+/g, ' ')).toContain('Your files, main and every other branch stay as they are.')
+        expect(dialog(page).text()).not.toContain('no server is asked')
+        expect(dialog(page).findAll('.btn.primary')).toHaveLength(0)
+        // It asks again when it opens, so that what is named is what is there.
+        expect(asked.filter((a) => a.path.startsWith('/connect/request'))).toHaveLength(2)
+        answers['/connect/take-back'] = [{ error: '', url: '', accounts: null, service: '' }]
+        answers['/connect/look'] = [look('plan')]
+        await danger(page).trigger('click')
+        await flushPromises()
+        expect(asked.find((a) => a.path === '/connect/take-back')!.body).toEqual({ path: '/work/a b', account: '', commit: '9d20c7e000', sent: true, pull: 'https://x/pr/1' })
+        expect(dialog(page).exists()).toBe(false)
+        expect(page.find('[role="status"]').text()).toBe('The connection was taken back. You can connect the folder again, or add it without changing it.')
+        expect(steps(page)).toContain('2 What changes *')
+    })
+
+    it.each<[string, object, string]>([
+        ['a folder with no origin', held('none', 'none', { noOrigin: true }), 'The folder has no remote named origin, so no server is asked.'],
+        ['a branch that was never sent', held('none', 'none'), 'The branch is not on GitHub.'],
+        ['a request of other work', held('none', 'unattributed', { url: 'https://x/pr/9' }), 'The branch is not on GitHub.'],
+    ])('says that no server is touched for %s', async (_, forge, says) => {
+        const page = await takingBack(look('waits'), forge)
+        expect(goes(page)).toEqual(['The branch reel/attach in this folder, commit 9d20c7e'])
+        expect(dialog(page).text()).toContain(says)
+        answers['/connect/take-back'] = [{ error: '' }]
+        await danger(page).trigger('click')
+        await flushPromises()
+        expect(asked.find((a) => a.path === '/connect/take-back')!.body).toMatchObject({ sent: false, pull: '' })
+    })
+
+    it.each<[string, object, string]>([
+        ['no answer', held('unknown', 'unknown', { error: 'The forge was not reached.' }), 'The forge was not reached.'],
+        ['an origin on no forge', held('no_forge', 'no_forge', { error: 'origin is no repository of the forge' }), 'origin is no repository'],
+        ['no account', held('unasked', 'unasked', { error: 'Sign in.' }), 'Sign in.'],
+        ['a branch with a request that was not read', held('ours', 'unknown'), 'did not say'],
+        ['other work on the server', held('other', 'none'), 'holds another commit'],
+        ['a merged request', held('none', 'merged'), 'is merged'],
+        ['an answer with no state', held('', '', { error: 'This folder is held.' }), 'This folder is held.'],
+    ])('offers no press where not all is known: %s', async (_, forge, says) => {
+        const page = await takingBack(look('waits'), forge)
+        expect(danger(page).exists()).toBe(false)
+        expect(dialog(page).text()).toContain(says)
+        expect(goes(page)).toEqual([])
+        // A merged connection and somebody's other work are never named for removal.
+        const byHand = !says.includes('merged') && !says.includes('another commit')
+        for (const command of ['git branch -D reel/attach', 'git push origin --delete reel/attach']) {
+            expect(dialog(page).text().includes(command)).toBe(byHand)
+        }
+        expect(button(page, 'Cancel')).toBeDefined()
+    })
+
+    it.each<[string, object, string]>([
+        ['no answer', held('unknown', 'unknown', { error: 'Not reached.' }), ''],
+        ['a request that was not read', held('ours', 'unknown'), ''],
+        ['an account to choose', held('', '', { accounts: ['ada', 'bob'], service: 'GitHub' }), ''],
+        ['a reason that is said already', held('', '', { error: 'No runs here.' }), 'No runs here.'],
+    ])('says that a request may stay where the forge was not heard: %s', async (_, forge, barred) => {
+        answers['/connect/request'] = [forge]
+        const page = await show(look('waits', { barred }))
+        expect(page.text()).toContain('The branch reel/attach stays, and so does its pull request if one is open.')
+    })
+
+    it('leads out of a conflict by taking the connection back', async () => {
+        expect((await show(look('behind'))).text()).toContain('If the merge conflicts, take the connection back, then connect again.')
+    })
+
+    it('says why nothing can be sent once', async () => {
+        answers['/connect/request'] = [held('', '', { error: 'No runs here.' })]
+        const page = await show(look('waits', { barred: 'No runs here.' }))
+        expect(page.text().split('No runs here.')).toHaveLength(2)
+    })
+
+    it('has the account chosen in the window, for a folder and for a listed project', async () => {
+        const which = held('', '', { accounts: ['ada', 'bob'], service: 'GitHub' })
+        const page = await takingBack(look('waits'), which, which, held('ours', 'none'))
+        await button(page, 'bob').trigger('click')
+        await flushPromises()
+        expect(asked.at(-1)!.path).toBe('/connect/request?path=%2Fwork%2Fa%20b&account=bob')
+        answers['/connect/take-back'] = [{ error: '', url: '', accounts: ['ada', 'bob'], service: 'GitHub' }, { error: '' }]
+        await danger(page).trigger('click')
+        await flushPromises()
+        expect(asked.at(-1)!.body).toMatchObject({ account: 'bob' })
+        await button(page, 'ada').trigger('click')
+        await flushPromises()
+        expect(asked.at(-1)!.path).toBe('/connect/request?path=%2Fwork%2Fa%20b&account=ada')
+
+        post.mockClear()
+        const listed = await takingBack(look('waits', { add: false, project: 'p' }), which)
+        await button(listed, 'bob').trigger('click')
+        expect(post.mock.calls[0]!.slice(0, 2)).toEqual(['/projects/p/account', { login: 'bob' }])
+    })
+
+    it('says why a press stopped, asks the forge again, and can be pressed again', async () => {
+        const page = await takingBack(look('waits'), held('ours', 'none'))
+        answers['/connect/take-back'] = [{ error: 'The branch moved.' }]
+        const before = asked.length
+        await danger(page).trigger('click')
+        await flushPromises()
+        expect(dialog(page).find('[role="alert"]').text()).toBe('The branch moved.')
+        expect(asked.slice(before).map((a) => a.path.split('?')[0])).toEqual(['/connect/take-back', '/connect/request'])
+        expect(danger(page).attributes('disabled')).toBeUndefined()
     })
 })
 

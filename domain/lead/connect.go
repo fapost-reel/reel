@@ -24,6 +24,11 @@ type Connector interface {
 	PushReady(ctx context.Context, root, account, branch, commit, parent string, may func() error) error
 	// BranchSent is what the checkout and the forge hold of a branch with the commit.
 	BranchSent(ctx context.Context, root, account, branch, commit string) forge.Sent
+	// TakeBack closes the open pull request of the branch and deletes the branch on the forge, only
+	// while it holds the commit and only what was shown of it. One that is gone already is done.
+	TakeBack(ctx context.Context, root, account, branch string, taken forge.Taken) error
+	// Reachable says why the forge of the checkout cannot be asked, nil where it can.
+	Reachable(ctx context.Context, root, account string) error
 }
 
 // ConnectionSent is the pull request a connection's branch went out as.
@@ -192,8 +197,7 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	case found && merged:
 		return none, fmt.Errorf("%w: %s is merged already. Bring your default branch up to date with `git pull`, then add the folder", nodes.ErrRefused, over.URL)
 	case found:
-		return none, fmt.Errorf("%w: %s was closed without a merge. To connect again, remove the branch with `git branch -D %[3]s` and `git push origin --delete %[3]s`",
-			nodes.ErrRefused, over.URL, attach.AttachBranch)
+		return none, fmt.Errorf("%w: %s was closed without a merge. Press “Take it back” on this page, then connect again", nodes.ErrRefused, over.URL)
 	}
 	// The level may have been lowered while the forge was asked.
 	may := func() error { return l.mayOpen(ctx, c) }
@@ -237,14 +241,58 @@ To take Reel out again: ` + "`reel detach`" + `.
 `
 
 // ConnectionRequest is what the checkout and the forge hold of the folder's branch. It changes nothing.
+// Where the forge was not heard, why it cannot be asked comes with what is known.
 func (l *Leader) ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error) {
 	c, err := l.connectionOf(ctx, path, account)
 	if err != nil {
 		return forge.Sent{}, err
 	}
+	origin, err := l.Publisher.HasOrigin(ctx, path)
+	if err != nil {
+		return forge.Sent{}, err
+	}
+	if !origin {
+		return forge.Sent{Branch: attach.AttachBranch, Remote: forge.HeldNone, Pull: forge.PullNone, NoOrigin: true}, nil
+	}
 	branch, err := l.Folder.Branch(ctx, path)
 	if err != nil {
 		return forge.Sent{}, err
 	}
-	return l.Connector.BranchSent(ctx, path, c.account, attach.AttachBranch, branch.Commit), nil
+	sent := l.Connector.BranchSent(ctx, path, c.account, attach.AttachBranch, branch.Commit)
+	switch {
+	case sent.Remote == forge.HeldUnknown || sent.Remote == forge.HeldUnasked || sent.Remote == forge.HeldNoForge,
+		sent.Pull == forge.PullUnknown || sent.Pull == forge.PullUnasked || sent.Pull == forge.PullNoForge:
+		err = l.Connector.Reachable(ctx, path, c.account)
+	}
+	return sent, err
+}
+
+// TakeBackConnection closes the pull request of the folder's branch and deletes the branch on the
+// forge, as far as taken says they were shown. The branch in the folder is the caller's to remove. The
+// project's level is not asked: it bounds what goes out, and this takes back.
+func (l *Leader) TakeBackConnection(ctx context.Context, path, account string, taken forge.Taken) error {
+	c, err := l.connectionOf(ctx, path, account)
+	if err != nil {
+		return err
+	}
+	origin, err := l.Publisher.HasOrigin(ctx, path)
+	switch {
+	case err != nil:
+		return err
+	case !origin && (taken.Sent || taken.Pull != ""):
+		return fmt.Errorf("%w: the folder has no remote named origin any more, so what was shown on the forge cannot be removed. Look again, then take it back", nodes.ErrRefused)
+	case !origin:
+		return nil
+	}
+	fresh, err := l.Bases.Fresh(ctx, path, c.account)
+	if err != nil {
+		return err
+	}
+	switch attached, err := l.Connector.Attached(ctx, path, fresh); {
+	case err != nil:
+		return err
+	case attached:
+		return fmt.Errorf("%w: the project is connected on the forge already, so the connection stays. Bring your default branch up to date with `git pull`, then add the folder", nodes.ErrRefused)
+	}
+	return l.Connector.TakeBack(ctx, path, c.account, attach.AttachBranch, taken)
 }

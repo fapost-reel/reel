@@ -44,6 +44,10 @@ type fakeForge struct {
 	over map[int]forge.State
 	// unread is what asking about an open one fails with.
 	unread error
+	// hanging are open pull requests beside those of pulls, numbered from 9.
+	hanging []forge.NewPullRequest
+	// closing is what a closing does before its own work; nil does nothing.
+	closing func() error
 	// ended is how the pull request ended, nil while it is open, and commits are those it holds.
 	ended   *forge.Ending
 	commits []string
@@ -167,6 +171,53 @@ func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string
 
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	return f.Merge(ctx, r, account, number, commit, nil)
+}
+
+func (f *fakeForge) Touching(ctx context.Context, _ forge.Repository, account, branch string) ([]forge.PullRequest, error) {
+	if err := f.call(ctx, f.find, account); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var all []forge.PullRequest
+	if pr, ok := f.pulls[branch]; ok {
+		if _, over := f.over[pr.Number]; !over {
+			all = append(all, pr)
+		}
+	}
+	for i, p := range f.hanging {
+		if p.Head == branch || p.Base == branch {
+			all = append(all, forge.PullRequest{URL: "https://github.com/owner/name/pull/" + strconv.Itoa(9+i), Number: 9 + i})
+		}
+	}
+	return all, nil
+}
+
+// Close leaves the pull request closed, as State and Find then show it.
+func (f *fakeForge) Close(_ context.Context, r forge.Repository, account string, number int, commit string) error {
+	f.mu.Lock()
+	f.outbox = append(f.outbox, fmt.Sprintf("close %s/%s %s %d %s", r.Owner, r.Name, account, number, commit))
+	closing := f.closing
+	f.mu.Unlock()
+	if closing != nil {
+		if err := closing(); err != nil {
+			return err
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	// As the adapters refuse it: a merged one, and an open one with another last commit.
+	switch over, ended := f.over[number]; {
+	case ended && over.Merged:
+		return forge.ErrRefused
+	case !ended && f.stands.Head != "" && f.stands.Head != commit:
+		return forge.ErrRefused
+	}
+	if f.over == nil {
+		f.over = map[int]forge.State{}
+	}
+	f.over[number] = forge.State{Closed: true, Head: commit}
+	return nil
 }
 
 func (f *fakeForge) Merge(_ context.Context, r forge.Repository, account string, number int, commit string, _ []string) error {
