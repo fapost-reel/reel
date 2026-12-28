@@ -213,6 +213,12 @@ func TestAReaderIsNotGivenTheAuthorsStory(t *testing.T) {
 			t.Errorf("no kept-%d in %s", i, got)
 		}
 	}
+	// The review of a release reads its report.
+	if got := given("## What changed\nstory\n\n## Release\n\n```json\n{\"number\":\"1.2.0\"}\n```\n"); strings.Contains(got, "story") {
+		t.Errorf("the story: %s", got)
+	} else if r, err := artifacts.ParseReleaseReport(got); err != nil || r.Number != "1.2.0" {
+		t.Errorf("%+v %v in %q", r, err, got)
+	}
 	// A project may have replaced the text that asks for the sections.
 	for _, summary := range []string{"I did it all.", "## My report\nstory\n"} {
 		if got := given(summary); strings.Contains(got, "story") || strings.Contains(got, "I did") || got == "" {

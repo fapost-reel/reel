@@ -245,11 +245,18 @@ func (r *Runtime) Gate(ctx context.Context, req executors.Request, emit func(kin
 		}
 		return failed(executors.Configuration, err.Error())
 	}
-	var sent []byte
+	var sent, change []byte
 	for _, in := range req.Inputs {
-		if in.Kind == artifacts.Knowledge {
+		switch in.Kind {
+		case artifacts.Knowledge:
 			sent = in.Content
+		case artifacts.Change:
+			change = in.Content
 		}
+	}
+	// Notes of a release written again come with no knowledge: the tree that is sent is the change's own.
+	if sent == nil && req.Run.Release {
+		sent = change
 	}
 	switch {
 	case r.Sandbox == nil || !filepath.IsAbs(r.Data):
