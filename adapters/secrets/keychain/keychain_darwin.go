@@ -30,8 +30,19 @@ const (
 var modified = regexp.MustCompile(`(?m)^ *"mdat"<timedate>=0x[0-9A-F]+ +"(\d{14})Z\\000"$`)
 
 // services are where each secret stands, under the account of its name. A name that is not here is
-// no secret of Reel's.
+// no secret of Reel's, but for the tokens of trackers.
 var services = map[secrets.Name]string{secrets.ClaudeCode: "reel.node-token", secrets.TelegramBot: "reel.telegram-bot", secrets.Slack: "reel.slack"}
+
+// trackers is the service of the tokens of trackers, each under the account of its address.
+const trackers = "reel.board"
+
+// place is where a secret stands, "" for a name that is none of Reel's.
+func place(name secrets.Name) (service, account string) {
+	if address, ok := name.TrackerAddress(); ok {
+		return trackers, address
+	}
+	return services[name], string(name)
+}
 
 // Store reads the secrets a person saved. Its zero value asks the person's own keychains.
 type Store struct {
@@ -80,7 +91,7 @@ func (s Store) limit() time.Duration {
 // error: it may hold the value.
 func (s Store) find(ctx context.Context, name secrets.Name, flags ...string) ([]byte, error) {
 	// An empty name would match any item of a service.
-	service := services[name]
+	service, account := place(name)
 	if service == "" {
 		return nil, errors.New("keychain: there is no secret of this name")
 	}
@@ -88,7 +99,7 @@ func (s Store) find(ctx context.Context, name secrets.Name, flags ...string) ([]
 	if program == "" {
 		program = tool
 	}
-	args := append([]string{"find-generic-password", "-s", service, "-a", string(name)}, flags...)
+	args := append([]string{"find-generic-password", "-s", service, "-a", account}, flags...)
 	if s.keychain != "" {
 		args = append(args, s.keychain)
 	}

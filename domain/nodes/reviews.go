@@ -127,7 +127,8 @@ func (c *change) endApproved(r *Run, since time.Time) error {
 	return c.endWait(r, waits, at, then)
 }
 
-// ReviewsUnread records that the reviews of a run's pull request cannot be read, once until they are.
+// ReviewsUnread records that the reviews of a run's pull request cannot be read, once until they are or the
+// reason is another.
 // lasting says that a repeat would meet the same: after the pull request has ended that is the last word,
 // and it is written although a failure stands already.
 func (e *Engine) ReviewsUnread(ctx context.Context, run, reason string, lasting bool) error {
@@ -145,7 +146,7 @@ func (e *Engine) ReviewsUnread(ctx context.Context, run, reason string, lasting 
 			return err
 		}
 		last := lasting && len(ended) > 0
-		if s.Closed || s.Unread != "" && !last {
+		if s.Closed || s.Unread != "" && external.SameWhy(s.Unread, reason) && !last {
 			return nil
 		}
 		if last {

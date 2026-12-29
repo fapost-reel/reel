@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -110,6 +112,201 @@ func TestTheDigestCoversAllAPersonWasShown(t *testing.T) {
 		if other := built(t, change); other.Digest == allowed.Digest {
 			t.Errorf("%s does not change the digest", name)
 		}
+	}
+}
+
+// overHTTP is a board of YouTrack, read and moved by requests.
+func overHTTP() external.DeclaredBoard {
+	d := declared()
+	d.Server = external.BoardServer{}
+	d.HTTP = &external.BoardHTTP{Address: "https://team.youtrack.cloud", Auth: external.BoardAuth{Header: "Authorization", Prefix: "Bearer "},
+		Who: external.Whose{Call: external.Call{Get: "/api/users/me?fields=login"}, Name: "login"}}
+	d.Read = external.Reading{Call: external.Call{Get: "/api/issues/{issue}?fields=customFields(name,value(name))"}, Column: "customFields[name=State].value.name"}
+	d.Move = external.Call{Post: "/api/issues/{issue}", Body: map[string]any{"customFields": []any{map[string]any{"name": "State", "value": map[string]any{"name": "{column}"}}}}}
+	return d
+}
+
+// AC-02: a yes that was given before a board could be reached over HTTP still stands.
+func TestADescriptionWithAServerKeepsItsDigest(t *testing.T) {
+	t.Parallel()
+	if got := built(t, nil).Digest; got != "5639e53317c82d1027713a6d620999a54782657bd7a88b4bddf32c491031681e" {
+		t.Errorf("every yes that stands would be asked for again: %s", got)
+	}
+}
+
+// AC-01: a description that would send the token or a card elsewhere is refused, with what to do.
+func TestARequestThatCannotBeTrustedIsRefusedWithWhatToDo(t *testing.T) {
+	t.Parallel()
+	if _, err := external.BuildBoard(overHTTP(), []string{"qa"}); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{"Open": "1", "In Progress": "2", "In Review": "3", "QA": "4", "Done": "5"}
+	byID := func(d *external.DeclaredBoard) {
+		d.IDs, d.Move.Body = maps.Clone(ids), map[string]any{"stateId": "{column_id}"}
+	}
+	for name, c := range map[string]struct {
+		change func(*external.DeclaredBoard)
+		says   string
+	}{
+		"a server too":                {func(d *external.DeclaredBoard) { d.Server.Command = []string{"tracker-mcp"} }, "server or http"},
+		"neither":                     {func(d *external.DeclaredBoard) { d.HTTP = nil }, "server or http"},
+		"http in the clear":           {func(d *external.DeclaredBoard) { d.HTTP.Address = "http://team.youtrack.cloud" }, "https://"},
+		"a login in the address":      {func(d *external.DeclaredBoard) { d.HTTP.Address = "https://olena:x@team.youtrack.cloud" }, "address"},
+		"a host without a dot":        {func(d *external.DeclaredBoard) { d.HTTP.Address = "https://localhost" }, "address"},
+		"an address of numbers":       {func(d *external.DeclaredBoard) { d.HTTP.Address = "https://127.0.0.1" }, "address"},
+		"capital letters":             {func(d *external.DeclaredBoard) { d.HTTP.Address = "https://Team.youtrack.cloud" }, "address"},
+		"a second spelling, the port": {func(d *external.DeclaredBoard) { d.HTTP.Address += ":443" }, "address"},
+		"a second spelling, a slash":  {func(d *external.DeclaredBoard) { d.HTTP.Address += "/" }, "address"},
+		"no port":                     {func(d *external.DeclaredBoard) { d.HTTP.Address += ":70000" }, "address"},
+		"a way up in the address":     {func(d *external.DeclaredBoard) { d.HTTP.Address += "/a/../b" }, "address"},
+		"a question in the address":   {func(d *external.DeclaredBoard) { d.HTTP.Address += "/a?b=c" }, "address"},
+		"no header":                   {func(d *external.DeclaredBoard) { d.HTTP.Auth.Header = "" }, "auth.header"},
+		"a header of the client":      {func(d *external.DeclaredBoard) { d.HTTP.Auth.Header = "content-length" }, "auth.header"},
+		"a cookie":                    {func(d *external.DeclaredBoard) { d.HTTP.Auth.Header = "Cookie" }, "auth.header"},
+		"two headers":                 {func(d *external.DeclaredBoard) { d.HTTP.Auth.Header = "A: b\r\nX" }, "auth.header"},
+		"a prefix without a blank":    {func(d *external.DeclaredBoard) { d.HTTP.Auth.Prefix = "Bearer" }, "auth.prefix"},
+		"nobody is asked who":         {func(d *external.DeclaredBoard) { d.HTTP.Who = external.Whose{} }, "http.who"},
+		"who with an issue":           {func(d *external.DeclaredBoard) { d.HTTP.Who.Get = "/api/{issue}" }, "{issue}"},
+		"who with a change":           {func(d *external.DeclaredBoard) { d.HTTP.Who.Call = external.Call{Put: "/api/users/me"} }, "http.who"},
+		"no place of the name":        {func(d *external.DeclaredBoard) { d.HTTP.Who.Name = "" }, "http.who.name"},
+		"a reading that changes":      {func(d *external.DeclaredBoard) { d.Read.Call = external.Call{Patch: "/api/{issue}"} }, "read"},
+		"two methods":                 {func(d *external.DeclaredBoard) { d.Read.Post = "/api/{issue}" }, "read"},
+		"a move by get":               {func(d *external.DeclaredBoard) { d.Move = external.Call{Get: "/api/{issue}/{column}"} }, "move"},
+		"get with a body":             {func(d *external.DeclaredBoard) { d.Read.Body = map[string]any{"a": "b"} }, "read"},
+		"a tool":                      {func(d *external.DeclaredBoard) { d.Read.Tool = "get_issue" }, "tool"},
+		"a method for a server":       {func(d *external.DeclaredBoard) { *d = declared(); d.Read.Get = "/x" }, "read"},
+		"a body for a server":         {func(d *external.DeclaredBoard) { *d = declared(); d.Move.Body = map[string]any{"a": "b"} }, "move"},
+		"another host by the path":    {func(d *external.DeclaredBoard) { d.Read.Get = ".evil.example/{issue}" }, "begins with /"},
+		"a way up":                    {func(d *external.DeclaredBoard) { d.Read.Get = "/api/../{issue}" }, ".."},
+		"a way up that is written so": {func(d *external.DeclaredBoard) { d.Read.Get = "/api/%2e%2E/{issue}" }, ".."},
+		"a way up behind a slash":     {func(d *external.DeclaredBoard) { d.Read.Get = "/api/a%2F..%2Fb/{issue}" }, ".."},
+		"a broken escape":             {func(d *external.DeclaredBoard) { d.Read.Get = "/api/%zz/{issue}" }, "%"},
+		"a blank":                     {func(d *external.DeclaredBoard) { d.Read.Get = "/api/a b/{issue}" }, "read"},
+		"a fragment":                  {func(d *external.DeclaredBoard) { d.Read.Get = "/api/{issue}#x" }, "read"},
+		"a mark that is none":         {func(d *external.DeclaredBoard) { d.Read.Get = "/api/{project}/{issue}" }, "{project}"},
+		"a reading of no issue":       {func(d *external.DeclaredBoard) { d.Read.Get = "/api/issues" }, "{issue}"},
+		"a reading of a column":       {func(d *external.DeclaredBoard) { d.Read.Get = "/api/{issue}?c={column}" }, "{column}"},
+		"a move of no issue":          {func(d *external.DeclaredBoard) { d.Move.Post = "/api/issues" }, "{issue}"},
+		"a move to no column":         {func(d *external.DeclaredBoard) { d.Move.Body = nil }, "{column}"},
+		"a column without quotes":     {func(d *external.DeclaredBoard) { d.Move.Body = map[string]any{"a": map[string]any{"column": nil}} }, `"{column}" in quotes`},
+		"a column that is a way up": {func(d *external.DeclaredBoard) {
+			d.Columns[0], d.Moves.Started, d.Move = "..", "..", external.Call{Post: "/api/{issue}/{column}"}
+		}, ".."},
+		"an id for no column":    {func(d *external.DeclaredBoard) { byID(d); d.IDs["Review"] = "6" }, "Review"},
+		"a column without an id": {func(d *external.DeclaredBoard) { byID(d); delete(d.IDs, "QA") }, "QA"},
+		"an id twice":            {func(d *external.DeclaredBoard) { byID(d); d.IDs["QA"] = "5" }, "ids"},
+		"ids for nothing":        {func(d *external.DeclaredBoard) { d.IDs = maps.Clone(ids) }, "{column_id}"},
+		"an id without ids":      {func(d *external.DeclaredBoard) { d.Move.Body = map[string]any{"s": "{column_id}"} }, "ids"},
+		"a token of the tracker": {func(d *external.DeclaredBoard) {
+			d.Move.Body["t"] = "pk_" + "12345678_" + strings.Repeat("A1B2C3D4", 4)
+		}, "secret"},
+	} {
+		d := overHTTP()
+		c.change(&d)
+		if _, err := external.BuildBoard(d, []string{"qa"}); !errors.Is(err, external.ErrBoard) || !strings.Contains(fmt.Sprint(err), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Everything the person was shown of the requests is under the yes.
+func TestTheDigestCoversTheRequests(t *testing.T) {
+	t.Parallel()
+	build := func(change func(*external.DeclaredBoard)) string {
+		d := overHTTP()
+		d.IDs = map[string]string{"Open": "1", "In Progress": "2", "In Review": "3", "QA": "4", "Done": "5"}
+		d.Move.Body["id"] = "{column_id}"
+		if change != nil {
+			change(&d)
+		}
+		s, err := external.BuildBoard(d, []string{"qa"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Digest
+	}
+	allowed := build(nil)
+	for name, change := range map[string]func(*external.DeclaredBoard){
+		"the address": func(d *external.DeclaredBoard) { d.HTTP.Address = "https://other.youtrack.cloud" },
+		"the header":  func(d *external.DeclaredBoard) { d.HTTP.Auth.Header = "X-Token" },
+		"the prefix":  func(d *external.DeclaredBoard) { d.HTTP.Auth.Prefix = "" },
+		"who":         func(d *external.DeclaredBoard) { d.HTTP.Who.Get = "/api/me" },
+		"the name":    func(d *external.DeclaredBoard) { d.HTTP.Who.Name = "name" },
+		"the reading": func(d *external.DeclaredBoard) { d.Read.Get = "/api/issues/{issue}" },
+		"the method":  func(d *external.DeclaredBoard) { d.Move.Put, d.Move.Post = d.Move.Post, "" },
+		"the body":    func(d *external.DeclaredBoard) { d.Move.Body["more"] = 1 },
+		"an id":       func(d *external.DeclaredBoard) { d.IDs["QA"] = "6" },
+	} {
+		if build(change) == allowed {
+			t.Errorf("%s does not change the digest", name)
+		}
+	}
+}
+
+// What is put in stays what it is: no issue and no column leads the request elsewhere.
+func TestARequestHoldsTheIssueAndTheColumnAsText(t *testing.T) {
+	t.Parallel()
+	d := overHTTP()
+	d.Columns[1], d.Moves.Started = `Do/ing & "more"?#%2e`, `Do/ing & "more"?#%2e`
+	d.IDs = map[string]string{"Open": "1", d.Columns[1]: "a/b", "In Review": "3", "QA": "4", "Done": "5"}
+	d.Move = external.Call{Put: "/api/issues/{issue}/to/{column}?id={column_id}&to={column}", Body: map[string]any{"to": "{column}", "n": 1}}
+	s, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.MoveRequest("FP/1", d.Columns[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := url.Parse(got.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := at.Query(); got.Method != "PUT" || at.Host != "team.youtrack.cloud" || at.EscapedPath() != "/api/issues/FP%2F1/to/Do%2Fing%20&%20%22more%22%3F%23%252e" ||
+		at.Fragment != "" || len(q) != 2 || q.Get("to") != d.Columns[1] || q.Get("id") != "a/b" {
+		t.Errorf("%s", got.URL)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(got.Body, &body); err != nil || body["to"] != d.Columns[1] || body["n"] != 1.0 {
+		t.Errorf("%s %v", got.Body, err)
+	}
+	if got, err := s.ReadRequest("FP-1"); err != nil || got.Method != "GET" || got.URL != "https://team.youtrack.cloud/api/issues/FP-1?fields=customFields(name,value(name))" || got.Body != nil {
+		t.Errorf("%+v %v", got, err)
+	}
+	if got := s.WhoRequest(); got.Method != "GET" || got.URL != "https://team.youtrack.cloud/api/users/me?fields=login" {
+		t.Errorf("%+v", got)
+	}
+	// An issue is a word of the task's folder: one that is a way up makes no request.
+	if got, err := s.ReadRequest(".."); err == nil {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The ids serve a server of the tracker's as well.
+func TestAServerIsGivenTheIdOfAColumn(t *testing.T) {
+	t.Parallel()
+	s := built(t, func(d *external.DeclaredBoard) {
+		d.IDs = map[string]string{"Open": "1", "In Progress": "2", "In Review": "3", "QA": "4", "Done": "5"}
+		d.Move.Arguments = map[string]any{"id": "{issue}", "state": "{column_id}"}
+	})
+	if got := s.MoveArguments("FP-1", "QA"); got["state"] != "4" || got["id"] != "FP-1" {
+		t.Errorf("%v", got)
+	}
+}
+
+// The name of the token's owner is anybody's text.
+func TestTheNameOfTheTokensOwnerIsCleaned(t *testing.T) {
+	t.Parallel()
+	s, err := external.BuildBoard(overHTTP(), []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := s.WhoIn(map[string]any{"login": "ole\u202ena " + strings.Repeat("x", 200)})
+	if name = external.Shown(name); err != nil || strings.ContainsRune(name, '\u202e') || len([]rune(name)) != 100 {
+		t.Errorf("%q %v", name, err)
+	}
+	if _, err := s.WhoIn(map[string]any{"error": "no"}); err == nil {
+		t.Error("an answer without a name names somebody")
 	}
 }
 

@@ -65,8 +65,8 @@ func decodeSection(content []byte, name string, file any, invalid func(why any) 
 	if !found {
 		return false, nil
 	}
-	// One among the arguments is a mark that lost its quotes, which BuildBoard says better.
-	if at, null := null(section, name); null && !strings.Contains(at, ".arguments.") {
+	// One among the arguments or in a body is a mark that lost its quotes, which BuildBoard says better.
+	if at, null := null(section, name); null && !strings.Contains(at, ".arguments.") && !strings.Contains(at, ".body.") {
 		return false, invalid(at + " is null; leave the field out instead")
 	}
 	if err := yaml.Load(content, file, yaml.WithKnownFields()); err != nil {

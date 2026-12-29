@@ -27,12 +27,12 @@ var sources = map[string]bool{
 
 // noKinds are literals of the shape of a kind that are none: names of files and of settings.
 var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.json design.md discovery.md export.go
-	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship knowledge.json model.go notices.go plan.md
+	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship http.who knowledge.json model.go notices.go plan.md
 	moves.merged moves.opened moves.started process.yaml roadmap.md spec.md task.md tokens.input tokens.output verification.md verify.full_run worktree.carry`)
 
 // notOfARun are the kinds that are never written under a run, so the journal of a run has none.
 var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched board.allowed board.off brief.changed_outside
-	conversation.ended conversation.started dialog.ended dialog.started incoming.read incoming.request incoming.told incoming.unread issue.read issue.reading machine.documents_language machine.notices machine.parallel machine.spoken_language project.account
+	conversation.ended conversation.started dialog.ended dialog.started incoming.read incoming.request incoming.told incoming.unread issue.read issue.reading machine.documents_language machine.notices machine.parallel machine.spoken_language machine.trackers project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
 	project.connected project.depth project.disconnected project.git_changed project.home_tools project.git_looked project.parallel project.reach
 	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed reading.ended reading.started

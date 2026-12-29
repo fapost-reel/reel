@@ -3,6 +3,7 @@ package external
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -63,10 +64,19 @@ type CardRecord struct {
 	Leave bool  `json:"leave,omitempty"`
 	// Back says of a move that it leads to an earlier column.
 	Back bool `json:"back,omitempty"`
-	// Same says of a reading that it changes nothing but that the board is read again, and Dropped that a
-	// person's order is not carried out: the card is not where they saw it.
+	// Same says of a reading that it changes nothing but that the board is read again, and of a board that is not read
+	// that only the reason is another. Dropped says that a person's order is not carried out: the card is not where they
+	// saw it.
 	Same    bool `json:"same,omitempty"`
 	Dropped bool `json:"dropped,omitempty"`
+}
+
+var numbered = regexp.MustCompile(`\S*[0-9]\S*`)
+
+// SameWhy reports whether two reasons of a failure say the same. A service puts the number of a request, a port or a
+// time into its words, and those are not looked at.
+func SameWhy(a, b string) bool {
+	return numbered.ReplaceAllString(a, "0") == numbered.ReplaceAllString(b, "0")
 }
 
 // Reason is the record as the journal keeps it.
@@ -293,12 +303,17 @@ func (s Setup) Named(column string) string {
 	if slices.Contains(s.Columns, column) {
 		return column
 	}
+	return Shown(column)
+}
+
+// Shown is a text of the tracker's made fit to be kept and shown: cut, and without what cannot be seen.
+func Shown(text string) string {
 	clean := strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return ' '
 		}
 		return r
-	}, string(artifacts.Redact([]byte(strings.ToValidUTF8(column, " ")))))
+	}, string(artifacts.Redact([]byte(strings.ToValidUTF8(text, " ")))))
 	if letters := []rune(clean); len(letters) > maxColumn {
 		clean = string(letters[:maxColumn])
 	}

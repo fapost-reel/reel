@@ -170,6 +170,9 @@ func migrations() []db.Migration {
 		// Who asks for the person's review is in the journal, and a message may tell of it. An older build could not put
 		// that message together, so it refuses the records.
 		statements("0030_incoming"),
+		// The trackers whose tokens Reel put into the Keychain. An older build would leave such a token where nobody
+		// sees it, and reads no board over HTTP, so it refuses the records.
+		statements("0031_trackers", "alter table machine add column trackers text not null default '{\"schema\":1,\"items\":[]}'"),
 	}
 }
 

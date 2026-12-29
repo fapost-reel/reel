@@ -108,7 +108,13 @@ type Machine struct {
 	// Spoken is the code of the language agents speak to the person in, Documents of the one they write
 	// documents in where the project names none; "" for neither chosen (settings.Languages).
 	Spoken, Documents string
+	// Trackers are the trackers whose tokens Reel put into the Keychain, which is never searched. An address may
+	// stand here without a token, never the other way round.
+	Trackers []TrackerToken
 }
+
+// TrackerToken is a tracker the person gave a token for, and whose it was then, "" for not known.
+type TrackerToken struct{ Address, As string }
 
 // Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.
 type Task struct {

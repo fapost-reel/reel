@@ -4,18 +4,20 @@ import Dropdown from '../components/Dropdown.vue'
 import Command from '../components/Command.vue'
 import Messages from '../components/Messages.vue'
 import SlackToken from '../components/SlackToken.vue'
+import TrackerTokens from '../components/TrackerTokens.vue'
 import ReelItself from '../components/ReelItself.vue'
 import NoData from '../components/NoData.vue'
 import Programs from '../components/Programs.vue'
 import SettingRow from '../components/SettingRow.vue'
-import { day } from '../format'
+import type { KeptTracker } from '../board'
+import { savedOn } from '../format'
 import { onBeforeUnmount } from 'vue'
 import { useSetting, type Bot, type Login, type Machine, type Messages as Notices, type Program, type ProgramAnswer, type Reel } from '../settings'
 import { frameProps, reload, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot; slack?: Bot; login?: Login; programs?: Program[]; answers?: Record<Program['name'], ProgramAnswer> }>()
+const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot; slack?: Bot; trackers?: KeptTracker[]; login?: Login; programs?: Program[]; answers?: Record<Program['name'], ProgramAnswer> }>()
 
 // The Keychain is asked about its tokens when the page is loaded, not on every live refresh, which
 // brings the messages: a new one gets through or does not while the page is open.
@@ -36,9 +38,6 @@ const documents = useSetting({ path: () => '/machine/documents-language', body: 
 const { value: speaks } = spoken
 const { value: writes } = documents
 const languages = (none: string) => [{ value: '', name: none }, ...props.machine.languages.map((l) => ({ value: l.code, name: l.own, title: l.name }))]
-
-// A token lasts a year, so a day alone would not say which.
-const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
 </script>
 
 <template>
@@ -64,7 +63,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                         </SettingRow>
                         <SettingRow name="Node token">
                             <NoData v-if="machine.token.state === 'unknown'" :why="machine.token.reason" />
-                            <template v-else-if="machine.token.state === 'saved'">Saved {{ date(machine.token.saved!) }}, valid until about {{ date(machine.token.until!) }}</template>
+                            <template v-else-if="machine.token.state === 'saved'">Saved {{ savedOn(machine.token.saved!) }}, valid until about {{ savedOn(machine.token.until!) }}</template>
                             <span v-else class="tone-fail">{{ { missing: 'Not saved', expired: 'Expired', unreadable: 'Cannot be told' }[machine.token.state] }}</span>
                             <template #means>
                                 <span v-if="machine.token.reason">{{ machine.token.reason }} </span>
@@ -88,6 +87,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
             <Programs v-if="programs" :programs="programs" :answers="answers" :mine="login?.mine" />
             <Messages v-if="notices && bot" :notices="notices" :bot="bot" />
             <SlackToken v-if="slack" :slack="slack" />
+            <TrackerTokens v-if="trackers" :trackers="trackers" />
         </div>
     </AppLayout>
 </template>

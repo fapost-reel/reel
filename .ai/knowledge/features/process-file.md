@@ -77,6 +77,10 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - The section `board` is no part of the process (adr-20261227-a-program-moves-the-card-and-never-twice): it is taken out before the check, so what it says wrong
   stops no run and changes no version of a route, and it is read apart, from the default branch. A fault of YAML in it, a key written twice included, stops the runs as anywhere in the file, and
   the likeliest one does not: `{issueId: {issue}}` without quotes is told by the settings. `moves.stages` names only stages with a `signal`.
+  The section holds exactly one of `server` and `http`. Under `http` a call is a path under one method, with a `body` where the method takes one. A path holds only
+  what a URL may hold, anything else as `%XX`, and no part that is `.` or `..`; what is put in place of a mark is escaped by Reel. A tracker that takes no name of a
+  column gets `{column_id}`, and `ids` then names the id of every column. A new field of the section is left out of its JSON while it is empty, or every yes
+  given before would be asked for again.
 - The section `channel` is taken out and read apart in the same way (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes): the channel by its id, since
   a name changes, and a text for `opened`, `fixed` and `merged`, each of which may be left out, though not all three, and `fixed` needs `opened`, in whose
   thread it answers. In a text stand `{title}` and `{url}` and no other word in

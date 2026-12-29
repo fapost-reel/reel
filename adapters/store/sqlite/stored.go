@@ -7,6 +7,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -67,6 +68,33 @@ type storedExecutor struct {
 type storedList struct {
 	Schema int      `json:"schema"`
 	Items  []string `json:"items"`
+}
+
+type storedTrackers struct {
+	Schema int             `json:"schema"`
+	Items  []storedTracker `json:"items"`
+}
+
+type storedTracker struct {
+	Address string `json:"address"`
+	As      string `json:"as"`
+}
+
+func encodeTrackers(trackers []nodes.TrackerToken) string {
+	out := storedTrackers{Schema: storedSchema, Items: []storedTracker{}}
+	for _, t := range trackers {
+		out.Items = append(out.Items, storedTracker(t))
+	}
+	return encode(out)
+}
+
+func decodeTrackers(column string) (trackers []nodes.TrackerToken, err error) {
+	var in storedTrackers
+	err = decode(column, &in)
+	for _, t := range in.Items {
+		trackers = append(trackers, nodes.TrackerToken(t))
+	}
+	return trackers, err
 }
 
 // encode writes one of the shapes above. None of them can fail to encode.

@@ -44,13 +44,14 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
-  environment. Reel writes two secrets, the token of the person's Telegram bot and their own of Slack, which they type on the page: to the Keychain alone, and
-  neither is ever shown, sent back or told in an error.
+  environment. Reel writes the token of the person's Telegram bot, their own of Slack and those of trackers, which they type on the page: to the Keychain
+  alone, and none is ever shown, sent back or told in an error. That of a tracker goes to the address it was given for alone.
   Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram`, `adapters/channel/slack`,
-  `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
+  `adapters/board/httpapi`, `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
   adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own,
-  adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)
+  adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes,
+  adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http)
 - Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
   Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
   (adr-20261228-only-the-agent-itself-reaches-claude)
@@ -114,8 +115,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A pull request counts as merged only by Reel's own merge or once the commit the run sent is proved to be in it and it went into the default
   branch; what cannot be proved is unknown. Checked by `domain/lead/watch_test.go` and `adapters/forge/forgetest`. (adr-20261225-a-merge-counts-whoever-made-it)
 - Reel moves a card on the team's board only as the text of the default branch says that a person allowed, never the same move twice without a person's word
-  unless Reel itself took the card back in between, and never takes the server's answer to a move for proof of where the card is. Checked by
-  `domain/external/board_test.go`, `domain/lead/board_test.go` and `adapters/board/mcp/mcp_test.go`. (adr-20261227-a-program-moves-the-card-and-never-twice)
+  unless Reel itself took the card back in between, and never takes the answer to a move for proof of where the card is. Checked by
+  `domain/external/board_test.go`, `domain/lead/board_test.go`, `adapters/board/mcp/mcp_test.go` and `adapters/board/httpapi/httpapi_test.go`.
+  (adr-20261227-a-program-moves-the-card-and-never-twice)
 - A message to the team goes out only on a person's press, to the channel and with the text they saw, once: Reel sends none again by itself, and calls one failed
   only when it certainly did not go. Checked by `domain/nodes/channel_test.go`, `domain/lead/channel_test.go` and `adapters/channel/slack/slack_test.go`.
   (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)

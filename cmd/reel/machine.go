@@ -41,8 +41,10 @@ type machine struct {
 	scripts workspace.Scripts
 	// homeTools finds the tools of the home folder a person may allow.
 	homeTools workspace.HomeShelf
-	// board moves the cards of the teams' boards; nil moves none.
-	board external.Board
+	// board moves the cards of the teams' boards through servers of the projects, tracker over HTTP with the tokens
+	// keeper keeps; nil leaves those boards alone.
+	board   external.Board
+	tracker external.Tracker
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees
@@ -124,7 +126,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Publisher: shipping,
 		Releases:  shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
-		Board: m.board, BoardSource: git.Source{Copies: copies(data)},
+		Board: m.board, Tracker: m.tracker, BoardSource: git.Source{Copies: copies(data)},
 		Channel: m.channel, ChannelSource: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,

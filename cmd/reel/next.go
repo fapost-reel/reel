@@ -204,10 +204,10 @@ func holds(folders []string, path string) bool {
 	})
 }
 
-// mute takes from next's machine every way to send a message and to write or read the tokens of the bot and of Slack,
-// which the two lines would share.
+// mute takes from next's machine every way to send a message, to move a card over HTTP, and to write or read the
+// tokens of the bot, of Slack and of trackers, which the two lines would share.
 func mute(m *machine) {
-	m.telegram, m.desktop, m.keeper, m.channel = nil, nil, nil, nil
+	m.telegram, m.desktop, m.keeper, m.channel, m.tracker = nil, nil, nil, nil, nil
 	if m.secrets != nil {
 		m.secrets = nodesOnly{m.secrets}
 	}
@@ -216,7 +216,7 @@ func mute(m *machine) {
 // nodesOnly gives the token of the nodes and no other secret.
 type nodesOnly struct{ secrets.Store }
 
-var errShared = errors.New("next uses neither the token of the Telegram bot nor that of Slack")
+var errShared = errors.New("next uses the token of the nodes alone, not those of the Telegram bot, of Slack or of a tracker")
 
 func (s nodesOnly) SavedAt(ctx context.Context, name secrets.Name) (time.Time, error) {
 	if name != secrets.ClaudeCode {

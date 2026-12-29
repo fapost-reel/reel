@@ -89,6 +89,7 @@ func All() []Setting {
 		{Name: "documents_language", Owner: OfMachine},
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "slack_token", Owner: OfMachine},
+		{Name: "tracker_tokens", Owner: OfMachine},
 		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},
 		{Name: "telegram_chat", Owner: OfMachine, Keys: []string{"notify.telegram.chat_id"}},
 		{Name: "notify_autopilot", Owner: OfMachine, Keys: []string{"notify.autopilot"}, Default: "on"},

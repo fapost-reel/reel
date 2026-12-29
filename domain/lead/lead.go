@@ -138,9 +138,11 @@ type Leader struct {
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts
 	HookFiles ScriptFiles
-	// Board opens a team's board, and BoardSource reads what a project says of it. With one of them or Bases
-	// nil, no card is read or moved.
+	// Board opens a team's board through a server of the project, Tracker one that has an address, with the token Keys
+	// holds for it; BoardSource reads what a project says of its board. A board whose port is nil is left alone, and
+	// without BoardSource or Bases no card is read or moved.
 	Board       external.Board
+	Tracker     external.Tracker
 	BoardSource BoardSource
 	// Channel speaks to the channel of a team with a token Keys holds, and ChannelSource reads what a project says of
 	// it. With one of them or Bases nil, nobody is asked about a message to a team.
@@ -185,6 +187,9 @@ type Leader struct {
 
 	// newToken says that a token of Slack was saved since the loop last looked.
 	newToken atomic.Bool
+	// newTracker says the same of the token of a tracker, and trackerTokens holds one change of such tokens at a time.
+	newTracker    atomic.Bool
+	trackerTokens sync.Mutex
 
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
@@ -296,7 +301,7 @@ func (l *Leader) Run(ctx context.Context) error {
 	if l.runsAfter() {
 		l.wg.Go(func() { l.afterMerges(ctx) })
 	}
-	if l.Board != nil && l.BoardSource != nil && l.Bases != nil {
+	if (l.Board != nil || l.Tracker != nil) && l.BoardSource != nil && l.Bases != nil {
 		l.wg.Go(func() { l.movingCards(ctx) })
 	}
 	if l.speaks() && l.ChannelSource != nil && l.Bases != nil {

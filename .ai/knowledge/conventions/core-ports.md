@@ -33,7 +33,8 @@ paths:
   - domain/lead/board.go
   - domain/lead/channel.go
   - domain/lead/incoming.go
-summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board and Channel, and whoever signals the end of an external stage, may, must and must not do.
+  - domain/lead/boardtoken.go
+summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker and Channel, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-29
 ---
 # What the core's ports promise
@@ -253,7 +254,7 @@ contract only grows and each side ignores what it does not know.
 
 **Keeper** (`domain/secrets`)
 
-- MUST write and remove the tokens of the Telegram bot and of Slack alone, check the form of each before anything else, and answer nil from `Save` only when what can be read
+- MUST write and remove the tokens of the Telegram bot, of Slack and of a tracker at an address alone, check the form of each before anything else, and answer nil from `Save` only when what can be read
   afterwards is what it was given.
 - MUST NOT put the value into an argument, an environment, a file, a log or an error, or pass on what the tool printed.
 
@@ -505,13 +506,25 @@ the loop that reads the reviews
 
 **Board** and its **Cards** (`domain/external`), the team's board
 
-- MAY refuse a server that does not start, does not answer or answers with no JSON.
-- MUST make exactly the named call with the issue and the column put in as text; give an error of a move without a word on whether the card
-  went, since a server gives one of a call that did its work too; start the server in a sandbox alone, with the named hosts and files and nothing of a project, of
-  Reel's data or of Claude Code's logins; and return nil from `Close` and `Sweep` only when nothing of a server is left.
-- MUST NOT call another tool, repeat a move, take one for done, or put a word of the server or of its login into an error.
+- MAY refuse a server or a tracker that does not start, does not answer or answers with no JSON.
+- MUST make exactly the named call with the issue, the column and its id put in as text; give an error of a move without a word on whether the card
+  went, since a server gives one of a call that did its work too; start a server in a sandbox alone, with the named hosts and files and nothing of a project, of
+  Reel's data or of Claude Code's logins; return nil from `Close` and `Sweep` only when nothing of a server is left; and wait for whatever a move has to wait
+  for before `Column` returns, since a move is written down before it is made and one that is cut off is asked about.
+- MUST NOT call another tool, make another request, repeat a move, take one for done, or put a word of the server, of the tracker or of the login into an error.
 
 It is somebody else's system. Whether a card went is said by the next reading alone.
+
+**Tracker** (`domain/external`), a `Board` that is asked over HTTP with a token of the person's
+
+- MAY refuse without a token or with a Keychain that is locked, and leave a tracker that said it was asked too often alone for up to an hour.
+- MUST read the token anew for each card, so that one taken away serves the next card no more; send it in the named header, to the allowed address, over
+  https; keep a distance between two requests to one address, but before a move, which waits for nothing; and refuse an answer that gives the token back where a column or a name is looked for, before
+  the text is cut or cleaned.
+- MUST NOT follow a redirect, send the token anywhere else, or put it into an error, a column or a name; name a moment in an error, which is kept with a card for
+  as long as it is true.
+
+It runs in Reel's own process, so no sandbox holds what it reaches: the checks of the address and of the path do (`domain/tracker`, `domain/external/boardhttp.go`).
 
 **Channel** (`domain/external`), the channel of the team
 

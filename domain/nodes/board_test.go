@@ -345,6 +345,7 @@ func TestAMoveAnsweredWithoutEffectIsAskedAboutAtOnce(t *testing.T) {
 	b.rests("read again", "FP-1", "Open", "Open")
 }
 
+// The words are those of now: what stood in the way first may be gone while something else does.
 func TestADayOfSilenceIsWrittenOnce(t *testing.T) {
 	b := newBoard(t, external.Forward)
 	b.allow()
@@ -355,9 +356,19 @@ func TestADayOfSilenceIsWrittenOnce(t *testing.T) {
 	if b.said(r.ID, external.CardUnread) != 1 || b.card("FP-1").Card.Unread != "no answer" {
 		t.Errorf("%+v", b.card("FP-1").Card)
 	}
+	since := b.card("FP-1").Card.UnreadAt
+	later := b.engine.Now().Add(time.Hour)
+	b.engine.Now = func() time.Time { return later }
+	// A service numbers its answers, and that makes no other reason of them.
+	for _, request := range []string{"8F2A:01", "77C0:5D"} {
+		b.must(b.engine.CardUnread(b.ctx, b.look("FP-1", ""), "it has nothing there: request "+request))
+	}
+	if c := b.card("FP-1").Card; b.said(r.ID, external.CardUnread) != 2 || c.Unread != "it has nothing there: request 8F2A:01" || !c.UnreadAt.Equal(since) {
+		t.Errorf("another reason: %+v", c)
+	}
 	b.rests("it answers", "FP-1", "Open", "In Progress")
 	b.must(b.engine.CardUnread(b.ctx, b.look("FP-1", ""), "no answer"))
-	if b.said(r.ID, external.CardUnread) != 2 {
+	if b.said(r.ID, external.CardUnread) != 3 {
 		t.Error("a second silence is not written")
 	}
 }

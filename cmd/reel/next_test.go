@@ -437,15 +437,34 @@ func (r recordedTeam) Read(context.Context, []byte, external.ChannelPlace, strin
 	return nil, false, nil
 }
 
+// recordedTracker is a tracker over HTTP as recorded sees it.
+type recordedTracker struct {
+	*recorded
+	external.Tracker
+}
+
+func (r recordedTracker) Sweep(context.Context) error { return nil }
+
+func (r recordedTracker) Open(context.Context, external.Setup, []string) (external.Cards, error) {
+	r.note("board opened over HTTP")
+	return nil, errors.New("no board")
+}
+
+func (r recordedTracker) Who(context.Context, external.Setup, []byte) (string, error) {
+	r.note("tracker asked who")
+	return "olena", nil
+}
+
 func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 	t.Parallel()
 	p := newPair(t)
 	repo := newRepository(t)
+	repo.describe(t, trackerByName)
 	seen := &recorded{}
 	var carried *machine
 	machines(t, p.next, func(string) *machine {
-		carried = &machine{sandbox: openSandbox{}, trees: plainTrees{t}, runtimes: map[string]executors.Runtime{},
-			desktop: seen, telegram: seen, channel: recordedTeam{seen}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
+		carried = &machine{sandbox: openSandbox{}, trees: plainTrees{t}, runtimes: map[string]executors.Runtime{}, forge: &fakeForge{address: repo.bare},
+			desktop: seen, telegram: seen, channel: recordedTeam{seen}, tracker: recordedTracker{recorded: seen}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
 		return carried
 	})
 	stable := p.startStable()
@@ -468,6 +487,19 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 			t.Errorf("%s: %s", path, said)
 		}
 	}
+	// AC-08: a board over HTTP is shown, and neither allowed nor given a token.
+	shown := boardOf(t, n, at)
+	if _, refused := n.submit(at+"/settings", at+"/settings/board/allow", map[string]string{"digest": shown.Digest}); !strings.Contains(refused["action"], "stay with the stable Reel") {
+		t.Errorf("a yes to a board over HTTP: %v", refused)
+	}
+	for path, body := range map[string]map[string]string{
+		at + "/settings/board/token": {"digest": shown.Digest, "password": "aB3xyz-0123456789"},
+		"/machine/trackers/remove":   {"address": "https://example.com"},
+	} {
+		if _, refused := n.submit(at+"/settings", path, body); !strings.Contains(refused["tracker_token"], "stay with the stable Reel") {
+			t.Errorf("%s: %v", path, refused)
+		}
+	}
 	page := n.get(at + "/machine")
 	var notes struct{ Reason string }
 	must(t, json.Unmarshal(page.Props["notices"], &notes))
@@ -475,10 +507,10 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 		t.Errorf("why messages are off: %q", notes.Reason)
 	}
 	// What the leader and whoever else sends was given.
-	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil || carried.channel != nil {
+	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil || carried.channel != nil || carried.tracker != nil {
 		t.Error("next keeps a way to send or to write the token")
 	}
-	for _, name := range []secrets.Name{secrets.TelegramBot, secrets.Slack} {
+	for _, name := range []secrets.Name{secrets.TelegramBot, secrets.Slack, secrets.Tracker("https://example.com")} {
 		if _, err := carried.secrets.Read(context.Background(), name); err == nil {
 			t.Errorf("next can read the token of %s", name)
 		}

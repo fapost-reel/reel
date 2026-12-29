@@ -2,15 +2,13 @@
 /** The section of This Mac for the messages to the person: macOS and their own Telegram bot. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell, useAction } from '../actions'
-import { day, minutes } from '../format'
+import { minutes, savedOn } from '../format'
 import type { Bot, Messages } from '../settings'
 import Icon from './Icon.vue'
 import NoData from './NoData.vue'
 import SettingRow from './SettingRow.vue'
 
 const props = defineProps<{ notices: Messages; bot: Bot }>()
-
-const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
 
 // Each request says under its own row why it was not taken.
 const said = ref<Record<string, string>>({})
@@ -116,7 +114,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                 <SettingRow name="Telegram bot" :refusal="said.telegram_token">
                     <NoData v-if="bot.state === 'unknown'" :why="bot.reason" />
                     <template v-else-if="bot.state === 'saved' && !replacing">
-                        Saved {{ date(bot.saved!) }}
+                        Saved {{ savedOn(bot.saved!) }}
                         <span class="line">
                             <button type="button" class="btn" @click="replacing = true">Replace</button>
                             <button type="button" class="btn danger" :disabled="busy" @click="send('/machine/telegram/remove', {}, 'telegram_token')">Remove</button>

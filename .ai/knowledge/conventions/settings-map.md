@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # Settings map: every setting has a row
 
@@ -23,7 +23,9 @@ same change.
   (adr-20261224-an-issue-is-read-by-a-short-step).
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
-  person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice).
+  person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice). The token for a
+  board over HTTP is the person's, typed in the settings of a project and kept in the Keychain, one for an address on the whole machine
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http).
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
   typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
@@ -114,6 +116,7 @@ A decision is one of:
 | `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `slack_token` | machine | The person's own token of Slack for the messages to the team and the look for messages that name them, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
+| `tracker_tokens` | machine | The person's own tokens of the trackers whose boards are asked over HTTP, one for an address, typed in the settings of a project once its board is allowed and kept in the Keychain. The database has the addresses and whose each token was when it was saved. "This Mac" lists them and takes one out; none is shown. Next keeps none |
 | `notify_mac` | machine | macOS notifications when a run or a request for a review waits for the person, on unless turned off |
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
@@ -190,14 +193,17 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min. The reviews are read by the same times |
 | `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read; since when is kept over a restart, and it takes 3 failed looks (`silentLooks` in `domain/nodes/silence.go`) |
-| `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one run of a project's server; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
+| `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one conversation with a project's board, and the cards it was too short for come first at the next look; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
 | `domain/lead/incoming.go` | Review requests to the person: each project looked at every 5 min (`requestsEvery`); a pull request without a change is read again after 1 h (`requestAgain`); the channel is read 7 days back at first (`channelBack`), at most 5 pages of 200 messages a look (`channelPages`); a silent source is said after 24 h (`readPatience`) |
 | `domain/nodes/incoming.go` | `incomingOld` 24 h: a request older than that at the first look at its source is kept and not told |
-| `domain/external/board.go` | `maxColumn` 100 characters of a column's name |
+| `domain/external/board.go` | `maxColumn` 100 characters of a column's name, and of the name of a token's owner |
+| `domain/tracker/server.go` | The address of a tracker's API is at most 300 characters |
+| `domain/secrets/tracker.go` | A token of a tracker has 8 to 1000 characters |
 | `domain/lead/channel.go` | The channel looked at every 30 s, each thing by the times of `watch.go`; a lost message is looked for from 1 min before to 5 min after its time; what is not read or not asked about for 24 h is said on the page, each message by its own count, sooner where nobody could be asked any more after that |
 | `domain/nodes/channel.go` | An opened or merged pull request is asked about within 24 h of its record (`messageFresh`); a sending is given up after 1 min (`MessageLost`); a task's title in a draft is cut at 300; that a channel is not read is told to the person once in 24 h for a project |
 | `domain/external/channel.go` | A text of the section is at most 1000 characters, a message 3000 |
 | `adapters/board/mcp/mcp.go` | `longest` 4 MiB of an answer; `answerTime` 60 s for one, `writeTime` 10 s to send a request, `stopTime` 30 s to stop the server |
+| `adapters/board/httpapi/httpapi.go` | `answerTime` 30 s for one answer, `longest` 4 MiB of it; `distance` 700 ms between two requests to one address; a tracker that was asked too often is left alone until the time it names, `shortRest` 1 min where it names none and `longRest` 1 h at the most |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |

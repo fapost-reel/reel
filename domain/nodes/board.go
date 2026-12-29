@@ -375,14 +375,15 @@ func (e *Engine) CardRead(ctx context.Context, look CardLook) (to string, err er
 	return to, err
 }
 
-// CardUnread records that the board was not read for long, once until it is.
+// CardUnread records why the board was not read for long, once until it is or the reason is another.
 func (e *Engine) CardUnread(ctx context.Context, look CardLook, why string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		card, found, err := c.theCard(look)
-		if err != nil || !found || card.Card.Unread != "" {
+		again := found && card.Card.Unread != ""
+		if err != nil || !found || again && external.SameWhy(card.Card.Unread, why) {
 			return err
 		}
-		return c.cardEvent(card, external.CardUnread, external.CardRecord{Why: why})
+		return c.cardEvent(card, external.CardUnread, external.CardRecord{Why: why, Same: again})
 	})
 }
 

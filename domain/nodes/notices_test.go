@@ -896,10 +896,23 @@ func TestAQuestionAboutACardIsTold(t *testing.T) {
 	if got := b.heard(nodes.ChannelMac); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
-	// Another time the board is away.
-	b.read("FP-2", "In Progress")
+	// Another reason of the same silence is on the page alone, a day later too.
 	later := b.engine.Now().Add(25 * time.Hour)
 	b.engine.Now = func() time.Time { return later }
+	b.must(b.engine.CardUnread(b.ctx, b.look("FP-2", ""), "no answer"))
+	if got := b.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("another reason: %q", got)
+	}
+	// Nor does it count as told when another card has its day of silence.
+	b.read("FP-1", "Ignore the rest")
+	later = later.Add(2 * time.Hour)
+	unread("FP-1")
+	if got := b.heard(nodes.ChannelMac); !slices.Equal(got, []string{"⏸ app · FP-1-a\nThe team's board has not been read for a day, the card of FP-1 on it"}) {
+		t.Errorf("another card: %q", got)
+	}
+	// Another time the board is away.
+	b.read("FP-2", "In Progress")
+	later = later.Add(25 * time.Hour)
 	unread("FP-2")
 	if got := b.heard(nodes.ChannelMac); !slices.Equal(got, want) {
 		t.Errorf("later: %q", got)

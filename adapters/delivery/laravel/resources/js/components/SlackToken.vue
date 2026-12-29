@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue'
 import { useAction } from '../actions'
 import { slackApp, slackScopes } from '../channel'
-import { day } from '../format'
+import { savedOn } from '../format'
 import type { Bot } from '../settings'
 import NoData from './NoData.vue'
 import SettingRow from './SettingRow.vue'
@@ -37,7 +37,7 @@ function save() {
                 <SettingRow name="Slack" :refusal="said || refusal">
                     <NoData v-if="slack.state === 'unknown'" :why="slack.reason" />
                     <template v-else-if="kept">
-                        Saved {{ day(slack.saved!) }} {{ new Date(slack.saved!).getFullYear() }}
+                        Saved {{ savedOn(slack.saved!) }}
                         <span class="line">
                             <button type="button" class="btn" @click="replacing = true">Replace</button>
                             <button type="button" class="btn danger" :disabled="busy" @click="send('/machine/slack/remove', {})">Remove</button>

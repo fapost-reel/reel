@@ -88,13 +88,18 @@ func (h *Handler) kept(ctx context.Context, name secrets.Name) (bot, error) {
 	case h.Tokens == nil:
 		return bot{State: "unknown"}, nil
 	}
+	return h.saved(ctx, name), nil
+}
+
+// saved asks the Keychain, which is there, whether the token is.
+func (h *Handler) saved(ctx context.Context, name secrets.Name) bot {
 	switch saved, err := h.Tokens.SavedAt(ctx, name); {
 	case errors.Is(err, secrets.ErrMissing):
-		return bot{State: "missing"}, nil
+		return bot{State: "missing"}
 	case err != nil:
-		return bot{State: "unreadable", Reason: "The Keychain could not be asked. It may be locked: unlock it, then open this page again."}, nil
+		return bot{State: "unreadable", Reason: "The Keychain could not be asked. It may be locked: unlock it, then open this page again."}
 	default:
-		return bot{State: "saved", Saved: &saved}, nil
+		return bot{State: "saved", Saved: &saved}
 	}
 }
 

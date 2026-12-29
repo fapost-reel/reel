@@ -512,12 +512,17 @@ func cardKind(tx Tx, r Run, e journal.Event) (string, error) {
 		}
 		return "", nil
 	}
-	if card.Unread == "" {
+	// Another reason for a silence that was told is on the page alone.
+	again := func(e journal.Event) bool {
+		r, err := external.ReadCard(e)
+		return err == nil && r.Same
+	}
+	if card.Unread == "" || again(e) {
 		return "", nil
 	}
 	before, err := tx.RunEvents(EventFilter{Every: true, Types: []string{external.CardUnread}, Before: e.Seq})
 	if err != nil || slices.ContainsFunc(before, func(x journal.Event) bool {
-		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour
+		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour && !again(x)
 	}) {
 		return "", err
 	}

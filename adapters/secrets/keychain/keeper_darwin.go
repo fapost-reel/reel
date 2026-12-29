@@ -31,10 +31,18 @@ var forms = map[secrets.Name]func(value []byte) error{
 	secrets.Slack: secrets.CheckSlack,
 }
 
+// form is what says that a value has not the form of the secret, nil for a name Reel does not write.
+func form(name secrets.Name) func(value []byte) error {
+	if _, ok := name.TrackerAddress(); ok {
+		return secrets.CheckTracker
+	}
+	return forms[name]
+}
+
 // Save gives the value to `security -i` on its standard input, so that it is in no argument. security
 // does not reliably end with an error when a command of it fails, so the value is read back.
 func (k Keeper) Save(ctx context.Context, name secrets.Name, value []byte) error {
-	check := forms[name]
+	check := form(name)
 	if check == nil {
 		return errors.New("keychain: Reel writes no secret of this name")
 	}
@@ -42,7 +50,8 @@ func (k Keeper) Save(ctx context.Context, name secrets.Name, value []byte) error
 	if err := check(value); err != nil {
 		return fmt.Errorf("keychain: %w", err)
 	}
-	command := fmt.Appendf(nil, "add-generic-password -U -s %s -a %s -w ", services[name], name)
+	service, account := place(name)
+	command := fmt.Appendf(nil, "add-generic-password -U -s %s -a %s -w ", service, account)
 	command = append(command, value...)
 	if k.keychain != "" {
 		command = fmt.Appendf(command, " %q", k.keychain)
@@ -65,10 +74,11 @@ func (k Keeper) Save(ctx context.Context, name secrets.Name, value []byte) error
 
 // Remove takes the token out, and asks whether it is gone.
 func (k Keeper) Remove(ctx context.Context, name secrets.Name) error {
-	if forms[name] == nil {
+	if form(name) == nil {
 		return errors.New("keychain: Reel removes no secret of this name")
 	}
-	args := []string{"delete-generic-password", "-s", services[name], "-a", string(name)}
+	service, account := place(name)
+	args := []string{"delete-generic-password", "-s", service, "-a", account}
 	if k.keychain != "" {
 		args = append(args, k.keychain)
 	}
