@@ -151,6 +151,23 @@ allowed. On the pages it is "the card". Not to be mixed up with the kept reading
 Informal synonyms: ticket on the board.
 Use in: source code, API, documentation.
 
+## Tracker connector
+
+The part of Reel that sets a team's board up in one kind of tracker (`external.Connector`): it lists the places, reads the columns, makes a place on a person's press and
+writes the section `board`. It moves no card. A tracker without one is described by hand and works the same. Not the `Connector` of `domain/lead`, which sends
+the branch that connects a project to Reel.
+
+Informal synonyms: tracker setup, integration (avoid).
+Use in: source code, documentation.
+
+## Place in a tracker
+
+Where the cards of a repository stand in a tracker (`external.TrackerPlace`): in YouTrack a project. On the page it is called as the tracker calls it. One that Reel was asked to
+make (`nodes.TrackerPlace`) is `asked` until it is known how the request ended, then `made`, or it is gone from the records. Not the place where checks run.
+
+Informal synonyms: tracker project (in YouTrack).
+Use in: source code, schema, documentation.
+
 ## Gate
 
 The stop of a run at its design, at T4 also at its specification and alternatives: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,

@@ -17,12 +17,12 @@ import (
 // Server is a program of a project's tracker that speaks the Model Context Protocol over its standard
 // input and output: how it is started and what it reaches.
 type Server struct {
-	Command []string `yaml:"command" json:"command"`
+	Command []string `yaml:"command,omitempty" json:"command"`
 	// Hosts are the names it reaches on port 443.
-	Hosts []string `yaml:"hosts" json:"hosts"`
+	Hosts []string `yaml:"hosts,omitempty" json:"hosts"`
 	// Reads are the places in the home directory it may read, such as its login. "~/" begins the person's
 	// own.
-	Reads []string `yaml:"reads" json:"reads"`
+	Reads []string `yaml:"reads,omitempty" json:"reads"`
 }
 
 // Unfit is what is wrong with a Server, and what to put right.

@@ -9,7 +9,7 @@ paths:
   - adapters/delivery/laravel/handlers/projects/projects.go
   - adapters/store/sqlite/records.go
 summary: "How a project is taken out of Reel and brought back: nothing is deleted, the store finds it no more, and when it is refused."
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-29
 ---
 # Taking a project out of Reel
 
@@ -34,7 +34,8 @@ A project added by mistake, or done with, stayed in the list, in the count of wh
 - What goes over **runs** of every project asks `connectedRuns`, or passes over a project that is not found. A new loop over runs has to do the same, or it writes into
   the folder of a project the person took out.
 - It is refused while a run is ready, runs or waits, while anything of the project has entered the gate of work, while a script after a merge is due or runs, while
-  Reel is to merge a pull request or asks whether to, and while a change of the project's files is on its way. The refusal says which.
+  Reel is to merge a pull request or asks whether to, while a change of the project's files is on its way, and while a project is being made for it in a tracker. The refusal says which.
+  A project of a tracker that was made stays there, and so does one nobody knows the end of.
 - It comes back as the account it had, or as the one chosen while its folder was being connected again (`change.connect`).
 - The autopilot goes off with it and is off when the project is back: a return must not start work or a merge by itself.
 - An older build would lead such a project on, so the migration that adds it makes such a build refuse the records.

@@ -36,6 +36,22 @@ func TestARunStartedBeforeTheGateShutIsNamed(t *testing.T) {
 	}
 }
 
+// A project that is being made in a tracker is in the way of a switch: how it ended would be known to nobody.
+func TestAPlaceThatIsBeingMadeIsInTheWay(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	leave, err := h.engine.Enter(nodes.Work{Kind: nodes.WorkPlace, Project: h.project, What: "BOOK"})
+	h.must(err)
+	in, err := h.engine.CloseIfIdle(h.ctx, why)
+	h.must(err)
+	if len(in) != 1 || in[0].Kind != nodes.WorkPlace || in[0].What != "BOOK" || h.engine.GateState() != nodes.GateOpen {
+		t.Fatalf("%+v, gate %v", in, h.engine.GateState())
+	}
+	leave()
+	if in, err := h.engine.CloseIfIdle(h.ctx, why); err != nil || len(in) != 0 {
+		t.Errorf("%+v %v", in, err)
+	}
+}
+
 func TestNoRunStartsThroughAShutGate(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	h.task("m")
@@ -49,7 +65,7 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 		h.refused("a manual run", err)
 		_, err = h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a")
 		h.refused("a run of the autopilot", err)
-		for _, kind := range []nodes.WorkKind{nodes.WorkDialog, nodes.WorkIssue} {
+		for _, kind := range []nodes.WorkKind{nodes.WorkDialog, nodes.WorkIssue, nodes.WorkPlace} {
 			_, err := h.engine.Enter(nodes.Work{Kind: kind})
 			h.refused(string(kind), err)
 		}

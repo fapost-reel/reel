@@ -21,7 +21,7 @@ import { frameProps, reload, useLive } from '../socket'
 import type { Accounts, Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null }>()
+const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null; boardChange?: TeamChange | null }>()
 
 const address = (path: string) => '/projects/' + props.project.id + path
 // The words of the project's forge; `forge` below is what came with the logins.
@@ -31,7 +31,7 @@ const said = computed(() => forgeWords(props.forge))
 const connection = useLive({
     project: props.project.id,
     run: () => '',
-    request: () => ({ only: [...frameProps, 'own', 'teamChange'] }),
+    request: () => ({ only: [...frameProps, 'own', 'teamChange', 'boardChange'] }),
 })
 
 const level = useSetting({ path: () => address('/reach'), body: (value) => ({ level: value }), error: 'autopilot', stored: () => props.autopilot.reach })
@@ -169,7 +169,7 @@ watch(
         <div v-show="ofTeam" class="settings">
             <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
             <ProjectScripts :key="project.id" :address="address('')" />
-            <BoardSettings :key="project.id" :address="address('')" />
+            <BoardSettings :key="project.id" :address="address('')" :change="boardChange" />
         </div>
     </AppLayout>
 </template>

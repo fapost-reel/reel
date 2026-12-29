@@ -20,6 +20,7 @@ import (
 // Boards reads the board a project's default branch describes, takes a person's yes to it and keeps the tokens of the
 // trackers that are asked over HTTP; lead.Leader does.
 type Boards interface {
+	BoardSetup
 	ReadBoard(ctx context.Context, project string) (lead.ProjectBoard, error)
 	AllowBoard(ctx context.Context, project, digest string) error
 	// KeepsTrackers says why this Reel keeps no tokens of trackers, nil when it does.
@@ -74,8 +75,11 @@ type boardAnswer struct {
 	Board *boardShown `json:"board"`
 	// Standing says that a yes stands, to whatever text: it can be taken back also when the branch
 	// holds another one or cannot be read.
-	Standing bool   `json:"standing"`
-	Error    string `json:"error"`
+	Standing bool `json:"standing"`
+	// Setup is "free" where this Reel sets a board up, "asked" where it asked a tracker for a project and does not know
+	// how that ended, "" where it sets none up.
+	Setup string `json:"setup"`
+	Error string `json:"error"`
 }
 
 func (h *Handler) noBoards() string {
@@ -99,10 +103,19 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	}); err != nil {
 		return frame.Fail(err)
 	}
-	standing := project.BoardDigest != ""
+	answer := boardAnswer{Standing: project.BoardDigest != ""}
+	if h.Boards.KeepsTrackers() == nil {
+		answer.Setup = "free"
+		if place, err := nodes.PlaceOf(project); err != nil {
+			return frame.Fail(err)
+		} else if place.State == nodes.PlaceAsked {
+			answer.Setup = "asked"
+		}
+	}
 	read, err := h.Boards.ReadBoard(r, id)
 	if err != nil {
-		return web.JSON(boardAnswer{Standing: standing, Error: plain(err)})
+		answer.Error = plain(err)
+		return web.JSON(answer)
 	}
 	out := &boardShown{Found: read.Found, Problem: read.Problem}
 	if read.Found && read.Problem == "" {
@@ -122,7 +135,8 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 		}
 		out.AllowedAt = &at
 	}
-	return web.JSON(boardAnswer{Board: out, Standing: standing})
+	answer.Board = out
+	return web.JSON(answer)
 }
 
 func (b *boardShown) show(s external.Setup) (err error) {

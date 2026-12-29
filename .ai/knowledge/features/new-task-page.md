@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/reading.ts
   - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-29
 ---
 # The New task page
 
@@ -47,8 +47,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
 - A new task's `state` carries `route_evidence`, `red_first` and `context_guard` as Jig writes them: without them Jig skips
   those checks of the task and says so only in a warning.
 - The session is a cookie of 4096 bytes, and one that does not fit is dropped without an error; the page would take the
-  refusal for success. So the form's texts are never flashed as old input (`DontFlash` in `bootstrap`), and messages are cut.
-  A new form with long fields has to be added there.
+  refusal for success. So nothing of any form is flashed as old input (`DontFlash` in `bootstrap`), the page keeps what was
+  typed itself, and messages are cut.
 - That a task is in the queue is said by the address (`?queued=`) and checked against the queue file. A message in the
   session could be used up by a live refresh on its way.
 - A hotfix is filed at priority 0 whatever was chosen, by the engine and not only by the form, since it runs alone and holds

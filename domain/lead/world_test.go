@@ -944,6 +944,10 @@ func (f *full) Read(ctx context.Context, fn func(nodes.Tx) error) error {
 }
 
 func (f *full) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	// Like the real one, and unlike the memory, it writes nothing for a request that is over.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.full.Load() {
 		return errors.New("the database is full")
 	}

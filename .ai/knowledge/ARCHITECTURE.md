@@ -47,9 +47,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, how long each waited, and the rounds of the
     review on the forge. `nodes` begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run),
     and `lead` reads the reviews (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge). It holds the team's board too: its description, the port
-    `Board` and beside it `Tracker` for one that is asked over HTTP, the state of a card out of its events and the decision what to do with it. `nodes` says where a card belongs and writes, `lead` reads and moves
+    `Board` and beside it `Tracker` for one that is asked over HTTP, `Connector` for setting one up on the page, the state of a card out of its
+    events and the decision what to do with it. `nodes` says where a card belongs and writes, `lead` reads and moves
     on a loop of its own (adr-20261227-a-program-moves-the-card-and-never-twice,
-    adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http). And the team's channel: its description, the port `Channel` and what became of
+    adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http,
+    adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text). And the team's channel: its description, the port `Channel` and what became of
     each message out of its events; `nodes` says what is due and writes, `lead` asks, sends on a press and looks for what was lost
     (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes). And the requests for the person's own review: what a pull request asks of an account. `nodes`
     keeps them as events of the project, `lead` looks for them on the forge and in the channel on a loop of its own
@@ -102,6 +104,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     `adapters/channel/once` — the one request these two and `adapters/board/httpapi` make, which tells whether it may have arrived;
   - `adapters/board/mcp` — the team's board, through the server of its tracker that a person allowed, in the sandbox and with no agent;
     `adapters/board/httpapi` — the same over the HTTP API of any tracker, by the requests the project wrote down, in Reel's own process and by `once` too;
+    `adapters/board/youtrack` — the setup of a board there: what is read of a YouTrack, a project made in it and the section that `httpapi` works by. It asks
+    through `httpapi`, so both keep one distance, and moves no card;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals on the page of
@@ -144,7 +148,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel) or a set of their decisions on knowledge
   (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does) or a set of their roadmap edits
   (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do) or a set of an agent's edits of a specification that the person pressed
-  (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press), and reads a change from its patch
+  (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press) or the section `board` a person set up
+  (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text), and reads a change from its patch
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
   finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
@@ -191,7 +196,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
 | forge | github (its API, the token from `gh`): pull requests, checks, reviews, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later the reviews of GitLab |
-| board | mcp: any tracker with a server of the Model Context Protocol on stdio; httpapi: any tracker that reads and moves a card by one request each, with a token of the person's |
+| board | mcp: any tracker with a server of the Model Context Protocol on stdio; httpapi: any tracker that reads and moves a card by one request each, with a token of the person's. The setup on the page: youtrack |
 | channel | telegram: messages to the person themself; slack: the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |
@@ -217,7 +222,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
-  proposed documents until "Connect" (lost with the page), the roadmap edits chosen and not sent yet
+  proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow" (lost with the
+  page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
   and how a person likes to look at a page: the theme, the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), the queue

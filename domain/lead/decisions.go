@@ -355,6 +355,12 @@ func counted(title string, n int) string {
 	return fmt.Sprintf("%s: %d documents", title, n)
 }
 
+// inCode is a text of somebody else's in the body of a pull request: inside a code span it calls nobody and closes
+// nothing.
+func inCode(s string) string {
+	return "`" + strings.NewReplacer("`", "'", "\n", " ", "\r", " ").Replace(s) + "`"
+}
+
 // decisionsText is the title and the body of the pull request of a set. They come from what is
 // recorded alone, so that they are the same after a restart.
 func decisionsText(c nodes.FileChange) (title, body string) {
@@ -363,13 +369,9 @@ func decisionsText(c nodes.FileChange) (title, body string) {
 		name, _, _ := strings.Cut(title, ":")
 		title = counted(name, len(c.Decisions))
 	}
-	// Ids and paths are committed text: inside a code span they call nobody and close nothing.
-	code := func(s string) string {
-		return "`" + strings.NewReplacer("`", "'", "\n", " ", "\r", " ").Replace(s) + "`"
-	}
 	body = "This changes documents under .ai/knowledge/ and no other file.\n\n"
 	for _, d := range c.Decisions {
-		body += fmt.Sprintf("- %s: %s in %s\n", d.Verdict, code(d.ID), code(d.Path))
+		body += fmt.Sprintf("- %s: %s in %s\n", d.Verdict, inCode(d.ID), inCode(d.Path))
 	}
 	return title, string(artifacts.Redact([]byte(body)))
 }

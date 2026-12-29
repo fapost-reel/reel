@@ -71,14 +71,14 @@ The owner, 2026-12-28, in the order the idea took shape (quoted, then translated
   ```
 
 - **No OpenAPI document describes the work** — rejected: it says neither which call moves a card nor where this team's column stands, and nobody can read thousands of lines before a yes.
-- **The setup of a tracker answers four questions**: who am I, what is inside this place, create a place here, which columns are here. The page draws a tree of places and knows no word such as space or folder. In YouTrack a project is the place. In ClickUp the tree is workspace, space, folder (may be left out), list, and a project of Reel stands on one list — rejected: a page for each tracker.
-- **Creation is in the first version** (the owner, 2026-12-28). YouTrack: a project with its name, short name, leader and the template scrum or kanban, and a board. ClickUp: a space, a folder, a list; a workspace is only chosen, for its documentation has no request that creates one.
+- **The setup of a tracker answers four questions**: who am I, what is inside this place, create a place here, which columns are here. The page draws a tree of places and knows no word such as space or folder. While YouTrack is the only tracker with a setup, the page speaks in its words, and the setup of the second tracker moves them into the modules (the owner, 2026-12-29, `youtrack-setup`). In YouTrack a project is the place. In ClickUp the tree is workspace, space, folder (may be left out), list, and a project of Reel stands on one list — rejected: a page for each tracker.
+- **Creation is in the first version** (the owner, 2026-12-28). YouTrack: a project with its name, short name, leader and the template scrum or kanban, and a board: the one its template brings, for a board made by a second request could not be told apart after a lost answer (`youtrack-setup`). ClickUp: a space, a folder, a list; a workspace is only chosen, for its documentation has no request that creates one.
 - **A place is created by a person's press alone**, after they saw what appears and where. No agent has a tool for it. "Creating" is written down before the request. After a lost answer Reel looks for the place and never sends the request again by itself; what cannot be told apart the person decides.
 - **Reel removes nothing in a tracker.** After "Take it back" what was created stays, and the page says so.
 - **Reel creates no columns.** ClickUp takes no task statuses when a space, folder or list is created, so the person adds one there and presses "Read again". In YouTrack a set of values may be shared by projects, and a change would reach the others.
 - **The token of a tracker is typed on the page and kept in the Keychain alone**, as that of Slack (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes): Reel asks the tracker whose it is before keeping it, reads it for each use and shows it nowhere. No agent gets it, nor does the step that reads an issue, whose login stays apart. The token is not in the section: a colleague enters their own.
 - **For GitHub and GitLab the token comes from `gh` and `glab`**, as for the forge, and is kept nowhere. Where it lacks a right, the page gives the command that adds it.
-- **The client holds the limits itself**, since Reel asks from its own process, outside a sandbox: https alone, no redirect followed, the token to the host of the allowed section alone, a limit on the answer's size and on time, a wait after 429. No error holds a word of the server.
+- **The client holds the limits itself**, since Reel asks from its own process, outside a sandbox: https alone, no redirect followed, the token to the address of the allowed section or, in a setup, to the one the person typed with it, and to no other, a limit on the answer's size and on time, a wait after 429. No error holds a word of the server.
 - **No epic**: the pull requests go into main one by one, each useful by itself (adr-20261222-reel-is-developed-with-jig-until-it-develops-itself).
 - **The code is written by the developers of phase 4** of the spec `reel`; this spec and its ADR are what they get.
 
@@ -89,7 +89,7 @@ The first two are answered before the design of "Board over HTTP": they decide t
 - GitHub Projects: a status is set by the id of its option and on the item of the project, not on the issue. Can one request find the item of an issue and its status? What the section needs depends on it: ids of columns, and a value carried from the reading into the move.
 - GitLab: a column of a board is a label or, in Premium and Ultimate, a status. Reading gives a list of labels, which the place of a column cannot express today. May `add_labels` and `remove_labels` stand in one request? The documentation read does not say. The move depends on it.
 - ClickUp without custom ids: which `task.issue_pattern` is offered? With custom ids each request needs `custom_task_ids=true` and the id of the workspace.
-- YouTrack: does a new project have the field State, and how is its set of values found from the field? The documentation read does not say. The reading of columns depends on it.
+- YouTrack, answered from its documentation by `youtrack-setup`, 2026-12-29, and not on a live one: the templates scrum and none bring a field State, kanban one that is called Stage, so the field is found by its type, and its values come with the field in one request. Left for a live YouTrack: whether a template brings its boards through the API too, whether a member who may not change a project may read its fields, and what a token that is no good gets.
 - ClickUp: are names of lists unique in a folder? Whether a place can be found again after a lost answer depends on it.
 
 ## Set aside
@@ -108,7 +108,7 @@ The owner read the first three and the one about GitHub and GitLab before saying
 
 - One token for an address of a tracker on this Mac, not one for each project — taken at normal; a person with two ClickUp accounts would test it.
 - The setup opens for a connected project too, from its settings, and sends the section as a pull request — taken at normal; without it no project of today would get the feature.
-- The yes given in the setup holds after the merge while the text of the section on the default branch is the same; otherwise it is asked for again — taken at normal; the present rule asks for a yes to what the default branch holds, and the design has to show that this is no weaker.
+- The yes given in the setup holds after the merge while the text of the section on the default branch is the same; otherwise it is asked for again — taken at normal; settled by adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text: the yes is to exactly the text that is sent, and nothing moves until the default branch holds it.
 - A place is created before the commit of the connection, because the section holds its id — taken at normal; somebody who gives the connection up would test it.
 - "GitHub or GitLab" means them as trackers, since as forges Reel has them — taken at normal; the owner's use would test it.
 - Next has neither the token nor the adapter, as with Slack — taken at normal.

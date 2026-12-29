@@ -42,49 +42,50 @@ type BoardServer = tracker.Server
 
 // StageMoves are the columns for the beginning and the end of an external stage, "" for none.
 type StageMoves struct {
-	Waiting string `yaml:"waiting" json:"waiting"`
-	Ended   string `yaml:"ended" json:"ended"`
+	Waiting string `yaml:"waiting,omitempty" json:"waiting"`
+	Ended   string `yaml:"ended,omitempty" json:"ended"`
 }
 
 // BoardMoves are the columns for what happens to a run, "" for none.
 type BoardMoves struct {
-	Started string                `yaml:"started" json:"started"`
-	Opened  string                `yaml:"opened" json:"opened"`
-	Merged  string                `yaml:"merged" json:"merged"`
-	Stages  map[string]StageMoves `yaml:"stages" json:"stages"`
+	Started string                `yaml:"started,omitempty" json:"started"`
+	Opened  string                `yaml:"opened,omitempty" json:"opened"`
+	Merged  string                `yaml:"merged,omitempty" json:"merged"`
+	Stages  map[string]StageMoves `yaml:"stages,omitempty" json:"stages"`
 }
 
 // Call is one call of the server, or one request over HTTP: a path under one method, and a Body. In every text of
 // Arguments and Body, and in the path, "{issue}", "{column}" and "{column_id}" stand for the three.
 type Call struct {
-	Tool      string         `yaml:"tool" json:"tool"`
-	Arguments map[string]any `yaml:"arguments" json:"arguments"`
+	Tool      string         `yaml:"tool,omitempty" json:"tool"`
+	Arguments map[string]any `yaml:"arguments,omitempty" json:"arguments"`
 
-	Get   string         `yaml:"get" json:"get,omitempty"`
-	Post  string         `yaml:"post" json:"post,omitempty"`
-	Put   string         `yaml:"put" json:"put,omitempty"`
-	Patch string         `yaml:"patch" json:"patch,omitempty"`
-	Body  map[string]any `yaml:"body" json:"body,omitempty"`
+	Get   string         `yaml:"get,omitempty" json:"get,omitempty"`
+	Post  string         `yaml:"post,omitempty" json:"post,omitempty"`
+	Put   string         `yaml:"put,omitempty" json:"put,omitempty"`
+	Patch string         `yaml:"patch,omitempty" json:"patch,omitempty"`
+	Body  map[string]any `yaml:"body,omitempty" json:"body,omitempty"`
 }
 
 // Reading is the call that reads a card, and the Place of its column in the answer.
 type Reading struct {
 	Call   `yaml:",inline"`
-	Column string `yaml:"column" json:"column"`
+	Column string `yaml:"column,omitempty" json:"column"`
 }
 
 // DeclaredBoard is the section as it is written, with exactly one of Server and HTTP. The digest of a yes is made of
 // its JSON: a field that comes later is left out of it while it is empty, or every yes would be asked for again.
+// In YAML an empty field is left out, so that a section Reel writes reads as one a person wrote.
 type DeclaredBoard struct {
-	Server  BoardServer `yaml:"server" json:"server"`
-	Columns []string    `yaml:"columns" json:"columns"`
-	Policy  Policy      `yaml:"policy" json:"policy"`
-	Moves   BoardMoves  `yaml:"moves" json:"moves"`
-	Read    Reading     `yaml:"read" json:"read"`
-	Move    Call        `yaml:"move" json:"move"`
-	HTTP    *BoardHTTP  `yaml:"http" json:"http,omitempty"`
+	Server  BoardServer `yaml:"server,omitempty" json:"server"`
+	Columns []string    `yaml:"columns,omitempty" json:"columns"`
+	Policy  Policy      `yaml:"policy,omitempty" json:"policy"`
+	Moves   BoardMoves  `yaml:"moves,omitempty" json:"moves"`
+	Read    Reading     `yaml:"read,omitempty" json:"read"`
+	Move    Call        `yaml:"move,omitempty" json:"move"`
+	HTTP    *BoardHTTP  `yaml:"http,omitempty" json:"http,omitempty"`
 	// IDs are what the tracker calls the columns by, for one that takes no name.
-	IDs map[string]string `yaml:"ids" json:"ids,omitempty"`
+	IDs map[string]string `yaml:"ids,omitempty" json:"ids,omitempty"`
 }
 
 // Setup is a board that was checked. Digest names all of it, and is what a person allows.

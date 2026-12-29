@@ -81,6 +81,10 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   what a URL may hold, anything else as `%XX`, and no part that is `.` or `..`; what is put in place of a mark is escaped by Reel. A tracker that takes no name of a
   column gets `{column_id}`, and `ids` then names the id of every column. A new field of the section is left out of its JSON while it is empty, or every yes
   given before would be asked for again.
+- Reel changes a file that is there in one case alone (connecting a project adds one where there is none): a person sets a board up on the page
+  (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text). The section is added after the last line and nothing before it is touched, comments and order included.
+  Reel then reads the whole back: the rest has to mean what it did, and the section what was chosen. A file in braces, or with `...` at its end, fails that, and the person
+  puts the section in by hand.
 - The section `channel` is taken out and read apart in the same way (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes): the channel by its id, since
   a name changes, and a text for `opened`, `fixed` and `merged`, each of which may be left out, though not all three, and `fixed` needs `opened`, in whose
   thread it answers. In a text stand `{title}` and `{url}` and no other word in

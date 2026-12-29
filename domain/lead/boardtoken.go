@@ -63,9 +63,13 @@ func (l *Leader) SaveTracker(ctx context.Context, project, digest string, value 
 	if err != nil {
 		return refusedBy(err)
 	}
+	return l.keepTracker(ctx, setup.HTTP.Address, as, value)
+}
+
+// keepTracker writes the token, which the tracker at the address said is that person's. The caller holds trackerTokens.
+func (l *Leader) keepTracker(ctx context.Context, address, as string, value []byte) error {
 	// The address first and with no name, so that no token is kept unseen or under the name of another; the name last.
 	ctx = context.WithoutCancel(ctx)
-	address := setup.HTTP.Address
 	if err := l.Engine.KeepTracker(ctx, address, ""); err != nil {
 		return err
 	}
@@ -101,16 +105,25 @@ func (l *Leader) AskTracker(ctx context.Context, project string) (as string, err
 	if err != nil {
 		return "", err
 	}
-	token, err := l.Keys.Read(ctx, secrets.Tracker(setup.HTTP.Address))
-	switch {
-	case errors.Is(err, secrets.ErrMissing):
-		return "", secrets.ErrMissing
-	case err != nil:
-		return "", fmt.Errorf("%w: the Keychain did not give the token; it may be locked", nodes.ErrRefused)
+	token, err := l.trackerToken(ctx, setup.HTTP.Address)
+	if err != nil {
+		return "", err
 	}
 	defer clear(token)
 	if as, err = l.Tracker.Who(ctx, setup, token); err != nil {
 		return "", refusedBy(err)
 	}
 	return as, nil
+}
+
+// trackerToken is the kept token of the address, for the caller to clear. Without one the error is secrets.ErrMissing.
+func (l *Leader) trackerToken(ctx context.Context, address string) ([]byte, error) {
+	token, err := l.Keys.Read(ctx, secrets.Tracker(address))
+	switch {
+	case errors.Is(err, secrets.ErrMissing):
+		return nil, secrets.ErrMissing
+	case err != nil:
+		return nil, fmt.Errorf("%w: the Keychain did not give the token; it may be locked", nodes.ErrRefused)
+	}
+	return token, nil
 }

@@ -11,12 +11,13 @@ import (
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // ChangeKind is what a change is of: the team's file, a set of decisions on knowledge, a set of
-// edits of a roadmap or an edit of a specification.
+// edits of a roadmap, an edit of a specification or the section of the board.
 type ChangeKind string
 
 const (
@@ -24,7 +25,13 @@ const (
 	KnowledgeDecisions ChangeKind = "knowledge"
 	RoadmapEdits       ChangeKind = "roadmap"
 	SpecEdits          ChangeKind = "spec"
+	BoardText          ChangeKind = "board"
 )
+
+// ChangeKinds are all of them: what is sent, and what holds a project, asks for each.
+func ChangeKinds() []ChangeKind {
+	return []ChangeKind{TeamSettings, KnowledgeDecisions, RoadmapEdits, SpecEdits, BoardText}
+}
 
 // word is what the journal calls a change of the kind: "knowledge." names are taken by the runs.
 func (k ChangeKind) word() string {
@@ -34,6 +41,9 @@ func (k ChangeKind) word() string {
 	// "spec." would read as a specification's own event.
 	case SpecEdits:
 		return "spectext"
+	// "board." are the events of the yes to one.
+	case BoardText:
+		return "boardtext"
 	}
 	return string(k)
 }
@@ -68,7 +78,8 @@ type FileChange struct {
 	Branch, Base, BaseBranch string
 	Level                    reach.Level
 	// Keys, Created and Text are of the team's file: the keys that change, whether the file is new,
-	// and the file as it was shown.
+	// and the file as it was shown. Where the board is set up, Created and Text are of the process file
+	// and Keys the address of the tracker and then the columns.
 	Keys    []string
 	Created bool
 	Text    string
@@ -138,10 +149,10 @@ type FileEdit struct {
 	Before, After []byte
 }
 
-// Allowed refuses a commit that holds anything but the team's file alone, the spec.md, the roadmap.md
-// or both of one specification that are there, or documents of knowledge that are there already.
+// Allowed refuses a commit that holds anything but the team's file alone, the process file alone, the spec.md, the
+// roadmap.md or both of one specification that are there, or documents of knowledge that are there already.
 func (c Commit) Allowed() error {
-	if len(c.Files) == 1 && c.Files[0].Path == settings.TeamFile || ofOneSpec(c.Files) {
+	if len(c.Files) == 1 && (c.Files[0].Path == settings.TeamFile || c.Files[0].Path == process.ProjectPath) || ofOneSpec(c.Files) {
 		return nil
 	}
 	if len(c.Files) == 0 {
@@ -241,6 +252,8 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 				what = "set of roadmap edits"
 			case SpecEdits:
 				what = "edit of a specification"
+			case BoardText:
+				what = "text of the board"
 			}
 			return fmt.Errorf("%w: the last %s is still under way: wait until it is merged or left open", ErrRefused, what)
 		}
@@ -250,6 +263,9 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 			if c.Kind != TeamSettings && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) && c.SpecID() == o.SpecID() {
 				if c.Kind == SpecEdits {
 					return fmt.Errorf("%w: another edit of this specification was merged while this one was sent: press again", ErrFileChanged)
+				}
+				if c.Kind == BoardText {
+					return fmt.Errorf("%w: another text of the board was merged while this one was sent: read the page again", ErrFileChanged)
 				}
 				if c.Kind == RoadmapEdits {
 					return fmt.Errorf("%w: another set of roadmap edits was merged while this one was prepared: read the page again", ErrFileChanged)

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useForge } from '../forge'
+import { sends } from '../levels'
 import type { TeamPreview } from '../settings'
-import type { Level } from '../types'
 import Icon from './Icon.vue'
 import TeamDiff from './TeamDiff.vue'
 
@@ -10,14 +10,6 @@ import TeamDiff from './TeamDiff.vue'
 const props = defineProps<{ preview: TeamPreview }>()
 
 const forge = useForge()
-const goes = computed<Record<Level, string>>(() => ({
-    ask: 'Reel takes it as far as the level of the project says.',
-    commit: 'Reel keeps the commit in a branch of your repository and sends nothing. You merge it yourself.',
-    branch: `Reel pushes a branch to ${forge.value.service} and opens no ${forge.value.request}.`,
-    pull_request: `Reel opens a ${forge.value.request} and leaves it for you to merge.`,
-    merge: `Reel opens a ${forge.value.request} and merges it once its checks pass, also where the repository has none: you see the whole change here.`,
-}))
-
 const ci = computed(() => props.preview.ci)
 /** Why the full set may run nowhere, or "". */
 const warning = computed(() => {
@@ -48,5 +40,5 @@ const tracked = computed(() => paths.value.filter((p) => p.ignored === false && 
         <Icon :name="ci?.seen === 'none' ? 'failed' : 'unknown'" :class="ci?.seen === 'none' ? 'tone-fail' : 'tone-unknown'" /><span class="banner-text">{{ warning }}</span>
     </p>
     <p v-else-if="ci" class="c2">Checks run on this project's {{ forge.request }}s. Whether they are the full set, Reel cannot tell.</p>
-    <p>{{ goes[preview.level] }}</p>
+    <p>{{ sends(preview.level, forge) }}</p>
 </template>

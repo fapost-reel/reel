@@ -598,10 +598,6 @@ func roadmapTitle(c nodes.FileChange) string {
 
 // roadmapText is the title and the body of the pull request of a set, from what is recorded alone.
 func roadmapText(c nodes.FileChange) (title, body string) {
-	// Ids and texts are committed text: inside a code span they call nobody and close nothing.
-	code := func(s string) string {
-		return "`" + strings.NewReplacer("`", "'", "\n", " ", "\r", " ").Replace(s) + "`"
-	}
 	body = "This changes " + c.Files[0].Path + " and no other file.\n\n"
 	for _, e := range c.Edits {
 		// The item's text without the id it may name already.
@@ -610,7 +606,7 @@ func roadmapText(c nodes.FileChange) (title, body string) {
 		if e.Action == nodes.EditCheck {
 			text = strings.TrimSuffix(name+" — "+goal, " — ")
 		}
-		body += fmt.Sprintf("- %s: %s — %s\n", e.Action, code(e.Task), code(text))
+		body += fmt.Sprintf("- %s: %s — %s\n", e.Action, inCode(e.Task), inCode(text))
 	}
 	return roadmapTitle(c), string(artifacts.Redact([]byte(body)))
 }

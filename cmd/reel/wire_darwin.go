@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/mcp"
+	"github.com/fapost-reel/reel/adapters/board/youtrack"
 	"github.com/fapost-reel/reel/adapters/channel/slack"
 	"github.com/fapost-reel/reel/adapters/channel/telegram"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
@@ -48,13 +49,16 @@ var newMachine = func(data string) (*machine, string) {
 		// with the first one, so it is left out of an attempt while it is not there.
 		claude.Read = append(claude.Read, filepath.Join(home, "go", "pkg", "sumdb", "sum.golang.org", "latest"))
 	}
+	// One client, so that a setup and the cards keep one distance and one rest.
+	trackers := &httpapi.Board{Keys: keychain.Store{}}
 	return &machine{
 		runtimes:   map[string]executors.Runtime{"claude-code": claude},
 		sandbox:    both,
 		containers: containers,
 		scripts:    seatbelt.NewScripts(box),
 		board:      cards,
-		tracker:    &httpapi.Board{Keys: keychain.Store{}},
+		tracker:    trackers,
+		boardSetup: &youtrack.Connector{HTTP: trackers},
 		homeTools:  hometools.Home{},
 		ports:      ports,
 		trees:      apfs.New(filepath.Join(data, "trees"), box),

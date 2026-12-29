@@ -53,6 +53,7 @@
 .set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 #team-fields + .set-note, .set-preview + .set-note { margin-top: 8px; }
 .set-preview { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.board-setup ~ .set-preview { margin: 12px 0 0; }
 .set-preview p { max-width: 68ch; overflow-wrap: anywhere; }
 .set-change {
     display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 12px; padding: 8px 18px;

@@ -25,7 +25,8 @@ same change.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
   person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice). The token for a
   board over HTTP is the person's, typed in the settings of a project and kept in the Keychain, one for an address on the whole machine
-  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http).
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http). Where there is no section, the page sets a board of YouTrack up and sends it; the project
+  of the tracker that Reel was asked to make is in the database (`board_place`), and in no file (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text).
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
   typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
@@ -54,7 +55,7 @@ A decision is one of:
 | `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
 | `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
+| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the section `board` a person set up, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow. Until then only the queue's board reads it, from the commit of the forge's default branch, to say which of the flow's places a task stands in |
 | `git.staging_land` | Later | — | With the staging flow |
@@ -116,7 +117,7 @@ A decision is one of:
 | `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `slack_token` | machine | The person's own token of Slack for the messages to the team and the look for messages that name them, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
-| `tracker_tokens` | machine | The person's own tokens of the trackers whose boards are asked over HTTP, one for an address, typed in the settings of a project once its board is allowed and kept in the Keychain. The database has the addresses and whose each token was when it was saved. "This Mac" lists them and takes one out; none is shown. Next keeps none |
+| `tracker_tokens` | machine | The person's own tokens of the trackers whose boards are asked over HTTP, one for an address, typed in the settings of a project once its board is allowed, or for the address the person typed in a setup, and kept in the Keychain. The database has the addresses and whose each token was when it was saved. "This Mac" lists them and takes one out; none is shown. Next keeps none |
 | `notify_mac` | machine | macOS notifications when a run or a request for a review waits for the person, on unless turned off |
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
@@ -204,6 +205,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/external/channel.go` | A text of the section is at most 1000 characters, a message 3000 |
 | `adapters/board/mcp/mcp.go` | `longest` 4 MiB of an answer; `answerTime` 60 s for one, `writeTime` 10 s to send a request, `stopTime` 30 s to stop the server |
 | `adapters/board/httpapi/httpapi.go` | `answerTime` 30 s for one answer, `longest` 4 MiB of it; `distance` 700 ms between two requests to one address; a tracker that was asked too often is left alone until the time it names, `shortRest` 1 min where it names none and `longRest` 1 h at the most |
+| `adapters/board/youtrack/youtrack.go` | `listed` 50 projects shown at once, the others by a search; a short id Reel asks for is a capital Latin letter and up to 19 more letters and digits (`shortID`), for YouTrack names no limit of its own |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |

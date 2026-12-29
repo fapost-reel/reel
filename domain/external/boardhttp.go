@@ -16,21 +16,21 @@ import (
 
 // BoardHTTP is a tracker that is asked over its own HTTP API, with a token the person types on the page.
 type BoardHTTP struct {
-	Address string    `yaml:"address" json:"address"`
-	Auth    BoardAuth `yaml:"auth" json:"auth"`
-	Who     Whose     `yaml:"who" json:"who"`
+	Address string    `yaml:"address,omitempty" json:"address"`
+	Auth    BoardAuth `yaml:"auth,omitempty" json:"auth"`
+	Who     Whose     `yaml:"who,omitempty" json:"who"`
 }
 
 // BoardAuth is the header the token goes in, after the Prefix.
 type BoardAuth struct {
-	Header string `yaml:"header" json:"header"`
-	Prefix string `yaml:"prefix" json:"prefix"`
+	Header string `yaml:"header,omitempty" json:"header"`
+	Prefix string `yaml:"prefix,omitempty" json:"prefix"`
 }
 
 // Whose is the request that says whose the token is, and the Place of the name in the answer.
 type Whose struct {
 	Call `yaml:",inline"`
-	Name string `yaml:"name" json:"name"`
+	Name string `yaml:"name,omitempty" json:"name"`
 }
 
 // Request is one request to a tracker, without the token. Body is nil for none.

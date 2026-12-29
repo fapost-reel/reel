@@ -79,6 +79,9 @@ type Project struct {
 	// BoardLeads are the external.Leads of that board, as JSON with its form (keptBoard): where the cards belong
 	// is known also while the default branch cannot be read.
 	BoardLeads string
+	// BoardPlace is what Reel made for the cards in a tracker, or asked for, as JSON with its form (PlaceOf); "" for
+	// nothing.
+	BoardPlace string
 	// CheckPlace is where the person set the checks to run, PlaceDigest the container they allowed
 	// and PlaceConsent what they saw of it, as JSON.
 	CheckPlace   CheckPlace

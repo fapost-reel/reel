@@ -34,7 +34,7 @@ paths:
   - domain/lead/channel.go
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
-summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker and Channel, and whoever signals the end of an external stage, may, must and must not do.
+summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-29
 ---
 # What the core's ports promise
@@ -323,7 +323,7 @@ attempt alone.
 - MUST name in `State.Missing` each required name that no check of the last commit proves: where several have the name, every one has to be a success, and a skipped, neutral, cancelled or unfinished one is none.
   MUST read the required names again in `Merge` right before it merges and refuse without them. MUST give in `CheckNames` only names that `State` compares, word for word.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
-  else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file, of decisions on knowledge, of a roadmap or of a specification's text, never for a run's work.
+  else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file, of decisions on knowledge, of a roadmap, of a specification's text or of the section `board`, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
   one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
@@ -395,11 +395,11 @@ attempt alone.
   commit holds exactly what it changed. It MUST NOT take a number in a title for either, and says "nothing" where it cannot tell.
 - MUST NOT write in the person's folder, make, move or delete a tag, or give a branch or tag seen before for the one that is there now.
 
-**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge, a set of roadmap edits or a set of edits of a specification
+**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge, a set of roadmap edits, a set of edits of a specification or the section `board`
 
 - MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
 - MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, documents
-  that are regular files under `.ai/knowledge/` of that commit already, one `.ai/specs/<id>/roadmap.md` that is there, or `spec.md`, `roadmap.md` or both of one specification that are there.
+  that are regular files under `.ai/knowledge/` of that commit already, one `.ai/specs/<id>/roadmap.md` that is there, `spec.md`, `roadmap.md` or both of one specification that are there, or `.reel/process.yaml` alone.
 - MUST give the same
   hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
   nothing for a step that took effect already, so that a restart opens no second pull request.
@@ -519,13 +519,28 @@ It is somebody else's system. Whether a card went is said by the next reading al
 **Tracker** (`domain/external`), a `Board` that is asked over HTTP with a token of the person's
 
 - MAY refuse without a token or with a Keychain that is locked, and leave a tracker that said it was asked too often alone for up to an hour.
-- MUST read the token anew for each card, so that one taken away serves the next card no more; send it in the named header, to the allowed address, over
-  https; keep a distance between two requests to one address, but before a move, which waits for nothing; and refuse an answer that gives the token back where a column or a name is looked for, before
+- MUST read the token anew for each card, so that one taken away serves the next card no more; send it in the named header, over https, to the allowed address or, where it is asked for a
+  setup, to the address it is given; keep a distance between two requests to one address, but before a move, which waits for nothing; and refuse an answer that gives the token back where a column or a name is looked for, before
   the text is cut or cleaned.
 - MUST NOT follow a redirect, send the token anywhere else, or put it into an error, a column or a name; name a moment in an error, which is kept with a card for
   as long as it is true.
 
 It runs in Reel's own process, so no sandbox holds what it reaches: the checks of the address and of the path do (`domain/tracker`, `domain/external/boardhttp.go`).
+
+**Connector** (`domain/external`), the setup of a board in one kind of tracker
+
+- MAY refuse a draft it would not ask for, and an answer it cannot read.
+- MUST make one request in each method, once, or fail before it (`Check` and `Section` ask nothing); send the token to the given address alone, through the client that
+  moves the cards, so that both keep one distance and one rest; tell a request that certainly never left from any other (`TrackerError.Left`); take an answer to a
+  guest for a refusal of the token; give only texts that are fit to be shown (`external.Shown`), and name the values a section cannot hold instead of leaving them out unsaid.
+- MUST NOT delete, change a column, repeat `Create`, keep the token, or put a word of the tracker or the token into an error.
+
+**BoardSource** (`domain/lead`), what a commit says of the board, and the section for it
+
+- MUST read from the commit alone; tell a file that stops the runs (`process.ErrInvalid`) from a section that cannot be taken (`external.ErrBoard`).
+- MUST read what `WithBoard` gives back by the code that reads the default branch, and take its digest from that; refuse with `UnwrittenError`, the section in it, where the rest of the
+  file would mean anything else than before.
+- MUST NOT write a file.
 
 **Channel** (`domain/external`), the channel of the team
 

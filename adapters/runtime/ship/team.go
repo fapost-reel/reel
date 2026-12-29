@@ -17,10 +17,11 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// A change of the team's file, and a set of decisions on knowledge, is sent the way a run's work is:
+// A change of the team's file, of the section of the board or of documents is sent the way a run's work is:
 // built outside the tree, on a commit the forge has, as the person, and pushed to a branch of its own.
 // The commit changes the files the person saw, to the bytes they were shown, and is built again the
 // same after a restart.
@@ -118,21 +119,24 @@ func (r *Runtime) holding(ctx context.Context, root, commit string) (repo, error
 	return source(git, dir), nil
 }
 
-// teamEntry is the team's file in a commit, with had false where there is none.
-func teamEntry(ctx context.Context, g repo, commit string) (e entry, had bool, err error) {
+// wholeFiles are the files a change may also make new, and what each is where it cannot be taken.
+var wholeFiles = map[string]error{settings.TeamFile: settings.ErrInvalid, process.ProjectPath: process.ErrInvalid}
+
+// wholeEntry is one of the wholeFiles in a commit, with had false where there is none.
+func wholeEntry(ctx context.Context, g repo, commit, file string) (e entry, had bool, err error) {
 	// A link in place of the folder above would leave nothing to list, and say nothing.
-	for _, name := range []string{path.Dir(settings.TeamFile), settings.TeamFile} {
+	for _, name := range []string{path.Dir(file), file} {
 		found, err := entries(ctx, g, commit, "--", name)
 		if err != nil || len(found) == 0 {
 			return entry{}, false, err
 		}
 		e = found[0]
-		if name != settings.TeamFile && e.mode != "040000" {
-			return entry{}, false, fmt.Errorf("%w: %s is not a folder", settings.ErrInvalid, name)
+		if name != file && e.mode != "040000" {
+			return entry{}, false, fmt.Errorf("%w: %s is not a folder", wholeFiles[file], name)
 		}
 	}
 	if !e.regular() {
-		return entry{}, false, fmt.Errorf("%w: %s is not a regular file", settings.ErrInvalid, settings.TeamFile)
+		return entry{}, false, fmt.Errorf("%w: %s is not a regular file", wholeFiles[file], file)
 	}
 	return e, true, nil
 }
@@ -143,7 +147,7 @@ func (r *Runtime) TeamFile(ctx context.Context, root, commit string) ([]byte, bo
 	if err != nil {
 		return nil, false, err
 	}
-	e, had, err := teamEntry(ctx, g, commit)
+	e, had, err := wholeEntry(ctx, g, commit, settings.TeamFile)
 	if err != nil || !had {
 		return nil, false, err
 	}
@@ -177,8 +181,8 @@ func (r *Runtime) atParent(ctx context.Context, g repo, root, parent string, f n
 	var found entry
 	var had bool
 	var err error
-	if f.Path == settings.TeamFile {
-		if found, had, err = teamEntry(ctx, g, parent); err != nil {
+	if wholeFiles[f.Path] != nil {
+		if found, had, err = wholeEntry(ctx, g, parent, f.Path); err != nil {
 			return "", err
 		}
 	} else {
@@ -211,7 +215,7 @@ func (r *Runtime) atParent(ctx context.Context, g repo, root, parent string, f n
 
 // built is the commit of a change in a repository of Reel's under dir.
 func (r *Runtime) built(ctx context.Context, dir, root string, c nodes.Commit) (bare repo, sha string, who []string, err error) {
-	// Whatever asks, a commit holds the team's file alone or documents of knowledge.
+	// Whatever asks, a commit holds what nodes.Commit allows and nothing else.
 	if err := c.Allowed(); err != nil {
 		return bare, "", nil, refuse(executors.Validation, "%w", err)
 	}
@@ -309,8 +313,11 @@ func (r *Runtime) with(ctx context.Context, root string, c nodes.Commit, sha str
 func (r *Runtime) Keep(ctx context.Context, root, branch string, c nodes.Commit, sha string, may func() error) error {
 	return r.with(ctx, root, c, sha, func(ctx context.Context, bare repo, who []string) error {
 		log := "reel: decisions on knowledge"
-		if len(c.Files) == 1 && c.Files[0].Path == settings.TeamFile {
+		switch c.Files[0].Path {
+		case settings.TeamFile:
 			log = "reel: the team's settings"
+		case process.ProjectPath:
+			log = "reel: the section of the board"
 		}
 		_, err := keepBranch(ctx, ctx, bare.program, newBranch{
 			bare: bare, who: who, root: root, base: c.Parent, commit: sha, name: branch,

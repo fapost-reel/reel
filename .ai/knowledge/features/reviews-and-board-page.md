@@ -46,6 +46,8 @@ The three are read by three loops and were seen only on the page of one run, and
   most teams have none.
 - Once the default branch describes another board than the one the person allowed, or none that Reel can take, no card is read and nothing records that. The page asks for
   that text when it opens, as the settings do, and says which of the two it is: only a board that is there can be allowed. It is not asked again while the page is open.
+- A board that was allowed with its sending is on no branch yet. While the section that was sent last may still come there, the page says so and links to its pull request
+  (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text).
 - While git is held off the project no loop looks at it, and none of them records that. The page says it itself, or old records would look fresh.
 - No card is lost: a column the board does not list gets a place of its own, and so does a card that was not read yet. One that nothing has led since the person allowed the
   board stands under "Not followed yet", since Reel will not read it until something does. Finished ones are counted.

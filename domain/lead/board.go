@@ -24,11 +24,16 @@ const (
 	boardMoves = 3
 )
 
-// BoardSource reads what a commit says of the project's board.
+// BoardSource reads what a commit says of the project's board, and writes a section for it.
 type BoardSource interface {
 	// Board is the board at a commit, false when the commit describes none. What cannot be taken wraps
 	// external.ErrBoard.
 	Board(ctx context.Context, root, commit string) (external.Setup, bool, error)
+	// BoardFile is the file the section stands in, at a commit. One that stops the runs is process.ErrInvalid.
+	BoardFile(ctx context.Context, root, commit string) (external.BoardFile, error)
+	// WithBoard is that file with the section at its end, and the board as Board would read it there. Nothing else of
+	// the file changes: where that cannot be, the error is an external.UnwrittenError. It writes no file.
+	WithBoard(file external.BoardFile, board external.DeclaredBoard) (after []byte, setup external.Setup, err error)
 }
 
 // ProjectBoard is what a project's default branch says of its board.

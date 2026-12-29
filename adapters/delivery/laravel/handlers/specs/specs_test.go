@@ -360,8 +360,8 @@ func TestASendingOfRoadmapEdits(t *testing.T) {
 	}
 }
 
-// A refusal reaches the page however long it is and however many items it names: the session that
-// carries it is a cookie. A key in it is taken out before the words are cut.
+// A refusal reaches the page however long it is, however many items it names and however long the edits are: the
+// session that carries it is a cookie. A key in it is taken out before the words are cut.
 func TestALongRefusalOfASending(t *testing.T) {
 	l := &leader{}
 	e, at := served(t, l)
@@ -376,7 +376,7 @@ func TestALongRefusalOfASending(t *testing.T) {
 	for name, err := range map[string]error{"changed": &lead.RoadmapMovedError{Handles: handles}, "held": &nodes.ItemsHeldError{Handles: handles},
 		"filed": &lead.TasksFiledError{IDs: handles, Err: long}, "roadmap": long} {
 		l.err = err
-		got := refused(e, e.Post(from, from+"/send", sending))
+		got := refused(e, e.Post(from, from+"/send", strings.Replace(sending, `"text":"Free thing`, `"text":"`+strings.Repeat("Long thing, ", 400), 1)))
 		if got[name] == "" || strings.Contains(got[name], "ghp_") {
 			t.Errorf("%s: %q", name, got)
 		}

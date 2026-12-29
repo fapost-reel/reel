@@ -19,6 +19,7 @@ import (
 
 // boardBranch is a default branch that describes a board, or does not.
 type boardBranch struct {
+	lead.BoardSource
 	mainBranch
 	setup external.Setup
 	none  bool

@@ -439,3 +439,43 @@ func TestAColumnGoesByItsIdInAQuery(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A setup asks by address and has no section yet. It and the cards keep one distance to one tracker, and one rest.
+func TestASetupAndTheCardsKeepOneDistanceAndOneRest(t *testing.T) {
+	b, s, _ := opened(t)
+	b.pace = 300 * time.Millisecond
+	cards := talk(t, b, declared(nil))
+	auth := external.BoardAuth{Header: "Authorization", Prefix: "Bearer "}
+	ask := func() ([]byte, error) {
+		return b.Ask(ctx, address, auth, external.Request{Method: "GET", URL: address + "/projects"}, []byte(token))
+	}
+	began := time.Now()
+	body, err := ask()
+	if err != nil || string(body) != `{"state":{"name":"Open"}}` {
+		t.Fatalf("%s %v", body, err)
+	}
+	if _, err := cards.Column(ctx, "FP-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ask(); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took < 2*b.pace {
+		t.Errorf("three requests in %s", took)
+	}
+	s.answers(said(http.StatusTooManyRequests, ""))
+	var refused *external.TrackerError
+	if _, err := ask(); !errors.As(err, &refused) || refused.Status != http.StatusTooManyRequests || !refused.Left {
+		t.Errorf("asked too often: %+v", refused)
+	}
+	asked := len(s.all())
+	if _, err := cards.Column(ctx, "FP-2"); err == nil {
+		t.Error("a card is read while the tracker is left alone for a setup")
+	}
+	if _, err := ask(); !errors.As(err, &refused) || refused.Status != 0 || refused.Left {
+		t.Errorf("a request that was never made: %+v", refused)
+	}
+	if n := len(s.all()); n != asked {
+		t.Errorf("%d requests in the rest", n-asked)
+	}
+}
