@@ -14,6 +14,7 @@
 .cn-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
 .cn-bar > p, .cn-bar > div:first-child { flex: 1 1 280px; max-width: 90ch; min-width: 0; overflow-wrap: anywhere; }
 .cn-dock > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 90ch; min-width: 0; overflow-wrap: anywhere; }
+.cn-board { padding: 8px 18px var(--card-pad); }
 .cn-tick { display: flex; gap: 8px; align-items: flex-start; }
 .cn-tick input { margin: 3px 0 0; flex: none; }
 .cn-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: var(--card-pad); max-width: 620px; overflow-wrap: anywhere; }

@@ -63,6 +63,36 @@ func (a *Acts) Readable(ctx context.Context, home, path string) (string, error) 
 	return path, nil
 }
 
+// errListed is a project of the list where a board is set up with a connection: its own setup looks whether another
+// section is on its way already.
+const errListed = Refusal("This folder is a project of the list already. Its board is set up in its settings.")
+
+// Unlisted is Readable for a folder whose board is set up with its connection, so a project of the list is none.
+func (a *Acts) Unlisted(ctx context.Context, home, path string) (string, error) {
+	path, err := a.Readable(ctx, home, path)
+	if err != nil {
+		return "", err
+	}
+	known, err := a.projectIn(ctx, path)
+	if err == nil && known.ID != "" {
+		err = errListed
+	}
+	return path, err
+}
+
+// DescribesBoard says whether the default branch of the folder has the text of a board. Of a folder that git is held
+// off nothing is known.
+func (a *Acts) DescribesBoard(ctx context.Context, path string) (bool, error) {
+	if a.Folder == nil {
+		return false, nil
+	}
+	if err := a.Folder.Free(ctx, path); err != nil {
+		return false, err
+	}
+	branch, err := a.Folder.Branch(ctx, path)
+	return branch.Board, err
+}
+
 // Refusal is why a folder is not taken up, in words for the person.
 type Refusal string
 
@@ -77,7 +107,9 @@ type Looked struct {
 	// Account is the one noted for a folder that is being connected.
 	Account string
 	// Noted says that the folder is on the list of those being connected.
-	Noted  bool
+	Noted bool
+	// Place is what Reel made in a tracker for the cards of the folder, or asked for.
+	Place  nodes.TrackerPlace
 	Branch attach.Branch
 	// Where the branch waits: the commits of the default branch that would go out with it, and why
 	// no pull request can be opened of it.
@@ -236,9 +268,9 @@ func (a *Acts) noted(ctx context.Context, path string) (nodes.Connection, error)
 	return nodes.Connection{}, err
 }
 
-// Look says what connecting the folder would do. It writes nothing. What stands in the way is in the
-// result; an error is a folder that cannot be looked at.
-func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
+// Look says what connecting the folder would do, with the board of a tracker where one was chosen. It writes nothing.
+// What stands in the way is in the result; an error is a folder that cannot be looked at.
+func (a *Acts) Look(ctx context.Context, home, path string, with *attach.Tracker) (Looked, error) {
 	path, known, err := a.opened(ctx, home, path)
 	if err != nil {
 		return Looked{}, err
@@ -248,6 +280,13 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 		return Looked{}, err
 	}
 	out := Looked{Path: path, Project: known.ID, Account: kept.Account, Noted: kept.Path != ""}
+	if err := a.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { out.Place, err = nodes.PlaceOf(tx, path); return err }); err != nil {
+		return Looked{}, err
+	}
+	if with != nil && known.ID != "" {
+		out.Why = errListed
+		return out, nil
+	}
 	if out.Why = a.Folder.Free(ctx, path); out.Why != nil {
 		return out, nil
 	}
@@ -284,7 +323,7 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 	default:
 		return out, nil
 	}
-	plan, err := a.Folder.Propose(ctx, path)
+	plan, err := a.Folder.Propose(ctx, path, with)
 	if err != nil {
 		out.Why = err
 		return out, nil
@@ -331,7 +370,7 @@ func (a *Acts) accepted(ctx context.Context, path string, shown Shown) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	plan, err := a.Folder.Propose(ctx, path)
+	plan, err := a.Folder.Propose(ctx, path, shown.Tracker)
 	if err != nil {
 		return nil, err
 	}
@@ -366,6 +405,8 @@ type Shown struct {
 	Yes          map[string]bool
 	// Decisions are on the proposed documents, one for each that was shown.
 	Decisions []Decision
+	// Tracker is the one the plan was shown with, nil for none.
+	Tracker *attach.Tracker
 }
 
 // Decision is a person's yes or no to one proposed document, named by the digest of the text shown.
@@ -375,7 +416,7 @@ type Decision struct {
 }
 
 // Connect makes the commit of the plan that was shown. A folder whose branch waits already is answered
-// with its state.
+// with its state, unless there is more in the press than that branch may hold.
 func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Looked, error) {
 	var none Looked
 	a.adding.Lock()
@@ -397,6 +438,8 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 		if err := a.Engine.Addable(ctx, path); err != nil {
 			return none, err
 		}
+	} else if shown.Tracker != nil {
+		return none, errListed
 	}
 	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
 	if err != nil {
@@ -412,7 +455,7 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 	}
 	switch {
 	case out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind:
-		answer := attach.Answer{Base: shown.Base, Digest: shown.Digest, Yes: shown.Yes}
+		answer := attach.Answer{Base: shown.Base, Digest: shown.Digest, Yes: shown.Yes, Tracker: shown.Tracker}
 		if answer.Knowledge, err = a.accepted(ctx, path, shown); err != nil {
 			return none, err
 		}
@@ -422,8 +465,8 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 		if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
 			return none, fmt.Errorf("the branch %s was made, but it cannot be read: %w. Look at the folder again", attach.AttachBranch, err)
 		}
-	// Decisions on documents are never answered with a branch that may hold others.
-	case len(shown.Decisions) > 0:
+	// Decisions on documents, and a board, are never answered with a branch that may hold others.
+	case len(shown.Decisions) > 0 || shown.Tracker != nil:
 		return none, refusef("The branch %s is made already, so this answer was not used. Look at the folder again.", attach.AttachBranch)
 	}
 	// A folder that is no project goes on the list, and what was proposed for any folder is used up.

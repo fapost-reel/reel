@@ -67,7 +67,7 @@ func TestAProposalNamesTheOpenTasks(t *testing.T) {
 	put(t, root+"/.ai/workspace/tasks/one/task.md", "# One\n\n## Goal\n\nDo one.\n")
 	put(t, root+"/.ai/workspace/tasks/one/state", "status: active\n")
 	f := connectFolder{records: []string{t.TempDir()}}
-	p, err := f.Propose(t.Context(), root)
+	p, err := f.Propose(t.Context(), root, nil)
 	if err != nil || !slices.Contains(p.OpenTasks, "one") {
 		t.Fatalf("%v %v", p.OpenTasks, err)
 	}
@@ -84,7 +84,7 @@ func TestAProposalNamesTheOpenTasks(t *testing.T) {
 func TestAProposalReadsAProjectInUse(t *testing.T) {
 	t.Parallel()
 	f := connectFolder{records: []string{t.TempDir()}}
-	p, err := f.Propose(t.Context(), projectInUse(t))
+	p, err := f.Propose(t.Context(), projectInUse(t), nil)
 	if err != nil || !slices.Equal(p.OpenTasks, openInUse) {
 		t.Errorf("%v %v", p.OpenTasks, err)
 	}
@@ -111,7 +111,7 @@ func TestRealJigReadsAProjectConnectedWithoutIt(t *testing.T) {
 	t.Parallel()
 	root, home := bareProject(t), t.TempDir()
 	f := connectFolder{records: []string{t.TempDir()}}
-	p, err := f.Propose(t.Context(), root)
+	p, err := f.Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

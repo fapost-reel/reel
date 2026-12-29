@@ -94,6 +94,7 @@ function choose(login: string) {
                 <li v-if="look.noted">The folder’s place under “Being connected”</li>
             </ul>
             <p>Your files, <code>{{ on }}</code> and every other branch stay as they are.</p>
+            <p v-if="look.place"><template v-if="look.place.state === 'asked'">If it was made, </template>{{ look.place.name }} ({{ look.place.short }}) at {{ look.place.address }} stays: Reel removes nothing in YouTrack.</p>
             <p v-if="at.remote === 'none'" class="c2">{{ at.noOrigin ? 'The folder has no remote named origin, so no server is asked.' : `The branch is not on ${forge.service}.` }}</p>
         </template>
         <template v-else-if="!logins.length">

@@ -59,6 +59,19 @@ func TestTheBranchReelMadeIsRemovedAndNothingElse(t *testing.T) {
 	}
 }
 
+// A connection with a board in it is Reel's own too.
+func TestABranchWithABoardIsRemoved(t *testing.T) {
+	root := neverJig(t)
+	p := proposedWith(t, root, chosen("BOOK"))
+	commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Tracker: chosen("BOOK")})
+	if err != nil || !strings.Contains(runGit(t, root, "show", commit+":"+processFile), "board:") {
+		t.Fatalf("no board is in it: %v", err)
+	}
+	if err := Remove(t.Context(), root, commit); err != nil || connectionOf(t, root) != "" {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestACommitOfAPersonOnTheBranchIsKept(t *testing.T) {
 	root, commit := madeConnection(t)
 	runGit(t, root, "checkout", "-q", attach.AttachBranch)
@@ -178,7 +191,7 @@ func TestOnlyARepositoryWithNoCommitIsEmpty(t *testing.T) {
 		t.Error("a new one is not empty")
 	}
 	var none attach.NoCommit
-	if _, err := Propose(t.Context(), root); !errors.As(err, &none) || !errors.Is(err, attach.ErrNoCommit) {
+	if _, err := Propose(t.Context(), root, nil); !errors.As(err, &none) || !errors.Is(err, attach.ErrNoCommit) {
 		t.Errorf("proposed: %v", err)
 	}
 	runGit(t, root, "config", "user.name", "Ada")
@@ -198,7 +211,7 @@ func TestOnlyARepositoryWithNoCommitIsEmpty(t *testing.T) {
 func TestAnUnbornBranchBesideOthersIsNotAFolderWithNoCommit(t *testing.T) {
 	root := neverJig(t)
 	runGit(t, root, "checkout", "-q", "--orphan", "new")
-	_, err := Propose(t.Context(), root)
+	_, err := Propose(t.Context(), root, nil)
 	if errors.Is(err, attach.ErrNoCommit) || !errors.Is(err, attach.ErrRefused) || !strings.Contains(err.Error(), "branch with no commit") {
 		t.Errorf("%v", err)
 	}

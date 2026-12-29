@@ -187,7 +187,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Specs = leading
 				deps.Releases = leading
 				deps.Scripts, deps.Places, deps.HomeTools = leading.leader, leading.leader, leading.leader
-				deps.Boards = leading.leader
+				deps.Boards = boards{leading.leader}
 				deps.Programs, deps.Missing = leading.leader.Programs, notOnPath
 				deps.Talk, deps.Talks = leading.Talk, leading.leader
 				deps.Conversations = leading.leader

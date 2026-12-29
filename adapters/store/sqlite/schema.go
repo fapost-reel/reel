@@ -177,6 +177,11 @@ func migrations() []db.Migration {
 		// older build would send the change as one of the team's file, so it refuses the records.
 		statements("0032_board_setup", append(changesOf("'team', 'knowledge', 'roadmap', 'spec', 'board'"),
 			"alter table projects add column board_place text not null default ''")...),
+		// What Reel made in a tracker is kept by the folder, which may be no project yet. An older build would look for it
+		// at the project and ask for a second one, so it refuses the records.
+		statements("0033_tracker_places", "create table tracker_places (path text primary key, content text not null check (content <> '')) strict",
+			"insert into tracker_places (path, content) select path, board_place from projects where board_place <> '' order by rowid",
+			"alter table projects drop column board_place"),
 	}
 }
 

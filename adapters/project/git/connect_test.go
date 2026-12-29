@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -137,7 +138,7 @@ func TestReadingChangesNothing(t *testing.T) {
 	root := ownedByJig(t)
 	lay(t, root, map[string]string{"Makefile": "edited\n", "new.txt": "new\n", "also.txt": "new\n"})
 	before := kept(t, root)
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestReadingChangesNothing(t *testing.T) {
 	}
 	withOrigin(t, root, runGit(t, root, "rev-parse", "HEAD"))
 	commitAll(t, root, "not pushed yet")
-	if p, err = Propose(t.Context(), root); err != nil || len(p.Unpushed) != 1 || p.Unpushed[0].Title != "not pushed yet" || p.Uncommitted != 0 {
+	if p, err = Propose(t.Context(), root, nil); err != nil || len(p.Unpushed) != 1 || p.Unpushed[0].Title != "not pushed yet" || p.Uncommitted != 0 {
 		t.Errorf("%+v %v", p.Unpushed, err)
 	}
 	// What is committed after a branch was made does not travel with it.
@@ -162,7 +163,7 @@ func TestARefusalOrAnotherPlanMakesNothing(t *testing.T) {
 	root := ownedByJig(t)
 	lay(t, root, map[string]string{".claude/skills/jig-task/SKILL.md": "mine now\n"})
 	commitAll(t, root, "edited")
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +202,7 @@ func TestARefusalOrAnotherPlanMakesNothing(t *testing.T) {
 	if kept(t, root) != before {
 		t.Error("the folder was changed")
 	}
-	if p, err = Propose(t.Context(), root); err != nil {
+	if p, err = Propose(t.Context(), root, nil); err != nil {
 		t.Fatal(err)
 	}
 	commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Yes: yes})
@@ -213,7 +214,7 @@ func TestARefusalOrAnotherPlanMakesNothing(t *testing.T) {
 // A stop at any start of git, reading or committing, leaves the project as it was, or with the whole branch.
 func TestAStopWhileConnectingLeavesNoHalf(t *testing.T) {
 	root := ownedByJig(t)
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func neverJig(t *testing.T) string {
 
 func proposed(t *testing.T, root string) attach.Proposal {
 	t.Helper()
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +352,7 @@ func TestARefusalLeavesAFolderWithoutJigAsItWas(t *testing.T) {
 	lay(t, root, map[string]string{".ai/scripts/jig": "#!/bin/sh\n"})
 	commitAll(t, root, "a trace of Jig")
 	refused("a trace of Jig", answer)
-	if _, err := Propose(t.Context(), root); !errors.Is(err, attach.ErrRefused) || errors.Is(err, attach.ErrNoJig) {
+	if _, err := Propose(t.Context(), root, nil); !errors.Is(err, attach.ErrRefused) || errors.Is(err, attach.ErrNoJig) {
 		t.Errorf("a trace: %v", err)
 	}
 	// A plan of Jig's takes no document of an agent.
@@ -502,7 +503,7 @@ func TestAProposalStartsNoProgramOfTheFolder(t *testing.T) {
 			t.Fatalf("the control of git %v starts nothing", control)
 		}
 	}
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +527,7 @@ func TestAConnectionIsCommittedWithoutTheFoldersHook(t *testing.T) {
 	if readingTheFolder(root, "update-ref", "refs/heads/control", "HEAD"); !ran() {
 		t.Skip("no git here runs a hook of the settings: it takes 2.54 or later")
 	}
-	p, err := Propose(t.Context(), root)
+	p, err := Propose(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,4 +559,274 @@ func TestWhatIsNotCommittedIsCountedAsGitCountsIt(t *testing.T) {
 	agree(0)
 	lay(t, root, map[string]string{"Makefile": "edited\n", "new.txt": "new\n"})
 	agree(2)
+}
+
+// chosen is a board a person set up for the cards of a folder, with names that YAML would read as something else.
+func chosen(short string) *attach.Tracker {
+	board := drawn()
+	board.Moves.Stages = nil
+	return &attach.Tracker{Board: board, Short: short}
+}
+
+func proposedWith(t *testing.T, root string, with *attach.Tracker) attach.Proposal {
+	t.Helper()
+	p, err := Propose(t.Context(), root, with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// planned are the files a plan writes, by their paths.
+func planned(p attach.Proposal) map[string]string {
+	out := map[string]string{}
+	for _, c := range p.Preview() {
+		out[c.Path] = string(c.Content)
+	}
+	return out
+}
+
+const (
+	processFile = ".reel/process.yaml"
+	configFile  = ".ai/config.yaml"
+)
+
+// AC-01: who chose no tracker gets the plan there always was, and a tracker adds to it nothing but its section and, in
+// a config that Reel begins, the pattern of its issues.
+func TestATrackerAddsNothingButItsSection(t *testing.T) {
+	bare, jig := neverJig(t), ownedByJig(t)
+	plain, with := planned(proposed(t, bare)), planned(proposedWith(t, bare, chosen("BOOK")))
+	if want := "# How this project's process differs from Reel's usual routes. Nothing yet.\nschema: 1\n"; plain[processFile] != want {
+		t.Errorf("without a tracker: %q", plain[processFile])
+	}
+	if strings.Contains(plain[configFile], "issue_pattern") {
+		t.Errorf("without a tracker: %q", plain[configFile])
+	}
+	if section, found := strings.CutPrefix(with[processFile], plain[processFile]+"\nboard:\n"); !found || section == "" {
+		t.Errorf("the process file: %q", with[processFile])
+	}
+	if with[configFile] != plain[configFile]+"task.issue_pattern: 'BOOK-[0-9]+'\n" {
+		t.Errorf("the config: %q", with[configFile])
+	}
+	for path, content := range plain {
+		if path != processFile && path != configFile && with[path] != content {
+			t.Errorf("%s is another", path)
+		}
+	}
+	if len(with) != len(plain) {
+		t.Errorf("%d files, not %d", len(with), len(plain))
+	}
+
+	plain, with = planned(proposed(t, jig)), planned(proposedWith(t, jig, chosen("BOOK")))
+	if _, there := plain[processFile]; there {
+		t.Error("a folder with Jig got a process file without a tracker")
+	}
+	if !strings.HasPrefix(with[processFile], "schema: 1\n\nboard:\n") || len(with) != len(plain)+1 {
+		t.Errorf("with Jig: %d files, not %d: %q", len(with), len(plain), with[processFile])
+	}
+}
+
+// AC-02: a yes is to the section that was shown. Another one, another file or none is another plan.
+func TestOnlyTheSectionThatWasShownIsCommitted(t *testing.T) {
+	for name, make := range map[string]func(*testing.T) string{"without Jig": neverJig, "with Jig": ownedByJig} {
+		t.Run(name, func(t *testing.T) {
+			root := make(t)
+			lay(t, root, map[string]string{processFile: "schema: 1\n"})
+			commitAll(t, root, "a process of our own")
+			plain, p := proposed(t, root), proposedWith(t, root, chosen("BOOK"))
+			if p.NoBoard != nil || p.Board == nil || !p.Board.Had || string(p.Board.Old) != "schema: 1\n" || string(p.Board.New) != planned(p)[processFile] || p.Board.Setup.Digest == "" {
+				t.Fatalf("%+v %v", p.Board, p.NoBoard)
+			}
+			another := chosen("BOOK")
+			another.Board.Moves.Started = "- x"
+			before := kept(t, root)
+			for what, a := range map[string]attach.Answer{
+				"another section":           {Digest: p.Digest(), Tracker: another},
+				"no section":                {Digest: p.Digest()},
+				"a section nobody saw":      {Digest: plain.Digest(), Tracker: chosen("BOOK")},
+				"a section on another base": {Digest: p.Digest(), Tracker: chosen("BOOK"), Base: "0"},
+			} {
+				if a.Base == "" {
+					a.Base = p.Base
+				}
+				if _, err := CommitShown(t.Context(), root, a); !errors.Is(err, attach.ErrMoved) {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if kept(t, root) != before {
+				t.Fatal("the folder was changed")
+			}
+			commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Tracker: chosen("BOOK")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := runGit(t, root, "cat-file", "blob", commit+":"+processFile); got != strings.TrimSpace(string(p.Board.New)) {
+				t.Errorf("%q", got)
+			}
+			// The file is another by now, so is the plan.
+			runGit(t, root, "branch", "-D", "reel/attach")
+			lay(t, root, map[string]string{processFile: "schema: 1\n# more\n"})
+			commitAll(t, root, "more")
+			if _, err := CommitShown(t.Context(), root, attach.Answer{Base: runGit(t, root, "rev-parse", "HEAD"), Digest: p.Digest(), Tracker: chosen("BOOK")}); !errors.Is(err, attach.ErrMoved) {
+				t.Errorf("another file: %v", err)
+			}
+		})
+	}
+}
+
+// AC-03: what a project's own process file says stands to the byte, it is shown among what changes, and a file the
+// section does not fit in gives a reason and the plan without it.
+func TestASectionLeavesTheRestOfTheFile(t *testing.T) {
+	for name, make := range map[string]func(*testing.T) string{"without Jig": neverJig, "with Jig": ownedByJig} {
+		for end, was := range map[string]string{"\n": stageOutside, "\r\n": strings.ReplaceAll(stageOutside, "\n", "\r\n")} {
+			t.Run(fmt.Sprintf("%s, %q", name, end), func(t *testing.T) {
+				root := make(t)
+				lay(t, root, map[string]string{processFile: was})
+				commitAll(t, root, "a process of our own")
+				with := chosen("BOOK")
+				with.Board.Moves.Stages = drawn().Moves.Stages
+				p := proposedWith(t, root, with)
+				if p.NoBoard != nil || p.Board == nil {
+					t.Fatalf("no section: %v", p.NoBoard)
+				}
+				added, found := strings.CutPrefix(string(p.Board.New), was)
+				if !found || strings.Count(added, "\n") != strings.Count(added, end) || strings.Count(added, "board:") != 1 {
+					t.Errorf("%q", p.Board.New)
+				}
+				if slices.Contains(p.Kept, processFile) || p.Bare && string(p.Was[processFile]) != was {
+					t.Errorf("kept %q, was %q", p.Kept, p.Was[processFile])
+				}
+			})
+		}
+		t.Run(name+", no place for it", func(t *testing.T) {
+			for what, was := range map[string]string{
+				"a board":           "schema: 1\nboard:\n  server: x\n",
+				"not plain lines":   "{schema: 1}\n",
+				"stops the runs":    "schema: 1\nnope: 1\n",
+				"a link":            "schema: 1\n",
+				"no file by itself": "",
+			} {
+				root := make(t)
+				lay(t, root, map[string]string{processFile: was})
+				if was == "" || what == "a link" {
+					if err := os.Remove(filepath.Join(root, processFile)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if was == "" {
+					lay(t, root, map[string]string{processFile + "/x": "x\n"})
+				} else if what == "a link" {
+					// What git keeps of it reads as a process of its own.
+					if err := os.Symlink("schema: 1", filepath.Join(root, processFile)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				commitAll(t, root, "a process of our own")
+				plain, err := Propose(t.Context(), root, nil)
+				if was == "" && err != nil {
+					continue // Nothing connects such a folder, with a board or without.
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				p := proposedWith(t, root, chosen("BOOK"))
+				if p.NoBoard == nil || p.Board != nil || p.Digest() != plain.Digest() {
+					t.Errorf("%s: %+v %v", what, p.Board, p.NoBoard)
+				}
+				if _, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Tracker: chosen("BOOK")}); !errors.Is(err, attach.ErrMoved) {
+					t.Errorf("%s: committed without the section: %v", what, err)
+				}
+			}
+		})
+	}
+}
+
+// The merge would write over a process file that git does not hold, and say nothing where git ignores it.
+func TestAProcessFileGitDoesNotHoldIsNotWrittenOver(t *testing.T) {
+	root := ownedByJig(t)
+	lay(t, root, map[string]string{processFile: "schema: 1\n# mine\n"})
+	if _, err := Propose(t.Context(), root, nil); err != nil {
+		t.Fatalf("without a tracker nothing is written there: %v", err)
+	}
+	if _, err := Propose(t.Context(), root, chosen("BOOK")); !errors.Is(err, attach.ErrRefused) || !strings.Contains(err.Error(), processFile) {
+		t.Errorf("not held: %v", err)
+	}
+	lay(t, root, map[string]string{".git/info/exclude": processFile + "\n"})
+	if err := os.Remove(filepath.Join(root, processFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Propose(t.Context(), root, chosen("BOOK")); !errors.Is(err, attach.ErrRefused) || !strings.Contains(err.Error(), "ignores") {
+		t.Errorf("ignored: %v", err)
+	}
+}
+
+// The pattern of the issues goes into the config that Reel begins, and is known there; the team's own stays as it is.
+func TestThePatternOfTheIssuesGoesOnlyIntoReelsOwnConfig(t *testing.T) {
+	root := neverJig(t)
+	for short, issue := range map[string]string{"BOOK": "BOOK-1", "A.B": "A.B-1"} {
+		p := proposedWith(t, root, chosen(short))
+		if p.NoBoard != nil || !p.Board.Pattern {
+			t.Fatalf("%s: %+v %v", short, p.Board, p.NoBoard)
+		}
+		pattern, err := jigformat.IssuePatternOf([]byte(planned(p)[configFile]))
+		if err != nil || pattern.Of(issue) != issue || pattern.Of("AXB-1") != "" {
+			t.Errorf("%s: %v %v", short, pattern, err)
+		}
+		if _, err := settings.ParseTeam([]byte(planned(p)[configFile])); err != nil {
+			t.Errorf("%s: %v", short, err)
+		}
+	}
+	for _, short := range []string{"", "BO'OK", "BOOK\nagent.git: merge", "КНИГА", strings.Repeat("B", 60)} {
+		p := proposedWith(t, root, chosen(short))
+		if p.NoBoard == nil || p.Board != nil || strings.Contains(planned(p)[configFile], "issue_pattern") || strings.Contains(planned(p)[processFile], "board") {
+			t.Errorf("%q: %+v %v\n%s", short, p.Board, p.NoBoard, planned(p)[configFile])
+		}
+	}
+	for name, root := range map[string]string{"with Jig": ownedByJig(t), "a config of its own": neverJig(t)} {
+		if name == "a config of its own" {
+			lay(t, root, map[string]string{configFile: "git.base_branch: main\n"})
+			commitAll(t, root, "a config")
+		}
+		p := proposedWith(t, root, chosen("BOOK"))
+		if _, changed := planned(p)[configFile]; changed || p.Board == nil || p.Board.Pattern {
+			t.Errorf("%s: the team's config is changed: %+v %v", name, p.Board, p.NoBoard)
+		}
+	}
+}
+
+// A connected folder says whether its default branch describes a board, a faulty one too: its settings say what is
+// wrong with it.
+func TestAFolderSaysWhetherItsDefaultBranchHasABoard(t *testing.T) {
+	alone := neverJig(t)
+	lay(t, alone, map[string]string{processFile: "schema: 1\nboard:\n  policy: sideways\n"})
+	commitAll(t, alone, "a board of the team's")
+	if b := branchOf(t, alone); b.State != attach.BranchNone || !b.Board {
+		t.Errorf("not connected: %+v", b)
+	}
+	for name, one := range map[string]struct {
+		with *attach.Tracker
+		then string
+		want bool
+	}{
+		"none":     {},
+		"a board":  {with: chosen("BOOK"), want: true},
+		"a faulty": {then: "schema: 1\nboard:\n  policy: sideways\n", want: true},
+		"unread":   {then: "schema: 1\nnope: 1\n"},
+	} {
+		root := neverJig(t)
+		p := proposedWith(t, root, one.with)
+		if _, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Tracker: one.with}); err != nil {
+			t.Fatal(err)
+		}
+		if b := branchOf(t, root); b.Board {
+			t.Errorf("%s: before the merge", name)
+		}
+		runGit(t, root, "merge", "-q", "--ff-only", "reel/attach")
+		if one.then != "" {
+			lay(t, root, map[string]string{processFile: one.then})
+			commitAll(t, root, "another process")
+		}
+		if b := branchOf(t, root); b.State != attach.Connected || b.Board != one.want {
+			t.Errorf("%s: %+v", name, b)
+		}
+	}
 }

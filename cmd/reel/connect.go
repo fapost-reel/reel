@@ -68,8 +68,8 @@ func (f connectFolder) Branch(ctx context.Context, root string) (attach.Branch, 
 	return git.BranchOf(ctx, root)
 }
 
-func (f connectFolder) Propose(ctx context.Context, root string) (attach.Proposal, error) {
-	p, err := git.Propose(ctx, root)
+func (f connectFolder) Propose(ctx context.Context, root string, with *attach.Tracker) (attach.Proposal, error) {
+	p, err := git.Propose(ctx, root, with)
 	if err != nil {
 		return attach.Proposal{}, err
 	}

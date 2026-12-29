@@ -273,6 +273,37 @@ func matching(detect string, paths []string) (string, bool) {
 	return "", false
 }
 
+// Content is what the plan writes into a file, false where it writes none.
+func (p Plan) Content(file string) ([]byte, bool) {
+	at := slices.IndexFunc(p.changes, func(c Change) bool { return c.Path == file && c.Mode != "" })
+	if at < 0 {
+		return nil, false
+	}
+	return p.changes[at].Content, true
+}
+
+// AddBoard is the plan with process, the process file with a section board at its end, in place of what it
+// did with that file. Where the plan itself begins the config, pattern says that it names the issues of
+// short there too; a config of the project's is not touched. Whoever read the file for process has refused a link
+// or a folder in its place.
+func (p Plan) AddBoard(tree Tree, process []byte, short string) (with Plan, pattern bool, err error) {
+	with = p
+	with.changes = slices.DeleteFunc(slices.Clone(p.changes), func(c Change) bool { return c.Path == processFile })
+	with.Kept = slices.DeleteFunc(slices.Clone(p.Kept), func(file string) bool { return file == processFile })
+	with.write(tree.Files(), processFile, process)
+	at := slices.IndexFunc(with.changes, func(c Change) bool { return c.Path == configFile })
+	if at < 0 {
+		return with, false, nil
+	}
+	config := append(slices.Clone(with.changes[at].Content), "task.issue_pattern: '"+regexp.QuoteMeta(short)+"-[0-9]+'\n"...)
+	issue := short + "-1"
+	if known, err := jigformat.IssuePatternOf(config); err != nil || known.In(issue) != issue {
+		return p, false, refuse("Reel cannot tell an issue such as %q at the start of a task's id, so no card would move: choose another project", issue)
+	}
+	with.changes[at].Content = config
+	return with, true, nil
+}
+
 // Fill is the plan with the texts a person accepted in place of empty forms, by their paths. A text for
 // a file the plan does not add as an empty form is of another plan.
 func (p Plan) Fill(knowledge map[string]string) (Plan, error) {

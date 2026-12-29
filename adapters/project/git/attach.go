@@ -40,15 +40,21 @@ func notMoved(format string, args ...any) error {
 
 // PlanAttach works out the commit that attaches Reel to the project whose main folder is root.
 func PlanAttach(ctx context.Context, root string) (Move, error) {
-	m, tree, err := opened(ctx, root, attach.AttachBranch, connectSubject)
+	m, tree, err := planAttach(ctx, root)
 	if err != nil {
 		return Move{}, err
 	}
-	if m.Plan, err = attach.Attach(tree); err != nil {
-		return Move{}, err
+	return m, m.unheld(ctx, tree)
+}
+
+// planAttach is PlanAttach before the folder is looked at for what git does not hold.
+func planAttach(ctx context.Context, root string) (Move, commitTree, error) {
+	m, tree, err := opened(ctx, root, attach.AttachBranch, connectSubject)
+	if err != nil {
+		return Move{}, tree, err
 	}
-	if err := m.unheld(ctx, tree); err != nil {
-		return Move{}, err
+	if m.Plan, err = attach.Attach(tree); err != nil {
+		return Move{}, tree, err
 	}
 	for i, q := range m.Questions {
 		if q.Was == nil && fullHash.MatchString(q.Hash) {
@@ -59,7 +65,7 @@ func PlanAttach(ctx context.Context, root string) (Move, error) {
 		}
 	}
 	m.Mentions, err = m.mentions(ctx)
-	return m, err
+	return m, tree, err
 }
 
 // PlanDetach works out the commit that takes Reel away and brings Jig back as it was.

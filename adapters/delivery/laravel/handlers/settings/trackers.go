@@ -110,7 +110,7 @@ func (h *Handler) trackers(ctx context.Context) ([]keptTracker, error) {
 }
 
 // showHTTP fills in what a board over HTTP has in place of a program.
-func (b *boardShown) showHTTP(s external.Setup) (err error) {
+func (b *BoardShown) showHTTP(s external.Setup) (err error) {
 	h := s.HTTP
 	b.HTTP = &boardHTTP{Address: h.Address, Header: h.Auth.Header + ": " + h.Auth.Prefix + "<your token>"}
 	if b.HTTP.Who, err = requested(h.Who.Call, h.Who.Name); err != nil {

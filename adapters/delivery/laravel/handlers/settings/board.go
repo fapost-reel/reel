@@ -31,8 +31,8 @@ type Boards interface {
 	AskTracker(ctx context.Context, project string) (as string, err error)
 }
 
-// boardShown is all that the yes covers.
-type boardShown struct {
+// BoardShown is all that the yes covers.
+type BoardShown struct {
 	Found   bool   `json:"found"`
 	Problem string `json:"problem"`
 	Digest  string `json:"digest"`
@@ -72,7 +72,7 @@ type boardCall struct {
 }
 
 type boardAnswer struct {
-	Board *boardShown `json:"board"`
+	Board *BoardShown `json:"board"`
 	// Standing says that a yes stands, to whatever text: it can be taken back also when the branch
 	// holds another one or cannot be read.
 	Standing bool `json:"standing"`
@@ -97,8 +97,11 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	}
 	id := r.PathValue("project")
 	var project nodes.Project
+	var place nodes.TrackerPlace
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
-		project, err = tx.Project(id)
+		if project, err = tx.Project(id); err == nil {
+			place, err = nodes.PlaceOf(tx, project.Path)
+		}
 		return err
 	}); err != nil {
 		return frame.Fail(err)
@@ -106,9 +109,7 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	answer := boardAnswer{Standing: project.BoardDigest != ""}
 	if h.Boards.KeepsTrackers() == nil {
 		answer.Setup = "free"
-		if place, err := nodes.PlaceOf(project); err != nil {
-			return frame.Fail(err)
-		} else if place.State == nodes.PlaceAsked {
+		if place.State == nodes.PlaceAsked {
 			answer.Setup = "asked"
 		}
 	}
@@ -117,9 +118,9 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 		answer.Error = plain(err)
 		return web.JSON(answer)
 	}
-	out := &boardShown{Found: read.Found, Problem: read.Problem}
+	out := &BoardShown{Found: read.Found, Problem: read.Problem}
 	if read.Found && read.Problem == "" {
-		if err := out.show(read.Setup); err != nil {
+		if err := out.Show(read.Setup); err != nil {
 			return frame.Fail(err)
 		}
 		if out.HTTP != nil {
@@ -139,7 +140,8 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	return web.JSON(answer)
 }
 
-func (b *boardShown) show(s external.Setup) (err error) {
+// Show takes the board as it is read back.
+func (b *BoardShown) Show(s external.Setup) (err error) {
 	b.Digest, b.Policy = s.Digest, string(s.Policy)
 	b.Command, b.Hosts, b.Reads, b.Columns, b.IDs = s.Server.Command, s.Server.Hosts, s.Server.Reads, s.Columns, s.IDs
 	add := func(event, stage, column string) {

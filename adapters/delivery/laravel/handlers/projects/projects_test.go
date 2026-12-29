@@ -1,13 +1,18 @@
 package projects_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -68,5 +73,47 @@ func TestProjectsAreAdded(t *testing.T) {
 	}))
 	if len(all) != 2 || all[0].Path != first {
 		t.Errorf("%+v", all)
+	}
+}
+
+// branched are folders whose default branch describes a board, or cannot be read.
+type branched struct {
+	attach.Folder
+	board  bool
+	failed error
+}
+
+func (b branched) Free(context.Context, string) error { return nil }
+
+func (b branched) Empty(context.Context, string) (bool, error) { return false, nil }
+
+func (b branched) Branch(context.Context, string) (attach.Branch, error) {
+	return attach.Branch{Board: b.board}, b.failed
+}
+
+// AC-08: a project that brings a board opens where its moves are allowed. One whose branch cannot be read is added too.
+func TestAProjectWithABoardOpensAtIt(t *testing.T) {
+	e := reeltest.Empty(t)
+	home := t.TempDir()
+	for name, c := range map[string]struct {
+		folder branched
+		at     string
+	}{
+		"board":   {branched{board: true}, "/settings#team"},
+		"none":    {branched{}, "/settings"},
+		"unknown": {branched{failed: errors.New("git did not answer")}, "/settings"},
+	} {
+		d := e.Deps()
+		d.Home, d.Acts = home, acts.New(e.Engine, nil, "")
+		d.Acts.Folder = c.folder
+		e.Serve(d)
+		e.Must(os.MkdirAll(filepath.Join(home, name, ".git"), 0o700))
+		led := ""
+		e.Client().CheckRedirect = func(r *http.Request, _ []*http.Request) error { led = r.URL.String(); return nil }
+		b, err := json.Marshal(map[string]string{"path": filepath.Join(home, name)})
+		e.Must(err)
+		if got := e.Post("/", "/projects", string(b)); got.Component != "Settings" || !strings.HasSuffix(led, c.at) {
+			t.Errorf("%s: %s at %q, want %q", name, got.Component, led, c.at)
+		}
 	}
 }

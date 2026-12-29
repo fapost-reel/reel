@@ -730,14 +730,14 @@ func TestRecordsFromBeforeTheSetupOfABoardAreRead(t *testing.T) {
 		}
 		return p
 	}
-	if p := project(); p.BoardDigest != "abc" || p.BoardSince != 7 || p.BoardPlace != "" || p.Conversations != "one" {
+	if p := project(); p.BoardDigest != "abc" || p.BoardSince != 7 || p.Conversations != "one" {
 		t.Errorf("%+v", p)
 	}
 	place := nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}
-	if err := e.AskPlace(ctx, "p", place); err != nil {
+	if err := e.AskPlace(ctx, "/work/p", place); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := nodes.PlaceOf(project()); err != nil || got.State != nodes.PlaceAsked || got.Short != "BOOK" || got.By != "1-7" || project().BoardDigest != "abc" {
+	if got, err := placeIn(ctx, s, "/work/p"); err != nil || got.State != nodes.PlaceAsked || got.Short != "BOOK" || got.By != "1-7" || project().BoardDigest != "abc" {
 		t.Errorf("%+v %v", got, err)
 	}
 	c := nodes.FileChange{ID: "n", Project: "p", Kind: nodes.BoardText, Level: reach.Merge, State: nodes.ChangeSending, Created: true, Text: "schema: 1\n"}
@@ -769,6 +769,77 @@ func TestRecordsFromBeforeTheSetupOfABoardAreRead(t *testing.T) {
 		if _, err := s.db.Pool().ExecContext(ctx, statement); err == nil {
 			t.Errorf("let through: %s", statement)
 		}
+	}
+	if _, err := open(ctx, dir, before, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}
+
+func placeIn(ctx context.Context, s *Store, folder string) (place nodes.TrackerPlace, err error) {
+	err = s.Read(ctx, func(tx nodes.Tx) (err error) { place, err = nodes.PlaceOf(tx, folder); return err })
+	return place, err
+}
+
+// AC-10: a place that a project had goes to its folder, that of a disconnected project too, and a build from before,
+// which would look for it at the project and ask for a second one, refuses the records.
+func TestRecordsFromBeforeThePlaceOfAFolderAreRead(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name >= "0033" })
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: before}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	place := func(state, short string) string {
+		return `{"schema":1,"state":"` + state + `","address":"https://team.youtrack.cloud","name":"Bookshelf","short":"` + short + `","template":"scrum","by":"1-7","login":"olena","id":"","at":"2026-12-28T10:00:00Z"}`
+	}
+	if _, err := d.Pool().ExecContext(ctx, `insert into projects (id, path, autopilot, suspended, failures, account, reach, board_digest, board_place, disconnected) values
+		('p', '/work/p', 'off', '', 0, 'olena', 'merge', 'abc', ?, 0), ('q', '/work/q', 'off', '', 0, '', 'merge', '', ?, 1), ('r', '/work/r', 'off', '', 0, '', 'merge', '', '', 0)`,
+		place("asked", "BOOK"), place("made", "SHELF")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, e := engineOn(t, dir)
+	for folder, want := range map[string]nodes.TrackerPlace{
+		"/work/p": {State: nodes.PlaceAsked, Short: "BOOK"}, "/work/q": {State: nodes.PlaceMade, Short: "SHELF"}, "/work/r": {},
+	} {
+		if got, err := placeIn(ctx, s, folder); err != nil || got.State != want.State || got.Short != want.Short || want.State != "" && got.Login != "olena" {
+			t.Errorf("%s: %+v %v", folder, got, err)
+		}
+	}
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		p, err := tx.Project("p")
+		if p.Account != "olena" || p.BoardDigest != "abc" {
+			t.Errorf("%+v", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// One that a folder with no project has is there after a restart.
+	if err := e.AskPlace(ctx, "/work/new", nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "New", Short: "NEW", By: "1-7", Login: "olena"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, e = engineOn(t, dir)
+	if got, err := placeIn(ctx, s, "/work/new"); err != nil || got.State != nodes.PlaceAsked || got.Short != "NEW" {
+		t.Errorf("after a restart: %+v %v", got, err)
+	}
+	if err := e.DropPlace(ctx, "/work/new", nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Short: "NEW"}, "no", journal.Person); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := placeIn(ctx, s, "/work/new"); err != nil || got.State != "" {
+		t.Errorf("dropped: %+v %v", got, err)
 	}
 	if _, err := open(ctx, dir, before, hooks{}); !errors.Is(err, ErrNewer) {
 		t.Error("an older build opened the records", err)
