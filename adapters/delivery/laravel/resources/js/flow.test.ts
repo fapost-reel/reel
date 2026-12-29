@@ -39,7 +39,7 @@ describe('the route as blocks', () => {
     it('has one block for a stage gone through again, with the number of the pass and the time of all', () => {
         const page = table([stage('implement', node('n1'), node('n2', { from: 'n1' }), node('n3', { from: 'n2' })), stage('ship')])
         expect(blocks(page)).toHaveLength(2)
-        expect(blocks(page)[0].find('.flow-pass').text()).toMatch(/pass\s*3/)
+        expect(blocks(page)[0].find('.flow-pass').text()).toMatch(/round\s*3/)
         expect(blocks(page)[0].find('.flow-said').text()).toBe('30s')
         expect(blocks(page)[1].find('.flow-pass').exists()).toBe(false)
     })
@@ -128,7 +128,7 @@ describe('the artifacts of a run', () => {
     it('are all listed: the brief with the task, and what the stages were given and made in order', () => {
         const page = show()
         expect(items(page, 0)).toEqual(['Brief', 'Class and criteria'])
-        expect(items(page, 1)).toEqual(['Analysis analyze', 'Plan pass 1', 'Change pass 1', 'Change pass 2'])
+        expect(items(page, 1)).toEqual(['Analysis analyze', 'Plan round 1', 'Change round 1', 'Change round 2'])
     })
 
     it('are read one at a time, and another node is asked for only when it is another', async () => {

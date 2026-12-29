@@ -65,7 +65,7 @@ const on = (b: Block) => b.passes.some((r) => props.selected(r.node, r.stage))
                 <span class="flow-foot">
                     <span class="flow-said">{{ b.told }}</span>
                     <!-- The number alone, so that a block keeps its size however often it is gone through. -->
-                    <span v-if="b.passes.length > 1" :key="b.passes.length" class="flow-pass" :title="'Pass ' + b.passes.length"><span class="sr">pass </span>{{ b.passes.length }}</span>
+                    <span v-if="b.passes.length > 1" :key="b.passes.length" class="flow-pass" :title="'Round ' + b.passes.length"><span class="sr">round </span>{{ b.passes.length }}</span>
                 </span>
             </div>
             <Icon name="chevron" class="flow-arrow" />
