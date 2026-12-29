@@ -342,6 +342,25 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// Where a text was cut differs with the number of a request in it, so that has to show (external.SameWhy).
+func TestALongRefusalShowsThatItWasCut(t *testing.T) {
+	t.Parallel()
+	for times, cut := range map[int]bool{40: true, 1: false} {
+		f, s, _ := client(t)
+		s.Answer = func(w http.ResponseWriter, r *http.Request) bool {
+			if !strings.Contains(r.URL.Path, "/projects/") {
+				return false
+			}
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"Request 8F2A:01 came too soon. `+strings.Repeat("wait a while ", times)+`"}`)
+			return true
+		}
+		if _, err := f.Check(ctx, repo, "ada"); err == nil || strings.HasSuffix(err.Error(), "…") != cut || len(err.Error()) > 400 {
+			t.Errorf("%d: %v", times, err)
+		}
+	}
+}
+
 func TestStateTellsOnlyWhatIsOver(t *testing.T) {
 	t.Parallel()
 	f, s, _ := client(t)

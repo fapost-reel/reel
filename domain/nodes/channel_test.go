@@ -354,8 +354,11 @@ func TestThePersonIsToldOfTheTeamsChannel(t *testing.T) {
 	if got := h.heard(nodes.ChannelMac); len(got) != 1 || !strings.Contains(got[0], "A message to the team waits for your yes") || strings.Contains(got[0], "backend") {
 		t.Errorf("told: %q", got)
 	}
-	for range 2 {
-		h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "it is archived"}))
+	for _, request := range []string{"8F2A:01", "77C0:5D"} {
+		h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "it is archived: request " + request}))
+	}
+	if n := len(h.said(external.ChannelUnread)); n != 1 {
+		t.Errorf("one reason is written %d times", n)
 	}
 	h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "you are not in it"}))
 	if got := h.heard(nodes.ChannelMac); len(got) != 1 || !strings.Contains(got[0], "cannot be used or read") {

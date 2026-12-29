@@ -915,7 +915,8 @@ func TestAServerThatIsStuckHoldsNoBoardOverHTTP(t *testing.T) {
 				return true
 			}
 		})
-		b.served(time.Minute)
+		// For one look alone: in the next one nothing of the first is due.
+		b.served(20 * time.Second)
 		if b.at("FP-2", "Review"); b.mcp.asked("move") != 1 {
 			t.Error(b.mcp.take())
 		}
@@ -951,6 +952,16 @@ func TestCardsALookDidNotComeToAreReadInTheNextOne(t *testing.T) {
 		}
 		b.board.set(func(k *tracker) { k.reading = func() { time.Sleep(50 * time.Second) } })
 		b.served(40 * time.Hour)
+		// Each has its turn before any has a second one.
+		var turns []string
+		for _, call := range strings.Split(b.board.take(), ", ") {
+			if issue, read := strings.CutPrefix(call, "read "); read && len(turns) < len(runs) && (len(turns) == 0 || turns[len(turns)-1] != issue) {
+				if slices.Contains(turns, issue) {
+					t.Errorf("%s is read again before the others were: %q", issue, turns)
+				}
+				turns = append(turns, issue)
+			}
+		}
 		for _, r := range runs {
 			c := b.card(r)
 			if n := len(b.events(r.ID, external.CardUnread)); n != 0 || c.Column != "Review" || c.Moving != nil || c.Ask != nil {

@@ -354,6 +354,7 @@ attempt alone.
 - MUST name in `Touching` every open pull request from the branch or into it, a fork's into it too, or fail.
 - MUST close in `Close` only an open pull request whose last commit is the one it is given, say `ErrRefused` of a merged one or another commit, and give nil
   only when the forge says that it is closed.
+- MUST end a text of the forge that it cuts for an error with "…": where it is cut differs with the length of a number in it, and the reasons are compared.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Outbox** (`domain/lead`), `Sent`, what is out there of a sending with no known outcome

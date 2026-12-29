@@ -425,6 +425,53 @@ func TestAChannelThatIsLeftIsNotSilent(t *testing.T) {
 	}
 }
 
+// The time in which nobody read a channel, since there was none or no token, is no part of its silence.
+func TestATimeInWhichNobodyReadTheChannelIsNoSilence(t *testing.T) {
+	for name, change := range map[string]struct{ leave, back func(requested) }{
+		"the team took it out":           {func(r requested) { r.section.ID = "" }, func(r requested) { r.section.ID = "C1" }},
+		"the person took the token away": {func(r requested) { r.keys.put("") }, func(r requested) { r.keys.put("xoxp-olena-00000") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRequested(t)
+				r.room.set(func(c *room) { c.err = slackDown })
+				defer run(r.world, r.Leader)()
+				r.waits(time.Hour)
+				change.leave(r)
+				r.waits(30 * time.Hour)
+				change.back(r)
+				r.waits(20 * time.Hour)
+				r.keeps()
+				r.waits(8 * time.Hour)
+				r.keeps("no channel: Slack could not be reached")
+			})
+		})
+	}
+}
+
+// A name in the channel has the forge read at once, though the pull request was read minutes ago and did not change.
+func TestANameHasAReadPullRequestReadAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRequested(t)
+		r.desk.set(func(d *desk) {
+			d.pulls[7] = &forge.Reviews{Author: "ada", Opened: []time.Time{time.Now()}, Reviews: []forge.Review{{Who: me, At: time.Now(), Verdict: forge.VerdictCommented}}}
+		})
+		defer run(r.world, r.Leader)()
+		r.waits(time.Minute)
+		read := func() (n int) { r.desk.set(func(d *desk) { n = len(d.read) }); return n }
+		if n := read(); n != 1 {
+			t.Fatalf("read %d times before the name", n)
+		}
+		r.keeps()
+		r.names(pulls + "7")
+		settle()
+		if n := read(); n != 2 {
+			t.Errorf("read %d times", n)
+		}
+		r.keeps("7 author @")
+	})
+}
+
 func TestTheChannelTheProjectNamesIsRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRequested(t)

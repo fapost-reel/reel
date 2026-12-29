@@ -166,12 +166,17 @@ var trackerToken = "perm" + ":" + strings.Repeat("aB3", 7)
 type asking struct {
 	external.Tracker
 	unknown bool
-	asked   int
+	// fails is what a question ends with, "" for an answer.
+	fails string
+	asked int
 }
 
 func (a *asking) Who(context.Context, external.Setup, []byte) (string, error) {
 	if a.asked++; a.unknown {
 		return "", errors.New(tracked + " does not take the token (HTTP 401)")
+	}
+	if a.fails != "" {
+		return "", errors.New(a.fails)
 	}
 	return "olena", nil
 }
@@ -346,8 +351,12 @@ func TestTheTokenOfATrackerComesBackNowhere(t *testing.T) {
 		value, digest string
 		kept          error
 		unknown       bool
+		fails         string
 		says          string
 	}{
+		// A sentence on the page begins with a capital.
+		"no connection":          {value: trackerToken, fails: "there is no connection to " + tracked, says: "There is no connection to " + tracked + "."},
+		"another reason":         {value: trackerToken, fails: "this one is not known", says: "This one is not known."},
 		"another form":           {value: trackerToken + " and more", says: "form of a token"},
 		"unknown to the tracker": {value: trackerToken, unknown: true, says: "does not take the token (HTTP 401)."},
 		"an old page":            {value: trackerToken, digest: "0", says: "has changed"},
@@ -356,7 +365,7 @@ func TestTheTokenOfATrackerComesBackNowhere(t *testing.T) {
 		// The session is an encrypted cookie. Were the field flashed into it, this one would not fit.
 		"a long one": {value: strings.Repeat(trackerToken, 200), says: "form of a token"},
 	} {
-		keys.all, keys.kept, service.unknown = map[secrets.Name][]byte{}, c.kept, c.unknown
+		keys.all, keys.kept, service.unknown, service.fails = map[secrets.Name][]byte{}, c.kept, c.unknown, c.fails
 		digest := setup.Digest
 		if c.digest != "" {
 			digest = c.digest

@@ -104,7 +104,11 @@ func (l *Leader) hearNames(ctx context.Context, p nodes.Project, look *requestsL
 		return nil
 	}
 	source := external.IncomingSource{Kind: external.SourceChannel}
-	left := func() error { return l.Engine.IncomingLeft(context.WithoutCancel(ctx), p.ID, source.Kind) }
+	// The time from now on is no silence of it, neither said nor counted.
+	left := func() error {
+		live := context.WithoutCancel(ctx)
+		return errors.Join(l.Engine.Heard(live, requestsSilence(p, source.Kind)), l.Engine.IncomingLeft(live, p.ID, source.Kind))
+	}
 	if _, err := l.Keys.SavedAt(ctx, secrets.Slack); errors.Is(err, secrets.ErrMissing) {
 		return left()
 	}
@@ -172,13 +176,16 @@ func (l *Leader) readNames(ctx context.Context, token []byte, place external.Cha
 	return to, nil
 }
 
+// requestsSilence is what does not answer while a kind of source is not read.
+func requestsSilence(p nodes.Project, kind string) string { return "requests " + kind + " " + p.ID }
+
 // noteSource notes whether a source was read. A failure that goes by itself is said once it has lasted as long as
 // readPatience, one that lasts at once.
 func (l *Leader) noteSource(ctx context.Context, p nodes.Project, source external.IncomingSource, err error, lasts bool) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	live, silence := context.WithoutCancel(ctx), "requests "+source.Kind+" "+p.ID
+	live, silence := context.WithoutCancel(ctx), requestsSilence(p, source.Kind)
 	if err == nil {
 		return errors.Join(l.Engine.Heard(live, silence), l.Engine.IncomingRead(live, p.ID, source))
 	}
@@ -211,7 +218,7 @@ func (l *Leader) lookForRequests(ctx context.Context, p nodes.Project, look *req
 	found, err := l.Outbox.Asked(asking, p.Path, p.Account, addresses)
 	source := external.IncomingSource{Kind: external.SourceForge}
 	if err == nil {
-		source.Name = found.Repository.Host + "/" + found.Repository.Owner + "/" + found.Repository.Name + " " + found.Account
+		source.Name = external.ForgeSource(found.Repository.Host+"/"+found.Repository.Owner+"/"+found.Repository.Name, found.Account)
 	}
 	if noted := l.noteSource(ctx, p, source, err, err != nil && asking.Err() == nil && !passes(executors.FailureOf(err).Kind)); noted != nil || err != nil {
 		return noted

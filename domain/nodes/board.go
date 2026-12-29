@@ -21,6 +21,26 @@ const (
 	BoardOff     = "board.off"
 )
 
+// keptForm is the form in which the records hold the board a person allowed and a reading of the reviews. Its number
+// stands beside the rest, so that a Reel from before it reads them as its own. What names no form is of the first.
+type keptForm struct {
+	Schema int `json:"schema"`
+}
+
+var thisForm = keptForm{Schema: 1}
+
+func (f keptForm) known() error {
+	if f.Schema > thisForm.Schema {
+		return errors.New("a newer Reel kept it")
+	}
+	return nil
+}
+
+type keptBoard struct {
+	keptForm
+	external.Leads
+}
+
 func refusedBoard(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
 
 // AllowBoard records that the person lets Reel move cards as this board says. After the first yes only what
@@ -29,7 +49,7 @@ func (e *Engine) AllowBoard(ctx context.Context, project string, board external.
 	if board.Digest == "" {
 		return refusedBoard("there is nothing to allow")
 	}
-	leads, err := json.Marshal(board.Leads())
+	leads, err := json.Marshal(keptBoard{thisForm, board.Leads()})
 	if err != nil {
 		return err
 	}
@@ -131,13 +151,18 @@ type IssueCard struct {
 var cardEvents = []string{"run.started", PullOpened, PullMerged, external.Waiting, external.Ended, external.CardEvents}
 
 // BoardOf is the board of a project as the person allowed it, empty for none.
-func BoardOf(p Project) (board external.Leads, err error) {
+func BoardOf(p Project) (external.Leads, error) {
+	var kept keptBoard
 	if p.BoardLeads != "" {
-		if err := json.Unmarshal([]byte(p.BoardLeads), &board); err != nil {
-			return board, fmt.Errorf("the board a person allowed cannot be read: %w", err)
+		err := json.Unmarshal([]byte(p.BoardLeads), &kept)
+		if err == nil {
+			err = kept.known()
+		}
+		if err != nil {
+			return external.Leads{}, fmt.Errorf("the board a person allowed cannot be read: %w", err)
 		}
 	}
-	return board, nil
+	return kept.Leads, nil
 }
 
 // BoardCards are the cards of the issues that the runs of a project carry, in the order the issues first

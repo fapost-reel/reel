@@ -1,6 +1,8 @@
 package nodes_test
 
 import (
+	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -467,5 +469,40 @@ func TestAFinishedIssueStaysThoughTheTextLeadsElsewhere(t *testing.T) {
 		b.merge(next)
 		delete(b.open, "FP-2-a")
 		b.rests("a new merge", "FP-2", "Open", "Released")
+	}
+}
+
+// The board a person allowed says in what form it is kept: one from before the forms had numbers is read, one of a newer
+// Reel is not guessed at, and a Reel from before them reads this one as its own.
+func TestAnAllowedBoardSaysInWhatFormItIsKept(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	b.allow()
+	var kept string
+	b.must(b.store.Read(b.ctx, func(tx nodes.Tx) error {
+		p, err := tx.Project(b.project)
+		kept = p.BoardLeads
+		return err
+	}))
+	var before struct {
+		Columns []string
+		Moves   external.BoardMoves
+		Address string
+	}
+	want := b.setup.Leads()
+	if err := json.Unmarshal([]byte(kept), &before); err != nil || !reflect.DeepEqual(external.Leads(before), want) {
+		t.Errorf("%v, %+v", err, before)
+	}
+	if !strings.HasPrefix(kept, `{"schema":1,"columns":["Open",`) || !strings.Contains(kept, `"moves":{`) {
+		t.Errorf("kept as %s", kept)
+	}
+	for kept, newer := range map[string]bool{
+		kept: false,
+		`{"Columns":["Open","Done"],"Moves":{"started":"","opened":"","merged":"Done","stages":null},"Address":"https://example.com"}`: false,
+		`{"schema":2,"columns":["Open","Done"]}`: true,
+	} {
+		got, err := nodes.BoardOf(nodes.Project{BoardLeads: kept})
+		if newer != (err != nil) || newer != (len(got.Columns) == 0) || !newer && got.Moves.Merged != "Done" || strings.Contains(kept, "example.com") != (got.Address != "") {
+			t.Errorf("%s is read as %+v, %v", kept, got, err)
+		}
 	}
 }

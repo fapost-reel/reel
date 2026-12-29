@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -155,7 +154,7 @@ func underField(p *page, got reeltest.Page, field string) string {
 	return errs[field]
 }
 
-// AC-03; Jig: autopilot-run 268: the token is in no prop, cookie, answer or log, saved or refused.
+// AC-03; Jig: autopilot-run 268: the token is in no prop, answer or log, saved or refused. The cookie has a test of its own below.
 func TestTheTokenTypedIntoThePageComesBackNowhere(t *testing.T) {
 	p := thisMac(t)
 	bad := botToken + " and more"
@@ -176,11 +175,7 @@ func TestTheTokenTypedIntoThePageComesBackNowhere(t *testing.T) {
 		after := p.Get(p.at)
 		props, err := json.Marshal([]any{got.Props, after.Props})
 		p.Must(err)
-		cookies := ""
-		for _, cookie := range p.Client().Jar.Cookies(mustURL(p.T, p.URL())) {
-			cookies += cookie.Value
-		}
-		for what, text := range map[string]string{"the answer": got.HTML + after.HTML, "a prop": string(props), "the log": p.written.String(), "a cookie": cookies} {
+		for what, text := range map[string]string{"the answer": got.HTML + after.HTML, "a prop": string(props), "the log": p.written.String()} {
 			if strings.Contains(text, strings.Repeat("aB3_-", 7)) {
 				t.Errorf("%s has the token", what)
 			}
@@ -300,15 +295,6 @@ func TestAReelThatSendsNothingSaysWhy(t *testing.T) {
 	if answer.Status != 200 {
 		t.Errorf("%d", answer.Status)
 	}
-}
-
-func mustURL(t *testing.T, raw string) *url.URL {
-	t.Helper()
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return u
 }
 
 // The cookie that carries a refusal back is encrypted, so only its size can tell that what was typed is

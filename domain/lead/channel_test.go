@@ -468,6 +468,39 @@ func TestALostMessageIsNotTakenForAnothers(t *testing.T) {
 	}
 }
 
+// Two projects speak in one channel: the message of the one is not found for the other's of the same words.
+func TestALostMessageIsNotTakenForThatOfAnotherProject(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const alike = "Please review"
+		d := newTold(t)
+		a := d.opened("a")
+		other := d.second(nodes.Free)
+		d.project = other.ID
+		d.numbered(2)
+		b := d.opened("b")
+		if a.Project == b.Project {
+			t.Fatal("one project")
+		}
+		defer run(d.world, d.Leader)()
+		settle()
+		d.room.set(func(c *room) {
+			c.answer = func() (bool, external.MessageEnd) {
+				return false, external.MessageEnd{State: external.MessageUnknown, Why: "Slack did not answer in time"}
+			}
+		})
+		d.must(d.SendMessage(d.ctx, a.ID, d.open(a).Seq, alike))
+		d.room.set(func(c *room) { c.answer = nil })
+		d.must(d.SendMessage(d.ctx, b.ID, d.open(b).Seq, alike))
+		d.waits(time.Hour)
+		if got := d.talk(a).All[0]; got.State != external.MessageUnknown || !got.Looked || got.ID != "" {
+			t.Errorf("the lost one: %+v", got)
+		}
+		if got := d.talk(b).All[0]; got.State != external.MessageSent {
+			t.Errorf("the other: %+v", got)
+		}
+	})
+}
+
 // The word about the fixes answers the request where that stands, though the project names another channel by now.
 func TestAnAnswerGoesWhereItsRequestStands(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -693,6 +726,63 @@ func TestAFailureIsCountedForItsOwnMessage(t *testing.T) {
 			t.Errorf("of the first %q, of the second %q", was, now)
 		}
 	})
+}
+
+// A message that is sent again after it was lost has a count of its own, though it is the same question.
+func TestAFailureIsCountedForEachSending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTold(t)
+		r, stop := d.asked()
+		defer stop()
+		d.room.set(func(c *room) {
+			c.answer = func() (bool, external.MessageEnd) {
+				return false, external.MessageEnd{State: external.MessageUnknown, Why: "Slack did not answer in time"}
+			}
+		})
+		for i := range 2 {
+			d.room.set(func(c *room) { c.err = nil })
+			d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+			d.room.set(func(c *room) { c.err = slackDown })
+			d.waits(20 * time.Hour)
+			if m := d.open(r); m.State != external.MessageUnknown || m.Looked || d.talk(r).Unread != "" {
+				t.Fatalf("%d: %q, %+v", i, d.talk(r).Unread, m)
+			}
+			d.must(d.Engine.AnswerMessage(d.ctx, r.ID, d.open(r).Seq, false))
+		}
+		d.sentIs("Olena: mine", "Olena: mine")
+	})
+}
+
+// A time in which the person is not asked, since there is no token or no text, is no silence of the channel.
+func TestATimeInWhichNobodyIsAskedIsNoSilence(t *testing.T) {
+	for name, change := range map[string]struct{ leave, back func(told) }{
+		"the person took the token away": {func(d told) { d.keys.put("") }, func(d told) { d.keys.put("xoxp-olena-00000") }},
+		"the team took its text out":     {func(d told) { d.section.Fixed = "" }, func(d told) { d.section.Fixed = "Again: {url}" }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := newTold(t)
+				r, stop := d.asked()
+				defer stop()
+				d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+				d.reviews(1)
+				d.room.set(func(c *room) { c.err = slackDown })
+				says := func(when, want string) {
+					if got := d.talk(r).WhySilent(external.MessageRecord{Moment: external.MomentFixed}); got != want {
+						t.Errorf("%s: %q, not %q", when, got, want)
+					}
+				}
+				d.waits(4 * time.Hour)
+				change.leave(d)
+				d.waits(30 * time.Hour)
+				change.back(d)
+				d.waits(20 * time.Hour)
+				says("less than a day after it", "")
+				d.waits(10 * time.Hour)
+				says("a day after it", slackDown.Why)
+			})
+		})
+	}
 }
 
 // A token is kept only once Slack has said whose it is.

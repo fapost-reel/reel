@@ -1,6 +1,8 @@
 package nodes_test
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +235,34 @@ func TestAReadingThatCannotBeWrittenEndsNothing(t *testing.T) {
 	}
 	if got := h.reviewsOf(r.ID); got != (nodes.ReviewsStanding{}) || !h.waits(r.ID)[0].Open() {
 		t.Errorf("%+v, %s", got, h.beyond(r.ID))
+	}
+}
+
+// What is kept says in what form it is. One without that is of the first, one of a newer Reel is not guessed at, and a
+// Reel from before the forms had numbers reads this one as its own.
+func TestAReadingSaysInWhatFormItIsKept(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.shipping()
+	r := h.manual("a")
+	h.follow(r.ID)
+	want := open(time.Time{})
+	h.must(h.engine.RecordReviews(h.ctx, r.ID, want))
+	content, err := h.engine.Content.Get(h.ctx, h.reviewsOf(r.ID).Digest)
+	h.must(err)
+	var before forge.Reviews
+	if err := json.Unmarshal(content, &before); err != nil || !reflect.DeepEqual(before, want) || !strings.Contains(string(content), `"schema":1`) {
+		t.Errorf("%v, kept as %s", err, content)
+	}
+	for kept, newer := range map[string]bool{
+		string(content): false,
+		`{"author":"author","opened":["2026-12-01T00:00:00Z"]}`:            false,
+		`{"schema":2,"author":"author","opened":["2026-12-01T00:00:00Z"]}`: true,
+	} {
+		digest, err := h.engine.Content.Put(h.ctx, []byte(kept))
+		h.must(err)
+		got, err := h.engine.Reviews(h.ctx, digest)
+		if newer != (err != nil) || !newer && !reflect.DeepEqual(got, want) || newer && !reflect.DeepEqual(got, forge.Reviews{}) {
+			t.Errorf("%s is read as %+v, %v", kept, got, err)
+		}
 	}
 }

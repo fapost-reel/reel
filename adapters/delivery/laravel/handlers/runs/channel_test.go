@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -195,6 +196,32 @@ func TestThePageShowsWhatBecameOfAMessage(t *testing.T) {
 	c.event(nodes.PullUnwatched, "closed")
 	if got := c.shown(); !got.Over {
 		t.Errorf("closed: %+v", got)
+	}
+}
+
+// An answer takes the lock of every action of a page. The sending takes none: Slack may take its time.
+func TestOnlyTheSendingTakesNoLock(t *testing.T) {
+	t.Parallel()
+	c := newChannelled(t)
+	d := c.Deps()
+	d.Team, d.Acts = c.team, acts.New(c.Engine, nil, "")
+	c.Serve(d)
+	c.asks("Look: a")
+	unlock := d.Acts.Acting()
+	if why := c.press("send", "mine"); why != "" || len(c.team.sent) != 1 {
+		t.Errorf("%q, %q", why, c.team.sent)
+	}
+	skipped := make(chan string, 1)
+	go func() { skipped <- c.press("skip", "") }()
+	select {
+	case why := <-skipped:
+		t.Errorf("skipped beside another action: %q", why)
+		skipped <- why
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	if why := <-skipped; why != "" || c.shown() != nil {
+		t.Errorf("%q, %+v", why, c.shown())
 	}
 }
 

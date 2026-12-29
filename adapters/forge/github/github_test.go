@@ -259,6 +259,18 @@ func TestCheck(t *testing.T) {
 			}
 		})
 	}
+	// Where a text was cut differs with the number of a request in it, so that has to show (external.SameWhy).
+	t.Run("a long refusal", func(t *testing.T) {
+		t.Parallel()
+		f, _ := client(t, answer(403, `{"message":"Request 8F2A:01 came too soon. `+strings.Repeat("wait a while ", 40)+`"}`))
+		if _, err := f.Check(ctx, repo, "first"); err == nil || !strings.HasSuffix(err.Error(), "…") || len(err.Error()) > 400 {
+			t.Error(err)
+		}
+		f, _ = client(t, answer(403, `{"message":"Resource protected"}`))
+		if _, err := f.Check(ctx, repo, "first"); err == nil || strings.Contains(err.Error(), "…") {
+			t.Error(err)
+		}
+	})
 	t.Run("an account gh does not hold", func(t *testing.T) {
 		t.Parallel()
 		f, _ := client(t, answer(200, `{}`))
