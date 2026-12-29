@@ -18,9 +18,7 @@ const timed = remember('reel.route.timed')
 const props = defineProps<{ stages: Stage[]; outside?: Outside[]; review?: Review | null; card?: Card | null; completed?: boolean; clock: number; node?: string; stage?: string; step?: Step | null }>()
 const emit = defineEmits<{ node: [id: string]; stage: [name: string] }>()
 
-/** The stage the person looks at: the one not started, or that of the node shown. */
-const chosen = computed(() => props.stage ?? props.stages.find((s) => s.nodes.some((n) => n.id === props.node))?.name ?? '')
-const table = computed(() => rows(props.stages, props.clock, chosen.value))
+const table = computed(() => rows(props.stages, props.clock))
 /** Where the run is now: said here too, for the rows may be folded. */
 const place = computed(() => (props.step ? `${props.step.stage}, ${props.step.at} of ${props.stages.length}` : props.stages.length + ' stages'))
 const forge = useForge()

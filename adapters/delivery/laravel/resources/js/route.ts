@@ -77,7 +77,7 @@ function timed(on: Scale | null, parts: Part[], now: number) {
 const tokens = (sums: Sum[]) => sums.find((s) => s.metric === 'tokens') ?? null
 const ran = (attempt: RouteAttempt): Part[] => (attempt.span ? [{ span: attempt.span, wait: false }] : [])
 
-export function rows(stages: Stage[], now: number, chosen: string): { scale: Scale | null; rows: Row[] } {
+export function rows(stages: Stage[], now: number): { scale: Scale | null; rows: Row[] } {
     const on = scale(spans(stages), now)
     const out: Row[] = []
     for (const stage of stages) {
@@ -90,15 +90,17 @@ export function rows(stages: Stage[], now: number, chosen: string): { scale: Sca
             })
             continue
         }
-        const each = stage.nodes.reduce((n, node) => n + node.attempts.length, 0) > 1 || chosen === stage.name
+        let round = 0
         for (const node of stage.nodes) {
+            round++
             const parts = [...node.attempts.flatMap(ran), ...node.waits.map((span) => ({ span, wait: true }))]
             const whole = timed(on, parts, now)
             out.push({
-                key: node.id, stage: stage.name, node: node.id, said: execution(node.status), note: origin(stage, node),
+                key: node.id, stage: stage.name, node: node.id, said: execution(node.status),
+                note: round > 1 ? 'round ' + round : origin(stage, node),
                 tokens: tokens(node.sums), ...whole, words: whole.words || 'has not run',
             })
-            if (!each) continue
+            if (node.attempts.length <= 1) continue
             for (const attempt of node.attempts) {
                 const one = timed(on, ran(attempt), now)
                 out.push({

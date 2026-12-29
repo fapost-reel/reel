@@ -113,6 +113,6 @@ describe('the rows of a repeated reader of repairs', () => {
     it('say "again" from the second on', () => {
         const node = (id: string) => ({ id, status: 'completed', from: '', wrote: 'review', attempts: [], waits: [], sums: [], maxAttempts: 2 })
         const stage = { name: 're-review', reads: [], writes: 'review', executor: { runtime: '', provider: '', model: '' }, nodes: [node('a'), node('b')] }
-        expect(rows([stage], 0, '').rows.map((r) => r.note)).toEqual(['', 'again'])
+        expect(rows([stage], 0).rows.map((r) => r.note)).toEqual(['', 'round 2'])
     })
 })

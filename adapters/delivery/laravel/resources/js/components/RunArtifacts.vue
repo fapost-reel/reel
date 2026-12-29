@@ -16,7 +16,7 @@ const forge = useForge()
 
 const documents = computed(() => props.gate?.documents ?? [])
 /** One file: what a node made, or, with a file, what was given to it. */
-interface Entry { node: string; file: string; name: string; pass: string }
+interface Entry { node: string; file: string; name: string; round: string }
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 /** Every file of the run in the order of its route. */
 const stages = computed(() =>
@@ -24,8 +24,8 @@ const stages = computed(() =>
         .map((s) => ({
             stage: s.name,
             files: s.nodes.flatMap((n, i): Entry[] => {
-                const pass = s.nodes.length > 1 ? 'pass ' + (i + 1) : ''
-                const entry = (kind: string, file = '') => ({ node: n.id, file, name: upper(forge.value.kind(kind)), pass })
+                const round = s.nodes.length > 1 ? 'round ' + (i + 1) : ''
+                const entry = (kind: string, file = '') => ({ node: n.id, file, name: upper(forge.value.kind(kind)), round })
                 return [...(n.given ?? []).filter((g) => g.kind !== 'brief').map((g) => entry(g.kind, g.id)), ...(n.wrote ? [entry(n.wrote)] : [])]
             }),
         }))
@@ -33,7 +33,7 @@ const stages = computed(() =>
 )
 /** The task as it was given, before any stage. */
 const briefs = computed(() =>
-    props.stages.flatMap((s) => s.nodes.flatMap((n) => (n.given ?? []).filter((g) => g.kind === 'brief').map((g): Entry => ({ node: n.id, file: g.id, name: 'Brief', pass: '' })))),
+    props.stages.flatMap((s) => s.nodes.flatMap((n) => (n.given ?? []).filter((g) => g.kind === 'brief').map((g): Entry => ({ node: n.id, file: g.id, name: 'Brief', round: '' })))),
 )
 const place = (e: Entry) => (e.file ? 'file:' + e.file : 'node')
 function pick(e: Entry) {
@@ -73,14 +73,14 @@ const shown = computed(() => documents.value.find((d) => d.kind === item.value)?
                 <ul v-if="stages.length">
                     <li v-for="s in stages" :key="s.stage">
                         <button v-if="s.files.length === 1" type="button" class="arts-item" :aria-pressed="on(s.files[0])" @click="pick(s.files[0])">
-                            {{ s.files[0].name }} <span class="c3">{{ [s.stage, s.files[0].pass].filter(Boolean).join(', ') }}</span>
+                            {{ s.files[0].name }} <span class="c3">{{ [s.stage, s.files[0].round].filter(Boolean).join(', ') }}</span>
                         </button>
                         <!-- A stage with more than one file is a branch of its own. -->
                         <details v-else class="arts-branch" open>
                             <summary><Icon name="chevron" />{{ s.stage }}</summary>
                             <ul>
                                 <li v-for="e in s.files" :key="e.node + e.file">
-                                    <button type="button" class="arts-item" :aria-pressed="on(e)" @click="pick(e)">{{ e.name }} <span class="c3">{{ e.pass }}</span></button>
+                                    <button type="button" class="arts-item" :aria-pressed="on(e)" @click="pick(e)">{{ e.name }} <span class="c3">{{ e.round }}</span></button>
                                 </li>
                             </ul>
                         </details>
