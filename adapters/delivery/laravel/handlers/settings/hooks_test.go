@@ -20,6 +20,8 @@ type mainBranch struct {
 	text string
 }
 
+func (m *mainBranch) Fetched(context.Context, string) (string, error) { return "", nil }
+
 func (m *mainBranch) Fresh(context.Context, string, string) (string, error) {
 	return strings.Repeat("1", 40), nil
 }

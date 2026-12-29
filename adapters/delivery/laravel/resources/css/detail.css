@@ -157,6 +157,8 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 /* The rounds of the review on the forge. A narrow window scrolls the table, not the page. */
 .review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--card-pad); }
 .review .banner { padding: 8px; border: 0; overflow-wrap: anywhere; }
+.review-note { display: flex; gap: 8px; }
+.review-note > .icon { flex: none; margin-top: 3px; }
 .review-scroll { overflow-x: auto; }
 .review .said { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .review table { min-width: 640px; border-collapse: collapse; }

@@ -18,7 +18,8 @@ const (
 	// is an Incoming.
 	IncomingRequest = "incoming.request"
 	// IncomingRead is written when a source was read for the first time, or again after IncomingUnread, which says why it
-	// cannot be read or was not read to its end. The reason of both is an IncomingSource.
+	// cannot be read or was not read to its end; and when one that was silent is not looked at any more. The reason of both
+	// is an IncomingSource.
 	IncomingRead   = "incoming.read"
 	IncomingUnread = "incoming.unread"
 	// IncomingTold is written when the person was told of a request or was not, in place of the event of any other

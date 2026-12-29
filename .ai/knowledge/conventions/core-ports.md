@@ -34,7 +34,7 @@ paths:
   - domain/lead/channel.go
   - domain/lead/incoming.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board and Channel, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # What the core's ports promise
 
@@ -373,7 +373,8 @@ attempt alone.
 
 - MAY fetch the whole history the first time, and refuse when a commit is in neither repository.
 - MUST give from `Fresh` the commit the forge named as its default branch in that very call, or an error, never an older
-  one; name in `Holding` a repository that has the commit; keep the last copy usable when a fetch breaks off;
+  one; give from `Fetched` that commit as the copy has it, fetching nothing, and none where the copy is of another repository than
+  the project has now; name in `Holding` a repository that has the commit; keep the last copy usable when a fetch breaks off;
   and have `Mend` give up a copy only when git answers that it is damaged, so that the next `Fresh`
   makes it anew.
 - MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
@@ -519,7 +520,7 @@ It is somebody else's system. Whether a card went is said by the next reading al
   service gave, `MessageFailed` only when the request did not leave the Mac or the service named an error it gives before it posts, and `MessageUnknown` for all
   else; and tell the time by the clock of the service.
 - MUST give of a message by somebody else no text, and its link and the addresses in it only where it stands in the channel and names the owner of the token as a person; and say
-  when a channel holds older messages than those it gave.
+  when a channel holds older messages than those it gave, or a thread more.
 - MUST NOT send again, follow a redirect, read another channel than the named one, change or delete a message, or put the token or a colleague's text into an
   error or a log.
 

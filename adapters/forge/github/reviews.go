@@ -22,7 +22,7 @@ reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{...who}}
 reviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 timelineItems(first:100,itemTypes:[REVIEW_REQUESTED_EVENT,REVIEW_DISMISSED_EVENT,READY_FOR_REVIEW_EVENT]){pageInfo{hasNextPage} nodes{__typename
 ... on ReviewRequestedEvent{createdAt requestedReviewer{...who}}
-... on ReviewDismissedEvent{createdAt previousReviewState}
+... on ReviewDismissedEvent{createdAt previousReviewState review{author{__typename login}}}
 ... on ReadyForReviewEvent{createdAt}}}
 }}}
 fragment who on RequestedReviewer{__typename ... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{slug}}`
@@ -78,6 +78,10 @@ type happened struct {
 	CreatedAt time.Time `json:"createdAt"`
 	Requested *actor    `json:"requestedReviewer"`
 	Previous  string    `json:"previousReviewState"`
+	// Review is the one that was dismissed.
+	Review struct {
+		Author *actor `json:"author"`
+	} `json:"review"`
 }
 
 // answered is what GitHub answers about a pull request. A time it does not give is zero.
@@ -245,8 +249,11 @@ func (p answered) approved() (since time.Time) {
 	if p.Decision != "APPROVED" && (p.Decision != "" || wanted) || since.IsZero() {
 		return time.Time{}
 	}
-	// What was in the way may have been taken back after the last approval.
+	// What was in the way may have been taken back after the last approval. That of a bot was in nobody's way.
 	for _, e := range p.Timeline.Nodes {
+		if p.Decision == "" && e.Review.Author.reviewer().Kind == forge.ReviewerBot {
+			continue
+		}
 		if e.Type == "ReviewDismissedEvent" && e.Previous == "CHANGES_REQUESTED" && e.CreatedAt.After(since) {
 			since = e.CreatedAt
 		}

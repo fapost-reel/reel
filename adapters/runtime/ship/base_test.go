@@ -565,3 +565,33 @@ func TestAFetchWaitsForAnotherNoLongerThanItsContext(t *testing.T) {
 		t.Error("the fetch waits past its context")
 	}
 }
+
+// What the copy holds is said without a word to the forge, and only while it is of the repository the project has now.
+func TestTheBranchAsReelFetchedItLast(t *testing.T) {
+	t.Parallel()
+	w, _ := copying(t)
+	last := func() string {
+		t.Helper()
+		sha, err := w.ship.Fetched(context.Background(), w.person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sha
+	}
+	if got := last(); got != "" {
+		t.Errorf("with no copy: %s", got)
+	}
+	first := fetched(t, w)
+	advance(w, "one.txt")
+	if got := last(); got != first {
+		t.Errorf("the copy holds %s, not %s", first, got)
+	}
+	git(t, w.person, "remote", "set-url", "origin", "https://github.com/owner/other.git")
+	if got := last(); got != "" {
+		t.Errorf("of another repository: %s", got)
+	}
+	git(t, w.person, "remote", "remove", "origin")
+	if got := last(); got != "" {
+		t.Errorf("without an origin: %s", got)
+	}
+}

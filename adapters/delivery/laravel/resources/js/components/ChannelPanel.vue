@@ -13,7 +13,14 @@ const ask = computed(() => props.channel.ask)
 const text = ref(ask.value?.text ?? '')
 watch(() => ask.value?.seq, () => (text.value = ask.value?.text ?? ''))
 const answer = (what: ChannelAnswer['do']) => emit('answer', { ask: ask.value!.seq, do: what, text: what === 'send' ? text.value : '' })
-const under = computed(() => props.channel.reactions.map((r) => `:${r.name}: ${r.count}`).join('  '))
+// What the team did under the request. Where nobody read the thread, that is said and not that nobody answered. Of one
+// that ended an earlier Reel may have read it and kept no record.
+const under = computed(() => {
+    const { over, read, replies, more, lastReply, reactions } = props.channel
+    const parts = [reactions.map((r) => `:${r.name}: ${r.count}`).join('  ')]
+    if (replies) parts.push(replies + (more ? '+' : '') + (replies === 1 && !more ? ' reply' : ' replies') + (lastReply ? ', the last at ' + moment(lastReply) : ''))
+    return parts.filter(Boolean).join(' · ') || (over ? 'No reply or reaction is known' : read ? 'No reply or reaction yet' : 'Not read yet')
+})
 </script>
 
 <!-- The names of the channel and of people are Slack's: interpolated only, never markup. -->
@@ -30,11 +37,8 @@ const under = computed(() => props.channel.reactions.map((r) => `:${r.name}: ${r
                 <template v-if="m.link">{{ ' ' }}<a :href="m.link" target="_blank" rel="noreferrer">Open it in Slack</a></template>
             </p>
             <p class="c2 said">{{ m.text }}</p>
-            <p v-if="m.moment === 'opened' && (under || channel.replies)" class="c2">
-                <template v-if="under">{{ under }}</template>
-                <template v-if="under && channel.replies"> · </template>
-                <template v-if="channel.replies">{{ channel.replies === 1 ? '1 reply' : channel.replies + ' replies' }}, the last at {{ moment(channel.lastReply!) }}</template>
-            </p>
+            <!-- One that arrived by the person's word alone has no address, and Reel cannot read under it. -->
+            <p v-if="m.moment === 'opened' && m.link" class="c2">{{ under }}</p>
         </template>
         <template v-if="ask">
             <p class="waits-line">
@@ -43,7 +47,7 @@ const under = computed(() => props.channel.reactions.map((r) => `:${r.name}: ${r
                 <b>{{ heading(ask) }}</b>
                 <a :href="ask.place" target="_blank" rel="noreferrer">Open the channel</a>
             </p>
-            <p v-if="ask.shared" class="tone-wait">People of another company read this channel.</p>
+            <p v-if="ask.shared" class="review-note"><Icon name="unknown" /><span>People of another company read this channel.</span></p>
             <p v-if="ask.private" class="c2">The channel is private.</p>
             <template v-if="ask.state === 'unknown'">
                 <p class="c2 said">{{ ask.text }}</p>
@@ -54,7 +58,7 @@ const under = computed(() => props.channel.reactions.map((r) => `:${r.name}: ${r
                 </div>
             </template>
             <template v-else>
-                <p v-if="ask.state === 'failed'" class="tone-fail">Not sent: {{ ask.why }}</p>
+                <p v-if="ask.state === 'failed'" class="review-note tone-fail" role="alert"><Icon name="failed" /><span>Not sent: {{ ask.why }}</span></p>
                 <textarea v-model="text" class="field" rows="4" maxlength="3000" aria-label="What the team reads" :disabled="busy || ask.state === 'sending'"></textarea>
                 <p v-if="ask.state === 'sending'" class="c2" role="status">It is being sent.</p>
                 <div class="actions">

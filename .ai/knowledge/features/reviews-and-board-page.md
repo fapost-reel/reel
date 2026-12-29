@@ -12,7 +12,7 @@ paths:
   - adapters/delivery/laravel/resources/js/review.ts
   - adapters/delivery/laravel/resources/css/reviews.css
 summary: What the page of reviews and the board shows, why it decides nothing and counts nothing itself, and how it keeps old or unread records from looking fresh.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # The page of the reviews and the board
 
@@ -44,8 +44,8 @@ The three are read by three loops and were seen only on the page of one run, and
 - "Nobody waits for your review" is said only where the forge was read as the account in use and no source is silent, since a request may come from the channel
   alone. A source that is silent is named with the reason and since when, and what is known stays. A channel of which nothing was ever recorded is not mentioned:
   most teams have none.
-- Once the default branch describes another board than the one the person allowed, no card is read and nothing records that. The page asks for that text when it opens, as
-  the settings do, and says so. It is not asked again while the page is open.
+- Once the default branch describes another board than the one the person allowed, or none that Reel can take, no card is read and nothing records that. The page asks for
+  that text when it opens, as the settings do, and says which of the two it is: only a board that is there can be allowed. It is not asked again while the page is open.
 - While git is held off the project no loop looks at it, and none of them records that. The page says it itself, or old records would look fresh.
 - No card is lost: a column the board does not list gets a place of its own, and so does a card that was not read yet. One that nothing has led since the person allowed the
   board stands under "Not followed yet", since Reel will not read it until something does. Finished ones are counted.
@@ -57,7 +57,6 @@ The three are read by three loops and were seen only on the page of one run, and
 ## Known limits
 
 - The page shows the last 20 requests that are over.
-- A channel whose token was taken away goes on being "not read since": it is true, and nothing records that nobody looks any more.
 - A closed task shows when the window gets the focus: Jig writes no event of it.
 - Reel reads no reviews on GitLab yet. The page of such a project says so in place of the requests and the rounds.
 

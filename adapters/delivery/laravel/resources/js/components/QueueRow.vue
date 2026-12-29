@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
-import { how, name, neededBy, standing, target, unmet, words } from '../queue'
+import { how, name, neededBy, runOf, standing, target, unmet, words } from '../queue'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Command from './Command.vue'
 import CopyId from './CopyId.vue'
@@ -60,7 +60,7 @@ function grab(event: DragEvent) {
         <span v-if="!under" class="grip" draggable="true" title="Drag to move" aria-hidden="true" @dragstart="grab" @dragend="emit('release')"><Icon name="grip" /></span>
         <div class="queue-task" :title="open ? undefined : item.goal || undefined">
             <template v-if="under">
-                <Link v-if="item.run || item.last" :href="at + '/runs/' + (item.run || item.last)"><b>{{ item.id }}</b></Link>
+                <Link v-if="runOf(item)" :href="at + '/runs/' + runOf(item)"><b>{{ item.id }}</b></Link>
                 <b v-else>{{ item.id }}</b>
             </template>
             <button v-else type="button" class="queue-id" :aria-expanded="open" @click="emit('toggle')"><b>{{ item.id }}</b></button>

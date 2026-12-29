@@ -86,6 +86,9 @@ type Bases interface {
 	// Fresh returns the commit the forge gave as the default branch of the checkout at root in this
 	// very call, or an error; never an older one.
 	Fresh(ctx context.Context, root, account string) (string, error)
+	// Fetched is the commit of that branch as the copy has it from its last Fresh, "" where there is no copy of the
+	// repository the checkout is of now. Nothing is fetched and no forge is asked.
+	Fetched(ctx context.Context, root string) (string, error)
 	// Holding is the repository that has the commit: the checkout itself or Reel's copy.
 	Holding(ctx context.Context, root, commit string) (string, error)
 	// Mend is asked when the copy did not give what stands on the commit. A copy that cannot give it

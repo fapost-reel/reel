@@ -16,7 +16,7 @@ paths:
   - "domain/secrets/**"
   - "adapters/secrets/keychain/**"
 summary: Reel writes to the team's Slack channel with the person's own token, one message for one yes to the exact text and place, never sends one twice, looks for a lost one, and takes the team's answers for a hint alone.
-reviewed_at: 2026-12-28
+reviewed_at: 2026-12-29
 ---
 # Reel writes to the team's channel with the person's own token, each message after a yes of its own, and never sends one twice
 
@@ -76,6 +76,8 @@ too, since Reel puts it again (`sqlite.LastWork`). A message on its way or sent,
 - A workspace may ask its administrator to approve the app.
 - A person whose answer "It arrived" settled a message has no thread for it, so "Fixed" is not offered there.
 - An older Reel does not know the section and refuses the project's process. Its migration `0029_channel` has it refuse the records too.
+- The journal of a Reel of before the reasons were told apart has two sentences with nothing behind them: "The team answered in its channel:" where a thread was read and
+  held nothing new, and "The channel of the team:" where a reason is over. It misreads nothing else, so no migration keeps it from the records.
 - Next has neither the token nor the adapter.
 - No live Slack was asked while this was built: the adapter follows Slack's documentation and was tried on a server written for the tests. The owner chose on
   2026-12-28 to merge it so. The trial a person may make in a test channel is `TestTheKeptTokenWritesToSlack` in `adapters/secrets/keychain`.

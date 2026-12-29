@@ -46,7 +46,7 @@ func (t PullTalk) Open() *external.Message { return t.PullMessages.Open(t.Ended)
 // PullTalks are the pull requests that the runs of a project sent, or of every project for "", in the order they
 // first came.
 func PullTalks(tx Tx, project string) ([]PullTalk, error) {
-	all, err := tx.RunEvents(EventFilter{Every: true, Types: []string{PullOpened, PullMerged, PullUnwatched, external.ChannelEvents}})
+	all, err := tx.RunEvents(EventFilter{Every: true, Types: []string{PullOpened, PullMerged, PullUnwatched, PullAgain, external.ChannelEvents}})
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,10 @@ func PullTalks(tx Tx, project string) ([]PullTalk, error) {
 	for _, e := range all {
 		i, sent := at[e.Run]
 		switch {
-		case !sent || e.Type == PullOpened:
+		case !sent:
+		case e.Type == PullOpened, e.Type == PullAgain:
+			// One that was closed may be open again. One that was merged is not.
+			out[i].Ended = !out[i].Merged.IsZero()
 		case e.Type == PullMerged:
 			out[i].Ended = true
 			if out[i].Merged.IsZero() {
@@ -89,7 +92,7 @@ func PullTalks(tx Tx, project string) ([]PullTalk, error) {
 	}
 	for i := range out {
 		out[i].Run = of[out[i].Run.ID]
-		if out[i].PullMessages, err = external.MessagesOf(events[out[i].Pull]); err != nil {
+		if out[i].PullMessages, err = external.MessagesOf(events[out[i].Pull], out[i].Ended); err != nil {
 			return nil, err
 		}
 	}
@@ -425,7 +428,8 @@ func (e *Engine) decideMessage(ctx context.Context, run string, seq int64, state
 	})
 }
 
-// HearTeam records what the team did under a request, and reports whether that says anything new.
+// HearTeam records what the team did under a request, and reports whether that says anything new. A reading with
+// nothing new is written where it is the first, and where the one before failed.
 func (e *Engine) HearTeam(ctx context.Context, run string, heard external.Heard) (news bool, err error) {
 	err = e.write(ctx, journal.Reel, func(c *change) error {
 		news = false
@@ -434,27 +438,33 @@ func (e *Engine) HearTeam(ctx context.Context, run string, heard external.Heard)
 			return err
 		}
 		t, found, err := TalkOfRun(c, r)
-		if err != nil || !found || t.Heard.Equal(heard) && t.Unread == "" {
+		if err != nil || !found {
 			return err
 		}
-		news = !t.Heard.Equal(heard)
-		return c.messageEvent(t, external.ChannelHeard, external.MessageRecord{Heard: &heard})
+		var record external.MessageRecord
+		if news = !t.Heard.Equal(heard); news {
+			record.Heard = &heard
+		} else if t.Read && t.WhySilent(record) == "" {
+			return nil
+		}
+		return c.messageEvent(t, external.ChannelHeard, record)
 	})
 	return news, err
 }
 
-// ChannelUnread records why the channel of a pull request cannot be used or read, once until that changes.
-func (e *Engine) ChannelUnread(ctx context.Context, run, why string) error {
+// ChannelUnread records why the channel of a pull request cannot be used or read for what the record names, once
+// until that changes. A record without a reason ends the one that stands.
+func (e *Engine) ChannelUnread(ctx context.Context, run string, record external.MessageRecord) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		r, err := c.Run(run)
 		if err != nil {
 			return err
 		}
 		t, found, err := TalkOfRun(c, r)
-		if err != nil || !found || t.Unread == why {
+		if err != nil || !found || t.WhySilent(record) == record.Why {
 			return err
 		}
-		return c.messageEvent(t, external.ChannelUnread, external.MessageRecord{Why: why})
+		return c.messageEvent(t, external.ChannelUnread, record)
 	})
 }
 
@@ -471,12 +481,12 @@ func messageKind(tx Tx, r Run, e journal.Event) (string, error) {
 		}
 		return "", nil
 	}
-	if t.Unread == "" {
+	if t.Unread == "" || external.MessageSaid(e) == "" {
 		return "", nil
 	}
 	before, err := tx.RunEvents(EventFilter{Every: true, Types: []string{external.ChannelUnread}, Before: e.Seq})
 	if err != nil || slices.ContainsFunc(before, func(x journal.Event) bool {
-		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour
+		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour && external.MessageSaid(x) != ""
 	}) {
 		return "", err
 	}

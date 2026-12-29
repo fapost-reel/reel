@@ -136,6 +136,11 @@ func TestWhenAPullRequestIsApproved(t *testing.T) {
 	dismissed := func(at int, was string) object {
 		return object{"__typename": "ReviewDismissedEvent", "createdAt": minute(at), "previousReviewState": was}
 	}
+	// whose is the same of a review by somebody of that kind.
+	whose := func(kind string, one object) object {
+		one["review"] = object{"author": object{"__typename": kind, "login": "somebody"}}
+		return one
+	}
 	for name, c := range map[string]struct {
 		decision any
 		writers  []object
@@ -143,22 +148,25 @@ func TestWhenAPullRequestIsApproved(t *testing.T) {
 		reviews  []object
 		want     int // the minute, 0 for not approved
 	}{
-		"GitHub says so":                              {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20)}, want: 20},
-		"the last of two":                             {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 30), opinion("bob", "APPROVED", 20)}, want: 30},
-		"one more is needed":                          {decision: "REVIEW_REQUIRED", writers: []object{opinion("alice", "APPROVED", 20)}},
-		"changes are wanted":                          {decision: "CHANGES_REQUESTED", writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "CHANGES_REQUESTED", 30)}},
-		"no rule, and a writer approved":              {writers: []object{opinion("alice", "APPROVED", 20)}, want: 20},
-		"no rule, and another wants changes":          {writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "CHANGES_REQUESTED", 10)}},
-		"no rule, and only somebody else approved":    {reviews: []object{reviewed("User", "stranger", "APPROVED", 20, head)}},
-		"no rule and nobody":                          {},
-		"no rule, and only a bot approved":            {writers: []object{opinion("review[bot]", "APPROVED", 20)}},
-		"no rule, and a bot wants changes":            {writers: []object{opinion("alice", "APPROVED", 20), opinion("review[bot]", "CHANGES_REQUESTED", 30)}, want: 20},
-		"no rule, and a bot approved later":           {writers: []object{opinion("alice", "APPROVED", 20), opinion("review[bot]", "APPROVED", 30)}, want: 20},
-		"GitHub counts the approval of a bot":         {decision: "APPROVED", writers: []object{opinion("review[bot]", "APPROVED", 20)}, want: 20},
-		"the demand was dismissed after the approval": {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "DISMISSED", 10)}, timeline: []object{dismissed(40, "CHANGES_REQUESTED")}, want: 40},
-		"a dismissed comment moves nothing":           {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20)}, timeline: []object{dismissed(40, "COMMENTED")}, want: 20},
-		"GitHub says so and shows no approval":        {decision: "APPROVED", timeline: []object{dismissed(40, "CHANGES_REQUESTED")}},
-		"a word nobody knows":                         {decision: "SOMEDAY", writers: []object{opinion("alice", "APPROVED", 20)}},
+		"GitHub says so":                               {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20)}, want: 20},
+		"the last of two":                              {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 30), opinion("bob", "APPROVED", 20)}, want: 30},
+		"one more is needed":                           {decision: "REVIEW_REQUIRED", writers: []object{opinion("alice", "APPROVED", 20)}},
+		"changes are wanted":                           {decision: "CHANGES_REQUESTED", writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "CHANGES_REQUESTED", 30)}},
+		"no rule, and a writer approved":               {writers: []object{opinion("alice", "APPROVED", 20)}, want: 20},
+		"no rule, and another wants changes":           {writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "CHANGES_REQUESTED", 10)}},
+		"no rule, and only somebody else approved":     {reviews: []object{reviewed("User", "stranger", "APPROVED", 20, head)}},
+		"no rule and nobody":                           {},
+		"no rule, and only a bot approved":             {writers: []object{opinion("review[bot]", "APPROVED", 20)}},
+		"no rule, and a bot wants changes":             {writers: []object{opinion("alice", "APPROVED", 20), opinion("review[bot]", "CHANGES_REQUESTED", 30)}, want: 20},
+		"no rule, and a bot approved later":            {writers: []object{opinion("alice", "APPROVED", 20), opinion("review[bot]", "APPROVED", 30)}, want: 20},
+		"GitHub counts the approval of a bot":          {decision: "APPROVED", writers: []object{opinion("review[bot]", "APPROVED", 20)}, want: 20},
+		"the demand was dismissed after the approval":  {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20), opinion("bob", "DISMISSED", 10)}, timeline: []object{dismissed(40, "CHANGES_REQUESTED")}, want: 40},
+		"a dismissed comment moves nothing":            {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20)}, timeline: []object{dismissed(40, "COMMENTED")}, want: 20},
+		"no rule, and a bot's demand was dismissed":    {writers: []object{opinion("alice", "APPROVED", 20)}, timeline: []object{whose("Bot", dismissed(40, "CHANGES_REQUESTED"))}, want: 20},
+		"no rule, and a person's demand was dismissed": {writers: []object{opinion("alice", "APPROVED", 20)}, timeline: []object{whose("User", dismissed(40, "CHANGES_REQUESTED"))}, want: 40},
+		"GitHub waited for a bot":                      {decision: "APPROVED", writers: []object{opinion("alice", "APPROVED", 20)}, timeline: []object{whose("Bot", dismissed(40, "CHANGES_REQUESTED"))}, want: 40},
+		"GitHub says so and shows no approval":         {decision: "APPROVED", timeline: []object{dismissed(40, "CHANGES_REQUESTED")}},
+		"a word nobody knows":                          {decision: "SOMEDAY", writers: []object{opinion("alice", "APPROVED", 20)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := about(t, &desk{questions: shows(questioned(func(p object) {

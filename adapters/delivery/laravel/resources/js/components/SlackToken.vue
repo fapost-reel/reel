@@ -11,7 +11,7 @@ import SettingRow from './SettingRow.vue'
 const props = defineProps<{ slack: Bot }>()
 const { busy, refusal, post } = useAction()
 
-const looks = 'It also looks through that channel for messages that name you, and keeps their links to pull requests, never their text.'
+const looks = 'Reel also looks through the channel each project names for messages that name you, and keeps their links to pull requests, never their text.'
 
 // What was typed leaves the page with the request and is kept nowhere.
 const token = ref('')

@@ -48,6 +48,18 @@ describe('a line under a stage', () => {
     })
 })
 
+describe('the channel of the team', () => {
+    it('is said to have answered only where somebody did', () => {
+        const list = entries([event('channel.heard', { reason: 'replies: 1, reactions: 0' }), event('channel.heard')], about())
+        expect(heads(list)).toEqual(['The thread of the request was read, with nothing new', 'The team answered in its channel: replies: 1, reactions: 0'])
+    })
+
+    it('says that a reason is over, not that there is one', () => {
+        const list = entries([event('channel.unread', { reason: 'you are not in this channel' }), event('channel.unread')], about())
+        expect(heads(list)).toEqual(['The message to the team that was not asked about is no longer due', 'The channel of the team: you are not in this channel'])
+    })
+})
+
 describe('the headline of a stage', () => {
     const verify = (over: Partial<JournalEvent>, before: JournalEvent[] = []) =>
         heads(entries([...before, event('artifact.published', { node: 'h', reason: 'verification', ...over })], about({ stages: [stage('verify', 'h', 'completed')] }))).at(-1)

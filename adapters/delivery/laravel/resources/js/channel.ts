@@ -3,8 +3,14 @@ export interface Channel {
     /** The message nobody has decided about yet, or one on its way. */
     ask: ChannelMessage | null
     sent: ChannelMessage[]
+    /** The pull request ended: nobody reads the thread any more. */
+    over: boolean
+    /** The thread of the request was read. */
+    read: boolean
     /** What the team did under the request: whole numbers only, no word of a colleague. */
     replies: number
+    /** There are more replies than were read, and nobody knows the last. */
+    more: boolean
     lastReply: string | null
     reactions: { name: string; count: number }[]
     /** Why the channel cannot be used or read, recorded at unreadAt. */

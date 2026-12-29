@@ -59,10 +59,16 @@ func (l *Leader) lookingForRequests(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			l.log().Error("the projects cannot be read", "error", err)
 		}
-		if err == nil {
+		if before := len(looks); err == nil {
 			maps.DeleteFunc(looks, func(id string, _ *requestsLook) bool {
 				return !slices.ContainsFunc(projects, func(p nodes.Project) bool { return p.ID == id })
 			})
+			if len(looks) < before {
+				// What stood in the records of a folder that is gone, another of the repository takes over now.
+				for _, look := range looks {
+					clear(look.seen)
+				}
+			}
 		}
 		for _, p := range projects {
 			if looks[p.ID] == nil {
@@ -97,12 +103,20 @@ func (l *Leader) hearNames(ctx context.Context, p nodes.Project, look *requestsL
 	if !l.speaks() || l.ChannelSource == nil || l.Bases == nil {
 		return nil
 	}
-	if _, err := l.Keys.SavedAt(ctx, secrets.Slack); errors.Is(err, secrets.ErrMissing) {
-		return nil
-	}
 	source := external.IncomingSource{Kind: external.SourceChannel}
-	section, found, err := l.sectionOf(ctx, p)
-	if !found {
+	left := func() error { return l.Engine.IncomingLeft(context.WithoutCancel(ctx), p.ID, source.Kind) }
+	if _, err := l.Keys.SavedAt(ctx, secrets.Slack); errors.Is(err, secrets.ErrMissing) {
+		return left()
+	}
+	// To learn that a project names no channel, as most do not, its branch is not fetched: that would make a copy of
+	// every connected repository.
+	section, found, err := l.sectionHere(ctx, p)
+	if found {
+		section, found, err = l.sectionOf(ctx, p)
+	}
+	if !found && err == nil {
+		return left()
+	} else if !found {
 		return nil
 	}
 	var cut time.Time
@@ -182,7 +196,7 @@ func (l *Leader) noteSource(ctx context.Context, p nodes.Project, source externa
 // that are known are asked about by their number: that a search does not find one says nothing.
 func (l *Leader) lookForRequests(ctx context.Context, p nodes.Project, look *requestsLook) error {
 	var known []external.KeptIncoming
-	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { known, err = nodes.IncomingOf(tx); return err }); err != nil {
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { known, err = nodes.IncomingToAsk(tx); return err }); err != nil {
 		return err
 	}
 	addresses := slices.Sorted(maps.Keys(look.named))

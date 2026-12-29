@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -354,9 +355,9 @@ func TestThePersonIsToldOfTheTeamsChannel(t *testing.T) {
 		t.Errorf("told: %q", got)
 	}
 	for range 2 {
-		h.must(h.engine.ChannelUnread(h.ctx, r.ID, "it is archived"))
+		h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "it is archived"}))
 	}
-	h.must(h.engine.ChannelUnread(h.ctx, r.ID, "you are not in it"))
+	h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "you are not in it"}))
 	if got := h.heard(nodes.ChannelMac); len(got) != 1 || !strings.Contains(got[0], "cannot be used or read") {
 		t.Errorf("told of the channel: %q", got)
 	}
@@ -370,5 +371,107 @@ func TestThePersonIsToldOfTheTeamsChannel(t *testing.T) {
 	}
 	if got := h.talk(r); got.Unread != "" || got.Heard.Replies != 1 {
 		t.Errorf("heard: %+v", got)
+	}
+}
+
+// Two reasons about two things stand side by side: neither is written again for the other, and a reading of the thread
+// that has nothing new ends its own alone, without a word of an answer.
+func TestAReasonIsWrittenOnceForWhatItIsAbout(t *testing.T) {
+	h := newTeam(t)
+	r := h.requested("a", 1)
+	fixed := external.MessageRecord{Moment: external.MomentFixed, Why: "you are not in it"}
+	thread := external.MessageRecord{Why: "it is archived"}
+	hear := func() {
+		t.Helper()
+		if news, err := h.engine.HearTeam(h.ctx, r.ID, external.Heard{}); err != nil || news {
+			t.Errorf("news %v, %v", news, err)
+		}
+	}
+	count := func(kind string) int { return len(h.said(kind)) }
+	if h.talk(r).Read {
+		t.Error("read before it was")
+	}
+	for range 3 {
+		h.must(h.engine.ChannelUnread(h.ctx, r.ID, fixed))
+		h.must(h.engine.ChannelUnread(h.ctx, r.ID, thread))
+	}
+	if n := count(external.ChannelUnread); n != 2 || h.talk(r).Unread != thread.Why {
+		t.Fatalf("written %d times, %q", n, h.talk(r).Unread)
+	}
+	for range 3 {
+		hear()
+	}
+	if n := count(external.ChannelHeard); n != 1 || h.talk(r).Unread != fixed.Why {
+		t.Errorf("heard %d times, %q", n, h.talk(r).Unread)
+	}
+	if t1 := h.talk(r); !t1.Read || t1.Heard.Replies != 0 {
+		t.Errorf("read: %+v", t1)
+	}
+	if e := h.said(external.ChannelHeard)[0]; external.MessageSaid(e) != "" {
+		t.Errorf("an answer is told of: %q", external.MessageSaid(e))
+	}
+}
+
+// The end of a reason is written once and told to nobody, whatever other reason stands. It keeps no later one from
+// being told.
+func TestTheEndOfAReasonIsNoNews(t *testing.T) {
+	h := newTeam(t)
+	r := h.requested("a", 1)
+	h.listen()
+	fixed := external.MessageRecord{Moment: external.MomentFixed, Why: "you are not in it"}
+	over := external.MessageRecord{Moment: external.MomentFixed}
+	h.must(h.engine.ChannelUnread(h.ctx, r.ID, over))
+	h.must(h.engine.ChannelUnread(h.ctx, r.ID, external.MessageRecord{Why: "it is archived"}))
+	h.must(h.engine.ChannelUnread(h.ctx, r.ID, fixed))
+	h.heard(nodes.ChannelMac)
+	h.goes(25 * time.Hour)
+	for range 2 {
+		h.must(h.engine.ChannelUnread(h.ctx, r.ID, over))
+	}
+	if got := h.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("told: %q", got)
+	}
+	if n := len(h.said(external.ChannelUnread)); n != 3 || h.talk(r).Unread != "it is archived" {
+		t.Errorf("written %d times, %q", n, h.talk(r).Unread)
+	}
+	h.goes(time.Hour)
+	h.must(h.engine.ChannelUnread(h.ctx, r.ID, fixed))
+	if got := h.heard(nodes.ChannelMac); len(got) != 1 {
+		t.Errorf("told of the next: %q", got)
+	}
+}
+
+// A pull request that a person has looked at again after it was closed is open, a merged one never is.
+func TestAPullRequestLookedAtAgainIsTalkedAbout(t *testing.T) {
+	h := newTeam(t)
+	r := h.sends("a", 1)
+	h.asks()
+	event := func(run nodes.Run, kind, reason string) {
+		t.Helper()
+		h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: run.Project, Task: run.Task, Run: run.ID}, Type: kind,
+				Actor: journal.Reel, Reason: reason, Version: "t", OccurredAt: *h.now, RecordedAt: *h.now})
+		}))
+	}
+	event(r, nodes.PullUnwatched, "it was closed")
+	if h.open(r).Seq != 0 || !h.talk(r).Ended {
+		t.Fatalf("closed: %+v", h.talk(r))
+	}
+	event(r, nodes.PullAgain, "")
+	if h.open(r).Moment != external.MomentOpened || h.talk(r).Ended {
+		t.Errorf("looked at again: %+v", h.talk(r))
+	}
+	event(r, nodes.PullUnwatched, "it was closed")
+	if !h.talk(r).Ended {
+		t.Error("closed once more, and it is open")
+	}
+	// Another run that finds it open sends it again.
+	if again := h.sends("a", 1); h.talk(again).Ended {
+		t.Error("sent again, and it is closed")
+	}
+	h.must(h.engine.Landed(h.ctx, r.ID, time.Time{}))
+	event(r, nodes.PullAgain, "")
+	if t1 := h.talk(r); !t1.Ended || t1.Merged.IsZero() {
+		t.Errorf("after the merge: %+v", t1)
 	}
 }

@@ -200,7 +200,7 @@ func TestTheChannelAsItsOwnerSeesIt(t *testing.T) {
 		"not in it":    {answer(200, mine), answer(200, strings.Replace(info, "true}", "false}", 1)), true, "join"},
 		"unknown":      {answer(200, mine), answer(200, refusal("channel_not_found")), true, "no such channel"},
 		"another one":  {answer(200, mine), answer(200, strings.Replace(info, "C1", "C2", 1)), false, "cannot be read"},
-		"dead token":   {answer(200, refusal("invalid_auth")), nil, true, "This Mac"},
+		"dead token":   {answer(200, refusal("invalid_auth")), nil, true, "does not take the token: copy it"},
 		"a bot's":      {answer(200, strings.Replace(mine, `"user"`, `"bot_id":"B1","user"`, 1)), nil, true, "bot"},
 		"an odd place": {answer(200, strings.Replace(mine, "https://acme.slack.com/", "javascript:alert(1)", 1)), nil, false, "cannot be read"},
 		"too many":     {answer(429, ""), nil, false, "ratelimited"},
@@ -285,7 +285,7 @@ func TestAMessageThatNamesThePerson(t *testing.T) {
 		t.Errorf("a text of somebody else: %s", said)
 	}
 	// The thread of a request is read for its answers alone.
-	if got, _, err := c.Read(ctx, []byte(token), place, "1355517000.000001", time.Time{}, time.Time{}); err != nil || got[0].Asks != nil || got[0].Link != "" {
-		t.Errorf("%+v %v", got, err)
+	if got, more, err := c.Read(ctx, []byte(token), place, "1355517000.000001", time.Time{}, time.Time{}); err != nil || !more || got[0].Asks != nil || got[0].Link != "" {
+		t.Errorf("%+v, %v %v", got, more, err)
 	}
 }

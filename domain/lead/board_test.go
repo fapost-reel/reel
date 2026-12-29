@@ -821,3 +821,51 @@ func TestAFolderThatCannotBeReadHoldsTheCard(t *testing.T) {
 		b.at("FP-1", "Review")
 	})
 }
+
+// A reading ends the count of failures, though the move after it is never confirmed.
+func TestADayOfSilenceBeginsAnewWithAReading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBoarded(t)
+		r := b.opened("FP-1-a")
+		b.bases.set(fault{executors.Network})
+		b.served(48 * time.Hour)
+		if b.card(r).Unread == "" {
+			t.Fatal("nothing is said")
+		}
+		b.bases.set(nil)
+		b.board.set(func(b *tracker) {
+			b.moving = func(string, string) bool {
+				b.readErr = errors.New("the answer has nothing at state")
+				return true
+			}
+		})
+		b.served(time.Minute)
+		b.at("FP-1", "Review")
+		if n := len(b.events(r.ID, external.CardUnread)); n != 1 || b.card(r).Unread != "" {
+			t.Errorf("said %d times, %q", n, b.card(r).Unread)
+		}
+	})
+}
+
+// A few failures before the card was left alone are no part of a day of silence that begins once a task leads it again.
+func TestATimeInWhichNothingLedACardIsNoSilence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBoarded(t)
+		r := b.opened("FP-1-a")
+		b.bases.set(fault{executors.Network})
+		b.served(time.Hour)
+		b.tasks.SetStatus("FP-1-a", "abandoned")
+		stop := b.serve()
+		defer stop()
+		time.Sleep(5 * 24 * time.Hour)
+		synctest.Wait()
+		again := b.opened("FP-1-b")
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		for _, run := range []nodes.Run{r, again} {
+			if n := len(b.events(run.ID, external.CardUnread)); n != 0 {
+				t.Errorf("%s: said %d times", run.Task, n)
+			}
+		}
+	})
+}

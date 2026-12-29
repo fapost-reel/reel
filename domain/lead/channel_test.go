@@ -45,6 +45,8 @@ type room struct {
 	// reads are the channels and threads that were read.
 	reads []string
 	err   error
+	// closed is why nothing can be written to the channel, which is still read.
+	closed error
 	// answer is what Send says once the text has arrived, or has not; nil when Slack confirms it.
 	answer func() (arrives bool, end external.MessageEnd)
 	// placing is what happens once the channel was looked at.
@@ -88,6 +90,9 @@ func (c *room) Place(ctx context.Context, token []byte, channel string) (externa
 	who, err := c.Who(ctx, token)
 	c.mu.Lock()
 	placing, p := c.placing, c.place
+	if err == nil {
+		err = c.closed
+	}
 	c.mu.Unlock()
 	if err != nil {
 		return external.ChannelPlace{}, time.Time{}, err
@@ -141,9 +146,11 @@ func (c *room) Read(_ context.Context, token []byte, from external.ChannelPlace,
 		}
 		out = append(out, one)
 	}
-	// Of a channel it gives the newest that fit a page.
-	if more = thread == "" && len(out) > 200; more {
+	// Of a channel it gives the newest that fit a page, of a thread the first.
+	if more = len(out) > 200; more && thread == "" {
 		out = out[len(out)-200:]
+	} else if more {
+		out = out[:200]
 	}
 	return out, more, c.err
 }
@@ -199,6 +206,9 @@ type told struct {
 func (d told) Channel(_ context.Context, _, commit string) (external.DeclaredChannel, bool, error) {
 	if commit != base {
 		return external.DeclaredChannel{}, false, nil
+	}
+	if d.section.ID == "broken" {
+		return external.DeclaredChannel{}, false, fmt.Errorf("%w: write a text", external.ErrChannel)
 	}
 	return *d.section, d.section.ID != "", nil
 }
@@ -624,9 +634,13 @@ func TestWhyNobodyIsAskedIsSaid(t *testing.T) {
 		"nor is known to have one": {func(d told) {
 			d.bases.err, d.Leader.Base = noNetwork, func(context.Context, string) (string, error) { return head, nil }
 		}, "30h", ""},
-		"nothing is said of this moment":          {func(d told) { d.bases.err, d.section.Opened = noNetwork, "" }, "30h", ""},
-		"no token is no failure":                  {func(d told) { d.keys.put("") }, "30h", ""},
-		"nothing of a project held back is asked": {tampered, "30h", ""},
+		"the forge does not answer, and only Reel's copy names the channel": {func(d told) {
+			d.bases.err, d.bases.fetched, d.Leader.Base = noNetwork, base, func(context.Context, string) (string, error) { return head, nil }
+		}, "30h", noNetwork.Error()},
+		"the forge does not answer, and only the person's clone names the channel": {func(d told) { d.bases.err, d.bases.fetched = noNetwork, head }, "30h", noNetwork.Error()},
+		"nothing is said of this moment":                                           {func(d told) { d.bases.err, d.section.Opened = noNetwork, "" }, "30h", ""},
+		"no token is no failure":                                                   {func(d told) { d.keys.put("") }, "30h", ""},
+		"nothing of a project held back is asked":                                  {tampered, "30h", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -701,4 +715,169 @@ func TestATokenOfSlackIsCheckedBeforeItIsKept(t *testing.T) {
 	if d.keys.token != "" {
 		t.Error("the token stays")
 	}
+}
+
+// reviews has somebody ask for changes in the pull request n times, each answered by a push a minute later.
+func (d told) reviews(n int) {
+	var out forge.Reviews
+	for i := range n {
+		at := time.Now().Add(time.Duration(i-n+1) * time.Hour)
+		out.Reviews = append(out.Reviews, forge.Review{Who: forge.Reviewer{Name: "ira", Kind: forge.ReviewerPerson}, Verdict: forge.VerdictChanges, At: at, Commit: fmt.Sprint(i)})
+		out.Pushes = append(out.Pushes, forge.Push{At: at.Add(time.Minute), Before: fmt.Sprint(i), After: fmt.Sprint(i + 1)})
+	}
+	d.outbox.set(func(o *outbox) { o.reviews = out })
+}
+
+func (d told) waits(long time.Duration) {
+	time.Sleep(long)
+	synctest.Wait()
+}
+
+// A channel that is read and cannot be written to is said once for the answer that is due: a reading of the thread
+// takes that back no more than it says that the team answered.
+func TestAReadingOfTheThreadTakesBackItsOwnReasonAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTold(t)
+		r, stop := d.asked()
+		defer stop()
+		d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+		d.room.set(func(c *room) { c.closed = notInChannel })
+		d.reviews(1)
+		d.waits(25 * time.Hour)
+		count := func(kind string) int { return len(d.events(r.ID, kind)) }
+		if got := d.talk(r).Unread; got != notInChannel.Why || count(external.ChannelUnread) != 1 || count(external.ChannelHeard) != 1 {
+			t.Errorf("%q, said %d times, heard %d times", got, count(external.ChannelUnread), count(external.ChannelHeard))
+		}
+		// The first reading is said once, with nothing new. The thread is silent too, and is read again: one word for each.
+		d.room.set(func(c *room) { c.err = external.ChannelFault{Why: "it is archived", Lasts: true} })
+		d.waits(5 * time.Hour)
+		d.room.set(func(c *room) { c.err = nil })
+		d.waits(5 * time.Hour)
+		if got := d.talk(r).Unread; got != notInChannel.Why || count(external.ChannelHeard) != 2 {
+			t.Errorf("%q, heard %d times", got, count(external.ChannelHeard))
+		}
+		d.room.set(func(c *room) { c.closed = nil })
+		d.waits(5 * time.Hour)
+		if m := d.open(r); m.Moment != external.MomentFixed || d.talk(r).Unread != "" {
+			t.Errorf("asked: %+v, %q", m, d.talk(r).Unread)
+		}
+	})
+}
+
+// Why nobody was asked about an answer is over once there is no answer to give: another review came, or the team
+// gives none in its channel any more.
+func TestAReasonEndsOnceThereIsNothingToAskAbout(t *testing.T) {
+	for name, over := range map[string]func(told){
+		"the reviewer looked again": func(d told) {
+			d.outbox.set(func(o *outbox) {
+				o.reviews.Reviews = append(o.reviews.Reviews, forge.Review{Who: o.reviews.Reviews[0].Who, Verdict: forge.VerdictChanges, At: time.Now(), Commit: "1"})
+			})
+		},
+		"the team took the text out":    func(d told) { d.section.Fixed = "" },
+		"the team took the channel out": func(d told) { *d.section = external.DeclaredChannel{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := newTold(t)
+				r, stop := d.asked()
+				defer stop()
+				d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+				d.room.set(func(c *room) { c.closed = notInChannel })
+				d.reviews(1)
+				d.waits(5 * time.Hour)
+				if got := d.talk(r).Unread; got != notInChannel.Why {
+					t.Fatalf("%q", got)
+				}
+				over(d)
+				d.waits(25 * time.Hour)
+				if got, n := d.talk(r).Unread, len(d.events(r.ID, external.ChannelUnread)); got != "" || n != 2 {
+					t.Errorf("%q, said %d times", got, n)
+				}
+			})
+		})
+	}
+}
+
+func TestALongThreadIsNotCountedToItsEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTold(t)
+		r, stop := d.asked()
+		defer stop()
+		d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+		id := d.talk(r).Request().ID
+		d.room.set(func(c *room) {
+			for range 300 {
+				c.land("U2", id, "a word")
+			}
+		})
+		d.waits(time.Hour)
+		if got := d.talk(r).Heard; got.Replies != 199 || !got.More {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// A message of the same words that nobody found long ago is not what is looked for now.
+func TestALostMessageIsFoundThoughOneLikeItWasLostBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTold(t)
+		r, stop := d.asked()
+		defer stop()
+		d.must(d.SendMessage(d.ctx, r.ID, d.open(r).Seq, "mine"))
+		arrives := false
+		d.room.set(func(c *room) {
+			c.answer = func() (bool, external.MessageEnd) {
+				return arrives, external.MessageEnd{State: external.MessageUnknown, Why: "Slack did not answer in time"}
+			}
+		})
+		lost := func(n int) external.Message {
+			t.Helper()
+			d.reviews(n)
+			d.waits(3 * time.Hour)
+			m := d.open(r)
+			if m.Moment != external.MomentFixed {
+				t.Fatalf("not asked: %+v", m)
+			}
+			d.must(d.SendMessage(d.ctx, r.ID, m.Seq, "Again"))
+			d.waits(time.Hour)
+			return *d.talk(r).Last(external.MomentFixed)
+		}
+		first := lost(1)
+		if !first.Looked {
+			t.Fatalf("%+v", first)
+		}
+		d.must(d.Engine.AnswerMessage(d.ctx, r.ID, first.Seq, true))
+		d.room.set(func(*room) { arrives = true })
+		if got := lost(2); got.State != external.MessageSent || got.ID == "" {
+			t.Errorf("not found: %+v", got)
+		}
+	})
+}
+
+// One that arrived late, a minute before another of the same words was sent, is not taken for that.
+func TestALateMessageIsNotTakenForTheNextOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const alike = "Please review "
+		d := newTold(t)
+		a, stop := d.asked()
+		stop()
+		d.numbered(2)
+		b := d.opened("b")
+		defer run(d.world, d.Leader)()
+		settle()
+		d.room.set(func(c *room) {
+			c.answer = func() (bool, external.MessageEnd) {
+				return false, external.MessageEnd{State: external.MessageUnknown, Why: "Slack did not answer in time"}
+			}
+		})
+		d.must(d.SendMessage(d.ctx, a.ID, d.open(a).Seq, alike))
+		d.waits(9 * time.Second)
+		d.room.set(func(c *room) { c.land("U1", "", alike) })
+		d.waits(56 * time.Second)
+		d.must(d.SendMessage(d.ctx, b.ID, d.open(b).Seq, alike))
+		d.waits(time.Hour)
+		if got := d.talk(b).All[0]; got.State != external.MessageUnknown || !got.Looked {
+			t.Errorf("found: %+v", got)
+		}
+	})
 }

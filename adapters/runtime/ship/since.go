@@ -38,47 +38,17 @@ func (r *Runtime) Since(ctx context.Context, root, base string, documents map[st
 	case err != nil:
 		return none, err
 	}
-	kept := r.Copies.Of(root)
-	if _, err := os.Stat(filepath.Join(kept, ".git")); errors.Is(err, fs.ErrNotExist) {
-		return none, nil
-	} else if err != nil {
-		return none, refuse(executors.Configuration, "%w", err)
+	tip, at, err := r.fetchedLast(ctx, git, root, repository)
+	if err != nil || tip == "" {
+		return none, err
 	}
-	mine := ofReel(git, kept)
-	// Without the setting, or with that of another repository, what the copy holds counts for nothing.
-	setting := func(key string) (string, error) {
-		value, err := mine.text(ctx, "config", "--get", key)
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil {
-			return "", nil
-		}
-		return value, err
-	}
-	from, err := setting(fromKey)
-	if err != nil {
-		return none, refuse(executors.Configuration, "%w", err)
-	}
-	if !strings.HasPrefix(from, fetchedFrom(repository, "")) {
-		return none, nil
-	}
-	since := forge.Since{Copy: true}
-	at, err := setting(fetchedKey)
-	if err != nil {
-		return none, refuse(executors.Configuration, "%w", err)
-	}
-	// One that cannot be read is one that was not written.
-	since.At, _ = time.Parse(time.RFC3339, at)
-
+	since := forge.Since{Copy: true, At: at}
 	dir, err := r.scratchDir("since-")
 	if err != nil {
 		return none, refuse(executors.Configuration, "%w", err)
 	}
 	defer os.RemoveAll(dir)
-	tip, err := mine.text(ctx, "rev-parse", "--verify", copyRef+"^{commit}")
-	if err != nil {
-		return none, refuse(executors.Configuration, "%w", err)
-	}
-	both, err := borrowing(ctx, git, dir, len(base), root, kept)
+	both, err := borrowing(ctx, git, dir, len(base), root, r.Copies.Of(root))
 	if err != nil {
 		return none, err
 	}
@@ -132,6 +102,67 @@ func (r *Runtime) Since(ctx context.Context, root, base string, documents map[st
 		return none, err
 	}
 	return since, nil
+}
+
+// Fetched is the tip of Reel's copy of the default branch of the project at root, as it was fetched last, "" with no
+// copy of the repository that is its origin now. Nothing is fetched and no forge is asked.
+func (r *Runtime) Fetched(ctx context.Context, root string) (string, error) {
+	if r.Forge == nil || r.Copies == nil {
+		return "", nil
+	}
+	git, err := opened(root)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	repository, err := r.origin(ctx, git, root)
+	switch {
+	case errors.Is(err, ErrNoRepository) && ctx.Err() == nil:
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	tip, _, err := r.fetchedLast(ctx, git, root, repository)
+	return tip, err
+}
+
+// fetchedLast is the tip of the copy of the project at root and when it was fetched, zero where that is not known. The
+// tip is "" when there is no copy of the repository.
+func (r *Runtime) fetchedLast(ctx context.Context, git, root string, repository forge.Repository) (tip string, at time.Time, err error) {
+	kept := r.Copies.Of(root)
+	if _, err := os.Stat(filepath.Join(kept, ".git")); errors.Is(err, fs.ErrNotExist) {
+		return "", at, nil
+	} else if err != nil {
+		return "", at, refuse(executors.Configuration, "%w", err)
+	}
+	mine := ofReel(git, kept)
+	// Without the setting, or with that of another repository, what the copy holds counts for nothing.
+	setting := func(key string) (string, error) {
+		value, err := mine.text(ctx, "config", "--get", key)
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil {
+			return "", nil
+		}
+		return value, err
+	}
+	from, err := setting(fromKey)
+	if err != nil {
+		return "", at, refuse(executors.Configuration, "%w", err)
+	}
+	if !strings.HasPrefix(from, fetchedFrom(repository, "")) {
+		return "", at, nil
+	}
+	when, err := setting(fetchedKey)
+	if err != nil {
+		return "", at, refuse(executors.Configuration, "%w", err)
+	}
+	// One that cannot be read is one that was not written.
+	at, _ = time.Parse(time.RFC3339, when)
+	if tip, err = mine.text(ctx, "rev-parse", "--verify", copyRef+"^{commit}"); err != nil {
+		return "", at, refuse(executors.Configuration, "%w", err)
+	}
+	return tip, at, nil
 }
 
 // borrowing makes a bare repository of Reel's under dir that reads the objects of the repositories at

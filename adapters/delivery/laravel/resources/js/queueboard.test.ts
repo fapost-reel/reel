@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import Queue from './pages/Queue.vue'
 import QueueBoard from './components/QueueBoard.vue'
+import QueueRow from './components/QueueRow.vue'
 import type { Frame, Queue as Read, QueueItem } from './types'
 
 vi.mock('./socket', () => ({
@@ -210,11 +211,21 @@ describe('the queue as a board', () => {
     })
 
     it('has a task with a message to the team there too, unless it is paused', () => {
-        const read = queue([item('a', '1', { message: true, started: true, hold: 'in_progress', last: 'r1' }), item('b', '2', { message: true, hold: 'paused', last: 'r2' })])
+        const read = queue([item('a', '1', { message: 'r1', started: true, hold: 'in_progress', last: 'r1' }), item('b', '2', { message: 'r2', hold: 'paused', last: 'r2' })])
         const page = mount(QueueBoard, { props: { at: '/projects/p', autopilot: frame.autopilot, queue: read } })
         expect(column(page, 'needs').findAll('[data-task]').map((t) => t.attributes('data-task'))).toEqual(['a'])
         expect(column(page, 'needs').text()).toContain('A message to the team asks for your word.')
         expect(column(page, 'paused').find('[data-task]').attributes('data-task')).toBe('b')
+    })
+
+    it('leads to the run whose message asks while it says so, and else to the run of the task', () => {
+        const live = { started: true, hold: 'in_progress', run: 'new', message: 'old' }
+        const read = queue([item('a', '1', live), item('b', '1', { ...live, card: true }), item('c', '1', { ...live, runPaused: true }), item('d', '1', { ...live, message: '' })])
+        const page = mount(QueueBoard, { props: { at: '/projects/p', autopilot: frame.autopilot, queue: read } })
+        const leads = (id: string) => card(page, id).find('a').attributes('href')
+        expect(['a', 'b', 'c', 'd'].map(leads)).toEqual(['old', 'new', 'new', 'new'].map((run) => '/projects/p/runs/' + run))
+        const row = mount(QueueRow, { props: { item: read.items[0], queue: read, autopilot: frame.autopilot, at: '/projects/p', under: true } })
+        expect(row.find('a').attributes('href')).toBe('/projects/p/runs/old')
     })
 
     it('asks before a start of a task without a goal', async () => {
