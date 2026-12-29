@@ -31,7 +31,7 @@ var (
 		return func(data string) (*machine, string) {
 			m, why := made(data)
 			if m != nil {
-				m.telegram, m.desktop, m.keeper, m.channel, m.tracker = nil, nil, nil, nil, nil
+				m.telegram, m.desktop, m.keeper, m.channel, m.tracker, m.boardSetup = nil, nil, nil, nil, nil, nil
 			}
 			return m, why
 		}

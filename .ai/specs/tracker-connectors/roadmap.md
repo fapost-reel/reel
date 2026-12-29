@@ -7,7 +7,7 @@ Destination: a person connects a project to YouTrack, ClickUp, GitHub Projects o
 Goal: cards move with no MCP server, and one tracker is set up without writing YAML. Done when: on a live YouTrack a person picks a project or creates one, gives a yes, and a run moves its card from the first column to the last.
 
 - [x] `board-over-http` — Board over HTTP — the section `board` takes `http` in place of `server`; the token is typed on the page and kept in the Keychain; any tracker that reads and moves a card by one request each works, described by hand; its form leaves room for GitHub Projects and GitLab boards, which need more
-- [ ] YouTrack setup — from the settings of a connected project: sign in, pick a project or create one with its board, lead the events to the columns, a trial reading, the section sent as a pull request (after: Board over HTTP — it writes the section that item reads)
+- [x] `youtrack-setup` — YouTrack setup — from the settings of a connected project: sign in, pick a project or create one with its board, lead the events to the columns, a trial reading, the section sent as a pull request (after: Board over HTTP — it writes the section that item reads)
 
 ## Phase 2 — The other trackers, and the question when connecting
 

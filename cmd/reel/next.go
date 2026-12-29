@@ -204,10 +204,10 @@ func holds(folders []string, path string) bool {
 	})
 }
 
-// mute takes from next's machine every way to send a message, to move a card over HTTP, and to write or read the
+// mute takes from next's machine every way to send a message, to set a board up or move a card over HTTP, and to write or read the
 // tokens of the bot, of Slack and of trackers, which the two lines would share.
 func mute(m *machine) {
-	m.telegram, m.desktop, m.keeper, m.channel, m.tracker = nil, nil, nil, nil, nil
+	m.telegram, m.desktop, m.keeper, m.channel, m.tracker, m.boardSetup = nil, nil, nil, nil, nil, nil
 	if m.secrets != nil {
 		m.secrets = nodesOnly{m.secrets}
 	}

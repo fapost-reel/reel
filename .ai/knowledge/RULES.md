@@ -45,13 +45,15 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
   environment. Reel writes the token of the person's Telegram bot, their own of Slack and those of trackers, which they type on the page: to the Keychain
-  alone, and none is ever shown, sent back or told in an error. That of a tracker goes to the address it was given for alone.
+  alone, and none is ever shown, sent back or told in an error. That of a tracker goes to the address it was given for alone: that of a text the person allowed, or
+  the one they typed themself in the setup of a board, never one of a file they did not see.
   Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram`, `adapters/channel/slack`,
-  `adapters/board/httpapi`, `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
+  `adapters/board/httpapi`, `adapters/board/youtrack`, `domain/lead` (`TestATokenOfASetupGoesToTheAddressThatWasTyped`), `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
   adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own,
   adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes,
-  adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http)
+  adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http,
+  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
 - Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
   Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
   (adr-20261228-only-the-agent-itself-reaches-claude)
@@ -117,7 +119,12 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Reel moves a card on the team's board only as the text of the default branch says that a person allowed, never the same move twice without a person's word
   unless Reel itself took the card back in between, and never takes the answer to a move for proof of where the card is. Checked by
   `domain/external/board_test.go`, `domain/lead/board_test.go`, `adapters/board/mcp/mcp_test.go` and `adapters/board/httpapi/httpapi_test.go`.
-  (adr-20261227-a-program-moves-the-card-and-never-twice)
+  A yes may be given to a text on its way there; until the branch holds that very text nothing moves (`TestABoardIsAllowedWithTheSendingAndMovesNothingBeforeTheMerge`).
+  (adr-20261227-a-program-moves-the-card-and-never-twice, adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
+- A project in a tracker is made only by a person's press, by one request that is written down before it goes and is never repeated by itself, and only where the
+  section of its board can be sent. Whether it was made is told by its short id, its name and its maker, else by the person; Reel removes nothing there. Checked by
+  `TestAPlaceIsMadeByOneRequest`, `TestAPlaceThatWasAskedForIsSettled`, `TestNoPlaceIsMadeForASectionThatCannotBeSent`, `domain/nodes/place_test.go` and
+  `adapters/board/youtrack/youtrack_test.go`. (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
 - A message to the team goes out only on a person's press, to the channel and with the text they saw, once: Reel sends none again by itself, and calls one failed
   only when it certainly did not go. Checked by `domain/nodes/channel_test.go`, `domain/lead/channel_test.go` and `adapters/channel/slack/slack_test.go`.
   (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)
@@ -135,18 +142,20 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
-  Beside that, and beside the branch that connects a project (above), it sends four things, each seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, a set of
+  Beside that, and beside the branch that connects a project (above), it sends five things, each seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, a set of
   decisions on proposed or linked knowledge, which changes documents under `.ai/knowledge/` only, and a set of roadmap edits, which changes one
-  `.ai/specs/<id>/roadmap.md` only, all three made by the person; and a set of an agent's edits of a specification, shown to the person word for word
+  `.ai/specs/<id>/roadmap.md` only, and the section `board` at the end of `.reel/process.yaml`, all four made by the person; and a set of an agent's edits of a specification, shown to the person word for word
   before their press, which changes `spec.md` and `roadmap.md` of one specification only and keeps every task id, check mark and item a roadmap set holds.
   Before it merges any, what the person saw has to be what the default branch holds: for a roadmap, the items chosen,
-  each as it was shown, while the rest of the file may have changed; for a specification, each file whole. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
+  each as it was shown, while the rest of the file may have changed; for a specification, each file whole, and so for the process file. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
   `TestATeamChangeKeepsToTheLevel`, `TestDecisionsKeepToTheLevel`, `TestWhatMovedIsNotMerged`, `TestARoadmapCommitHoldsOneRoadmap`,
   `TestOnlyTheItemThatWasShownIsFiled`, `TestAMovedItemIsNotMerged`, `TestARoadmapKeepsToTheRulesAndTheLevel`, `TestARoadmapIsSentPastTheWorkingFolder`,
   `TestASpecCommitHoldsOneSpecification`, `TestAnEditOfASpecificationKeepsFormatAndProgress`, `TestASpecSetIsMergedOnlyAsItWasSeen`, `TestASpecSetKeepsToItsGuards`,
-  `TestAHeldItemIsNotRewritten`, `TestASpecEditIsSentPastTheWorkingFolder` and `TestJigReadsASentSpecEdit`.
+  `TestAHeldItemIsNotRewritten`, `TestASpecEditIsSentPastTheWorkingFolder`, `TestJigReadsASentSpecEdit`, `TestACommitOfTheBoardHoldsTheProcessFileAlone`,
+  `TestOnlyTheProcessFileThatWasSeenIsSentAndMerged`, `TestABoardKeepsToTheRulesAndTheLevel` and `TestASectionIsNotAddedWhereItWouldChangeTheRest`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does,
-  adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press)
+  adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press,
+  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
 - A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)

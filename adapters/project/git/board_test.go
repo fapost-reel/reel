@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,5 +158,133 @@ func TestAFaultOfTheBoardStopsNoRun(t *testing.T) {
 	}
 	if _, _, err := (Source{}).Board(ctx, broken.root, commit); err == nil {
 		t.Error("the board of a file that cannot be read is given")
+	}
+}
+
+// drawn is a board as a setup draws it, with names that YAML would read as something else without quotes.
+func drawn() external.DeclaredBoard {
+	const field = `Стан "x": y # z`
+	return external.DeclaredBoard{
+		HTTP: &external.BoardHTTP{Address: "https://team.youtrack.cloud", Auth: external.BoardAuth{Header: "Authorization", Prefix: "Bearer "},
+			Who: external.Whose{Call: external.Call{Get: "/api/users/me?fields=login"}, Name: "login"}},
+		Columns: []string{"В роботі", "yes", "0123", "a: b # c", "- x", "*y", "~", "O'Neil \"&\"", "2026-12-29", strings.Repeat("long name ", 9) + "end", "✅ Done"},
+		Policy:  external.Forward,
+		Moves:   external.BoardMoves{Started: "yes", Merged: "0123", Stages: map[string]external.StageMoves{"qa": {Waiting: "~"}}},
+		Read:    external.Reading{Call: external.Call{Get: "/api/issues/{issue}?fields=customFields(name,value(name))"}, Column: "customFields[name=" + field + "].value.name"},
+		Move: external.Call{Post: "/api/issues/{issue}", Body: map[string]any{"customFields": []any{
+			map[string]any{"$type": "StateIssueCustomField", "name": field, "value": map[string]any{"name": "{column}"}}}}},
+	}
+}
+
+// AC-02: a section that Reel wrote is read back from the commit as the same board, with the same digest, and what the
+// file said before stands there still, to the byte.
+func TestASectionIsReadBackAsItWasWritten(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, before := range map[string]string{
+		"a file":               stageOutside,
+		"a comment at its end": stageOutside + "# ours, keep",
+		"no end of its line":   strings.TrimSuffix(stageOutside, "\n"),
+		"lines of Windows":     strings.ReplaceAll(stageOutside, "\n", "\r\n"),
+		"empty lines":          stageOutside + "\n\n",
+	} {
+		r, commit := newRepo(t, map[string]string{".reel/process.yaml": before})
+		file, err := Source{}.BoardFile(ctx, r.root, commit)
+		if err != nil || !file.Had || string(file.Content) != before || !slices.Equal(file.Outside, []string{"qa"}) {
+			t.Fatalf("%s: %+v %v", name, file, err)
+		}
+		want, err := external.BuildBoard(drawn(), file.Outside)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, setup, err := Source{}.WithBoard(file, drawn())
+		if err != nil || setup.Digest != want.Digest || !strings.HasPrefix(string(after), before) {
+			t.Fatalf("%s: %v\n%s", name, err, after)
+		}
+		if strings.Contains(before, "\r\n") != strings.Contains(string(after), "\r\n") || strings.Contains(before, "\r\n") && strings.Count(string(after), "\n") != strings.Count(string(after), "\r\n") {
+			t.Errorf("%s: the ends of the lines are mixed: %q", name, after)
+		}
+		was, err := Source{}.Process(ctx, r.root, commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent, commit := newRepo(t, map[string]string{".reel/process.yaml": string(after)})
+		got, found, err := Source{}.Board(ctx, sent.root, commit)
+		if err != nil || !found || got.Digest != want.Digest || !slices.Equal(got.Columns, drawn().Columns) {
+			t.Errorf("%s: %+v %v %v", name, got, found, err)
+		}
+		is, err := Source{}.Process(ctx, sent.root, commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for class, route := range was.Routes {
+			if is.Routes[class].Version != route.Version {
+				t.Errorf("%s: the route %s changed", name, class)
+			}
+		}
+	}
+
+	bare, commit := newRepo(t, map[string]string{"a": "a\n"})
+	file, err := Source{}.BoardFile(ctx, bare.root, commit)
+	if err != nil || file.Had || file.Outside != nil {
+		t.Fatalf("%+v %v", file, err)
+	}
+	board := drawn()
+	board.Moves.Stages = nil
+	after, _, err := Source{}.WithBoard(file, board)
+	if err != nil || !strings.HasPrefix(string(after), "schema: 1\n") {
+		t.Fatalf("%v\n%s", err, after)
+	}
+	sent, commit := newRepo(t, map[string]string{".reel/process.yaml": string(after)})
+	if _, found, err := (Source{}).Board(ctx, sent.root, commit); err != nil || !found {
+		t.Errorf("a new file: %v %v", found, err)
+	}
+	if _, err := (Source{}).Process(ctx, sent.root, commit); err != nil {
+		t.Errorf("a run is stopped: %v", err)
+	}
+}
+
+// Where a section at the end would not be read back, or would change what the rest says, nothing is given but the
+// section itself, for a person to put in.
+func TestASectionIsNotAddedWhereItWouldChangeTheRest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	board := drawn()
+	board.Moves.Stages = nil
+	for name, before := range map[string]string{
+		"a file in braces":          "{schema: 1}\n",
+		"the end of a document":     "schema: 1\n...\n",
+		"a file that is moved in":   "  schema: 1\n",
+		"a text that keeps its end": "schema: 1\nstages:\n  qa:\n    output: |+\n      notes\n",
+	} {
+		r, commit := newRepo(t, map[string]string{".reel/process.yaml": before})
+		file, err := Source{}.BoardFile(ctx, r.root, commit)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		after, _, err := Source{}.WithBoard(file, board)
+		var by *external.UnwrittenError
+		if !errors.As(err, &by) || after != nil {
+			t.Fatalf("%s: %v\n%s", name, err, after)
+		}
+		if read, found, err := decodeBoard([]byte("schema: 1\n" + by.Section)); err != nil || !found || !slices.Equal(read.Columns, board.Columns) {
+			t.Errorf("%s: the section to put in: %v %v\n%s", name, found, err, by.Section)
+		}
+	}
+	r, commit := newRepo(t, map[string]string{".reel/process.yaml": stageOutside + boardSection})
+	file, err := Source{}.BoardFile(ctx, r.root, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := (Source{}).WithBoard(file, board); !errors.Is(err, external.ErrBoard) || !strings.Contains(err.Error(), "already") {
+		t.Errorf("a second board: %v", err)
+	}
+	broken, commit := newRepo(t, map[string]string{".reel/process.yaml": "schema: 1\nstags: {}\n"})
+	if _, err := (Source{}).BoardFile(ctx, broken.root, commit); !errors.Is(err, process.ErrInvalid) {
+		t.Errorf("a file that stops the runs: %v", err)
+	}
+	board.Policy = "sometimes"
+	if _, _, err := (Source{}).WithBoard(external.BoardFile{}, board); !errors.Is(err, external.ErrBoard) || !strings.Contains(err.Error(), "policy") {
+		t.Errorf("a board that cannot be used: %v", err)
 	}
 }

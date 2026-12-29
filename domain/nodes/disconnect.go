@@ -73,7 +73,7 @@ func (e *Engine) idle(tx Tx, project string) error {
 	if len(scripts) > 0 {
 		return fmt.Errorf("%w: %s", ErrRefused, underWay[WorkScript])
 	}
-	for _, kind := range []ChangeKind{TeamSettings, KnowledgeDecisions, RoadmapEdits, SpecEdits} {
+	for _, kind := range ChangeKinds() {
 		sent, err := tx.FileChanges(project, kind)
 		if err != nil {
 			return err
@@ -128,6 +128,7 @@ var underWay = map[WorkKind]string{
 	WorkConnect: "its folder is being connected: let that end first",
 	WorkBoard:   "its team's board is being read: let that end first",
 	WorkMessage: "a message to its team is being sent: let that end first",
+	WorkPlace:   "a project is being created in the tracker: let it end first",
 }
 
 // connectedRuns are the runs without those of a disconnected project, whose files Reel leaves alone.

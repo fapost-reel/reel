@@ -100,6 +100,11 @@ export const policies: Record<string, string> = {
     free: 'Cards go forward and back by themselves, back only where Reel put them.',
 }
 
+/** What a yes to a board means for others. */
+export const teamSees = (http: boolean) =>
+    `The whole team sees the cards move, ${http ? 'in your name' : 'in the name of the login this program uses'}. Reel does not see the tasks of the same issue in ` +
+    'other clones, so a card may be moved on while a colleague still works on that issue. If this text changes, Reel asks again.'
+
 const events: Record<string, string> = { started: 'A run starts', merged: 'The work is merged' }
 export function when(move: BoardMove, request: string): string {
     if (move.event === 'opened') return `The ${request} is opened`

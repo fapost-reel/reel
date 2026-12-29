@@ -38,7 +38,7 @@ type own struct {
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
 	var p nodes.Project
-	var changes []nodes.FileChange
+	var changes, boards []nodes.FileChange
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
@@ -46,7 +46,10 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if p, err = tx.Project(f.Project.ID); err != nil {
 			return err
 		}
-		changes, err = tx.FileChanges(p.ID, nodes.TeamSettings)
+		if changes, err = tx.FileChanges(p.ID, nodes.TeamSettings); err != nil {
+			return err
+		}
+		boards, err = tx.FileChanges(p.ID, nodes.BoardText)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
@@ -56,7 +59,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	props["own"] = own{Jig: noJig == nil, Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
 	// Read from the database alone, so that a live refresh can ask for it.
-	props["teamChange"] = shown(changes)
+	props["teamChange"], props["boardChange"] = shown(changes), shown(boards)
 	// Lazy, so that a live refresh of the frame asks git nothing.
 	props["team"] = inertia.Lazy(func(ctx context.Context) (team, error) { return h.team(ctx, p), nil })
 	return inertia.Render("Settings", props)

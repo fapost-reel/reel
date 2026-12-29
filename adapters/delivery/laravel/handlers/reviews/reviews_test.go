@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 type item struct {
@@ -55,6 +56,10 @@ type shown struct {
 			Ask                              *struct{ Why string }
 		}
 		Over int
+		Sent *struct {
+			URL    string
+			Number int
+		}
 	}
 }
 
@@ -306,6 +311,41 @@ func TestEveryCardStandsInItsColumnOrIsCounted(t *testing.T) {
 	w.Must(os.Rename(w.Project.Path, w.Project.Path+"-moved"))
 	if got := show(w.Env, w.Project.ID).Board; !strings.Contains(got.Error, "is not there") || len(got.Cards) != 0 || got.Over != 0 {
 		t.Errorf("without the folder: %+v", got)
+	}
+}
+
+// A board that was allowed with its sending is on no branch yet, and the page says where it is until it is there.
+func TestTheSectionOnItsWayIsNamed(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	if got := show(e, e.Project.ID).Board; got.Sent != nil {
+		t.Fatalf("nothing was sent: %+v", got.Sent)
+	}
+	change := nodes.FileChange{
+		ID: "one", Kind: nodes.BoardText, Project: e.Project.ID, Branch: "task/board-1", Base: "abc", BaseBranch: "main", Level: reach.Merge,
+		Keys: []string{"https://team.youtrack.cloud", "Open", "Done"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.ChangeSending,
+	}
+	e.Must(e.Engine.RecordFileChange(e.Ctx, change, nodes.Anew{}))
+	if got := show(e, e.Project.ID).Board; got.Sent != nil {
+		t.Fatalf("no board is allowed: %+v", got.Sent)
+	}
+	e.Must(e.Engine.AllowBoard(e.Ctx, e.Project.ID, external.Setup{Digest: "d1", Columns: []string{"Open", "Done"}, Moves: external.BoardMoves{Merged: "Done"}}))
+	if got := show(e, e.Project.ID).Board; got.Sent == nil || got.Sent.URL != "" || got.Sent.Number != 0 {
+		t.Fatalf("before its pull request: %+v", got.Sent)
+	}
+	change.State, change.PullURL, change.PullNumber = nodes.ChangeOpened, "https://github.com/o/r/pull/7", 7
+	e.Must(e.Engine.MoveFileChange(e.Ctx, change))
+	if got := show(e, e.Project.ID).Board; got.Sent == nil || got.Sent.URL != change.PullURL || got.Sent.Number != 7 {
+		t.Errorf("left open for a person: %+v", got.Sent)
+	}
+	second := change
+	second.ID, second.State, second.PullURL, second.PullNumber = "two", nodes.ChangeSending, "", 0
+	e.Must(e.Engine.RecordFileChange(e.Ctx, second, nodes.Anew{}))
+	second.State, second.Reason = nodes.ChangeFailed, "the push was refused"
+	e.Must(e.Engine.MoveFileChange(e.Ctx, second))
+	if got := show(e, e.Project.ID).Board; got.Sent != nil {
+		t.Errorf("it comes to no branch any more: %+v", got.Sent)
 	}
 }
 

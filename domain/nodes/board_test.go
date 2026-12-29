@@ -193,6 +193,26 @@ func TestOnlyWhatHappenedAfterTheYesMovesACard(t *testing.T) {
 	b.rests("after it", "FP-2", "In Progress", "Done")
 }
 
+// A yes that is given with the sending of a text begins the count anew, whatever yes stood before it and though the text
+// is the same: the runs until then had no board.
+func TestAYesWithTheSendingBeginsTheCountAnew(t *testing.T) {
+	b := newBoard(t, external.Free)
+	b.allow()
+	r := b.begin("FP-1-a")
+	b.must(b.engine.AllowBoardAnew(b.ctx, b.project, b.setup))
+	b.rests("begun under the first yes", "FP-1", "Open", "Open")
+	b.follow(r.ID)
+	b.rests("opened after the second", "FP-1", "Open", "In Review")
+	b.setup = team(t, external.Ask)
+	b.must(b.engine.AllowBoardAnew(b.ctx, b.project, b.setup))
+	b.begin("FP-2-a")
+	b.rests("the new text", "FP-2", "Open", "In Progress")
+	b.setup = team(t, external.Free)
+	if _, err := b.engine.CardRead(b.ctx, b.look("FP-2", "Open")); !refused(err) {
+		t.Errorf("the text of the earlier yes: %v", err)
+	}
+}
+
 // The stage the team tests in is not overtaken by the merge, whichever comes first.
 func TestAMergeDoesNotOvertakeANamedStage(t *testing.T) {
 	b := newBoard(t, external.Free)

@@ -56,6 +56,7 @@ function said(w: UnderWay): [string, string] {
         case 'issue': return ['The issue ' + w.what + ' is being read', '']
         case 'connect': return ['The folder ' + w.what + ' is being connected', '']
         case 'message': return ['A message about ', ' is being sent to its team']
+        case 'place': return ['The project ' + w.what + ' is being made in the tracker', '']
         case 'board': return ['The cards of the board are being looked at', '']
     }
 }

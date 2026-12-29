@@ -24,6 +24,22 @@ export function levelMeans(level: Level): string {
     }
 }
 
+/** How far a change of the project's files goes that a person was shown whole. */
+export function sends(level: Level, { service, request }: ForgeWords): string {
+    switch (level) {
+        case 'commit':
+            return 'Reel keeps the commit in a branch of your repository and sends nothing. You merge it yourself.'
+        case 'branch':
+            return `Reel pushes a branch to ${service} and opens no ${request}.`
+        case 'pull_request':
+            return `Reel opens a ${request} and leaves it for you to merge.`
+        case 'merge':
+            return `Reel opens a ${request} and merges it once its checks pass, also where the repository has none: you see the whole change here.`
+        default:
+            return 'Reel takes it as far as the level of the project says.'
+    }
+}
+
 /** What Reel says of the checks that it did not run itself, "" when it ran them all. */
 export function lack(own?: OwnChecks | null): string {
     if (!own) return ''

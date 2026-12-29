@@ -46,6 +46,16 @@ func refusedBoard(why string) error { return fmt.Errorf("%w: %s", ErrRefused, wh
 // AllowBoard records that the person lets Reel move cards as this board says. After the first yes only what
 // happens later moves one; a yes to a changed text leaves that beginning as it is.
 func (e *Engine) AllowBoard(ctx context.Context, project string, board external.Setup) error {
+	return e.allowBoard(ctx, project, board, false)
+}
+
+// AllowBoardAnew is the yes to a text that was sent and is not on the default branch yet. An earlier yes ends with it,
+// and only what happens later moves a card.
+func (e *Engine) AllowBoardAnew(ctx context.Context, project string, board external.Setup) error {
+	return e.allowBoard(ctx, project, board, true)
+}
+
+func (e *Engine) allowBoard(ctx context.Context, project string, board external.Setup, anew bool) error {
 	if board.Digest == "" {
 		return refusedBoard("there is nothing to allow")
 	}
@@ -55,13 +65,13 @@ func (e *Engine) AllowBoard(ctx context.Context, project string, board external.
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
 		p, err := c.Project(project)
-		if err != nil || p.BoardDigest == board.Digest {
+		if err != nil || p.BoardDigest == board.Digest && !anew {
 			return err
 		}
 		if err := c.event(journal.Scope{Project: project}, BoardAllowed, board.Digest); err != nil {
 			return err
 		}
-		if p.BoardDigest == "" {
+		if p.BoardDigest == "" || anew {
 			if p.BoardSince, err = c.LastEvent(); err != nil {
 				return err
 			}

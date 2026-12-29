@@ -39,9 +39,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
   memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a message to the team, a merge, an update of a branch, the
-  sending of a change, the connecting of a folder). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
+  sending of a change, the connecting of a folder, a project being made in a tracker). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
-  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, messages to the team, connecting a folder and whatever would set a waiting manual run
+  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, messages to the team, connecting a folder, making a project in a tracker and whatever would set a waiting manual run
   going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
@@ -163,7 +163,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` and the profiles name is
   always taken from the project's folder, the only one that has it (adr-20261224-a-runs-tree-takes-what-the-profiles-name).
   What the profiles name and the tree did not get is written after the start as `run.left_out`; when that fails, the daemon's log has it.
-- A change of the team's file, a set of decisions on knowledge and a set of roadmap edits are no runs. Each is recorded with its commit and branch before the first outside step, and each
+- A change of the team's file, a set of decisions on knowledge, a set of roadmap edits and the section `board` a person set up are no runs. Each is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`), and right before the merge the default branch is read anew: when it no longer holds what the
   person saw, the pull request stays open (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does).
@@ -221,7 +221,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   is a move cut off: a reading at its goal, where the newest event wants the card, or, after a move forward, further on settles it, any other asks, also when no event leads the
   card any more. An error of the call itself says nothing of where the card is.
 - The yes is looked at again after the default branch was fetched, right before the server starts, before each card, and once more before each move.
-- A token of a tracker is saved for the text that was shown and allowed, once the tracker said whose it is. Its address is written before the Keychain gets it, with no
+- A token of a tracker is saved for the text that was shown and allowed, or for the address the person typed in the setup of a board, once the tracker said whose it is. Its address is written before the Keychain gets it, with no
   name, and the name after: a Reel that ends in between leaves no token that nobody sees, and none under the name of another. A new token clears the waits of all boards.
 - A press of "Move" is an order that stands until a reading finds the card there; it falls when the card is no longer where the page showed it. "Leave" makes the
   present column the record.
@@ -382,7 +382,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - A listing of a tree that a crash of the daemon cut off leaves its state directory until the next look at that run.
 
-- The merges of the team's file, of decisions on knowledge and of roadmap edits are no runs and start no script.
+- The merges of the team's file, of decisions on knowledge, of roadmap edits and of the section `board` are no runs and start no script.
 - A merge by a person of a branch that was rebased or force-pushed is unknown, and starts nothing. A pull request at the level Pull request that was
   closed is not watched any more, also when it is reopened. The commits of GitLab's merge request and the time of its merge were read in its documents in part, never on
   a GitLab.
@@ -425,7 +425,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Nothing on GitLab was tried against a real one. What holds a merge there and what does not is in
   adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit.
 - "Do not merge" or a lower level that comes while Reel reads the forge for the last time before a merge, up to two minutes on GitLab, comes too late.
-  So does a change of the default branch under a change of the team's file, of decisions on knowledge or of roadmap edits.
+  So does a change of the default branch under a change of the team's file, of decisions on knowledge, of roadmap edits or of the section `board`.
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,

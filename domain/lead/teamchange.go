@@ -20,8 +20,8 @@ import (
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// Publisher takes a change of the team's file, a set of decisions on knowledge or of roadmap edits, or
-// an edit of a specification, out of the daemon:
+// Publisher takes a change of the team's file, a set of decisions on knowledge or of roadmap edits, an
+// edit of a specification or the section of the board out of the daemon:
 // into a branch of the person's repository or to the forge. A commit of it holds what nodes.Commit
 // allows, and it never writes a working file.
 type Publisher interface {
@@ -377,6 +377,9 @@ func (l *Leader) commitOf(ctx context.Context, root string, c nodes.FileChange) 
 		return roadmapCommit(c), nil
 	case nodes.SpecEdits:
 		return specCommit(c), nil
+	case nodes.BoardText:
+		file, err := l.BoardSource.BoardFile(ctx, root, c.Base)
+		return boardCommit(c, file.Content), err
 	}
 	before, _, err := l.Publisher.TeamFile(ctx, root, c.Base)
 	return teamCommit(c, before), err
@@ -391,6 +394,8 @@ func pullText(c nodes.FileChange) (title, body string) {
 		return roadmapText(c)
 	case nodes.SpecEdits:
 		return specText(c)
+	case nodes.BoardText:
+		return boardText(c)
 	}
 	return teamTitle(c), teamBody(c)
 }
@@ -430,7 +435,7 @@ func (l *Leader) publishing(ctx context.Context) {
 
 func (l *Leader) changes(ctx context.Context, state nodes.ChangeState) (out []nodes.FileChange, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		for _, kind := range []nodes.ChangeKind{nodes.TeamSettings, nodes.KnowledgeDecisions, nodes.RoadmapEdits, nodes.SpecEdits} {
+		for _, kind := range nodes.ChangeKinds() {
 			all, err := tx.FileChanges("", kind)
 			if err != nil {
 				return err
@@ -593,6 +598,8 @@ func whatChanges(c nodes.FileChange) string {
 		return "edits of a roadmap"
 	case nodes.SpecEdits:
 		return "edits of a specification"
+	case nodes.BoardText:
+		return "the section of the board"
 	}
 	return "the team's settings"
 }
@@ -691,6 +698,8 @@ func (l *Leader) unseen(ctx context.Context, p nodes.Project, c nodes.FileChange
 		return l.unseenRoadmap(ctx, p, c, tip)
 	case nodes.SpecEdits:
 		return l.unseenSpec(ctx, p, c, tip)
+	case nodes.BoardText:
+		return l.unseenBoard(ctx, p, c, tip)
 	}
 	changed := settings.TeamFile + " has changed on the default branch since you saw it, so it was not merged"
 	old, had, err := l.Publisher.TeamFile(ctx, p.Path, c.Base)

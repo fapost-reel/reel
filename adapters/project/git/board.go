@@ -1,8 +1,11 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v4"
@@ -27,14 +30,90 @@ func (s Source) Board(ctx context.Context, root, commit string) (external.Setup,
 	if err != nil || !found {
 		return none, false, err
 	}
-	var outside []string
+	setup, err := external.BuildBoard(declared, outside(file))
+	return setup, err == nil, err
+}
+
+func outside(file process.File) (names []string) {
 	for name, stage := range file.Stages {
 		if stage.Signal != nil {
-			outside = append(outside, name)
+			names = append(names, name)
 		}
 	}
-	setup, err := external.BuildBoard(declared, outside)
-	return setup, err == nil, err
+	slices.Sort(names)
+	return names
+}
+
+// BoardFile is the process file at a commit, for WithBoard. One that stops the runs is process.ErrInvalid.
+func (s Source) BoardFile(ctx context.Context, root, commit string) (external.BoardFile, error) {
+	var none external.BoardFile
+	content, found, err := s.committed(ctx, root, commit, process.ProjectPath, process.ErrInvalid)
+	if err != nil || !found {
+		return none, err
+	}
+	file, err := decode(process.ProjectPath, content)
+	if err != nil {
+		return none, err
+	}
+	return external.BoardFile{Content: content, Had: true, Outside: outside(file)}, nil
+}
+
+// WithBoard is the file with the section at its end, and the board as it is read back from there. What the file said
+// before is kept to the byte and in its meaning, or the error is an external.UnwrittenError.
+func (Source) WithBoard(file external.BoardFile, board external.DeclaredBoard) (after []byte, setup external.Setup, err error) {
+	defer func() {
+		if fault := recover(); fault != nil {
+			after, setup, err = nil, external.Setup{}, fmt.Errorf("%w: the section cannot be written: %v", external.ErrBoard, fault)
+		}
+	}()
+	want, err := external.BuildBoard(board, file.Outside)
+	if err != nil {
+		return nil, external.Setup{}, err
+	}
+	before := file.Content
+	if !file.Had {
+		before = []byte("schema: 1\n")
+	}
+	var was, is map[string]any
+	if err := yaml.Load(before, &was); err != nil {
+		return nil, external.Setup{}, fmt.Errorf("%w: %s: %w", process.ErrInvalid, process.ProjectPath, err)
+	}
+	if _, has := was["board"]; has {
+		return nil, external.Setup{}, fmt.Errorf("%w: %s describes a board already", external.ErrBoard, process.ProjectPath)
+	}
+	section, err := yaml.Dump(map[string]external.DeclaredBoard{"board": board})
+	if err != nil {
+		return nil, external.Setup{}, fmt.Errorf("%w: the section cannot be written: %w", external.ErrBoard, err)
+	}
+	unwritten := &external.UnwrittenError{Section: string(section)}
+	gap := "\n"
+	if !bytes.HasSuffix(before, []byte("\n")) {
+		gap = "\n\n"
+	}
+	added := gap + string(section)
+	if bytes.Contains(before, []byte("\r\n")) {
+		added = strings.ReplaceAll(added, "\n", "\r\n")
+	}
+	after = append(slices.Clone(before), added...)
+	// Read as the default branch will be.
+	if _, err := decode(process.ProjectPath, after); err != nil {
+		return nil, external.Setup{}, unwritten
+	}
+	read, found, err := decodeBoard(after)
+	if err != nil || !found {
+		return nil, external.Setup{}, unwritten
+	}
+	if setup, err = external.BuildBoard(read, file.Outside); err != nil || setup.Digest != want.Digest {
+		return nil, external.Setup{}, unwritten
+	}
+	if err := yaml.Load(after, &is); err != nil {
+		return nil, external.Setup{}, unwritten
+	}
+	delete(is, "board")
+	if !reflect.DeepEqual(was, is) {
+		return nil, external.Setup{}, unwritten
+	}
+	return after, setup, nil
 }
 
 func decodeBoard(content []byte) (external.DeclaredBoard, bool, error) {

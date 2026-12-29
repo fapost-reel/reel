@@ -179,6 +179,8 @@ export interface Reviews {
         cards: BoardCard[]
         /** The cards nothing leads further, which are left out. */
         over: number
+        /** The section that was sent last, while it may still come to the default branch. */
+        sent?: { url: string; number: number } | null
     }
 }
 

@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,7 +165,7 @@ func TestNothingIsWrittenOfADisconnectedProject(t *testing.T) {
 func TestEveryKindOfWorkInTheWayIsNamed(t *testing.T) {
 	for _, kind := range []nodes.WorkKind{
 		nodes.WorkRun, nodes.WorkScript, nodes.WorkDialog, nodes.WorkIssue, nodes.WorkMerge, nodes.WorkUpdate, nodes.WorkSend, nodes.WorkConnect,
-		nodes.WorkBoard, nodes.WorkMessage,
+		nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace,
 	} {
 		h := newHarness(t, nodes.Off)
 		leave, err := h.engine.Enter(nodes.Work{Kind: kind, Project: h.project})
@@ -174,5 +175,22 @@ func TestEveryKindOfWorkInTheWayIsNamed(t *testing.T) {
 			t.Errorf("%s: %v", kind, err)
 		}
 		leave()
+	}
+}
+
+// Every kind of change holds the project until it has ended: nobody would see how it did.
+func TestAChangeOfEveryKindHoldsTheProject(t *testing.T) {
+	kinds := nodes.ChangeKinds()
+	if !slices.Contains(kinds, nodes.BoardText) || len(kinds) != 5 {
+		t.Errorf("%v", kinds)
+	}
+	for _, kind := range kinds {
+		h := newHarness(t, nodes.Off)
+		h.must(h.engine.RecordFileChange(h.ctx, nodes.FileChange{ID: "c1", Project: h.project, Kind: kind, State: nodes.ChangeSending}, nodes.Anew{}))
+		if err := h.engine.DisconnectProject(h.ctx, h.project); !refused(err) || !strings.Contains(err.Error(), "a change of the project's files is on its way") {
+			t.Errorf("%s: %v", kind, err)
+		}
+		h.endSet("c1", nodes.ChangeOpened)
+		h.must(h.engine.DisconnectProject(h.ctx, h.project))
 	}
 }

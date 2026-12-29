@@ -144,6 +144,8 @@ type Leader struct {
 	Board       external.Board
 	Tracker     external.Tracker
 	BoardSource BoardSource
+	// BoardSetup helps a person describe a board on the page; with nil none is set up.
+	BoardSetup external.Connector
 	// Channel speaks to the channel of a team with a token Keys holds, and ChannelSource reads what a project says of
 	// it. With one of them or Bases nil, nobody is asked about a message to a team.
 	Channel       external.Channel
@@ -190,6 +192,8 @@ type Leader struct {
 	// newTracker says the same of the token of a tracker, and trackerTokens holds one change of such tokens at a time.
 	newTracker    atomic.Bool
 	trackerTokens sync.Mutex
+	// places holds the others back while a place of a tracker is made or looked for.
+	places sync.Mutex
 
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.

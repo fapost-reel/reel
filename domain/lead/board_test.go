@@ -164,8 +164,10 @@ func cmpErr(errs ...error) error {
 	return nil
 }
 
-// described is what the default branch says of the board, by commit, or of a project at a path of its own.
+// described is what the default branch says of the board, by commit, or of a project at a path of its own. It writes no
+// section.
 type described struct {
+	lead.BoardSource
 	mu    sync.Mutex
 	at    map[string]external.Setup
 	of    map[string]external.Setup

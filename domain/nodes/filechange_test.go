@@ -232,3 +232,53 @@ func TestOnlyASpecSetOfTheSameSpecificationHoldsBack(t *testing.T) {
 	}
 	h.must(record("three", "other", before))
 }
+
+// A commit of the board's section holds the process file and nothing beside it.
+func TestACommitOfTheBoardHoldsTheProcessFileAlone(t *testing.T) {
+	file := func(path string, had bool) nodes.FileEdit { return nodes.FileEdit{Path: path, Had: had} }
+	for _, had := range []bool{true, false} {
+		if err := (nodes.Commit{Files: []nodes.FileEdit{file(".reel/process.yaml", had)}}).Allowed(); err != nil {
+			t.Errorf("there already %v: %v", had, err)
+		}
+	}
+	for name, files := range map[string][]nodes.FileEdit{
+		"beside the team's file": {file(".reel/process.yaml", true), file(".ai/config.yaml", true)},
+		"twice":                  {file(".reel/process.yaml", true), file(".reel/process.yaml", true)},
+		"the tracker's file":     {file(".reel/tracker.md", true)},
+		"a script":               {file(".reel/process.yaml.sh", true)},
+		"a way out":              {file(".reel/../process.yaml", true)},
+	} {
+		if err := (nodes.Commit{Files: files}).Allowed(); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A second section waits for the first, and one that was merged long ago holds nothing back.
+func TestASecondBoardWaitsForTheFirst(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	record := func(id string, since time.Time) error {
+		return h.engine.RecordFileChange(h.ctx, nodes.FileChange{ID: id, Project: h.project, Kind: nodes.BoardText, State: nodes.ChangeSending, Text: "schema: 1\n"}, nodes.Anew{Since: since})
+	}
+	before := h.engine.Now().Add(-time.Hour)
+	h.must(record("one", before))
+	if err := record("two", before); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "the board") {
+		t.Errorf("under way: %v", err)
+	}
+	h.endSet("one", nodes.ChangeMerged)
+	if err := record("two", before); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("merged since it began: %v", err)
+	}
+	h.must(record("three", h.engine.Now().Add(time.Second)))
+	said := false
+	for _, e := range h.events() {
+		// "board." are the events of the yes: one of a change there would be taken for it.
+		said = said || e.Type == "boardtext.sending"
+		if strings.HasPrefix(e.Type, "board.") {
+			t.Errorf("an event %s", e.Type)
+		}
+	}
+	if !said {
+		t.Error("the change has no event of its own")
+	}
+}

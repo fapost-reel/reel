@@ -26,6 +26,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/board/httpapi"
+	"github.com/fapost-reel/reel/adapters/board/youtrack"
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
@@ -464,7 +466,8 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 	var carried *machine
 	machines(t, p.next, func(string) *machine {
 		carried = &machine{sandbox: openSandbox{}, trees: plainTrees{t}, runtimes: map[string]executors.Runtime{}, forge: &fakeForge{address: repo.bare},
-			desktop: seen, telegram: seen, channel: recordedTeam{seen}, tracker: recordedTracker{recorded: seen}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
+			desktop: seen, telegram: seen, channel: recordedTeam{seen}, tracker: recordedTracker{recorded: seen},
+			boardSetup: &youtrack.Connector{HTTP: &httpapi.Board{Keys: seen}}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
 		return carried
 	})
 	stable := p.startStable()
@@ -493,12 +496,21 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 		t.Errorf("a yes to a board over HTTP: %v", refused)
 	}
 	for path, body := range map[string]map[string]string{
-		at + "/settings/board/token": {"digest": shown.Digest, "password": "aB3xyz-0123456789"},
-		"/machine/trackers/remove":   {"address": "https://example.com"},
+		at + "/settings/board/token":       {"digest": shown.Digest, "password": "aB3xyz-0123456789"},
+		"/machine/trackers/remove":         {"address": "https://example.com"},
+		at + "/settings/board/setup/token": {"address": "https://example.com", "password": "aB3xyz-0123456789"},
 	} {
 		if _, refused := n.submit(at+"/settings", path, body); !strings.Contains(refused["tracker_token"], "stay with the stable Reel") {
 			t.Errorf("%s: %v", path, refused)
 		}
+	}
+	for _, path := range []string{"/create", "/settle", "/try", "/preview"} {
+		if said := jsonOf(t, n, at+"/settings/board/setup"+path); !strings.Contains(said, "stay with the stable Reel") {
+			t.Errorf("a setup of a board, %s: %s", path, said)
+		}
+	}
+	if _, refused := n.submit(at+"/settings", at+"/settings/board/setup", map[string]string{"address": "https://example.com"}); !strings.Contains(refused["board"], "stay with the stable Reel") {
+		t.Errorf("a section that is sent: %v", refused)
 	}
 	page := n.get(at + "/machine")
 	var notes struct{ Reason string }
@@ -507,7 +519,7 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 		t.Errorf("why messages are off: %q", notes.Reason)
 	}
 	// What the leader and whoever else sends was given.
-	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil || carried.channel != nil || carried.tracker != nil {
+	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil || carried.channel != nil || carried.tracker != nil || carried.boardSetup != nil {
 		t.Error("next keeps a way to send or to write the token")
 	}
 	for _, name := range []secrets.Name{secrets.TelegramBot, secrets.Slack, secrets.Tracker("https://example.com")} {

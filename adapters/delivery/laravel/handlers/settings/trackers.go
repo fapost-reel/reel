@@ -141,12 +141,19 @@ func (h *Handler) SaveTracker(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	return h.keep(form.Password, func(value []byte) error {
+		return h.Boards.SaveTracker(r, r.PathValue("project"), form.Digest, value)
+	})
+}
+
+// keep hands over a token as it was typed, for as long as it is saved.
+func (h *Handler) keep(typed string, save func(value []byte) error) *web.Response {
 	if h.Boards == nil {
 		return web.Invalid("tracker_token", h.noBoards())
 	}
-	value := []byte(strings.TrimSpace(form.Password))
+	value := []byte(strings.TrimSpace(typed))
 	defer clear(value)
-	return ofTracker(h.Boards.SaveTracker(r, r.PathValue("project"), form.Digest, value))
+	return ofTracker(save(value))
 }
 
 // RemoveTracker takes the token for an address out.

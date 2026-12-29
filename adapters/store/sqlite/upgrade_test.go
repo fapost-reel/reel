@@ -690,3 +690,87 @@ func TestRecordsFromBeforeTheTokensOfTrackersAreRead(t *testing.T) {
 		t.Error("an older build opened the records", err)
 	}
 }
+
+// Records from before a board was set up on the page keep their changes, their guards and the yes that stands. A build
+// from before knows no change of the board and refuses the records: it would send one as a change of the team's file.
+func TestRecordsFromBeforeTheSetupOfABoardAreRead(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name >= "0032" })
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: before}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	const columns = "id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions, edits"
+	row := func(id, state, kind string) string {
+		return "('" + id + "', 'p', 'b', 'c', 'main', 'merge', '{\"schema\":1,\"items\":[]}', 0, 'x', 'd', '2026-12-23T10:00:00Z', '" + state + "', '', '', 0, '', '', '2026-12-23T10:00:00Z', '" + kind + "', '', '', '')"
+	}
+	for _, statement := range []string{
+		"insert into projects (id, path, autopilot, suspended, failures, account, reach, board_digest, board_since, board_leads) values ('p', '/work/p', 'off', '', 0, '', 'merge', 'abc', 7, '{\"schema\":1,\"columns\":[\"Open\"]}')",
+		"insert into team_changes (" + columns + ") values " + row("z", "merged", "team") + ", " + row("a", "waiting", "spec"),
+	} {
+		if _, err := d.Pool().ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, e := engineOn(t, dir)
+	project := func() (p nodes.Project) {
+		t.Helper()
+		if err := s.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project("p"); return err }); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := project(); p.BoardDigest != "abc" || p.BoardSince != 7 || p.BoardPlace != "" || p.Conversations != "one" {
+		t.Errorf("%+v", p)
+	}
+	place := nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}
+	if err := e.AskPlace(ctx, "p", place); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := nodes.PlaceOf(project()); err != nil || got.State != nodes.PlaceAsked || got.Short != "BOOK" || got.By != "1-7" || project().BoardDigest != "abc" {
+		t.Errorf("%+v %v", got, err)
+	}
+	c := nodes.FileChange{ID: "n", Project: "p", Kind: nodes.BoardText, Level: reach.Merge, State: nodes.ChangeSending, Created: true, Text: "schema: 1\n"}
+	if err := e.RecordFileChange(ctx, c, nodes.Anew{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		for kind, id := range map[nodes.ChangeKind]string{nodes.TeamSettings: "z", nodes.SpecEdits: "a", nodes.BoardText: "n"} {
+			got, err := tx.FileChanges("p", kind)
+			if err != nil {
+				return err
+			}
+			if len(got) != 1 || got[0].ID != id || got[0].Text == "" {
+				t.Errorf("%s: %+v", kind, got)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"delete from team_changes where id = 'z'",
+		"update team_changes set reason = 'y' where id = 'z'",
+		"update team_changes set content = 'y' where id = 'n'",
+		"update team_changes set kind = 'team' where id = 'n'",
+		"insert into team_changes (" + columns + ") values " + row("m", "sending", "board"),
+		"insert into team_changes (" + columns + ") values " + row("m", "merged", "another"),
+	} {
+		if _, err := s.db.Pool().ExecContext(ctx, statement); err == nil {
+			t.Errorf("let through: %s", statement)
+		}
+	}
+	if _, err := open(ctx, dir, before, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}

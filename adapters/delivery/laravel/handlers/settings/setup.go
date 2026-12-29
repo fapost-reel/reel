@@ -1,0 +1,349 @@
+package settings
+
+import (
+	"context"
+	"errors"
+
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// A board is set up on the page in steps, each of which asks for the next one. All but the token and the last press
+// answer in JSON: a tracker may take its time, and a visit would hold the page's refreshes until then.
+
+// BoardSetup sets up a board for a project whose default branch describes none; lead.Leader does.
+type BoardSetup interface {
+	StartBoard(ctx context.Context, project string) (lead.BoardStart, error)
+	SaveSetupTracker(ctx context.Context, project, address string, value []byte) error
+	BoardPlaces(ctx context.Context, address, search string) (places []external.TrackerPlace, more bool, err error)
+	BoardFields(ctx context.Context, address, place string) ([]external.StateField, error)
+	NumbersFit(ctx context.Context, project, short string) (string, error)
+	CreatePlace(ctx context.Context, project, address string, draft external.PlaceDraft) (lead.PlaceEnd, error)
+	SettlePlace(ctx context.Context, project, short string, word lead.PlaceWord) (lead.PlaceEnd, error)
+	TryBoard(ctx context.Context, draft external.SectionDraft, issue string) (column string, err error)
+	PreviewBoard(ctx context.Context, project string, draft external.SectionDraft) (lead.BoardPreview, error)
+	SendBoard(ctx context.Context, project string, draft external.SectionDraft, digest string) (nodes.FileChange, error)
+}
+
+// setupStart is what the page begins with. Reason is why no section can be sent from here, and ByHand that the file
+// alone is why: then the steps still make a section for the person to put there.
+type setupStart struct {
+	Reason string        `json:"reason"`
+	ByHand bool          `json:"byHand"`
+	Stages []string      `json:"stages"`
+	Level  reach.Level   `json:"level"`
+	Place  *setupPlace   `json:"place"`
+	Kept   []keptTracker `json:"kept"`
+}
+
+// setupPlace is a project of the tracker that Reel made or asked for.
+type setupPlace struct {
+	State   nodes.PlaceState `json:"state"`
+	Address string           `json:"address"`
+	ID      string           `json:"id"`
+	Name    string           `json:"name"`
+	Short   string           `json:"short"`
+	Login   string           `json:"login"`
+}
+
+func shownPlace(p nodes.TrackerPlace) *setupPlace {
+	if p.State == "" {
+		return nil
+	}
+	return &setupPlace{State: p.State, Address: p.Address, ID: p.ID, Name: p.Name, Short: p.Short, Login: p.Login}
+}
+
+// setup is the answer to one step: ask fills it in. Its error goes to the page in words, that of a project Reel does
+// not know apart.
+func (h *Handler) setup(r *web.Request, out any, failed *string, ask func(project string) error) *web.Response {
+	project := r.PathValue("project")
+	if err := h.known(r, project); err != nil {
+		return frame.Fail(err)
+	}
+	if h.Boards == nil {
+		*failed = h.noBoards()
+	} else if err := ask(project); err != nil {
+		*failed = plain(err)
+	}
+	return web.JSON(out)
+}
+
+// StartBoard answers what a setup begins with.
+func (h *Handler) StartBoard(r *web.Request) *web.Response {
+	out := setupStart{Stages: []string{}, Kept: []keptTracker{}}
+	return h.setup(r, &out, &out.Reason, func(project string) error {
+		var place nodes.TrackerPlace
+		if err := h.Store.Read(r, func(tx nodes.Tx) error {
+			p, err := tx.Project(project)
+			if err == nil {
+				place, err = nodes.PlaceOf(p)
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+		out.Place = shownPlace(place)
+		start, err := h.Boards.StartBoard(r, project)
+		out.Stages, out.Level = append(out.Stages, start.Stages...), start.Level
+		if unwritten := (*external.UnwrittenError)(nil); err != nil && !errors.As(err, &unwritten) {
+			return err
+		}
+		out.ByHand = err != nil
+		kept, failed := h.trackers(r)
+		if failed != nil {
+			return failed
+		}
+		out.Kept = kept
+		return err
+	})
+}
+
+// SaveSetupTracker keeps the token for the address a person typed. Its field is named password, as that of the bot.
+func (h *Handler) SaveSetupTracker(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Address  string `json:"address"`
+		Password string `json:"password"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.keep(form.Password, func(value []byte) error {
+		return h.Boards.SaveSetupTracker(r, r.PathValue("project"), form.Address, value)
+	})
+}
+
+type listedPlace struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Short string `json:"short"`
+}
+
+// BoardPlaces answers the projects of a tracker a person may choose from.
+func (h *Handler) BoardPlaces(r *web.Request) *web.Response {
+	out := struct {
+		Places []listedPlace `json:"places"`
+		More   bool          `json:"more"`
+		Error  string        `json:"error"`
+	}{Places: []listedPlace{}}
+	query := r.URL.Query()
+	return h.setup(r, &out, &out.Error, func(string) error {
+		places, more, err := h.Boards.BoardPlaces(r, query.Get("address"), query.Get("search"))
+		for _, p := range places {
+			out.Places = append(out.Places, listedPlace{ID: p.ID, Name: p.Name, Short: p.Short})
+		}
+		out.More = more
+		return err
+	})
+}
+
+type listedField struct {
+	Name    string         `json:"name"`
+	Columns []listedColumn `json:"columns"`
+	// Unfit are the values Reel cannot name a column by.
+	Unfit []string `json:"unfit"`
+}
+
+type listedColumn struct {
+	Name     string `json:"name"`
+	Resolved bool   `json:"resolved"`
+}
+
+// BoardFields answers the state fields of a project of the tracker.
+func (h *Handler) BoardFields(r *web.Request) *web.Response {
+	out := struct {
+		Fields []listedField `json:"fields"`
+		Error  string        `json:"error"`
+	}{Fields: []listedField{}}
+	query := r.URL.Query()
+	return h.setup(r, &out, &out.Error, func(string) error {
+		fields, err := h.Boards.BoardFields(r, query.Get("address"), query.Get("place"))
+		for _, f := range fields {
+			one := listedField{Name: f.Name, Columns: []listedColumn{}, Unfit: append([]string{}, f.Unfit...)}
+			for _, c := range f.Columns {
+				one.Columns = append(one.Columns, listedColumn{Name: c.Name, Resolved: c.Resolved})
+			}
+			out.Fields = append(out.Fields, one)
+		}
+		return err
+	})
+}
+
+// NumbersFit answers why Reel would not know the issues of a project of the tracker, "" where it would.
+func (h *Handler) NumbersFit(r *web.Request) *web.Response {
+	var out struct {
+		Says string `json:"says"`
+	}
+	return h.setup(r, &out, &out.Says, func(project string) (err error) {
+		out.Says, err = h.Boards.NumbersFit(r, project, r.URL.Query().Get("short"))
+		return err
+	})
+}
+
+// placeEnd is how the making of a project stands. Error says that nothing was asked for, Why what there is to say
+// else, and Unnamed that the person has to say whether the project that is there is theirs.
+type placeEnd struct {
+	Place   *setupPlace `json:"place"`
+	Unnamed bool        `json:"unnamed"`
+	Why     string      `json:"why"`
+	Error   string      `json:"error"`
+}
+
+func (p *placeEnd) of(end lead.PlaceEnd, err error) error {
+	p.Place, p.Unnamed = shownPlace(end.TrackerPlace), end.Unnamed
+	if end.Why != "" {
+		p.Why = plain(errors.New(end.Why))
+	}
+	return err
+}
+
+// CreatePlace makes a project in the tracker by one request.
+func (h *Handler) CreatePlace(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Address  string `json:"address"`
+		Name     string `json:"name"`
+		Short    string `json:"short"`
+		Template string `json:"template"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	var out placeEnd
+	return h.setup(r, &out, &out.Error, func(project string) error {
+		return out.of(h.Boards.CreatePlace(r, project, form.Address, external.PlaceDraft{Name: form.Name, Short: form.Short, Template: form.Template}))
+	})
+}
+
+// SettlePlace takes a person's word on a project that is not known to be made.
+func (h *Handler) SettlePlace(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Short string         `json:"short"`
+		Word  lead.PlaceWord `json:"word"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	var out placeEnd
+	return h.setup(r, &out, &out.Error, func(project string) error {
+		return out.of(h.Boards.SettlePlace(r, project, form.Short, form.Word))
+	})
+}
+
+// sectionForm is what a person chose for the section. Issue is one to try it on, Digest that of what was shown.
+type sectionForm struct {
+	Address string      `json:"address"`
+	Field   string      `json:"field"`
+	Columns []string    `json:"columns"`
+	Policy  string      `json:"policy"`
+	Moves   []boardMove `json:"moves"`
+	Issue   string      `json:"issue"`
+	Digest  string      `json:"digest"`
+}
+
+func (f sectionForm) draft() external.SectionDraft {
+	out := external.SectionDraft{Address: f.Address, Field: f.Field, Columns: f.Columns, Policy: external.Policy(f.Policy)}
+	for _, m := range f.Moves {
+		switch m.Event {
+		case "started":
+			out.Moves.Started = m.Column
+		case "opened":
+			out.Moves.Opened = m.Column
+		case "merged":
+			out.Moves.Merged = m.Column
+		case "waiting", "ended":
+			if out.Moves.Stages == nil {
+				out.Moves.Stages = map[string]external.StageMoves{}
+			}
+			stage := out.Moves.Stages[m.Stage]
+			if m.Event == "waiting" {
+				stage.Waiting = m.Column
+			} else {
+				stage.Ended = m.Column
+			}
+			out.Moves.Stages[m.Stage] = stage
+		}
+	}
+	return out
+}
+
+// TryBoard answers where the card of an issue stands, as the section would read it.
+func (h *Handler) TryBoard(r *web.Request) *web.Response {
+	form, err := r.Bind[sectionForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	var out struct {
+		Column string `json:"column"`
+		Error  string `json:"error"`
+	}
+	return h.setup(r, &out, &out.Error, func(string) (err error) {
+		out.Column, err = h.Boards.TryBoard(r, form.draft(), form.Issue)
+		return err
+	})
+}
+
+// sectionPreview is what a press would send and allow. Board is the section as it is read back.
+type sectionPreview struct {
+	Old     string      `json:"old"`
+	New     string      `json:"new"`
+	Created bool        `json:"created"`
+	Digest  string      `json:"digest"`
+	Level   reach.Level `json:"level"`
+	Board   boardShown  `json:"board"`
+}
+
+// PreviewBoard answers what the choices would send. Section is the text for a person to put into a file that Reel
+// cannot add it to.
+func (h *Handler) PreviewBoard(r *web.Request) *web.Response {
+	form, err := r.Bind[sectionForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	var out struct {
+		Preview *sectionPreview `json:"preview"`
+		Section string          `json:"section"`
+		Error   string          `json:"error"`
+	}
+	return h.setup(r, &out, &out.Error, func(project string) error {
+		got, err := h.Boards.PreviewBoard(r, project, form.draft())
+		if unwritten := (*external.UnwrittenError)(nil); errors.As(err, &unwritten) {
+			out.Section = unwritten.Section
+		}
+		if err != nil {
+			return err
+		}
+		shown := &sectionPreview{Old: got.Old, New: got.New, Created: got.Created, Digest: got.Digest, Level: got.Level, Board: boardShown{Found: true}}
+		if err := shown.Board.show(got.Setup); err != nil {
+			return err
+		}
+		out.Preview = shown
+		return nil
+	})
+}
+
+// SendBoard is a person's yes to the section that was shown: it is sent, and its text allowed. A file that is another
+// by now comes back under "changed", and anything else under "board".
+func (h *Handler) SendBoard(r *web.Request) *web.Response {
+	form, err := r.Bind[sectionForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	project := r.PathValue("project")
+	if err := h.known(r, project); err != nil {
+		return frame.Fail(err)
+	}
+	if h.Boards == nil {
+		return web.Invalid("board", h.noBoards())
+	}
+	switch _, err := h.Boards.SendBoard(r, project, form.draft(), form.Digest); {
+	case errors.Is(err, nodes.ErrFileChanged):
+		return web.Invalid("changed", "The file has changed since.")
+	case err != nil:
+		return web.Invalid("board", plain(err))
+	}
+	return web.Back()
+}

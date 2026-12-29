@@ -30,6 +30,8 @@ const (
 	WorkBoard WorkKind = "board"
 	// WorkMessage is a message to the team on its way.
 	WorkMessage WorkKind = "message"
+	// WorkPlace is a project of a tracker that is being made for the cards.
+	WorkPlace WorkKind = "place"
 )
 
 // Work is one thing that is under way.
@@ -61,8 +63,9 @@ const (
 	// GateOpen lets everything in.
 	GateOpen GateState = iota
 	// GateDraining lets in what finishes work under way: merges, updates of branches, scripts and
-	// sends. New runs, dialogs, readings of issues, looks at a board, messages to the team, connecting a folder and whatever would set a waiting
-	// manual run going are refused. A run that runs may always be replaced.
+	// sends. New runs, dialogs, readings of issues, looks at a board, messages to the team, places made
+	// in a tracker, connecting a folder and whatever would set a waiting manual run going are refused. A
+	// run that runs may always be replaced.
 	GateDraining
 	// GateClosed lets nothing in.
 	GateClosed
@@ -95,7 +98,7 @@ func (e *Engine) way() *WorkGate {
 func (g *WorkGate) refusal(kind WorkKind) error {
 	switch {
 	case g.state == GateOpen,
-		g.state == GateDraining && kind != WorkRun && kind != WorkDialog && kind != WorkIssue && kind != WorkConnect && kind != WorkBoard && kind != WorkMessage:
+		g.state == GateDraining && kind != WorkRun && kind != WorkDialog && kind != WorkIssue && kind != WorkConnect && kind != WorkBoard && kind != WorkMessage && kind != WorkPlace:
 		return nil
 	}
 	return fmt.Errorf("%w: %w", ErrRefused, shutBy(g.why))

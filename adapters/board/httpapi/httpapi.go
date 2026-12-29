@@ -70,24 +70,32 @@ func unkept(ctx context.Context, what external.Setup, err error) error {
 
 // These words are kept with a card for as long as they are true, so they name no moment.
 
-func noTime(address string) error { return errors.New("there was no time left to ask " + address) }
+func noTime(address string) error {
+	return &external.TrackerError{Why: "there was no time left to ask " + address}
+}
 
-func tooOften(address string) error {
-	return fmt.Errorf("%s was asked too often: Reel leaves it alone for as long as it says, an hour at the most (HTTP 429)", address)
+func tooOften(address string) *external.TrackerError {
+	return &external.TrackerError{Why: address + " was asked too often: Reel leaves it alone for as long as it says, an hour at the most (HTTP 429)"}
 }
 
 // Who is whose the token is.
 func (b *Board) Who(ctx context.Context, what external.Setup, token []byte) (string, error) {
-	if err := b.wait(ctx, what.HTTP.Address, true); err != nil {
-		return "", err
-	}
-	answer, err := b.ask(ctx, what, what.WhoRequest(), token)
+	answer, err := b.Ask(ctx, what.HTTP.Address, what.HTTP.Auth, what.WhoRequest(), token)
 	if err != nil {
 		return "", err
 	}
 	// It is cut only once it is known not to hold the token.
 	name, err := text(what, answer, what.WhoIn, token)
 	return external.Shown(name), err
+}
+
+// Ask makes one request to the address in its turn, once, and gives the body of an answer that is a yes. It is how a
+// setup asks a tracker, so that it and the cards keep one distance and one rest. Its error is a TrackerError.
+func (b *Board) Ask(ctx context.Context, address string, auth external.BoardAuth, request external.Request, token []byte) ([]byte, error) {
+	if err := b.wait(ctx, address, true); err != nil {
+		return nil, err
+	}
+	return b.ask(ctx, address, auth, request, token)
 }
 
 type cards struct {
@@ -111,10 +119,7 @@ func (c *cards) Column(ctx context.Context, issue string) (string, error) {
 			return "", unkept(ctx, c.what, err)
 		}
 	}
-	if err := c.board.wait(ctx, c.what.HTTP.Address, true); err != nil {
-		return "", err
-	}
-	answer, err := c.board.ask(ctx, c.what, request, c.token)
+	answer, err := c.board.Ask(ctx, c.what.HTTP.Address, c.what.HTTP.Auth, request, c.token)
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +140,7 @@ func (c *cards) Move(ctx context.Context, issue, column string) error {
 		return errors.New("the card was not read before it was to be moved")
 	}
 	// Whether the card went only a reading says, so the answer is not looked into.
-	_, err = c.board.ask(ctx, c.what, request, c.token)
+	_, err = c.board.ask(ctx, c.what.HTTP.Address, c.what.HTTP.Auth, request, c.token)
 	return err
 }
 
@@ -195,11 +200,11 @@ func (b *Board) rest(address string, until time.Time) {
 	b.resting[address] = until
 }
 
-// ask makes one request and gives the body of an answer that is a yes. Its error is Reel's own words.
-func (b *Board) ask(ctx context.Context, what external.Setup, request external.Request, token []byte) ([]byte, error) {
-	address := what.HTTP.Address
+// ask makes one request and gives the body of an answer that is a yes. Its error is a TrackerError.
+func (b *Board) ask(ctx context.Context, address string, auth external.BoardAuth, request external.Request, token []byte) ([]byte, error) {
+	unsent := func(why string) error { return &external.TrackerError{Why: why} }
 	if err := secrets.CheckTracker(token); err != nil {
-		return nil, fmt.Errorf("the token for %s cannot be used: %w", address, err)
+		return nil, unsent(fmt.Sprintf("the token for %s cannot be used: %s", address, err))
 	}
 	var body io.Reader
 	if request.Body != nil {
@@ -207,9 +212,9 @@ func (b *Board) ask(ctx context.Context, what external.Setup, request external.R
 	}
 	req, err := http.NewRequestWithContext(ctx, request.Method, request.URL, body)
 	if err != nil {
-		return nil, errors.New("the request to " + address + " cannot be made")
+		return nil, unsent("the request to " + address + " cannot be made")
 	}
-	req.Header.Set(what.HTTP.Auth.Header, what.HTTP.Auth.Prefix+string(token))
+	req.Header.Set(auth.Header, auth.Prefix+string(token))
 	req.Header.Set("User-Agent", "reel")
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
@@ -219,23 +224,24 @@ func (b *Board) ask(ctx context.Context, what external.Setup, request external.R
 	b.took(address, b.clock())
 	b.mu.Unlock()
 	answer, left, err := once.Do(req, cmp.Or(b.bound, answerTime), longest+1)
+	gave := func(why string) error { return &external.TrackerError{Why: why, Status: answer.Status, Left: left} }
 	switch {
 	case answer.Status == http.StatusTooManyRequests:
 		// The head says it all, though the rest breaks off.
 		b.rest(address, restUntil(answer.Header, b.clock()))
-		return nil, tooOften(address)
+		return nil, gave(tooOften(address).Why)
 	case err != nil && !left:
-		return nil, errors.New("there is no connection to " + address)
+		return nil, gave("there is no connection to " + address)
 	case errors.Is(err, context.DeadlineExceeded):
-		return nil, errors.New(address + " did not answer in time")
+		return nil, gave(address + " did not answer in time")
 	case err != nil:
-		return nil, errors.New("there is no answer from " + address + ": the connection broke")
+		return nil, gave("there is no answer from " + address + ": the connection broke")
 	}
 	why := ""
 	switch status := answer.Status; {
 	case status >= 200 && status < 300:
 		if len(answer.Body) > longest {
-			return nil, errors.New(address + " gave an answer over 4 MB")
+			return nil, gave(address + " gave an answer over 4 MB")
 		}
 		return answer.Body, nil
 	case status >= 300 && status < 400:
@@ -249,7 +255,7 @@ func (b *Board) ask(ctx context.Context, what external.Setup, request external.R
 	default:
 		why = "did not do what it was asked"
 	}
-	return nil, fmt.Errorf("%s %s (HTTP %d)", address, why, answer.Status)
+	return nil, gave(fmt.Sprintf("%s %s (HTTP %d)", address, why, answer.Status))
 }
 
 // restUntil is when a tracker that was asked too often may be asked again.

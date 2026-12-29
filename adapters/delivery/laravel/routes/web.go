@@ -174,6 +174,17 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// These ask the tracker and the Keychain too.
 	r.Get("/projects/{project}/settings/board/token", h.Settings.AskTracker).Timeout(0)
 	r.Post("/projects/{project}/settings/board/token", h.Settings.SaveTracker).Timeout(0)
+	// A setup asks the forge, and the tracker up to four times, each within a limit of its own.
+	r.Get("/projects/{project}/settings/board/setup", h.Settings.StartBoard).Timeout(0)
+	r.Post("/projects/{project}/settings/board/setup", h.Settings.SendBoard).Timeout(0)
+	r.Post("/projects/{project}/settings/board/setup/token", h.Settings.SaveSetupTracker).Timeout(0)
+	r.Get("/projects/{project}/settings/board/setup/places", h.Settings.BoardPlaces).Timeout(0)
+	r.Get("/projects/{project}/settings/board/setup/fields", h.Settings.BoardFields).Timeout(0)
+	r.Get("/projects/{project}/settings/board/setup/numbers", h.Settings.NumbersFit)
+	r.Post("/projects/{project}/settings/board/setup/create", h.Settings.CreatePlace).Timeout(0)
+	r.Post("/projects/{project}/settings/board/setup/settle", h.Settings.SettlePlace).Timeout(0)
+	r.Post("/projects/{project}/settings/board/setup/try", h.Settings.TryBoard).Timeout(0)
+	r.Post("/projects/{project}/settings/board/setup/preview", h.Settings.PreviewBoard).Timeout(0)
 	r.Get("/projects/{project}/settings/home_tools", h.Settings.ReadHomeTools)
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)

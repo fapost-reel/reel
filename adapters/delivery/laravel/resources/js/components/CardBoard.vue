@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, onMounted, ref } from 'vue'
 import { ask } from '../actions'
 import { asks, goes, type Board } from '../board'
+import { useForge } from '../forge'
 import { moment } from '../format'
 import type { BoardCard, Reviews } from '../types'
 import CopyId from './CopyId.vue'
@@ -10,6 +11,8 @@ import Icon from './Icon.vue'
 
 /** The cards of the issues that runs carry, in the columns of the team's board. */
 const props = defineProps<{ board: Reviews['board']; address: string }>()
+
+const forge = useForge()
 
 /** Those of the board, then one for each name it does not list, so that no card is lost. */
 const columns = computed(() => {
@@ -23,12 +26,14 @@ const columns = computed(() => {
 })
 
 /** The default branch describes another board than the one the person allowed, or none that can be taken. Then no card is read, and nothing records that. */
-const branch = ref<'other' | 'none' | ''>('')
+const branch = ref<'other' | 'none' | 'sent' | ''>('')
 onMounted(async () => {
     if (!props.board.allowed) return
     try {
         const got = await ask<{ board: Board | null; error: string }>(props.address + '/settings/board')
-        if (!got.error && !got.board?.allowed) branch.value = got.board?.found && !got.board.problem ? 'other' : 'none'
+        if (got.error || got.board?.allowed) return
+        const none = !got.board?.found && !got.board?.problem
+        branch.value = got.board?.found && !got.board.problem ? 'other' : none && props.board.sent ? 'sent' : 'none'
     } catch {
         // A branch that cannot be read says nothing of its text, and the silence of the board is said at the cards.
     }
@@ -45,6 +50,11 @@ onMounted(async () => {
             <p v-if="branch" class="banner quiet">
                 <Icon name="unknown" />
                 <span v-if="branch === 'none'" class="banner-text">The default branch describes no board that Reel can take, so no card is read. <Link :href="address + '/settings'">Settings</Link> says more.</span>
+                <span v-else-if="branch === 'sent'" class="banner-text">
+                    The board you allowed is not on the default branch yet, so no card is read.
+                    <a v-if="board.sent?.url.startsWith('https://')" :href="board.sent.url" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ board.sent.number }}</a>
+                    <template v-else><Link :href="address + '/settings#team'">Settings</Link> says where it is.</template>
+                </span>
                 <span v-else class="banner-text">The board on the default branch is not the one you allowed, so no card is read until you allow it in <Link :href="address + '/settings'">Settings</Link>.</span>
             </p>
             <p v-if="!board.cards.length && !board.over" class="c2">No run carries an issue of the board</p>

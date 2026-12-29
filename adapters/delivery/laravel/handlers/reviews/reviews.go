@@ -87,6 +87,14 @@ type board struct {
 	Cards   []card   `json:"cards"`
 	// Over counts the cards that nothing leads further. They are left out.
 	Over int `json:"over"`
+	// Sent is the section that was sent last, while it may still come to the default branch.
+	Sent *sent `json:"sent"`
+}
+
+// sent names the pull request, with "" and 0 where none was opened.
+type sent struct {
+	URL    string `json:"url"`
+	Number int    `json:"number"`
 }
 
 type card struct {
@@ -207,9 +215,13 @@ func (h *Handler) board(ctx context.Context, p nodes.Project) board {
 		files, err = h.Engine.BoardFiles(ctx, p)
 	}
 	var cards []nodes.IssueCard
+	var changes []nodes.FileChange
 	if err == nil {
 		err = h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-			cards, err = nodes.BoardCards(tx, p, files)
+			if cards, err = nodes.BoardCards(tx, p, files); err != nil {
+				return err
+			}
+			changes, err = tx.FileChanges(p.ID, nodes.BoardText)
 			return err
 		})
 	}
@@ -219,6 +231,9 @@ func (h *Handler) board(ctx context.Context, p nodes.Project) board {
 		return out
 	}
 	out.Columns = append(out.Columns, leads.Columns...)
+	if n := len(changes); n > 0 && changes[n-1].State != nodes.ChangeMerged && changes[n-1].State != nodes.ChangeFailed {
+		out.Sent = &sent{URL: changes[n-1].PullURL, Number: changes[n-1].PullNumber}
+	}
 	for _, c := range cards {
 		if c.Over {
 			out.Over++
