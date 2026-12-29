@@ -63,7 +63,7 @@ describe('an attempt', () => {
 })
 
 describe('the journal', () => {
-    const stages = [{ name: 'implement', nodes: [{ id: 'n1', attempts: [{ id: 'a1', number: 1 }] }] }] as unknown as Stage[]
+    const stages = [{ name: 'implement', nodes: [{ id: 'n1', attempts: [{ id: 'a1', number: 1 }] }, { id: 'n2', attempts: [{ id: 'a2', number: 1 }] }] }] as unknown as Stage[]
     const row = (event: object) => {
         const full = { seq: 1, type: 'x', actor: 'reel', reason: '', at: '2026-01-01T12:00:00Z', node: '', attempt: '', ...event }
         return mount(JournalRaw, { props: { events: [full], stages, older: false, live: true } }).find('.event-detail').text()
@@ -75,6 +75,12 @@ describe('the journal', () => {
         expect(row({ node: 'n1', reason: 'attempts' })).toBe('implement, attempts')
         expect(row({ reason: 'question' })).toBe('question')
         expect(row({})).toBe('reel')
+    })
+
+    it('names the round of a stage from its second node on', () => {
+        expect(row({ node: 'n2' })).toBe('implement, round 2')
+        expect(row({ node: 'n2', attempt: 'a2' })).toBe('implement, round 2, attempt 1')
+        expect(row({ node: 'n2', reason: 'implement' })).toBe('implement, round 2')
     })
 })
 

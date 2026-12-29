@@ -17,9 +17,10 @@ const toggle = (seq: number) => (open.value.has(seq) ? open.value.delete(seq) : 
 const subjects = computed(() => {
     const names = new Map<string, string>()
     for (const stage of props.stages) {
-        for (const node of stage.nodes) {
-            names.set(node.id, stage.name)
-            for (const attempt of node.attempts) names.set(attempt.id, stage.name + ', attempt ' + attempt.number)
+        for (const [i, node] of stage.nodes.entries()) {
+            const name = i === 0 ? stage.name : stage.name + ', round ' + (i + 1)
+            names.set(node.id, name)
+            for (const attempt of node.attempts) names.set(attempt.id, name + ', attempt ' + attempt.number)
         }
     }
     return names

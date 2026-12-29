@@ -190,7 +190,8 @@ Use in: source code, documentation.
 ## Finding
 
 One thing a review found wrong, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
-closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run.
+closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run. The page says in which review it was first
+found, `found in review 2`; reviews of the same change count as one.
 
 Informal synonyms: remark, issue.
 Use in: source code, schema, API, documentation.
@@ -401,6 +402,15 @@ One physical execution inside a node; a retry is a new attempt of the same node.
 
 Informal synonyms: try, execution.
 Use in: source code, schema, API, documentation.
+
+## Stage round
+
+One time a stage is gone through in a run, each a node of its own. The page numbers it from the second on (`round 2`), in
+the list of artifacts from the first. It grows from such things as a repair, a rework or an answer to the stage's questions
+(`round 2, answered`). Not an attempt, which repeats inside one node, and not an external review round.
+
+Informal synonyms: pass (avoid).
+Use in: source code, documentation.
 
 ## Fork
 

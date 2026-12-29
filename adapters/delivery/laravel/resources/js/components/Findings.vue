@@ -24,7 +24,7 @@ defineProps<{ findings: Finding[]; waits: boolean }>()
                 <span role="cell"><Status :said="finding(f.status, waits && f.blocks)" /></span>
                 <span role="cell"><code v-if="f.where !== '-'">{{ f.where }}</code><span v-else class="c3">no file</span></span>
                 <span class="finding-words" role="cell">
-                    <span>{{ f.summary }}<span v-if="f.round > 0" class="c3 finding-round">round {{ f.round }}</span></span>
+                    <span>{{ f.summary }}<span v-if="f.round > 0" class="c3 finding-round">found in review {{ f.round }}</span></span>
                     <span v-if="f.reason" class="c2">{{ f.reason }}</span>
                 </span>
             </div>

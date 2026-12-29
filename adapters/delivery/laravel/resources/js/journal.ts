@@ -373,8 +373,8 @@ const waits: Record<string, (stage: string) => string> = {
 
 export function entries(events: JournalEvent[], about: About): Entry[] {
     const list = [...events].sort((a, b) => a.seq - b.seq)
-    const stageOf = new Map<string, { name: string; pass: number; node: Stage['nodes'][number] }>()
-    for (const stage of about.stages) stage.nodes.forEach((node, i) => stageOf.set(node.id, { name: stage.name, pass: i + 1, node }))
+    const stageOf = new Map<string, { name: string; round: number; node: Stage['nodes'][number] }>()
+    for (const stage of about.stages) stage.nodes.forEach((node, i) => stageOf.set(node.id, { name: stage.name, round: i + 1, node }))
     const nameOf = (node: string) => stageOf.get(node)?.name ?? 'a stage'
 
     const cancel = list.filter((e) => ['decision.cancel', 'run.cancelled', 'checkout.left', 'checkout.restored'].includes(e.type))
@@ -473,14 +473,14 @@ const made: Record<string, string> = { specification: 'the agent wrote the speci
 function stageEntry(
     g: Group,
     about: About,
-    stage: { name: string; pass: number; node: Stage['nodes'][number] } | undefined,
+    stage: { name: string; round: number; node: Stage['nodes'][number] } | undefined,
     decided: (e: JournalEvent) => { entry: Intervention; i: number } | undefined,
 ): Entry {
     const all = (type: string) => g.events.filter((e) => e.type === type)
     const last = (type: string) => all(type).at(-1)
     const anchor = last('attempt.scheduled') ?? g.events[0]
     const status = stage?.node.status ?? (last('node.failed') ? 'failed' : last('node.cancelled') ? 'cancelled' : last('node.completed') ? 'completed' : 'running')
-    const name = (stage?.name ?? 'a stage') + (stage && stage.pass > 1 ? ', pass ' + stage.pass : '')
+    const name = (stage?.name ?? 'a stage') + (stage && stage.round > 1 ? ', round ' + stage.round : '')
 
     const results = all('executor.checks').map((e) => result(e.reason)).filter((r) => r !== null)
     const published = last('artifact.published')

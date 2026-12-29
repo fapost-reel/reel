@@ -25,9 +25,9 @@ describe('the findings of a run', () => {
         expect(page.find('h2').text()).toBe('Findings')
         const got = page.findAll('.finding')
         expect(got.map((r) => r.find('.finding-id').text())).toEqual(['F2', 'F1', 'F3'])
-        for (const text of ['P1', 'Open', 'src/a.go:1', '<img src=x onerror=alert(1)>', '<script>alert(2)</script>', 'round 1']) expect(got[0].text()).toContain(text)
+        for (const text of ['P1', 'Open', 'src/a.go:1', '<img src=x onerror=alert(1)>', '<script>alert(2)</script>', 'found in review 1']) expect(got[0].text()).toContain(text)
         expect(got[1].text()).toContain('Deferred')
-        expect(got[1].text()).not.toContain('round')
+        expect(got[1].text()).not.toContain('found in review')
         expect(got[2].text()).toContain('Closed')
         expect(page.find('img').exists()).toBe(false)
         expect(page.find('script').exists()).toBe(false)
@@ -110,7 +110,7 @@ describe('the stop at a review of a run that repairs', () => {
 
 // The reader of a repair grows out of no node, so its second reading is told by its place.
 describe('the rows of a repeated reader of repairs', () => {
-    it('say "again" from the second on', () => {
+    it('are numbered by their place from the second on', () => {
         const node = (id: string) => ({ id, status: 'completed', from: '', wrote: 'review', attempts: [], waits: [], sums: [], maxAttempts: 2 })
         const stage = { name: 're-review', reads: [], writes: 'review', executor: { runtime: '', provider: '', model: '' }, nodes: [node('a'), node('b')] }
         expect(rows([stage], 0).rows.map((r) => r.note)).toEqual(['', 'round 2'])
