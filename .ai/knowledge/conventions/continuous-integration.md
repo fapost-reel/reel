@@ -13,8 +13,9 @@ paths:
   - "adapters/trees/**"
   - ".ai/verify/**"
   - "internal/verifymap/**"
+  - ".ai/profiles/interface/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-29
 ---
 # Continuous integration
 
@@ -40,6 +41,10 @@ reviewed_at: 2026-12-26
   edit inside one of those runs that one, and so does an edit of a file whose own rule names it, as those of
   `.github/workflows/**` and the `Makefile` name `cmd/reel-build`. It is for macOS: on Linux `go vet` stops at the packages that build only there.
   CI runs every package and reads no map (convention-checks-on-this-mac).
+- **Of the interface the same short checks run the tests its changed files reach**, as `vitest related` finds them, and the types and the build
+  whole, since neither can be narrowed. `.ai/profiles/interface/verify.sh` chooses. vitest does not follow an import with `?raw`: a JSON is
+  looked for by its name in the tests, so a test names the fixture it reads. A manifest, a config, a deleted file or a file of an unknown kind
+  leaves the full set to CI, and so does a change no test reaches: it is never told as passed. Checked by `internal/verifymap/interface_test.go`.
 - `internal/verifymap/map_test.go` holds the map to the imports and is in every rule: after a new, moved or removed
   package, or a new import, the short check fails and prints the line to write. A package whose tests read the files of
   another without importing it is named in `readers` there, by hand.
