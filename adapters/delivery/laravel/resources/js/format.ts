@@ -50,6 +50,9 @@ export function day(at: string | number): string {
     return d.getDate() + ' ' + months[d.getMonth()]
 }
 
+/** The day a token was saved. It may be years ago, so a day alone would not say which. */
+export const savedOn = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
+
 const labels: Record<string, string> = {
     tokens: 'Tokens',
     'tokens.input': 'Input tokens',

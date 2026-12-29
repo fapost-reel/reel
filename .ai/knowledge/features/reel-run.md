@@ -15,6 +15,7 @@ paths:
   - domain/nodes/board.go
   - domain/nodes/channel.go
   - domain/nodes/incoming.go
+  - domain/nodes/trackers.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2026-12-29
 ---
@@ -209,14 +210,19 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## The card of an issue
 
-- A loop of its own (`domain/lead/board.go`) starts the board's server once for all cards of a project that are due, one project at a time, so a board that hangs
-  holds only the boards of other projects, for three minutes. Before the first reading it stops what a killed Reel left of a server: a late call could land after it.
-  While that cannot be stopped no card is read, and it counts as silence of the board.
+- A loop of its own (`domain/lead/board.go`) opens the board once for all cards of a project that are due, one project at a time, so a board that hangs
+  holds only the boards of other projects, for three minutes. When that was too short for all cards, those left are due still and come first at the next look, and no
+  silence is counted for them. Before the first reading it stops what a killed Reel left of a server: a late call could land after it.
+  While that cannot be stopped no card is read but over HTTP, where nothing is left behind, and it counts as silence of the board.
+- By which port a project's board is reached is told by the yes, which keeps the address (`external.Leads`). So the projects that share a token are known without their
+  branches.
 - The tasks of a project are read again after each answer of the server, since one of the same issue may have begun meanwhile.
 - The events are written under the newest run of the issue, and the card is folded from those of all its runs. A move that was begun and has no reading after it
   is a move cut off: a reading at its goal, where the newest event wants the card, or, after a move forward, further on settles it, any other asks, also when no event leads the
   card any more. An error of the call itself says nothing of where the card is.
-- The yes is looked at again after the default branch was fetched and right before the server starts, and once more before each move.
+- The yes is looked at again after the default branch was fetched, right before the server starts, before each card, and once more before each move.
+- A token of a tracker is saved for the text that was shown and allowed, once the tracker said whose it is. Its address is written before the Keychain gets it, with no
+  name, and the name after: a Reel that ends in between leaves no token that nobody sees, and none under the name of another. A new token clears the waits of all boards.
 - A press of "Move" is an order that stands until a reading finds the card there; it falls when the card is no longer where the page showed it. "Leave" makes the
   present column the record.
 - Where a card belongs: at a stage outside that waits and is named; else at `merged`, once merged and with no named stage ahead; else where the newest event led.
@@ -228,8 +234,12 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   for the project, not for each card. The day of silence begins with the first failure, that of reading the default branch included, and goes on over restarts
   of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day. A reading ends the count at once, whatever comes of the move after
   it, and so does a time in which nothing led the card.
+- Why a card or the reviews are not read is said in the words of the last failure: "no token is saved" is false once one is, though something else fails by then.
+  They are written again only when they differ, the words with a digit left out: a forge puts the number of a request or a time there. Nobody is sent a second
+  message for the same silence. A tracker that was silent for the whole time of a look is the reason of the cards after it too.
 - A column outside the list is anybody's text. It is shown on the page alone, cut to 100 characters: no message and no answer of Reel's tools names a column.
-- Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards.
+- Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards. It moves none over
+  HTTP: the tokens stay with stable, and a yes to such a board is refused there.
 
 ## Messages to the team
 

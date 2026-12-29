@@ -40,7 +40,7 @@ The owner, 2026-12-28, in the order the idea took shape (quoted, then translated
   - the person leaves the setup half way → a place nobody uses stays in the tracker → Reel keeps what it created and offers it the next time;
   - the answer to a creation is lost → a second place could be made → Reel looks for the first and asks where it cannot tell;
   - many cards on one ClickUp token → 429, at 100 requests a minute on most plans → Reel waits until the time the server names; a board not read for a day is said already;
-  - a colleague has an older Reel → it does not know the new field and refuses the whole process file → its runs do not start, with the reason.
+  - a colleague has an older Reel → it does not know the new field → from 0.3.0 on it says so in the settings and moves no card, and its runs go on; one before that refuses the whole process file.
 - Other shapes considered, and why this one: see "Decisions".
 
 ## Scope and non-goals

@@ -1,3 +1,5 @@
+import type { Bot } from './settings'
+
 /** The card of a run's issue on the team's board, as Reel's records have it. */
 export interface Card {
     issue: string
@@ -35,7 +37,11 @@ export interface Board {
     command: string[]
     hosts: string[]
     reads: string[]
+    /** A tracker that is asked over HTTP, in place of a program with its hosts and files. */
+    http: BoardHTTP | null
     columns: string[]
+    /** What the tracker calls the columns, by their names. */
+    ids: Record<string, string> | null
     policy: string
     moves: BoardMove[]
     read: BoardCall
@@ -50,9 +56,27 @@ export interface BoardMove {
 
 export interface BoardCall {
     tool: string
+    /** The first line of a request over HTTP, whose body is in arguments, "" for none. */
+    request: string
     arguments: string
-    /** Where the answer of a reading has the column. */
+    /** Where the answer of a reading has the column, and that about a token the name. */
     column: string
+}
+
+export interface BoardHTTP {
+    address: string
+    /** The header the token goes in, with words in the place of the token. */
+    header: string
+    who: BoardCall
+    /** as is whose the token was when it was saved, others the other projects it serves. */
+    token: Bot & { as: string; others: string[] }
+}
+
+/** A tracker with a token on this Mac. */
+export interface KeptTracker extends Bot {
+    address: string
+    as: string
+    projects: string[]
 }
 
 const reasons: Record<string, (ask: CardAsk) => string> = {

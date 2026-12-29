@@ -55,6 +55,56 @@ func TestTheBoardComesFromTheCommit(t *testing.T) {
 	}
 }
 
+const boardOverHTTP = `board:
+  http:
+    address: https://team.youtrack.cloud
+    auth: {header: Authorization, prefix: "Bearer "}
+    who: {get: "/api/users/me?fields=login", name: login}
+  ids: {Open: 0123, In Progress: b, In Review: c, QA: d, Done: e}
+  columns: [Open, In Progress, In Review, QA, Done]
+  policy: forward
+  moves: {started: In Progress}
+  read:
+    get: /api/issues/{issue}?fields=customFields(name,value(name))
+    column: customFields[name=State].value.name
+  move:
+    post: /api/issues/{issue}
+    body:
+      customFields:
+        - {name: State, $type: StateIssueCustomField, value: {name: "{column}", id: "{column_id}"}}
+`
+
+// AC-01: the requests of a board stand in the same section as a server would.
+func TestABoardOverHTTPComesFromTheCommit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, commit := newRepo(t, map[string]string{".reel/process.yaml": stageOutside + boardOverHTTP})
+	got, found, err := Source{}.Board(ctx, r.root, commit)
+	if err != nil || !found {
+		t.Fatalf("%v %v", found, err)
+	}
+	if move, err := got.MoveRequest("FP-1", "Open"); err != nil || move.Method != "POST" || move.URL != "https://team.youtrack.cloud/api/issues/FP-1" ||
+		string(move.Body) != `{"customFields":[{"$type":"StateIssueCustomField","name":"State","value":{"id":"0123","name":"Open"}}]}` {
+		t.Errorf("%+v %s %v", move, move.Body, err)
+	}
+	for name, c := range map[string]struct{ from, to, says string }{
+		"a mark without quotes":   {`name: "{column}"`, "name: {column}", `"{column}" in quotes`},
+		"an unknown field":        {"    who:", "    timeout: 5\n    who:", "timeout"},
+		"an unknown field inside": {"name: login}", "name: login, id: x}", "id"},
+		"a null":                  {"  ids: {Open: 0123, In Progress: b, In Review: c, QA: d, Done: e}", "  ids:", "board.ids is null"},
+		"a server too":            {"  http:", "  server: {command: [tracker-mcp]}\n  http:", "server or http"},
+	} {
+		content := strings.Replace(stageOutside+boardOverHTTP, c.from, c.to, 1)
+		if content == stageOutside+boardOverHTTP {
+			t.Fatalf("%s: nothing is changed", name)
+		}
+		r, commit := newRepo(t, map[string]string{".reel/process.yaml": content})
+		if _, _, err := (Source{}).Board(ctx, r.root, commit); !errors.Is(err, external.ErrBoard) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // A fault in what the section says stops no run and changes no version of a route: only the settings tell
 // of it.
 func TestAFaultOfTheBoardStopsNoRun(t *testing.T) {

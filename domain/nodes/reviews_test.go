@@ -179,8 +179,8 @@ func TestAReadingIsWrittenWhenItChanged(t *testing.T) {
 	}
 }
 
-// A failure stands once until a reading follows it, and takes nothing away. After the end of the pull
-// request it is said once more: then it is the last word.
+// A failure stands once until a reading or another reason follows it, and takes nothing away. After the end of the
+// pull request it is said once more: then it is the last word.
 func TestAFailureIsWrittenOnceAndTakesNothingAway(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.shipping()
@@ -191,12 +191,12 @@ func TestAFailureIsWrittenOnceAndTakesNothingAway(t *testing.T) {
 	digest := h.reviewsOf(r.ID).Digest
 	*now = now.Add(time.Hour)
 	since := *now
-	for _, why := range []string{"no account", "no account", "another reason"} {
+	for _, why := range []string{"no account", "no account", "another reason: request 8F2A:01", "another reason: request 77C0:5D"} {
 		h.must(h.engine.ReviewsUnread(h.ctx, r.ID, why, true))
 		*now = now.Add(time.Hour)
 	}
 	got := h.reviewsOf(r.ID)
-	if got.Digest != digest || got.Unread != "no account" || !got.UnreadAt.Equal(since) || got.Closed || len(h.said(nodes.PullReviewsUnread)) != 1 {
+	if got.Digest != digest || got.Unread != "another reason: request 8F2A:01" || !got.UnreadAt.Equal(since) || got.Closed || len(h.said(nodes.PullReviewsUnread)) != 2 {
 		t.Errorf("%+v, %d events", got, len(h.said(nodes.PullReviewsUnread)))
 	}
 	h.must(h.engine.RecordReviews(h.ctx, r.ID, open(time.Time{})))
@@ -210,13 +210,13 @@ func TestAFailureIsWrittenOnceAndTakesNothingAway(t *testing.T) {
 	}
 	// One that may pass is not the last word.
 	h.must(h.engine.ReviewsUnread(h.ctx, r.ID, "no network", false))
-	if got := h.reviewsOf(r.ID); got.Closed || got.Unread != "no account" {
+	if got := h.reviewsOf(r.ID); got.Closed || got.Unread != "no network" {
 		t.Errorf("closed by what passes: %+v", got)
 	}
 	for range 2 {
 		h.must(h.engine.ReviewsUnread(h.ctx, r.ID, "no account", true))
 	}
-	if got := h.reviewsOf(r.ID); !got.Closed || got.Unread != "no account" || len(h.said(nodes.PullReviewsUnread)) != 3 {
+	if got := h.reviewsOf(r.ID); !got.Closed || got.Unread != "no account" || len(h.said(nodes.PullReviewsUnread)) != 5 {
 		t.Errorf("after the merge: %+v, %d events", got, len(h.said(nodes.PullReviewsUnread)))
 	}
 }

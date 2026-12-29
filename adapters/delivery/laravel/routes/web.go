@@ -171,6 +171,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/settings/board", h.Settings.ReadBoard).Timeout(0)
 	r.Post("/projects/{project}/settings/board/allow", h.Settings.AllowBoard).Timeout(0)
 	r.Post("/projects/{project}/settings/board/off", h.Settings.BoardOff)
+	// These ask the tracker and the Keychain too.
+	r.Get("/projects/{project}/settings/board/token", h.Settings.AskTracker).Timeout(0)
+	r.Post("/projects/{project}/settings/board/token", h.Settings.SaveTracker).Timeout(0)
 	r.Get("/projects/{project}/settings/home_tools", h.Settings.ReadHomeTools)
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)
@@ -190,6 +193,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/machine/telegram/test", h.Settings.TestTelegram)
 	r.Post("/machine/slack/token", h.Settings.SaveSlack)
 	r.Post("/machine/slack/remove", h.Settings.RemoveSlack)
+	// It waits for a token that is being saved.
+	r.Post("/machine/trackers/remove", h.Settings.RemoveTracker).Timeout(0)
 	// The program that shows the notification has a limit of its own, at the framework's 30 s.
 	r.Post("/machine/mac/test", h.Settings.TestDesktop).Timeout(0)
 }

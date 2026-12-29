@@ -1,6 +1,6 @@
 // Package secrets says which secrets Reel has and how it gets them. A person saves a secret: the
 // token of the nodes by a command of their own, which Reel only reads, and the tokens of the Telegram
-// bot and of Slack on the page, which Reel writes through Keeper.
+// bot, of Slack and of trackers on the page, which Reel writes through Keeper.
 package secrets
 
 import (
@@ -37,7 +37,7 @@ type Store interface {
 	Read(context.Context, Name) ([]byte, error)
 }
 
-// Keeper writes the two secrets a person types into Reel: TelegramBot and Slack.
+// Keeper writes the secrets a person types into Reel: TelegramBot, Slack and the Tracker of each address.
 //
 // Save checks the form of the value for that name before anything, and answers nil only when the value that can be
 // read afterwards is the one it was given. Remove of what is not there is nil. Both refuse every other

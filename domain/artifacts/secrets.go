@@ -37,6 +37,12 @@ var secretShapes = []struct {
 	// and "12:30" or "file.go:12:5" must pass. In the address of the Bot API "bot" stands before it.
 	{kind: "Telegram bot token", hint: ":", shape: regexp.MustCompile(
 		`(?:^|[^A-Za-z0-9_-]|\\[nrt]|bot)([0-9]{8,10}:[A-Za-z0-9_-]{35})(?:[^A-Za-z0-9_-]|$)`)},
+	// The tokens of the trackers a board is moved on: YouTrack, ClickUp, Linear and Atlassian.
+	{kind: "token of a tracker", hint: "perm", shape: regexp.MustCompile(
+		`(?:^|[^A-Za-z0-9_-]|\\[nrt])(perm[:-][A-Za-z0-9+/=]{4,}\.[A-Za-z0-9+/=]{2,}\.[A-Za-z0-9]{20,})`)},
+	{kind: "token of a tracker", hint: "pk_", shape: regexp.MustCompile(`(pk_[0-9]+_[A-Z0-9]{32,})`)},
+	{kind: "token of a tracker", hint: "lin_", shape: regexp.MustCompile(`(lin_(?:api|oauth)_[A-Za-z0-9]{32,})`)},
+	{kind: "token of a tracker", hint: "ATATT", shape: regexp.MustCompile(`(ATATT[A-Za-z0-9_=-]{50,})`)},
 	{kind: "JSON web token", hint: "eyJ", shape: regexp.MustCompile(`(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)},
 }
 

@@ -54,10 +54,17 @@ type BoardMoves struct {
 	Stages  map[string]StageMoves `yaml:"stages" json:"stages"`
 }
 
-// Call is one call of the server. In every text of Arguments "{issue}" and "{column}" stand for the two.
+// Call is one call of the server, or one request over HTTP: a path under one method, and a Body. In every text of
+// Arguments and Body, and in the path, "{issue}", "{column}" and "{column_id}" stand for the three.
 type Call struct {
 	Tool      string         `yaml:"tool" json:"tool"`
 	Arguments map[string]any `yaml:"arguments" json:"arguments"`
+
+	Get   string         `yaml:"get" json:"get,omitempty"`
+	Post  string         `yaml:"post" json:"post,omitempty"`
+	Put   string         `yaml:"put" json:"put,omitempty"`
+	Patch string         `yaml:"patch" json:"patch,omitempty"`
+	Body  map[string]any `yaml:"body" json:"body,omitempty"`
 }
 
 // Reading is the call that reads a card, and the Place of its column in the answer.
@@ -66,7 +73,8 @@ type Reading struct {
 	Column string `yaml:"column" json:"column"`
 }
 
-// DeclaredBoard is the section as it is written.
+// DeclaredBoard is the section as it is written, with exactly one of Server and HTTP. The digest of a yes is made of
+// its JSON: a field that comes later is left out of it while it is empty, or every yes would be asked for again.
 type DeclaredBoard struct {
 	Server  BoardServer `yaml:"server" json:"server"`
 	Columns []string    `yaml:"columns" json:"columns"`
@@ -74,28 +82,41 @@ type DeclaredBoard struct {
 	Moves   BoardMoves  `yaml:"moves" json:"moves"`
 	Read    Reading     `yaml:"read" json:"read"`
 	Move    Call        `yaml:"move" json:"move"`
+	HTTP    *BoardHTTP  `yaml:"http" json:"http,omitempty"`
+	// IDs are what the tracker calls the columns by, for one that takes no name.
+	IDs map[string]string `yaml:"ids" json:"ids,omitempty"`
 }
 
 // Setup is a board that was checked. Digest names all of it, and is what a person allows.
 type Setup struct {
 	DeclaredBoard
 	Place  Place
+	who    Place
 	Digest string
 }
 
-// Leads are the columns of a board and what leads a card to them: by them it is known where a card belongs.
+// Leads are the columns of a board and what leads a card to them: by them it is known where a card belongs. Address
+// is the tracker's over HTTP, "" for a server: by it the projects are known that share a token.
 type Leads struct {
 	Columns []string
 	Moves   BoardMoves
+	Address string `json:",omitempty"`
 }
 
-func (s Setup) Leads() Leads { return Leads{Columns: s.Columns, Moves: s.Moves} }
+func (s Setup) Leads() Leads {
+	out := Leads{Columns: s.Columns, Moves: s.Moves}
+	if s.HTTP != nil {
+		out.Address = s.HTTP.Address
+	}
+	return out
+}
 
 var boardTool = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 const (
 	issueMark  = "{issue}"
 	columnMark = "{column}"
+	idMark     = "{column_id}"
 )
 
 // BuildBoard checks the section. stages are the external stages the project's process has.
@@ -105,10 +126,20 @@ func BuildBoard(d DeclaredBoard, stages []string) (Setup, error) {
 	}
 	// Before anything whose message could quote the arguments.
 	if kind := secretIn(d); kind != "" {
-		return refused("it holds what looks like a secret (%s): take it out; the server gets its login from a file named in reads", kind)
+		return refused("it holds what looks like a secret (%s): take it out; a server gets its login from a file named in reads, and a token is typed on the page", kind)
 	}
-	if err := d.Server.Check(); err != nil {
-		return refused("server: %w", err)
+	served := len(d.Server.Command)+len(d.Server.Hosts)+len(d.Server.Reads) > 0
+	switch {
+	case served == (d.HTTP != nil):
+		return refused("write exactly one of server or http; a server has a command")
+	case served:
+		if err := d.Server.Check(); err != nil {
+			return refused("server: %w", err)
+		}
+	default:
+		if err := d.checkHTTP(); err != nil {
+			return refused("%w", err)
+		}
 	}
 	if len(d.Columns) < 2 {
 		return refused("columns: list the columns of the board in their order, two at least")
@@ -147,28 +178,23 @@ func BuildBoard(d DeclaredBoard, stages []string) (Setup, error) {
 	if d.Policy != Forward && d.Policy != Ask && d.Policy != Free {
 		return refused("policy: %q: write forward, ask or free", d.Policy)
 	}
-	for _, c := range []struct {
-		name  string
-		call  Call
-		marks []string
-	}{{"read", d.Read.Call, []string{issueMark}}, {"move", d.Move, []string{issueMark, columnMark}}} {
-		if !boardTool.MatchString(c.call.Tool) {
-			return refused("%s: tool %q: name one tool of the server", c.name, c.call.Tool)
-		}
-		if err := plainArguments(c.call.Arguments, c.name+".arguments"); err != nil {
+	if served {
+		if err := d.checkCalls(); err != nil {
 			return refused("%w", err)
 		}
-		for _, mark := range []string{issueMark, columnMark} {
-			if has, wants := holds(c.call.Arguments, mark), slices.Contains(c.marks, mark); wants && !has {
-				return refused("%s.arguments: nothing holds %q, so the call would not say which", c.name, mark)
-			} else if has && !wants {
-				return refused("%s.arguments: %s has no meaning in a reading", c.name, mark)
-			}
-		}
+	}
+	if err := d.checkIDs(); err != nil {
+		return refused("%w", err)
 	}
 	place, err := ParsePlace(d.Read.Column)
 	if err != nil {
 		return refused("read.column: %w", err)
+	}
+	var who Place
+	if d.HTTP != nil {
+		if who, err = ParsePlace(d.HTTP.Who.Name); err != nil {
+			return refused("http.who.name: %w", err)
+		}
 	}
 	content, err := json.Marshal(d)
 	if err != nil {
@@ -182,7 +208,39 @@ func BuildBoard(d DeclaredBoard, stages []string) (Setup, error) {
 		return refused("%q holds a character that cannot be seen: take it out", text)
 	}
 	sum := sha256.Sum256(append([]byte("board 1\n"), content...))
-	return Setup{DeclaredBoard: d, Place: place, Digest: hex.EncodeToString(sum[:])}, nil
+	s := Setup{DeclaredBoard: d, Place: place, who: who, Digest: hex.EncodeToString(sum[:])}
+	for _, column := range d.Columns {
+		if d.HTTP == nil {
+			break
+		}
+		if _, err := s.MoveRequest("X-1", column); err != nil {
+			return refused("move to %q: %w", column, err)
+		}
+	}
+	return s, nil
+}
+
+// checkCalls says what of the calls of a server cannot be taken.
+func (d DeclaredBoard) checkCalls() error {
+	for _, c := range []struct {
+		name  string
+		call  Call
+		marks []string
+	}{{"read", d.Read.Call, []string{issueMark}}, {"move", d.Move, allMarks}} {
+		if method, _, err := c.call.method(); method != "" || err != nil || c.call.Body != nil {
+			return fmt.Errorf("%s: a method and a body are those of http; a server has tool and arguments", c.name)
+		}
+		if !boardTool.MatchString(c.call.Tool) {
+			return fmt.Errorf("%s: tool %q: name one tool of the server", c.name, c.call.Tool)
+		}
+		if err := plainArguments(c.call.Arguments, c.name+".arguments"); err != nil {
+			return err
+		}
+		if err := c.call.checkMarks(c.name+".arguments", c.marks); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func orNone(names []string) string {
@@ -211,7 +269,7 @@ func plainArguments(v any, at string) error {
 		}
 		return nil
 	case map[string]any:
-		for _, mark := range []string{issueMark, columnMark} {
+		for _, mark := range allMarks {
 			if x, ok := v[strings.Trim(mark, "{}")]; ok && x == nil && len(v) == 1 {
 				return fmt.Errorf("%s: write %q in quotes", at, mark)
 			}
@@ -274,7 +332,7 @@ func (s Setup) ReadArguments(issue string) map[string]any {
 
 // MoveArguments are those of the call that moves it.
 func (s Setup) MoveArguments(issue, column string) map[string]any {
-	return filled(s.Move.Arguments, strings.NewReplacer(issueMark, issue, columnMark, column)).(map[string]any)
+	return filled(s.Move.Arguments, strings.NewReplacer(issueMark, issue, columnMark, column, idMark, s.IDs[column])).(map[string]any)
 }
 
 // filled is a copy with the marks replaced in every text, once: what was put in is not read again.
@@ -381,16 +439,17 @@ func (p Place) In(answer any) (string, error) {
 	return text, nil
 }
 
-// Board opens the team's board through the server a person allowed.
+// Board opens the team's board as a person allowed: through a server, or by requests to the tracker.
 //
-// It may refuse where the server does not start, does not answer or answers with no JSON. It makes the named
-// calls alone, with the issue and the column put in, and never repeats one. It runs the server in a sandbox
-// alone, with the named hosts and files. No error of it holds a word of the server, and none of its answers
-// says that a card went: the next reading does.
+// It may refuse where the server or the tracker does not answer or answers with no JSON. It makes the named
+// calls alone, with the issue and the column put in, and never repeats one. It runs a server in a sandbox
+// alone, with the named hosts and files. No error of it holds a word of the server or of the tracker, and none
+// of its answers says that a card went: the next reading does.
 type Board interface {
 	// Sweep stops what an earlier Reel left. Nothing is read before it succeeds.
 	Sweep(ctx context.Context) error
-	// Open starts the server. closed are places it reads nothing of, such as the folders of projects.
+	// Open starts the conversation, and the server where there is one. closed are places it reads nothing of, such
+	// as the folders of projects.
 	Open(ctx context.Context, what Setup, closed []string) (Cards, error)
 }
 
@@ -399,8 +458,20 @@ type Cards interface {
 	// Column is where the card of an issue is.
 	Column(ctx context.Context, issue string) (string, error)
 	// Move makes the call. An error of it does not say that the card stayed: servers give one of a call that
-	// did its work too, when the tracker's answer came too late for them.
+	// did its work too, when the tracker's answer came too late for them. It is made at once: what has to be waited
+	// for, Column waits for, since a move is written down before it is made.
 	Move(ctx context.Context, issue, column string) error
 	// Close ends the server. An error says that it may still run.
 	Close(ctx context.Context) error
+}
+
+// Tracker is the Board of what is asked over HTTP, by a token that Reel holds.
+//
+// The token goes in the named header to the allowed address alone, over https and after no redirect; no error, no
+// column and no name it gives holds it. It keeps a distance between two requests to one address, and makes none
+// before the time an address that was asked too often named, but for a move, which waits for nothing.
+type Tracker interface {
+	Board
+	// Who is whose the token is, by the name the tracker gives.
+	Who(ctx context.Context, what Setup, token []byte) (string, error)
 }

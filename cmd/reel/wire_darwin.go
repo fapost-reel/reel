@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/mcp"
 	"github.com/fapost-reel/reel/adapters/channel/slack"
 	"github.com/fapost-reel/reel/adapters/channel/telegram"
@@ -53,6 +54,7 @@ var newMachine = func(data string) (*machine, string) {
 		containers: containers,
 		scripts:    seatbelt.NewScripts(box),
 		board:      cards,
+		tracker:    &httpapi.Board{Keys: keychain.Store{}},
 		homeTools:  hometools.Home{},
 		ports:      ports,
 		trees:      apfs.New(filepath.Join(data, "trees"), box),

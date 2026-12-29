@@ -18,7 +18,7 @@ import (
 // board that hangs holds itself alone.
 
 const (
-	// boardTime bounds one run of a project's server, for all its cards that are due.
+	// boardTime bounds one conversation with the board of a project, for all its cards that are due.
 	boardTime = 3 * time.Minute
 	// boardMoves is how many moves may follow one reading: events may come while a card is moved.
 	boardMoves = 3
@@ -78,6 +78,9 @@ func (l *Leader) AllowBoard(ctx context.Context, project, digest string) error {
 	if !now.Found || now.Problem != "" || now.Setup.Digest != digest {
 		return fmt.Errorf("%w: the board has changed since it was shown, so nothing was allowed; read it again", nodes.ErrRefused)
 	}
+	if now.Setup.HTTP != nil && l.Tracker == nil {
+		return errNoTrackers
+	}
 	return l.Engine.AllowBoard(ctx, project, now.Setup)
 }
 
@@ -94,13 +97,29 @@ type boardTurns struct {
 	idle map[string]bool
 }
 
+// opener is the port that reaches the board of a project, nil when this Reel has none for it. overHTTP says that the
+// board the person allowed has an address.
+func (l *Leader) opener(p nodes.Project) (port external.Board, overHTTP bool) {
+	// The look itself says that the record cannot be read.
+	if board, err := nodes.BoardOf(p); err == nil && board.Address != "" {
+		return l.Tracker, true
+	}
+	return l.Board, false
+}
+
 func (l *Leader) movingCards(ctx context.Context) {
 	ticker := time.NewTicker(orElse(l.WatchPoll, 30*time.Second))
 	defer ticker.Stop()
 	turns, swept := map[string]*boardTurns{}, false
 	for ctx.Err() == nil {
+		// A new token may do what the one before could not.
+		if l.newTracker.Swap(false) {
+			for _, t := range turns {
+				clear(t.next)
+			}
+		}
 		var stuck error
-		if !swept {
+		if !swept && l.Board != nil {
 			if stuck = l.Board.Sweep(ctx); stuck != nil && ctx.Err() == nil {
 				l.log().Warn("what an earlier Reel left of a board's server may still run", "error", stuck)
 			}
@@ -115,7 +134,7 @@ func (l *Leader) movingCards(ctx context.Context) {
 }
 
 // lookAtBoards reads the cards that are due, one project after another. It reports false when a server may
-// still run. While stuck says that an earlier one does, none is started and no card is read.
+// still run. While stuck says that an earlier one does, none is started and no card is read, but over HTTP.
 func (l *Leader) lookAtBoards(ctx context.Context, turns map[string]*boardTurns, stuck error) (ended bool) {
 	var projects []nodes.Project
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -131,22 +150,31 @@ func (l *Leader) lookAtBoards(ctx context.Context, turns map[string]*boardTurns,
 	for _, p := range projects {
 		closed = append(closed, p.Path)
 	}
+	ended = true
 	for _, p := range projects {
 		if ctx.Err() != nil || p.BoardDigest == "" || p.Tampered != "" {
+			continue
+		}
+		port, overHTTP := l.opener(p)
+		if port == nil || !ended && !overHTTP {
 			continue
 		}
 		if turns[p.ID] == nil {
 			turns[p.ID] = &boardTurns{next: map[string]time.Time{}, seen: map[string]int64{}, idle: map[string]bool{}}
 		}
-		if !l.lookAtBoard(ctx, p, closed, turns[p.ID], stuck) {
-			return false
+		var why error
+		if !overHTTP {
+			why = stuck
+		}
+		if !l.lookAtBoard(ctx, port, p, closed, turns[p.ID], why) {
+			ended = false
 		}
 	}
-	return true
+	return ended
 }
 
 // lookAtBoard reads the cards of one project that are due.
-func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []string, turns *boardTurns, stuck error) (ended bool) {
+func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.Project, closed []string, turns *boardTurns, stuck error) (ended bool) {
 	now := l.Engine.Now()
 	log := l.log().With("project", p.ID)
 	if turns.other == p.BoardDigest && now.Before(turns.again) {
@@ -235,25 +263,42 @@ func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []stri
 		return true
 	}
 	defer leave()
+	allowed := func() bool {
+		err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(p.ID); return err })
+		return err == nil && p.BoardDigest == setup.Digest && p.Tampered == ""
+	}
 	// The branch was asked meanwhile, and other projects before.
-	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(p.ID); return err }); err != nil ||
-		p.BoardDigest != setup.Digest || p.Tampered != "" {
+	if !allowed() {
 		return true
 	}
 	limit, cancel := context.WithTimeout(ctx, boardTime)
 	defer cancel()
-	talk, err := l.Board.Open(limit, setup, closed)
+	talk, err := port.Open(limit, setup, closed)
 	if err != nil {
 		// It may not have been able to end what it began.
-		return fail(err) && l.Board.Sweep(context.WithoutCancel(ctx)) == nil
+		return fail(err) && port.Sweep(context.WithoutCancel(ctx)) == nil
 	}
+	// Those that waited longest come first, so that each has its turn when the time is too short for all.
+	slices.SortStableFunc(due, func(a, b nodes.IssueCard) int { return turns.next[a.Issue].Compare(turns.next[b.Issue]) })
+	read, last := false, error(nil)
 	for _, c := range due {
+		late := limit.Err() != nil
+		// A board that answered is not silent: the cards the time was too short for are due still.
+		if !allowed() || read && late {
+			break
+		}
+		// One that did not is silent for them too.
+		if late && last != nil {
+			took(c, last)
+			continue
+		}
 		err := l.followCard(limit, talk, p, look(c.Issue))
 		if errors.Is(err, nodes.ErrRefused) {
 			// The yes was taken back meanwhile.
 			break
 		}
 		took(c, err)
+		read, last = read || err == nil, err
 	}
 	if err := talk.Close(context.WithoutCancel(ctx)); err != nil {
 		log.Warn("the board's server may still run", "error", err)

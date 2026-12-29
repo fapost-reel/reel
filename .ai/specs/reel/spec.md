@@ -449,6 +449,8 @@ The external contour (`architecture.md`, ADR `adr-20261221-the-external-contour-
   owner's team's flow shipped as a profile; Jira, Linear, GitLab, Teams and Telegram come as adapters later.
   The tracker is the exception: Board has one adapter, over the MCP server the project's skill names, so another
   tracker is another skill and no new code (2026-12-23).
+  A second one asks a tracker over its own HTTP API, by requests the project writes down, so that needs no new code
+  either (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http).
   Rejected: the owner's team's flow written into the model — it is one case of a general mechanism.
 - What a project's board looks like is the project's process file: the columns, the mapping from Reel's
   events to board actions (task started → a column; pull request opened → a column and a review request;

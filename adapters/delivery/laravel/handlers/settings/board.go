@@ -17,11 +17,17 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// Boards reads the board a project's default branch describes and takes a person's yes to it; lead.Leader
-// does.
+// Boards reads the board a project's default branch describes, takes a person's yes to it and keeps the tokens of the
+// trackers that are asked over HTTP; lead.Leader does.
 type Boards interface {
 	ReadBoard(ctx context.Context, project string) (lead.ProjectBoard, error)
 	AllowBoard(ctx context.Context, project, digest string) error
+	// KeepsTrackers says why this Reel keeps no tokens of trackers, nil when it does.
+	KeepsTrackers() error
+	SaveTracker(ctx context.Context, project, digest string, value []byte) error
+	RemoveTracker(ctx context.Context, address string) error
+	// AskTracker is whose the kept token is, secrets.ErrMissing without one.
+	AskTracker(ctx context.Context, project string) (as string, err error)
 }
 
 // boardShown is all that the yes covers.
@@ -30,16 +36,20 @@ type boardShown struct {
 	Problem string `json:"problem"`
 	Digest  string `json:"digest"`
 	// Allowed says that this very text is the one the person allowed, last at AllowedAt.
-	Allowed   bool        `json:"allowed"`
-	AllowedAt *time.Time  `json:"allowedAt"`
-	Command   []string    `json:"command"`
-	Hosts     []string    `json:"hosts"`
-	Reads     []string    `json:"reads"`
-	Columns   []string    `json:"columns"`
-	Policy    string      `json:"policy"`
-	Moves     []boardMove `json:"moves"`
-	Read      boardCall   `json:"read"`
-	Move      boardCall   `json:"move"`
+	Allowed   bool       `json:"allowed"`
+	AllowedAt *time.Time `json:"allowedAt"`
+	Command   []string   `json:"command"`
+	Hosts     []string   `json:"hosts"`
+	Reads     []string   `json:"reads"`
+	// HTTP is a tracker that is asked over HTTP, in place of a program with its hosts and files.
+	HTTP    *boardHTTP `json:"http"`
+	Columns []string   `json:"columns"`
+	// IDs are what the tracker calls the columns, by their names; empty where the name is enough.
+	IDs    map[string]string `json:"ids"`
+	Policy string            `json:"policy"`
+	Moves  []boardMove       `json:"moves"`
+	Read   boardCall         `json:"read"`
+	Move   boardCall         `json:"move"`
 }
 
 // boardMove is where an event of a run leads its card: "started", "opened" or "merged", or "waiting" or
@@ -50,9 +60,12 @@ type boardMove struct {
 	Column string `json:"column"`
 }
 
-// boardCall is a call as it is made, but for the marks. Column is where a reading says the column is.
+// boardCall is a call as it is made, but for the marks: of a Tool with its Arguments, or over HTTP a Request, such as
+// "GET /api/issues/{issue}", with its body in Arguments, "" for none. Column is where a reading says the column is, and
+// where the answer about a token has the name.
 type boardCall struct {
 	Tool      string `json:"tool"`
+	Request   string `json:"request"`
 	Arguments string `json:"arguments"`
 	Column    string `json:"column"`
 }
@@ -96,6 +109,11 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 		if err := out.show(read.Setup); err != nil {
 			return frame.Fail(err)
 		}
+		if out.HTTP != nil {
+			if out.HTTP.Token, err = h.tokenOf(r, id, out.HTTP.Address); err != nil {
+				return frame.Fail(err)
+			}
+		}
 	}
 	if out.Allowed = out.Digest != "" && project.BoardDigest == out.Digest; out.Allowed {
 		at, err := h.Engine.BoardAllowedAt(r, id)
@@ -109,7 +127,7 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 
 func (b *boardShown) show(s external.Setup) (err error) {
 	b.Digest, b.Policy = s.Digest, string(s.Policy)
-	b.Command, b.Hosts, b.Reads, b.Columns = s.Server.Command, s.Server.Hosts, s.Server.Reads, s.Columns
+	b.Command, b.Hosts, b.Reads, b.Columns, b.IDs = s.Server.Command, s.Server.Hosts, s.Server.Reads, s.Columns, s.IDs
 	add := func(event, stage, column string) {
 		if column != "" {
 			b.Moves = append(b.Moves, boardMove{Event: event, Stage: stage, Column: column})
@@ -122,6 +140,9 @@ func (b *boardShown) show(s external.Setup) (err error) {
 		add("ended", stage, s.Moves.Stages[stage].Ended)
 	}
 	add("merged", "", s.Moves.Merged)
+	if s.HTTP != nil {
+		return b.showHTTP(s)
+	}
 	b.Read = boardCall{Tool: s.Read.Tool, Column: s.Read.Column}
 	if b.Read.Arguments, err = written(s.Read.Arguments); err != nil {
 		return err

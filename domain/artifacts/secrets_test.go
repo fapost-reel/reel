@@ -64,7 +64,29 @@ func TestFindAndRedact(t *testing.T) {
 			t.Errorf("%s: %s", key[:6], got)
 		}
 	}
+	// The tokens of trackers, which a person may paste into the description of a board.
+	for name, key := range map[string]string{
+		"YouTrack":          "perm" + ":b2xlbmE=.UmVlbA==." + mixed[:30],
+		"YouTrack, a newer": "perm" + "-b2xlbmE=.NDQtMA==." + mixed[:30],
+		"ClickUp":           "pk" + "_12345678_" + strings.ToUpper(hex[:32]),
+		"Linear":            "lin" + "_api_" + mixed,
+		"Linear, of an app": "lin" + "_oauth_" + hex,
+		"Atlassian":         "ATATT" + "3xFfGF0" + mixed + "-" + mixed + "_x=" + "1A2B3C4D",
+	} {
+		line := []byte(`{"text":"a\n` + key + `"}`)
+		if got := FindSecrets(line); !slices.Equal(got, []string{"token of a tracker"}) {
+			t.Errorf("%s: found %v", name, got)
+		}
+		if got := string(Redact(line)); got != `{"text":"a\n[redacted]"}` {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
 	for name, text := range map[string]string{
+		"a permission":             "perm:read,write and perm-denied.for.everybody-in-the-group",
+		"a key of a table":         "pk_users_2024_email_address_unique_constraint",
+		"a public Stripe key":      "pk_" + "test_" + strings.Repeat("aB3d", 6),
+		"a name in lin":            "lin_api_client_with_a_long_name_of_words_only",
+		"a word of ATATT alone":    "ATATT is how it begins",
 		"a name that begins gl":    "global-settings-of-the-whole-project-page",
 		"a glob":                   "glob-pattern-matching-of-every-single-file",
 		"gl inside a word":         "single-glpat-of-" + strings.Repeat("loading", 5),

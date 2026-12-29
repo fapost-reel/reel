@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -34,13 +35,35 @@ func unfit(format string, args ...any) error { return Unfit(fmt.Sprintf(format, 
 // The last label holds a letter, so that an address is no name.
 var hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z][a-z0-9-]*$`)
 
+func isHost(name string) bool {
+	return len(name) <= 253 && hostName.MatchString(name) && net.ParseIP(name) == nil
+}
+
+var (
+	addressParts = regexp.MustCompile(`^https://([^/:]+)(?::([1-9][0-9]{0,4}))?((?:/[A-Za-z0-9._~-]+)*)$`)
+	wayUp        = regexp.MustCompile(`/\.\.?(/|$)`)
+)
+
+// CheckAddress says why a text is no address of a tracker's API. One address has one spelling, since a token is kept
+// under it.
+func CheckAddress(address string) error {
+	parts := addressParts.FindStringSubmatch(address)
+	if parts == nil || !isHost(parts[1]) || wayUp.MatchString(parts[3]) || len(address) > 300 {
+		return unfit("%q: an address is https:// and the exact name of a host in lower case with a dot, then a port and a path where there are any, with no / at its end", address)
+	}
+	if port, _ := strconv.Atoi(parts[2]); port == 443 || port > 65535 {
+		return unfit("%q: leave the port out where it is 443, and name none over 65535", address)
+	}
+	return nil
+}
+
 // Check says what of it as it is written cannot be taken.
 func (s Server) Check() error {
 	if err := program(s.Command); err != nil {
 		return err
 	}
 	for _, host := range s.Hosts {
-		if len(host) > 253 || !hostName.MatchString(host) || net.ParseIP(host) != nil {
+		if !isHost(host) {
 			return unfit("hosts names %q: a host is its exact name in lower case with a dot, without a scheme, a port or *", host)
 		}
 	}

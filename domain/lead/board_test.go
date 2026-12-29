@@ -118,6 +118,9 @@ func (c *talking) Column(ctx context.Context, issue string) (string, error) {
 	if reading != nil {
 		reading()
 	}
+	if ctx.Err() != nil {
+		return "", errors.New("the board's server did not answer in time")
+	}
 	c.b.mu.Lock()
 	defer c.b.mu.Unlock()
 	if c.over || c.b.readErr != nil {
@@ -161,17 +164,21 @@ func cmpErr(errs ...error) error {
 	return nil
 }
 
-// described is what the default branch says of the board, by commit.
+// described is what the default branch says of the board, by commit, or of a project at a path of its own.
 type described struct {
 	mu    sync.Mutex
 	at    map[string]external.Setup
+	of    map[string]external.Setup
 	asked []string
 }
 
-func (d *described) Board(_ context.Context, _, commit string) (external.Setup, bool, error) {
+func (d *described) Board(_ context.Context, path, commit string) (external.Setup, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.asked = append(d.asked, commit)
+	if s, found := d.of[path]; found {
+		return s, found, nil
+	}
 	s, found := d.at[commit]
 	return s, found, nil
 }
@@ -197,6 +204,9 @@ type boarded struct {
 	board *tracker
 	text  *described
 	bases *bases
+	// over is the tracker that is asked over HTTP, in front of board, and mcp then the adapter for the others.
+	over *overHTTP
+	mcp  *tracker
 }
 
 func newBoarded(t *testing.T) boarded {
@@ -211,6 +221,9 @@ func newBoarded(t *testing.T) boarded {
 func (b boarded) boarding() *lead.Leader {
 	l := b.leader(b.store)
 	l.Board, l.BoardSource, l.Bases = b.board, b.text, b.bases
+	if b.over != nil {
+		l.Board, l.Tracker, l.Keys, l.Keeper = b.mcp, b.over, b.over.keys, b.over.keys
+	}
 	return l
 }
 
@@ -866,6 +879,168 @@ func TestATimeInWhichNothingLedACardIsNoSilence(t *testing.T) {
 			if n := len(b.events(run.ID, external.CardUnread)); n != 0 {
 				t.Errorf("%s: said %d times", run.Task, n)
 			}
+		}
+	})
+}
+
+// A board with an address is that of the adapter that speaks HTTP, and a server nobody can stop holds it not up.
+func TestAServerThatIsStuckHoldsNoBoardOverHTTP(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		b.over.keys.put(tracked, tokenOlena)
+		b.opened("FP-1-a")
+		b.mcp.set(func(m *tracker) { m.alive, m.sweepErr = 1, errors.New("a process may still run") })
+		b.served(time.Minute)
+		b.at("FP-1", "Review")
+		if b.mcp.asked("sweep") == 0 || b.mcp.asked("open") != 0 {
+			t.Error(b.mcp.take())
+		}
+	})
+	// The server of the project before it is left in the same look.
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		b.over.keys.put(tracked, tokenOlena)
+		setup := describe(t, external.Forward)
+		b.text.of = map[string]external.Setup{root: setup}
+		b.must(b.engine(b.store).AllowBoard(b.ctx, b.project, setup))
+		b.opened("FP-1-a")
+		second := b.second(nodes.Free)
+		b.project = second.ID
+		b.must(b.engine(b.store).AllowBoard(b.ctx, second.ID, b.text.at[base]))
+		b.opened("FP-2-a")
+		b.mcp.set(func(m *tracker) {
+			m.cards = map[string]string{"FP-1": "Open"}
+			m.moving = func(string, string) bool {
+				m.closeErr, m.sweepErr = errors.New("a process may still run"), errors.New("a process may still run")
+				return true
+			}
+		})
+		b.served(time.Minute)
+		if b.at("FP-2", "Review"); b.mcp.asked("move") != 1 {
+			t.Error(b.mcp.take())
+		}
+	})
+}
+
+// No request goes out for another card once the yes is taken back, though the card before it could not be read.
+func TestTheYesIsReadAgainBeforeEachCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBoarded(t)
+		b.opened("FP-1-a")
+		b.opened("FP-2-a")
+		b.board.set(func(k *tracker) {
+			k.readErr = errors.New("the answer has nothing at state")
+			k.reading = func() { b.must(b.engine(b.store).TurnBoardOff(b.ctx, b.project)) }
+		})
+		b.served(time.Hour)
+		if b.board.asked("read") != 1 {
+			t.Error(b.board.take())
+		}
+	})
+}
+
+// A look has its time, and the cards it did not come to are the first of the next one: none is said to be unread, and
+// none was begun to be moved.
+func TestCardsALookDidNotComeToAreReadInTheNextOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBoarded(t)
+		var runs []nodes.Run
+		for _, n := range []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"} {
+			b.board.cards["FP-"+n] = "Open"
+			runs = append(runs, b.opened("FP-"+n+"-a"))
+		}
+		b.board.set(func(k *tracker) { k.reading = func() { time.Sleep(50 * time.Second) } })
+		b.served(40 * time.Hour)
+		for _, r := range runs {
+			c := b.card(r)
+			if n := len(b.events(r.ID, external.CardUnread)); n != 0 || c.Column != "Review" || c.Moving != nil || c.Ask != nil {
+				t.Errorf("%s: %d, %+v", r.Issue, n, c)
+			}
+		}
+	})
+}
+
+// One tracker that is silent takes the whole time of a look, and the cards after the first are told the same of it.
+func TestASilentTrackerIsTheReasonForEveryCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		b.over.keys.put(tracked, tokenOlena)
+		runs := []nodes.Run{b.opened("FP-1-a"), b.opened("FP-2-a"), b.opened("FP-3-a")}
+		b.board.set(func(k *tracker) { k.hang = "read" })
+		// Each start finds all of them due at once.
+		for range 4 {
+			b.served(4 * time.Minute)
+			time.Sleep(12 * time.Hour)
+		}
+		for _, r := range runs {
+			if c := b.card(r); c.Unread != "the board's server did not answer in time" || len(b.events(r.ID, external.CardUnread)) != 1 {
+				t.Errorf("%s: %q, said %d times", r.Issue, c.Unread, len(b.events(r.ID, external.CardUnread)))
+			}
+		}
+	})
+}
+
+// A Reel without the adapter leaves the board to the one that has it: it says nothing of silence, and takes no yes.
+func TestAReelWithoutTokensLeavesABoardOverHTTPAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		b.over.keys.put(tracked, tokenOlena)
+		r := b.opened("FP-1-a")
+		l := b.boarding()
+		l.Tracker, l.Keeper = nil, nil
+		stop := run(b.world, l)
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		stop()
+		if n := len(b.events(r.ID, external.CardUnread)); n != 0 || b.mcp.asked("open") != 0 || b.board.take() != "" {
+			t.Errorf("%d, %s", n, b.mcp.take())
+		}
+		b.must(b.engine(b.store).TurnBoardOff(b.ctx, b.project))
+		if err := l.AllowBoard(b.ctx, b.project, b.text.at[base].Digest); !errors.Is(err, nodes.ErrRefused) {
+			t.Error(err)
+		}
+	})
+}
+
+// Without a token no card is read, and what was saved is used at once.
+func TestASavedTokenIsUsedAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		r := b.opened("FP-1-a")
+		l := b.boarding()
+		stop := run(b.world, l)
+		defer stop()
+		time.Sleep(50 * time.Hour)
+		synctest.Wait()
+		if c := b.card(r); b.board.asked("read") != 0 || !strings.Contains(c.Unread, "no token") {
+			t.Fatalf("%s, %+v", b.board.take(), c)
+		}
+		b.must(l.SaveTracker(b.ctx, b.project, b.text.at[base].Digest, []byte(tokenOlena)))
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if b.at("FP-1", "Review"); b.card(r).Unread != "" {
+			t.Errorf("%+v", b.card(r))
+		}
+	})
+}
+
+// What stands in the way now is what the card says, not what did before the token was saved.
+func TestACardSaysWhyItIsNotReadNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		r := b.opened("FP-1-a")
+		b.board.set(func(k *tracker) { k.readErr = errors.New(tracked + " has nothing there") })
+		l := b.boarding()
+		stop := run(b.world, l)
+		defer stop()
+		time.Sleep(50 * time.Hour)
+		synctest.Wait()
+		since := b.card(r).UnreadAt
+		b.must(l.SaveTracker(b.ctx, b.project, b.text.at[base].Digest, []byte(tokenOlena)))
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		if c := b.card(r); !strings.Contains(c.Unread, "has nothing there") || !c.UnreadAt.Equal(since) || len(b.events(r.ID, external.CardUnread)) != 2 {
+			t.Errorf("%q since %s, said %d times", c.Unread, c.UnreadAt, len(b.events(r.ID, external.CardUnread)))
 		}
 	})
 }

@@ -1,9 +1,10 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Board, Card } from './board'
+import type { Board, BoardHTTP, Card } from './board'
 import BoardSettings from './components/BoardSettings.vue'
 import CardPanel from './components/CardPanel.vue'
+import TrackerTokens from './components/TrackerTokens.vue'
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
@@ -80,10 +81,10 @@ describe('the card of a run', () => {
 
 const board = (over: Partial<Board> = {}): Board => ({
     found: true, problem: '', digest: 'd1', allowed: false, allowedAt: null, command: ['tracker-mcp', '--name', 'my board'],
-    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], columns: ['Open', 'In Review', 'Done'], policy: 'forward',
+    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], http: null, ids: null, columns: ['Open', 'In Review', 'Done'], policy: 'forward',
     moves: [{ event: 'opened', stage: '', column: 'In Review' }, { event: 'waiting', stage: 'qa', column: 'Done' }, { event: 'merged', stage: '', column: 'Done' }],
-    read: { tool: 'get_issue', arguments: '{\n  "issueId": "{issue}"\n}', column: 'state' },
-    move: { tool: 'update_issue', arguments: '{\n  "State": "{column}"\n}', column: '' },
+    read: { tool: 'get_issue', request: '', arguments: '{\n  "issueId": "{issue}"\n}', column: 'state' },
+    move: { tool: 'update_issue', request: '', arguments: '{\n  "State": "{column}"\n}', column: '' },
     ...over,
 })
 
@@ -135,5 +136,114 @@ describe('the settings of the board', () => {
         expect(wrong.find('[role="alert"]').text()).toContain('write forward')
         expect(wrong.findAll('button').map((b) => b.text())).toEqual(['Turn off'])
         expect((await shown(null, false, 'This Reel moves no cards.')).text()).toContain('This Reel moves no cards.')
+    })
+})
+
+const overHTTP = (token: Partial<BoardHTTP['token']> = {}, over: Partial<Board> = {}): Board => board({
+    command: [], hosts: [], reads: [], ids: { Open: 'id-1', 'In Review': 'id-2', Done: 'id-3' },
+    http: {
+        address: 'https://team.youtrack.cloud', header: 'Authorization: Bearer <your token>',
+        who: { tool: '', request: 'GET /api/users/me?fields=login', arguments: '', column: 'login' },
+        token: { state: 'missing', saved: null, reason: '', as: '', others: [], ...token },
+    },
+    read: { tool: '', request: 'GET /api/issues/{issue}?fields=state', arguments: '', column: 'state.name' },
+    move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{\n  "state": "{column}"\n}', column: '' },
+    ...over,
+})
+const saved = { state: 'saved', saved: '2026-12-29T09:00:00', as: 'olena' } as const
+
+/** The page of a board over HTTP. The tracker says who, or nothing at all when it is null. */
+async function tracked(it: Board, who: { as: string; error: string } | null, standing = it.allowed) {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn((path: string) => {
+        asked.push(path)
+        const json = path.endsWith('/token') ? who : { board: it, standing, error: '' }
+        return json ? Promise.resolve({ ok: true, json: async () => json }) : new Promise(() => {})
+    }))
+    const view = mount(BoardSettings, { props: { address: '/projects/p' } })
+    await flushPromises()
+    return { view, asked, text: () => view.text().replace(/\s+/g, ' '), button: (name: string) => view.findAll('button').find((b) => b.text() === name) }
+}
+
+describe('a board over HTTP', () => {
+    it('shows every request before the yes, and asks the tracker nothing', async () => {
+        const { view, asked, text } = await tracked(overHTTP(), null)
+        for (const part of ['https://team.youtrack.cloud', 'Authorization: Bearer <your token>', 'GET /api/users/me?fields=login', 'login', 'GET /api/issues/{issue}?fields=state',
+            'state.name', 'POST /api/issues/{issue}', '"state": "{column}"', 'id-1', 'id-2', 'id-3', 'in your name', 'must change nothing']) {
+            expect(text(), part).toContain(part)
+        }
+        for (const none of ['Program', 'Hosts', 'Files it reads', 'undefined', 'null']) expect(text(), none).not.toContain(none)
+        expect(asked).toEqual(['/projects/p/settings/board'])
+        expect(view.find('input').exists()).toBe(false)
+    })
+
+    it('says before the yes that a token is there, and whose', async () => {
+        expect((await tracked(overHTTP(saved), null)).text()).toContain('A token for this address is saved, as olena. Reel uses it at once.')
+        expect((await tracked(overHTTP(), null)).text()).not.toContain('is saved')
+    })
+
+    it('takes the token once the board is allowed, and keeps nothing of it', async () => {
+        const { view, button, asked } = await tracked(overHTTP({}, { allowed: true, allowedAt: '2026-12-29T09:00:00' }), null)
+        expect(asked).toEqual(['/projects/p/settings/board'])
+        expect(view.text()).toContain('It may do more than Reel does with it')
+        const field = view.find('input[type="password"]')
+        await field.setValue('typed-by-hand')
+        await view.find('form').trigger('submit')
+        expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/settings/board/token', { digest: 'd1', password: 'typed-by-hand' }]])
+        expect((field.element as HTMLInputElement).value).toBe('')
+        vi.mocked(router.post).mock.calls[0][2]!.onError!({ tracker_token: 'Not this one.' } as never)
+        vi.mocked(router.post).mock.calls[0][2]!.onFinish!({} as never)
+        await flushPromises()
+        expect(view.text()).toContain('Not this one.')
+        expect(button('Turn off')).toBeTruthy()
+    })
+
+    it('says whose the saved token is, and which projects a new one changes', async () => {
+        const { text, button } = await tracked(overHTTP({ ...saved, others: ['shop', 'docs'] }, { allowed: true, allowedAt: '2026-12-29T09:00:00' }), { as: 'taras', error: '' })
+        expect(text()).toContain('Saved 29 Dec 2026, as taras')
+        expect(text()).toContain('shop, docs')
+        expect(button('Replace')).toBeTruthy()
+        const refused = await tracked(overHTTP(saved, { allowed: true, allowedAt: '2026-12-29T09:00:00' }), { as: '', error: 'It does not take the token (HTTP 401).' })
+        expect(refused.text()).toContain('It does not take the token (HTTP 401).')
+    })
+
+    it('can be turned off while the tracker is silent', async () => {
+        const { asked, button } = await tracked(overHTTP(saved, { allowed: true, allowedAt: '2026-12-29T09:00:00' }), null)
+        expect(asked).toContain('/projects/p/settings/board/token')
+        await button('Turn off')!.trigger('click')
+        expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/settings/board/off', {}])
+    })
+
+    it('takes no yes where this Reel keeps no tokens', async () => {
+        const { text, button } = await tracked(overHTTP({ state: 'unknown', reason: 'The tokens of trackers stay with the stable Reel.' }), null)
+        expect(text()).toContain('stay with the stable Reel')
+        expect(button('Allow these moves')).toBeUndefined()
+    })
+})
+
+describe('the tokens of trackers on This Mac', () => {
+    const trackers = [
+        { address: 'https://team.youtrack.cloud', as: 'olena', projects: ['app', 'shop'], state: 'saved', saved: '2026-12-29T09:00:00', reason: '' },
+        { address: 'https://api.clickup.com', as: '', projects: [], state: 'unreadable', saved: null, reason: 'The Keychain could not be asked.' },
+    ] as const
+
+    it('lists each with its projects, and removes the one that is pressed', async () => {
+        const view = mount(TrackerTokens, { props: { trackers: trackers.map((t) => ({ ...t, projects: [...t.projects] })) } })
+        const rows = view.findAll('tr')
+        expect(rows[0].text().replace(/\s+/g, ' ')).toContain('Saved 29 Dec 2026, as olena')
+        expect(rows[0].text()).toContain('app, shop')
+        expect(rows[1].text()).toContain('The Keychain could not be asked.')
+        expect(rows[1].text()).toContain('No project uses it')
+        expect(view.text()).toContain('take it back there too')
+        await rows[1].find('button').trigger('click')
+        expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/machine/trackers/remove', { address: 'https://api.clickup.com' }])
+        vi.mocked(router.post).mock.calls[0][2]!.onError!({ tracker_token: 'It may still be there.' } as never)
+        await flushPromises()
+        expect(view.findAll('tr')[1].text()).toContain('It may still be there.')
+        expect(view.findAll('tr')[0].text()).not.toContain('It may still be there.')
+    })
+
+    it('is not there without one', () => {
+        expect(mount(TrackerTokens, { props: { trackers: [] } }).find('section').exists()).toBe(false)
     })
 })

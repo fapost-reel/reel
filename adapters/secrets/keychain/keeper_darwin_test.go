@@ -146,3 +146,59 @@ func TestTheKeeperWritesTwoTokensAndNoThird(t *testing.T) {
 		t.Errorf("the bot's token went with it: %v", err)
 	}
 }
+
+// AC-06: the token of a tracker stands under its address, each beside the others. What has not the form of an address
+// or of a token never reaches security, where it would be another command.
+func TestTheKeeperWritesATokenForEachTracker(t *testing.T) {
+	ctx := context.Background()
+	k := Keeper{Store{keychain: testKeychain(t)}}
+	one, other := secrets.Tracker("https://team.youtrack.cloud"), secrets.Tracker("https://it.example.com:8443/you_track")
+	// As long as a token may be, and with each character it may hold.
+	values := map[secrets.Name]string{one: "perm" + ":aB3-_.~+/=@" + strings.Repeat("x", 984), other: "aB3" + "xyz12"}
+	for name, value := range values {
+		if err := k.Remove(ctx, name); err != nil {
+			t.Errorf("nothing to remove: %v", err)
+		}
+		if err := k.Save(ctx, name, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range values {
+		if got, err := k.Read(ctx, name); err != nil || string(got) != value {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := k.SavedAt(ctx, name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	value := values[other]
+	for what, err := range map[string]error{
+		"no address":            k.Save(ctx, secrets.Tracker(""), []byte(value)),
+		"an address in quotes":  k.Save(ctx, secrets.Tracker(`https://a.example" -s other`), []byte(value)),
+		"another command":       k.Save(ctx, secrets.Tracker("https://a.example\ndelete-keychain x"), []byte(value)),
+		"a blank in it":         k.Save(ctx, secrets.Tracker("https://a.example -s"), []byte(value)),
+		"in the clear":          k.Save(ctx, secrets.Tracker("http://a.example"), []byte(value)),
+		"a token with a blank":  k.Save(ctx, one, []byte(value+" -s other")),
+		"a token of two lines":  k.Save(ctx, one, []byte(value+"\ndelete-keychain x")),
+		"a token in quotes":     k.Save(ctx, one, []byte(`"`+value+`"`)),
+		"a token that is short": k.Save(ctx, one, []byte("aB3xyz1")),
+		"a token too long":      k.Save(ctx, one, []byte(strings.Repeat("aB3xyz12", 126))),
+		"removing no address":   k.Remove(ctx, secrets.Tracker("x")),
+	} {
+		if err == nil || strings.Contains(err.Error(), "aB3xyz1") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, err := k.Read(ctx, secrets.Tracker(`https://a.example" -s other`)); err == nil || errors.Is(err, secrets.ErrMissing) {
+		t.Errorf("read under no address: %v", err)
+	}
+	if err := k.Remove(ctx, one); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.SavedAt(ctx, one); !errors.Is(err, secrets.ErrMissing) {
+		t.Errorf("after the removal: %v", err)
+	}
+	if _, err := k.SavedAt(ctx, other); err != nil {
+		t.Errorf("the token of the other tracker went with it: %v", err)
+	}
+}

@@ -633,3 +633,60 @@ func TestTheRebuiltChangesKeepTheirRowsAndGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Records from before the tokens of trackers keep what a person set, and know of no token. A build that does not know
+// the list of their addresses refuses the records: it would write the machine's row without it.
+func TestRecordsFromBeforeTheTokensOfTrackersAreRead(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name >= "0031" })
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: before}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Pool().ExecContext(ctx, "update machine set parallel = 5, telegram_chat = '7', spoken_language = 'uk'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, e := engineOn(t, dir)
+	read := func() (m nodes.Machine) {
+		t.Helper()
+		if err := s.Read(ctx, func(tx nodes.Tx) (err error) { m, err = tx.Machine(); return err }); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := read(); m.Parallel != 5 || m.Chat != "7" || m.Spoken != "uk" || len(m.Trackers) != 0 {
+		t.Fatalf("%+v", m)
+	}
+	const one, other = "https://team.youtrack.cloud", "https://api.clickup.com"
+	for _, err := range []error{e.KeepTracker(ctx, one, ""), e.KeepTracker(ctx, other, "taras"), e.KeepTracker(ctx, one, "olena")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m := read(); !slices.Equal(m.Trackers, []nodes.TrackerToken{{Address: one, As: "olena"}, {Address: other, As: "taras"}}) || m.Parallel != 5 {
+		t.Errorf("%+v", m)
+	}
+	var kept string
+	if err := s.db.Pool().QueryRowContext(ctx, "select trackers from machine").Scan(&kept); err != nil ||
+		kept != `{"schema":1,"items":[{"address":"`+one+`","as":"olena"},{"address":"`+other+`","as":"taras"}]}` {
+		t.Errorf("%s %v", kept, err)
+	}
+	if err := e.DropTracker(ctx, one); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); !slices.Equal(m.Trackers, []nodes.TrackerToken{{Address: other, As: "taras"}}) {
+		t.Errorf("%+v", m)
+	}
+	if _, err := open(ctx, dir, before, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}

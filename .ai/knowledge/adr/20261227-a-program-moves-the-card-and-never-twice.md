@@ -14,7 +14,7 @@ paths:
   - adapters/delivery/laravel/handlers/settings/board.go
   - adapters/delivery/laravel/handlers/runs/card.go
 summary: Reel's own program, with no agent, moves the card of an issue by the one call a project wrote down, after one yes to the whole text and with a login of the board's own; it reads before and after, repeats no move by itself, and asks a person about a move that failed or a card taken back.
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-29
 ---
 # Reel's program moves the card of an issue after one yes, and never makes a move twice
 
@@ -73,7 +73,8 @@ card taken back, not for `forward`. The rest of it stands.
 ## Consequences
 
 - YouTrack, Jira and Linear keep their servers on HTTP; a program that passes the calls on is needed for them. A board that wants the id of a column in place
-  of its name cannot be described.
+  of its name cannot be described. *Neither holds any more: a board is asked over HTTP too, and `ids` names its columns
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http).*
 - Between the reading and the move there are seconds, and whoever moves the card in them is overwritten: the protocol has no conditional write.
 - Tasks of the same issue in other clones are not seen, so a card may be moved on, to `merged` too, while a colleague still works on it. The yes says so.
 - An older Reel does not know the section and refuses the project's process, so it starts no runs there. Its migration `0027_board` has it refuse the records too.
