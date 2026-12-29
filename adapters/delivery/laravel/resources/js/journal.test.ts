@@ -115,8 +115,8 @@ describe('the journal of two real runs', () => {
         expect(heads(list)).toEqual([
             'You cancelled the run',
             'Waited for you, because you stopped verify',
-            'verify, pass 2: stopped by you',
-            'implement, pass 2: the agent changed the code',
+            'verify, round 2: stopped by you',
+            'implement, round 2: the agent changed the code',
             'verify: checks failed: adapters/secrets/keychain. The agent repairs it, 1 of 2',
             'implement: the agent changed the code',
             'analyze: the agent wrote the specification',
@@ -134,7 +134,7 @@ describe('the journal of two real runs', () => {
             expect(list.filter((e) => e.key.startsWith('n:'))).toHaveLength(nodes.length)
             expect(new Set(list.map((e) => e.key)).size).toBe(list.length)
         }
-        expect(heads(read(runs[1]))[1]).toBe('verify, pass 2: cancelled')
+        expect(heads(read(runs[1]))[1]).toBe('verify, round 2: cancelled')
     })
 
     it('names the files of the project from its root, and the folder of the run in words', () => {

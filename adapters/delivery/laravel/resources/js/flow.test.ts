@@ -36,7 +36,7 @@ describe('the route as blocks', () => {
         expect(page.findAll('.flow > li').map((l) => l.classes())).toEqual([['passed', 'leads'], [], []])
     })
 
-    it('has one block for a stage gone through again, with the number of the pass and the time of all', () => {
+    it('has one block for a stage gone through again, with the number of the round and the time of all', () => {
         const page = table([stage('implement', node('n1'), node('n2', { from: 'n1' }), node('n3', { from: 'n2' })), stage('ship')])
         expect(blocks(page)).toHaveLength(2)
         expect(blocks(page)[0].find('.flow-pass').text()).toMatch(/round\s*3/)

@@ -7,7 +7,7 @@ import type { Stage } from '../types'
 import Icon from './Icon.vue'
 import Status from './Status.vue'
 
-/** The route as blocks with arrows: a block for each stage, with the number of its pass once it was gone through again. */
+/** The route as blocks with arrows: a block for each stage, with the number of its round once it was gone through again. */
 const props = defineProps<{ stages: Stage[]; rows: Row[]; step?: Step | null; selected: (node: string, stage: string) => boolean }>()
 defineEmits<{ choose: [row: Row] }>()
 
@@ -29,7 +29,7 @@ const blocks = computed<Block[]>(() => {
     for (const b of out) {
         const { last } = b
         const ms = b.passes.reduce((sum, r) => sum + (r.ms ?? 0), 0)
-        // What goes on now, or else how long all its passes took.
+        // What goes on now, or else how long all its rounds took.
         b.said = last.said
         b.kind = last.bars.at(-1)?.kind ?? ''
         b.told = last.label.replace(' outside for', '') || (!b.outside && last.said.icon === 'pending' && last.said.label) || (b.passes.some((r) => r.ms !== null) ? duration(ms) : last.note || last.said.label)

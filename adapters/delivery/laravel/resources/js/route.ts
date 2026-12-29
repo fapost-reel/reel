@@ -3,7 +3,7 @@ import { duration } from './format'
 import { bar, duration as lasted, scale, type Bar, type Scale } from './timeline'
 import { execution, outsideStatus, type Said } from './status'
 import type { Card } from './board'
-import type { NodeBrief, Outside, RouteAttempt, Run, Span, Stage, Sum, Waiting } from './types'
+import type { Outside, RouteAttempt, Run, Span, Stage, Sum, Waiting } from './types'
 
 export interface Row {
     key: string
@@ -13,7 +13,7 @@ export interface Row {
     /** Set for the row of one attempt, under its node's. */
     attempt?: RouteAttempt
     said: Said
-    /** "after an answer", "again" or "". */
+    /** "round 2", "round 2, answered", "from the run before" or "". */
     note: string
     tokens: Sum | null
     /** The time worked, or null when there is none to show. */
@@ -32,11 +32,11 @@ export function spans(stages: Stage[]): Span[] {
     return stages.flatMap((s) => s.nodes).flatMap((n) => [...n.waits, ...n.attempts.flatMap((a) => a.span ?? [])])
 }
 
-/** What the node grew out of: an answer to its questions, or a repeat. */
-function origin(stage: Stage, node: NodeBrief) {
-    // The reader of a repair grows out of no node: only its place says it is not the first.
-    if (!node.from) return stage.nodes.indexOf(node) > 0 ? 'again' : ''
-    return stage.nodes.find((n) => n.id === node.from)?.wrote === 'questions' ? 'after an answer' : 'again'
+/** The round of a stage's node, said from the second on, and that it grew from an answer to the stage's questions: in few words, for a longer note cuts the stage's name. */
+function roundOf(stage: Stage, at: number) {
+    if (at === 0) return ''
+    const answered = stage.nodes.find((n) => n.id === stage.nodes[at].from)?.wrote === 'questions'
+    return 'round ' + (at + 1) + (answered ? ', answered' : '')
 }
 
 interface Part {
@@ -90,14 +90,12 @@ export function rows(stages: Stage[], now: number): { scale: Scale | null; rows:
             })
             continue
         }
-        let round = 0
-        for (const node of stage.nodes) {
-            round++
+        for (const [i, node] of stage.nodes.entries()) {
             const parts = [...node.attempts.flatMap(ran), ...node.waits.map((span) => ({ span, wait: true }))]
             const whole = timed(on, parts, now)
             out.push({
                 key: node.id, stage: stage.name, node: node.id, said: execution(node.status),
-                note: round > 1 ? 'round ' + round : origin(stage, node),
+                note: roundOf(stage, i),
                 tokens: tokens(node.sums), ...whole, words: whole.words || 'has not run',
             })
             if (node.attempts.length <= 1) continue
