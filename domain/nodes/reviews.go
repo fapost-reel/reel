@@ -74,7 +74,7 @@ func ReviewsOf(tx Tx, run string) (s ReviewsStanding, err error) {
 // approval in it ends the external stage that waits for one, at the time it was given; a reading that
 // says nothing new does so too, for a stage that began since.
 func (e *Engine) RecordReviews(ctx context.Context, run string, read forge.Reviews) error {
-	content, err := json.Marshal(read)
+	content, err := json.Marshal(keptReviews{thisForm, read})
 	if err != nil {
 		return err
 	}
@@ -156,13 +156,25 @@ func (e *Engine) ReviewsUnread(ctx context.Context, run, reason string, lasting 
 	})
 }
 
+type keptReviews struct {
+	keptForm
+	forge.Reviews
+}
+
 // Reviews is a reading by its digest.
-func (e *Engine) Reviews(ctx context.Context, digest string) (read forge.Reviews, err error) {
+func (e *Engine) Reviews(ctx context.Context, digest string) (forge.Reviews, error) {
 	content, err := e.Content.Get(ctx, digest)
+	var kept keptReviews
 	if err == nil {
-		err = json.Unmarshal(content, &read)
+		err = json.Unmarshal(content, &kept)
 	}
-	return read, err
+	if err == nil {
+		err = kept.known()
+	}
+	if err != nil {
+		return forge.Reviews{}, err
+	}
+	return kept.Reviews, nil
 }
 
 // lastReading reports an event after which no approval is read by itself.

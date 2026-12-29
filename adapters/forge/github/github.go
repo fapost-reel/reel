@@ -438,10 +438,11 @@ func loopback(name string) bool {
 // safe is a text that came from outside, fit for an error.
 func safe(text, token []byte) string {
 	text = artifacts.Redact(bytes.ReplaceAll(text, token, []byte("[redacted]")))
+	cut := ""
 	if len(text) > quoted {
-		text = text[:quoted]
+		text, cut = text[:quoted], "…"
 	}
-	return strings.ToValidUTF8(string(bytes.TrimSpace(text)), "")
+	return strings.ToValidUTF8(string(bytes.TrimSpace(text)), "") + cut
 }
 
 // oneLine is the message of a failed answer, taken while the answer is whole: cut first, it could

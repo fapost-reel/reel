@@ -286,6 +286,15 @@ func TestASourceIsNotedWhenThatChanges(t *testing.T) {
 	if want := []string{"incoming.read forge", "incoming.read channel", "incoming.unread channel", "incoming.read channel"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
+	// The same reason with another number is no news, another code is, and so is another account.
+	for _, why := range []string{"olena1 waits: 502 request 8F2A:01", "olena1 waits: 502 request 77C0:5D", "olena1 waits: 503 request 77C0:5D", "olena2 waits: 503 request 77C0:5D"} {
+		silent.Why = why
+		h.must(h.engine.IncomingUnread(h.ctx, h.project, silent))
+	}
+	if n := len(h.said(external.IncomingUnread)); n != 4 {
+		t.Errorf("%d reasons are written, want one before and three", n)
+	}
+	h.must(h.engine.IncomingRead(h.ctx, h.project, ourChannel))
 	// A long silence is no first look: what came meanwhile is told.
 	h.goes(60 * time.Hour)
 	in := toReview(7, external.New, h.engine.Now().Add(-40*time.Hour))
@@ -293,6 +302,18 @@ func TestASourceIsNotedWhenThatChanges(t *testing.T) {
 	h.keep(in)
 	if got := h.requests(); !slices.Equal(got, []string{"7 new"}) {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestARequestThatCannotBeReadIsNotedOnceForAReason(t *testing.T) {
+	h := watching(t)
+	in := toReview(7, "", time.Time{})
+	for _, why := range []string{"GitHub failed: 502 request 8F2A:01", "GitHub failed: 502 request 77C0:5D", "GitHub failed: 500 request 77C0:5D"} {
+		in.Unread = why
+		h.keep(in)
+	}
+	if n := len(h.said(external.IncomingRequest)); n != 2 {
+		t.Errorf("%d are written for two reasons", n)
 	}
 }
 

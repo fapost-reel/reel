@@ -201,7 +201,6 @@ export interface OpenPull {
     url: string
     run: string
     task: string
-    opened: string
     /** The stages outside that go on. */
     waits: Outside[]
     review: Review

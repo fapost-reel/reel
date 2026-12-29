@@ -31,7 +31,7 @@ const review: Review = {
     ] }],
 }
 const pull = (more: Partial<OpenPull> = {}): OpenPull => ({
-    url: 'https://github.com/o/r/pull/31', run: 'r1', task: 'night-theme', opened: ago(9), review,
+    url: 'https://github.com/o/r/pull/31', run: 'r1', task: 'night-theme', review,
     waits: [{ name: 'team-review', signal: 'approved', wait: 4, span: { from: ago(9), to: ago(0), open: true, outcome: '' }, stuck: '' }], ...more,
 })
 const card = (issue: string, column: string, more: Partial<BoardCard> = {}): BoardCard => ({

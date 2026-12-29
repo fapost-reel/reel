@@ -271,6 +271,7 @@ func TestATrackerThatWasAskedTooOftenIsLeftAlone(t *testing.T) {
 		header, value string
 		wait          time.Duration
 	}{
+		"an answer that breaks off":   {"Retry-After", "90", 90 * time.Second},
 		"seconds":                     {"Retry-After", "90", 90 * time.Second},
 		"a date":                      {"Retry-After", start.Add(5 * time.Minute).Format(http.TimeFormat), 5 * time.Minute},
 		"a moment in seconds":         {"X-RateLimit-Reset", fmt.Sprint(start.Add(2 * time.Minute).Unix()), 2 * time.Minute},
@@ -292,6 +293,9 @@ func TestATrackerThatWasAskedTooOftenIsLeftAlone(t *testing.T) {
 			cards := talk(t, b, declared(nil))
 			s.answers(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set(c.header, c.value)
+				if name == "an answer that breaks off" {
+					w.Header().Set("Content-Length", "100")
+				}
 				w.WriteHeader(http.StatusTooManyRequests)
 			})
 			_, first := cards.Column(ctx, "FP-1")

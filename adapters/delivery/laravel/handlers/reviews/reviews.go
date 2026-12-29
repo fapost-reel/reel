@@ -71,10 +71,9 @@ type request struct {
 }
 
 type pull struct {
-	URL    string    `json:"url"`
-	Run    string    `json:"run"`
-	Task   string    `json:"task"`
-	Opened time.Time `json:"opened"`
+	URL  string `json:"url"`
+	Run  string `json:"run"`
+	Task string `json:"task"`
 	// Waits are the stages outside Reel that go on.
 	Waits  []runs.Outside `json:"waits"`
 	Review *runs.Review   `json:"review"`
@@ -187,7 +186,7 @@ func pulls(tx nodes.Tx, p nodes.Project, now time.Time) ([]pull, error) {
 			continue
 		}
 		outside = slices.DeleteFunc(outside, func(o runs.Outside) bool { return o.Span == nil || !o.Span.Open })
-		out = append(out, pull{URL: t.Pull, Run: t.Run.ID, Task: t.Run.Task, Opened: t.Opened, Waits: outside, Review: review})
+		out = append(out, pull{URL: t.Pull, Run: t.Run.ID, Task: t.Run.Task, Waits: outside, Review: review})
 	}
 	return out, nil
 }

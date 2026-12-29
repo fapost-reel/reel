@@ -2,13 +2,11 @@ package runs
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
 	"go.laravel.com/web"
 
-	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -103,42 +101,37 @@ type messageForm struct {
 	Text string `json:"text"`
 }
 
-// Message is the person's word on a message to the team. It takes no lock of the actions: Slack may take its time,
-// and the records let one press through.
+// Message is the person's word on a message to the team. The sending alone takes no lock of the actions: Slack may take
+// its time, and the records let one press through.
 func (h *Handler) Message(r *web.Request) *web.Response {
 	form, err := r.Bind[messageForm]()
 	if err != nil {
 		return web.Fail(err)
-	}
-	project, run := r.PathValue("project"), r.PathValue("run")
-	if err := h.Store.Read(r, func(tx nodes.Tx) error {
-		of, err := tx.Run(run)
-		if err == nil && of.Project != project {
-			err = nodes.ErrNotFound
-		}
-		return err
-	}); err != nil {
-		return frame.Fail(err)
 	}
 	switch form.Do {
 	case "send":
 		if h.Team == nil {
 			return web.Invalid("action", "Nothing was done. This Reel sends no messages.")
 		}
-		// A field of a page ends its lines as a form does.
-		err = h.Team.SendMessage(r, run, form.Ask, strings.ReplaceAll(form.Text, "\r\n", "\n"))
+		run := r.PathValue("run")
+		err := h.Store.Read(r, func(tx nodes.Tx) error {
+			of, err := tx.Run(run)
+			if err == nil && of.Project != r.PathValue("project") {
+				err = nodes.ErrNotFound
+			}
+			return err
+		})
+		if err == nil {
+			// A field of a page ends its lines as a form does.
+			err = h.Team.SendMessage(r, run, form.Ask, strings.ReplaceAll(form.Text, "\r\n", "\n"))
+		}
+		return h.answered(err, "")
 	case "skip":
-		err = h.Engine.SkipMessage(r, run, form.Ask)
+		return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.SkipMessage(ctx, run, form.Ask) })
 	case "arrived", "lost":
-		err = h.Engine.AnswerMessage(r, run, form.Ask, form.Do == "arrived")
-	default:
-		return web.Invalid("action", "Nothing was done. Choose what to do with the message.")
+		return h.act(r, nil, "", func(ctx context.Context, run string) error {
+			return h.Engine.AnswerMessage(ctx, run, form.Ask, form.Do == "arrived")
+		})
 	}
-	switch {
-	case errors.Is(err, nodes.ErrRefused):
-		return web.Invalid("action", "Nothing was done. "+said(err))
-	case err != nil:
-		return frame.Fail(err)
-	}
-	return web.Back()
+	return web.Invalid("action", "Nothing was done. Choose what to do with the message.")
 }

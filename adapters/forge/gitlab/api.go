@@ -173,10 +173,11 @@ func oneLine(answer []byte) []byte {
 // or one of a server with a prefix of its own, has no shape to know it by.
 func safe(text, token []byte) string {
 	text = artifacts.Redact(bytes.ReplaceAll(text, token, []byte("[redacted]")))
+	cut := ""
 	if len(text) > quoted {
-		text = text[:quoted]
+		text, cut = text[:quoted], "…"
 	}
-	return strings.ToValidUTF8(string(bytes.TrimSpace(text)), "")
+	return strings.ToValidUTF8(string(bytes.TrimSpace(text)), "") + cut
 }
 
 // refused is what an answer that is not the wanted one means.

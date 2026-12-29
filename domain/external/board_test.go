@@ -984,3 +984,44 @@ func TestNoStoryOfACardMovesItUnaskedOrLosesIt(t *testing.T) {
 		}
 	}
 }
+
+// What a service counts is passed over, and nothing else: a name may end in a digit, and the code says what went wrong.
+func TestTwoReasonsAreTheSameButForWhatAServiceCounts(t *testing.T) {
+	t.Parallel()
+	refusal := func(id string) string {
+		return `o1 is not allowed this on o/r: 403 {"message":"Too fast. Include the request ID ` + id + `.","documentation_url":"https://docs.example.com/rest`
+	}
+	for name, c := range map[string]struct {
+		a, b string
+		same bool
+	}{
+		"nothing":                 {"", "", true},
+		"a reason and none":       {"429", "", false},
+		"the number of a request": {"GitHub failed: 502 request 8F2A:01AB:3C", "GitHub failed: 502 request 77C0:5D:9E", true},
+		"one inside an answer":    {refusal("8F2A:01") + `"}`, refusal("77C0:5DE9") + `"}`, true},
+		"one with a name":         {"failed, request_id=550e8400-e29b-41d4-a716-446655440000", "failed, request_id=6ba7b810-9dad-11d1-80b4-00c04fd430c8", true},
+		"one of one piece":        {"failed (01HXYZ5N8K2Q4R6T8V0W2Y4A6C)", "failed (01HXYZ7P9M3S5U7W9X1Z3B5D7F)", true},
+		"a port":                  {"read tcp 10.0.0.5:52341->140.82.1.6:443: reset by peer", "read tcp 10.0.0.5:52977->140.82.1.6:443: reset by peer", true},
+		"a port of IPv6":          {"read tcp [2a00:14::1]:52341->[2606:50c0::153]:443: reset", "read tcp [2a00:14::1]:52977->[2606:50c0::153]:443: reset", true},
+		"a time":                  {"until 2026-12-29T10:05:03Z", "until 2026-12-29T11:06:04Z", true},
+		"a date and a time":       {"at 2026-12-29 10:05:03 UTC", "at 2026-12-30 11:06:04 UTC", true},
+		"how long":                {"gave up after 1m30s, 75002ms", "gave up after 9.5s, 12ms", true},
+		"another code":            {"the tracker says HTTP 503", "the tracker says HTTP 429", false},
+		"the code of an answer":   {`GitHub failed: 502 {"status":"502"}`, `GitHub failed: 500 {"status":"500"}`, false},
+		"a code of a proxy":       {"the tracker says HTTP 521", "the tracker says HTTP 526", false},
+		"a folder of Reel's own":  {"mkdir /var/T/reel-check-3436862372: no space left", "mkdir /var/T/reel-check-81250734: no space left", true},
+		"a name of Reel's own":    {"open /r/board-GQ3TKNRYGU2DCMZVHA4TSNJWGI/a: denied", "open /r/board-MFRGGZDFMZTWQ2LKNNWG23TPOB/a: denied", true},
+		"another account":         {"olena1 does not see o/r", "olena2 does not see o/r", false},
+		"one of letters of a hex": {"ada1: it is refused", "ada2: it is refused", false},
+		"one with a dash":         {"olena-1 does not see o/r", "olena-2 does not see o/r", false},
+		"another server":          {"https://team1.example.com is not read", "https://team2.example.com is not read", false},
+		"cut elsewhere":           {refusal("8F2A:01") + `/ove…`, refusal("77C0:5DE9:12") + "…", true},
+		"cut in another text":     {"the first of two answers that are lo…", "the other of two answers that are long…", false},
+		"one word is another":     {"it is archived", "it is locked", false},
+		"one goes on":             {"it is archived", "it is archived by olena", false},
+	} {
+		if got := external.SameWhy(c.a, c.b); got != c.same || external.SameWhy(c.b, c.a) != c.same {
+			t.Errorf("%s: %v for\n%s\n%s", name, got, c.a, c.b)
+		}
+	}
+}

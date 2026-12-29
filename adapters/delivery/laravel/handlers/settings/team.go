@@ -6,8 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"go.laravel.com/web"
 
@@ -53,9 +51,8 @@ type row struct {
 // sentence is an error as the page writes it. A name of a key keeps its small letter.
 func sentence(err error) string {
 	text := strings.ReplaceAll(err.Error(), nodes.ErrRefused.Error()+": ", "")
-	if strings.HasPrefix(text, "the ") {
-		first, size := utf8.DecodeRuneInString(text)
-		text = string(unicode.ToUpper(first)) + text[size:]
+	if first, _, _ := strings.Cut(text, " "); first == "the" || first == "this" || first == "there" {
+		text = strings.ToUpper(text[:1]) + text[1:]
 	}
 	if !strings.HasSuffix(text, ".") {
 		text += "."

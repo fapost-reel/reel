@@ -461,7 +461,7 @@ func (e *Engine) ChannelUnread(ctx context.Context, run string, record external.
 			return err
 		}
 		t, found, err := TalkOfRun(c, r)
-		if err != nil || !found || t.WhySilent(record) == record.Why {
+		if err != nil || !found || external.SameWhy(t.WhySilent(record), record.Why) {
 			return err
 		}
 		return c.messageEvent(t, external.ChannelUnread, record)

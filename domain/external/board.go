@@ -98,9 +98,9 @@ type Setup struct {
 // Leads are the columns of a board and what leads a card to them: by them it is known where a card belongs. Address
 // is the tracker's over HTTP, "" for a server: by it the projects are known that share a token.
 type Leads struct {
-	Columns []string
-	Moves   BoardMoves
-	Address string `json:",omitempty"`
+	Columns []string   `json:"columns"`
+	Moves   BoardMoves `json:"moves"`
+	Address string     `json:"address,omitempty"`
 }
 
 func (s Setup) Leads() Leads {

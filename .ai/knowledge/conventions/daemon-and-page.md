@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-demo/**"
   - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-29
 ---
 # What the daemon, the live messages and a page promise
 
@@ -96,7 +96,8 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - MUST name the stop it answers, or the commit when the question is about a merge, or the end of the wait for "Check again", be refused when the run has moved on, and show the refusal in place.
 - MUST be sent once, however often it is pressed.
 - MUST get what it needs of the machine through an interface that `cmd/reel` fills.
-- MUST take its check and its lock from `adapters/delivery/acts`, where an agent's tool takes them too.
+- MUST take its check and its lock from `adapters/delivery/acts`, where an agent's tool takes them too. Sending a message to the team takes no lock: a service outside may
+  take its time, and the records let one press through.
 - That waits for the person (`handlers/projects/folder.go`) MUST lift the framework's limit of 30 s on its route and bring one
   of its own, below the 5 minutes after which a browser gives up; MUST end with the request and with the daemon; and its page
   MUST end the request on `pagehide` too, since a browser keeps a page it left, with its requests, for the way back.

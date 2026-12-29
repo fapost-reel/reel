@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-29
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -84,7 +84,8 @@ together. A run is an entity of its own because one task may pass a route more t
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
-  the history is.
+  the history is. The number stands beside the fields, so that the build before reads the record as its own; what names none is
+  of the first form, and a newer form is not guessed at (`keptForm`). What is kept by its digest is written once more after its form changed.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
   the database of every project.
 - Every event names the version of Reel that wrote it, or the migration. Evaluators and trust boundaries have no records

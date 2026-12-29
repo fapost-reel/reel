@@ -220,6 +220,10 @@ func (b *Board) ask(ctx context.Context, what external.Setup, request external.R
 	b.mu.Unlock()
 	answer, left, err := once.Do(req, cmp.Or(b.bound, answerTime), longest+1)
 	switch {
+	case answer.Status == http.StatusTooManyRequests:
+		// The head says it all, though the rest breaks off.
+		b.rest(address, restUntil(answer.Header, b.clock()))
+		return nil, tooOften(address)
 	case err != nil && !left:
 		return nil, errors.New("there is no connection to " + address)
 	case errors.Is(err, context.DeadlineExceeded):
@@ -242,9 +246,6 @@ func (b *Board) ask(ctx context.Context, what external.Setup, request external.R
 		why = "does not let the owner of the token do this"
 	case status == http.StatusNotFound:
 		why = "has nothing there, or does not show it to the owner of the token"
-	case status == http.StatusTooManyRequests:
-		b.rest(address, restUntil(answer.Header, b.clock()))
-		return nil, tooOften(address)
 	default:
 		why = "did not do what it was asked"
 	}

@@ -123,6 +123,13 @@ func (l *Leader) nothingToAsk(ctx context.Context, t nodes.PullTalk, moment exte
 	}
 }
 
+// notAsked forgets the failures from before a time in which the person is not asked about a message: it is no silence.
+func (l *Leader) notAsked(ctx context.Context, d nodes.MessageDue) {
+	if err := l.Engine.Heard(context.WithoutCancel(ctx), askOf(d)); err != nil {
+		l.log().Error("whether the team's channel answers could not be written", "error", err)
+	}
+}
+
 // askOf names one asking of the person.
 func askOf(d nodes.MessageDue) string {
 	return fmt.Sprint("ask ", d.Pull, " ", d.Moment, " ", d.Review.Unix())
@@ -158,6 +165,9 @@ func (l *Leader) answered(ctx context.Context, silence string, patience time.Dur
 // nothing is said of it: most people have none.
 func (l *Leader) askAboutMessages(ctx context.Context, p nodes.Project, due []nodes.MessageDue) {
 	if _, err := l.Keys.SavedAt(ctx, secrets.Slack); errors.Is(err, secrets.ErrMissing) {
+		for _, d := range due {
+			l.notAsked(ctx, d)
+		}
 		return
 	}
 	section, found, unread := l.sectionOf(ctx, p)
@@ -171,6 +181,7 @@ func (l *Leader) askAboutMessages(ctx context.Context, p nodes.Project, due []no
 			// A branch that was not read may say something by now.
 			if unread == nil {
 				l.nothingToAsk(ctx, d.PullTalk, d.Moment)
+				l.notAsked(ctx, d)
 			}
 			continue
 		}

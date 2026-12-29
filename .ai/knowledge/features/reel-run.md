@@ -235,8 +235,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day. A reading ends the count at once, whatever comes of the move after
   it, and so does a time in which nothing led the card.
 - Why a card or the reviews are not read is said in the words of the last failure: "no token is saved" is false once one is, though something else fails by then.
-  They are written again only when they differ, the words with a digit left out: a forge puts the number of a request or a time there. Nobody is sent a second
-  message for the same silence. A tracker that was silent for the whole time of a look is the reason of the cards after it too.
+  They are written again only when they differ. The words a service counts by are left out of that, the number of a request, a port or a time, and so is the last word
+  of two texts that were cut, and so are the names Reel makes up for one look. The code of an answer and a name that ends in a digit are not (`external.SameWhy`). The same holds for the sources of review requests, for
+  one request and for the team's channel. Nobody is sent a second message for the same silence. A tracker that was silent for the whole time of a look is the reason of the cards after it too.
 - A column outside the list is anybody's text. It is shown on the page alone, cut to 100 characters: no message and no answer of Reel's tools names a column.
 - Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards. It moves none over
   HTTP: the tokens stay with stable, and a yes to such a board is refused there.
@@ -246,7 +247,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A loop of its own (`domain/lead/channel.go`) asks the person about what is due, says that a sending cut off by the end of Reel is unknown, looks for it once and
   reads the thread of a request while its pull request is open. Only the press sends, not the loop.
 - What is due is decided in the transaction, from the records alone; the network is asked only then. With no token nobody is asked and nothing is said of
-  it. A request that was sent already is the exception: that its thread is read no more is said, also to a person who took the token away themself.
+  it; the failures before such a time, or before one in which the team had no text for it, are forgotten. A request that was sent already is the exception: that its thread is read no more is said, also to a person who took the token away themself.
 - The events are written under the newest run that sent the pull request and folded by its address: a second run with the same address asks nothing twice.
 - "Fixed" is due when a commit was pushed after the last review of a person, not of a bot, and that review is newer than the one already asked about.
 - The question about a pull request that is merged or closed is over, except for that about the merge. A message that is being sent keeps a newer moment
@@ -268,7 +269,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   every later one from being found.
 - A failure that may pass is said after a day of silence, as for the board. Where the moment itself would be over by then, it is said on the last look before that:
   else the person would never learn why nobody was asked.
-- The press takes no lock of the page's actions: Slack may take half a minute, and the records let one press through.
+- The press that sends takes no lock of the page's actions: Slack may take half a minute, and the records let one press through. The other answers about a message take it.
 - The page of the journal says what happened in a sentence: a draft stays in the record. No message to the person names the channel or holds the text.
 - `asks`, `heard` and `unread` are no work that going back to the previous build would lose; whatever was sent, skipped or answered is.
 
@@ -281,7 +282,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Whether a project names a channel is read from what this Mac holds of its default branch. Only one that does is fetched, every five minutes: else each connected repository
   would be copied to learn that it has none.
 - A channel that was silent and is looked at no more, since the team took it out of the file or the person took the token away, is silent no longer: `incoming.read` ends that,
-  though nobody read it. Else the page would never say again that nobody waits.
+  though nobody read it. Else the page would never say again that nobody waits. The failures before that are forgotten too, or the first one after it would be "a day of
+  silence". A project that was disconnected or whose git was held keeps the count of each thing it looked at: nothing records when the last look was.
 - What the channel alone told of is asked about by every folder of the repository in use as the same account, also once the folder that recorded it is disconnected: no search
   finds it again. Nobody is told twice. One that ended meanwhile is recorded as done, or it would be asked about for good.
 - What is new is counted against the last record, not against a list of what was seen: another state, or a later review of the person. So a second round between two looks is

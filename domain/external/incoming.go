@@ -182,6 +182,15 @@ type IncomingSource struct {
 	Why  string `json:"why,omitempty"`
 }
 
+// ForgeSource is the Name of a forge: the repository there and the account it is read as.
+func ForgeSource(repository, account string) string { return repository + " " + account }
+
+// OfForge takes such a name apart; both are "" while it is not known.
+func OfForge(name string) (repository, account string) {
+	repository, account, _ = strings.Cut(name, " ")
+	return repository, account
+}
+
 // Reason is the record as the journal keeps it.
 func (s IncomingSource) Reason() (string, error) {
 	s.Schema = incomingSchema

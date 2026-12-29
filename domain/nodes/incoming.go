@@ -91,7 +91,7 @@ func (e *Engine) RecordIncoming(ctx context.Context, project string, in external
 			return err
 		}
 		stands := func(k external.KeptIncoming) bool {
-			return k.Same(in) && k.State == in.State && k.Reviewed.Equal(in.Reviewed) && k.Unread == in.Unread
+			return k.Same(in) && k.State == in.State && k.Reviewed.Equal(in.Reviewed) && external.SameWhy(k.Unread, in.Unread)
 		}
 		was := slices.IndexFunc(known, func(k external.KeptIncoming) bool { return k.Same(in) })
 		switch {
@@ -192,7 +192,7 @@ func IncomingHere(tx Tx, p Project) (out Requests, err error) {
 	if err != nil {
 		return out, err
 	}
-	repository, looked, _ := strings.Cut(out.Forge.Name, " ")
+	repository, looked := external.OfForge(out.Forge.Name)
 	account := cmp.Or(p.Account, looked)
 	if !strings.EqualFold(account, looked) {
 		// What another account was asked says nothing of this one.
@@ -249,7 +249,7 @@ func (e *Engine) noteSource(ctx context.Context, project, kind string, s externa
 			return err
 		}
 		was, err := sourceOf(c, project, s.Kind)
-		if err != nil || was.Event == kind && was.Last.Name == s.Name && was.Last.Why == s.Why {
+		if err != nil || was.Event == kind && was.Last.Name == s.Name && external.SameWhy(was.Last.Why, s.Why) {
 			return err
 		}
 		return c.event(journal.Scope{Project: project}, kind, reason)

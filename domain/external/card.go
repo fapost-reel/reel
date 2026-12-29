@@ -3,8 +3,10 @@ package external
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -71,12 +73,41 @@ type CardRecord struct {
 	Dropped bool `json:"dropped,omitempty"`
 }
 
-var numbered = regexp.MustCompile(`\S*[0-9]\S*`)
+// counted is a word by which a service counts and names nothing: a number, a date or an address with its port; groups of
+// hex digits, as in the number of a request and in IPv6; a time; how long something took; and an id in one piece. A name
+// that ends in a digit is none of them.
+var counted = regexp.MustCompile(`^(?:[^\pL]*[0-9][^\pL]*|[0-9A-Fa-f\[\]<>:-]*:[0-9A-Fa-f\[\]<>:-]*|[0-9-]+T[0-9:.]+(?:Z|[+-][0-9:]+)?|` +
+	`(?:[0-9.]+(?:ns|us|µs|ms|s|m|h|d))+|[0-9A-Fa-f-]{16,}|[0-9A-Z]{20,})$`)
 
-// SameWhy reports whether two reasons of a failure say the same. A service puts the number of a request, a port or a
-// time into its words, and those are not looked at.
+// madeUp is what Reel puts into the name of a folder or a program that lives for one look: the number of os.MkdirTemp and
+// rand.Text.
+var madeUp = regexp.MustCompile(`[0-9]{6,}|[A-Z2-7]{26}|[a-z2-7]{26}`)
+
+// SameWhy reports whether two reasons of a failure say the same: every word, but for what a service counts and what Reel
+// made up. The code of an answer over HTTP is no count. Where a text was cut differs with the length of a number in it, so two that were are
+// compared as far as the shorter one goes, without its last word, which may be half of one.
 func SameWhy(a, b string) bool {
-	return numbered.ReplaceAllString(a, "0") == numbered.ReplaceAllString(b, "0")
+	x, y := wordsOf(a), wordsOf(b)
+	if strings.HasSuffix(a, "…") && strings.HasSuffix(b, "…") {
+		n := min(len(x), len(y)) - 1
+		x, y = x[:n], y[:n]
+	}
+	return slices.Equal(x, y)
+}
+
+// wordsOf are the words of a reason, those of an answer in JSON too, with "0" for each that counts.
+func wordsOf(why string) []string {
+	words := strings.FieldsFunc(why, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("\"'`(){},;=", r) })
+	for i, word := range words {
+		word = strings.Trim(word, ".:!?")
+		// Those from 520 on are of a proxy before the service, and http has no words for them.
+		code, _ := strconv.Atoi(word)
+		if answer := code >= 300 && http.StatusText(code) != "" || code >= 520 && code <= 530; !answer && counted.MatchString(word) {
+			word = "0"
+		}
+		words[i] = madeUp.ReplaceAllString(word, "0")
+	}
+	return words
 }
 
 // Reason is the record as the journal keeps it.
