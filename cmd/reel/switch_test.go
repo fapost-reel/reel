@@ -316,6 +316,15 @@ func newLine(t *testing.T, newerPlays string) line {
 
 func (l line) folder() local.Folder { return local.Folder{Data: l.data} }
 
+// stub writes a program to be run at once. No other test may fork meanwhile: its child would hold the file
+// open for writing, and Linux refuses to run such a file.
+func stub(t *testing.T, path, script string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	must(t, os.WriteFile(path, []byte(script), 0o700))
+}
+
 func (l line) install(commit, plays string, at time.Time) {
 	l.t.Helper()
 	self, err := os.Executable()
@@ -327,9 +336,7 @@ func (l line) install(commit, plays string, at time.Time) {
 		l.t.Fatal(err)
 	}
 	script := fmt.Sprintf("#!/bin/sh\nexport %s=%s\nexec '%s' \"$@\"\n", playVar, plays, self)
-	if err := os.WriteFile(filepath.Join(dir, "reel"), []byte(script), 0o700); err != nil {
-		l.t.Fatal(err)
-	}
+	stub(l.t, filepath.Join(dir, "reel"), script)
 	if err := local.Describe(dir, builds.Build{Commit: commit, At: at, GitHub: builds.Passed, Mac: builds.Passed}); err != nil {
 		l.t.Fatal(err)
 	}

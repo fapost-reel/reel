@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-29
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
@@ -30,6 +30,9 @@ reviewed_at: 2026-12-26
   `goCache`, which one real cold check fills and which holds no result of a test; a check of a Swift package takes the answers of `xcrunAnswers`,
   and gives the command `true` to the role it does not assert, since each `swift build` and `swift test` compiles everything anew. Wait for a page with `look`, which asks
   for the props it reads, not with `get`, which loads the whole page and starts git.
+- A parallel test that writes a program and then runs it writes it while it holds `syscall.ForkLock.RLock()`. Else the child
+  another test forks meanwhile holds the file open for writing, and Linux refuses to run it: "text file busy". It fails in CI
+  alone, and seldom.
 - A test that takes over 5 s alone on a quiet Mac says in its comment what it waits for.
 - A wait for an event uses the package's one long limit (`patience`), and a limit that is itself the thing checked stays short.
 - `in-turn: waiting for the turn` means another check is running. Wait for it; do not start one around it.
