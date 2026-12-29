@@ -136,6 +136,7 @@ async function forget() {
             <template v-else>
                 <h2>{{ look.name }}</h2>
                 <p>Reel is connected to this project already: <code>{{ on }}</code> has its record. Nothing has to change in the folder.</p>
+                <p v-if="look.branch?.board && look.add">This project describes a board. Its settings open next: Reel moves no card until you allow it there.</p>
                 <p class="c2">Its knowledge and settings come from the project. Your tasks, your queue and how far Reel may go are yours, on this Mac.</p>
             </template>
         </div>

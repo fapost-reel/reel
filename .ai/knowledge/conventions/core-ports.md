@@ -416,6 +416,8 @@ attempt alone.
 - MUST write nothing in `Branch`, `Propose`, `Unpushed`, `Empty`, `Removable` and `Reachable`, and name a branch that does not add Reel's record foreign, never one that waits.
 - MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the
   answer takes the place of an empty form of that plan and of nothing else.
+- MUST add the section of a `Tracker` it is given at the end of the process file as the plan leaves it, and look for files git does not hold after that. Where the section has no
+  place it says so in `NoBoard` and plans the rest without it; `Commit` never makes that plan for an answer with a `Tracker`.
 - MUST push in `PushReady` only the commit the branch of the folder holds, one commit on its parent that adds the record, from a
   repository of Reel's own; ask `may` right before; do nothing for a branch of the forge that holds it already.
 - MUST remove in `Remove` and `TakeBack` only the branch of a connection, in one step on the condition that it holds the commit it is given, `Remove` only a commit that

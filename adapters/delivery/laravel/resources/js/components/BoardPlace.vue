@@ -9,8 +9,8 @@ import Icon from './Icon.vue'
 import SettingRow from './SettingRow.vue'
 
 const props = defineProps<{
-    /** Where the steps are asked. */
-    at: string
+    /** The address of a step with what it asks about. */
+    to: (step: string, query?: Record<string, string>) => string
     /** The address of the tracker, whose token is saved. */
     tracker: string
     /** What Reel asked the tracker for last. */
@@ -35,7 +35,7 @@ const searched = ref(false)
 const list = useStep()
 async function load() {
     const search = sought.value.trim()
-    const got = await list.step(ask<{ places: ListedPlace[]; more: boolean; error: string }>(props.at + '/places?' + new URLSearchParams({ address: props.tracker, search })))
+    const got = await list.step(ask<{ places: ListedPlace[]; more: boolean; error: string }>(props.to('/places', { address: props.tracker, search })))
     if (!got || got.error) return
     places.value = got.places
     more.value = got.more
@@ -67,7 +67,7 @@ watch(
         const mine = ++asked
         says.value = ''
         if (!of) return
-        const got = await ask<{ says: string }>(props.at + '/numbers?' + new URLSearchParams({ short: of })).catch(() => ({ says: '' }))
+        const got = await ask<{ says: string }>(props.to('/numbers', { short: of })).catch(() => ({ says: '' }))
         if (mine === asked) says.value = got.says
     },
     { immediate: true },
@@ -90,8 +90,8 @@ async function end(request: Promise<PlaceEnd>) {
     void load()
 }
 // The request goes on in Reel when the page is closed, so nothing here ends it.
-const make = () => end(tell(props.at + '/create', new AbortController().signal, { address: props.tracker, name: name.value.trim(), short: short.value, template: template.value }))
-const settle = (word: 'look' | 'absent' | 'mine' | 'theirs') => end(tell(props.at + '/settle', gone.signal, { short: place.value!.short, word }))
+const make = () => end(tell(props.to('/create'), new AbortController().signal, { address: props.tracker, name: name.value.trim(), short: short.value, template: template.value }))
+const settle = (word: 'look' | 'absent' | 'mine' | 'theirs') => end(tell(props.to('/settle'), gone.signal, { short: place.value!.short, word }))
 </script>
 
 <!-- The names are the tracker's: interpolated only, never markup. -->
@@ -168,7 +168,7 @@ const settle = (word: 'look' | 'absent' | 'mine' | 'theirs') => end(tell(props.a
         <tr>
             <td colspan="3">
                 <p v-if="named">
-                    YouTrack will have a new project {{ name.trim() }} ({{ short }}) at {{ host }}, led by you, and others there may see it. Reel removes nothing in YouTrack: it stays there also when you disconnect this project.
+                    YouTrack will have a new project {{ name.trim() }} ({{ short }}) at {{ host }}, led by you, and others there may see it. Reel removes nothing in YouTrack: it stays there also when you take the connection back or disconnect the project.
                 </p>
                 <p v-if="making.busy.value" class="c2" role="status">Asking YouTrack. This may take a minute, and goes on when you leave the page.</p>
                 <div class="set-actions">

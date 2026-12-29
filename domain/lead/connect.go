@@ -3,12 +3,16 @@ package lead
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -187,6 +191,10 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	if err != nil {
 		return none, err
 	}
+	board, err := l.boardAdded(ctx, path, branch)
+	if err != nil {
+		return none, err
+	}
 	// Commits of the default branch that are not on the forge would go out with the branch.
 	if err := l.Outbox.Ready(ctx, path, c.account, branch.Parent, reach.PullRequest); err != nil {
 		return none, err
@@ -214,12 +222,57 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	// Where Jig never was, nobody is told that it stops.
 	if branch.Bare {
 		request.Title, request.Body = beginTitle, beginBody
+		if board.extends {
+			request.Body = strings.Replace(beginBody, beginKeeps, "The section board is added at the end of "+process.ProjectPath+". No other file of the project is written over.", 1)
+		}
 	}
+	request.Body += board.text
 	pr, err := l.Publisher.Open(ctx, path, c.account, request, may)
 	if err != nil {
 		return none, err
 	}
 	return ConnectionSent{URL: pr.URL, Number: pr.Number}, nil
+}
+
+// addedBoard is what the pull request of a connection says of the board that its commit adds; extends says that the
+// section went to the end of a file the project has.
+type addedBoard struct {
+	text    string
+	extends bool
+}
+
+// boardAdded compares the commit of a connection with the one it stands on. A board that was there is none of its.
+func (l *Leader) boardAdded(ctx context.Context, path string, b attach.Branch) (out addedBoard, err error) {
+	if l.BoardSource == nil {
+		return out, nil
+	}
+	file, err := l.BoardSource.BoardFile(ctx, path, b.Parent)
+	if errors.Is(err, process.ErrInvalid) {
+		return out, nil
+	} else if err != nil {
+		return out, err
+	}
+	described := func(commit string) (setup external.Setup, found bool, err error) {
+		setup, found, err = l.BoardSource.Board(ctx, path, commit)
+		if errors.Is(err, external.ErrBoard) {
+			return setup, true, nil
+		}
+		return setup, found, err
+	}
+	if _, was, err := described(b.Parent); err != nil || was {
+		return out, err
+	}
+	setup, _, err := described(b.Commit)
+	if err != nil || setup.HTTP == nil {
+		return out, err
+	}
+	where := "to " + process.ProjectPath
+	if out.extends = file.Had; out.extends {
+		where = "at the end of " + process.ProjectPath
+	}
+	out.text = "\nIt adds the section board " + where + ". " + cardsOf(setup.HTTP.Address, setup.Columns) +
+		"\nReel moves no card until a person allows it in the settings of the project.\n"
+	return out, nil
 }
 
 const connectTitle = "Run the project with Reel in place of Jig"
@@ -233,7 +286,10 @@ Back to Jig: ` + "`reel detach`" + `.
 
 const beginTitle = "Run the project with Reel"
 
-const beginBody = `This puts Reel's skill and tools into the project, with an empty or accepted knowledge under ` + "`.ai/`" + ` and the checks Reel runs. No file of the project is written over.
+// beginKeeps holds unless the commit adds a board to a file of the project's.
+const beginKeeps = "No file of the project is written over."
+
+const beginBody = `This puts Reel's skill and tools into the project, with an empty or accepted knowledge under ` + "`.ai/`" + ` and the checks Reel runs. ` + beginKeeps + `
 
 Once it is merged, whoever works on it with an agent through Reel needs Reel.
 

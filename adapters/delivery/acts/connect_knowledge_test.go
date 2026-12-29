@@ -34,7 +34,7 @@ func read(t *testing.T) (*fixture, string, acts.Looked) {
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-qm", "first")
 	f.keep(root, "", map[string]string{attach.Glossary: glossary, attach.Rules: rules})
-	seen, err := f.acts.Look(f.ctx, "", root)
+	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	if seen.Plan == nil || seen.Reading == nil || len(seen.Reading.Documents) != 2 {
 		t.Fatalf("%+v", seen)
@@ -173,7 +173,7 @@ func TestAFailedCommitKeepsTheDocumentsAndAMadeOneTakesThem(t *testing.T) {
 		t.Fatal("added without changing it, and the documents are kept")
 	}
 	f.keep(root, "listed", map[string]string{attach.Glossary: glossary})
-	seen, err = f.acts.Look(f.ctx, "", root)
+	seen, err = f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	_, err = f.acts.Connect(f.ctx, "", root, decided(seen, attach.Glossary))
 	f.must(err)
@@ -193,7 +193,7 @@ func TestADocumentTheProjectHasByNowIsNotOffered(t *testing.T) {
 	f.must(os.WriteFile(filepath.Join(root, attach.Rules), []byte("ours\n"), 0o644))
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-qm", "our rules")
-	seen, err := f.acts.Look(f.ctx, "", root)
+	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	if _, offered := seen.Reading.Documents[attach.Rules]; offered || len(seen.Reading.Documents) != 1 {
 		t.Fatalf("%+v", seen.Reading.Documents)

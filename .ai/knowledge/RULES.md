@@ -20,7 +20,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   person gives it, at a terminal or on the page, never an agent or an option. Checked by `domain/attach/attach_test.go`, `domain/attach/detach_test.go`,
   `adapters/project/git/attach_test.go`, `cmd/reel/attach_test.go` and `adapters/delivery/acts/connect_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
 - Reel sends the branch that connects a project only by a person's press, as the commit they said yes to, and never merges it, at any level.
-  Checked by `domain/lead/connect_test.go` and `adapters/runtime/ship/connect_test.go`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges)
+  A board that commit adds is the one that was shown, and is named in the pull request.
+  Checked by `domain/lead/connect_test.go`, `adapters/runtime/ship/connect_test.go` and `TestOnlyTheSectionThatWasShownIsCommitted`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges,
+  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit)
 - Reel closes a pull request and deletes a branch of a person's repository or of a forge in one case alone: a person takes a connection back. Only what they were shown goes, nothing where another pull request of that repository hangs on the branch, only the commit
   Reel made, each branch in one step on the condition that it still holds that commit, the one in the folder last. Checked by `adapters/project/git/takeback_test.go`,
   `adapters/runtime/ship/takeback_test.go`, `adapters/delivery/acts/takeback_test.go` and `adapters/forge/forgetest`. (adr-20261228-a-connection-is-taken-back-by-one-press)
@@ -120,11 +122,16 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   unless Reel itself took the card back in between, and never takes the answer to a move for proof of where the card is. Checked by
   `domain/external/board_test.go`, `domain/lead/board_test.go`, `adapters/board/mcp/mcp_test.go` and `adapters/board/httpapi/httpapi_test.go`.
   A yes may be given to a text on its way there; until the branch holds that very text nothing moves (`TestABoardIsAllowedWithTheSendingAndMovesNothingBeforeTheMerge`).
-  (adr-20261227-a-program-moves-the-card-and-never-twice, adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
+  Connecting a folder with a board and adding it to the list are no yes to that board, and a project that comes back to the list has none
+  (`TestNoYesToABoardComesWithItsConnection`, `TestAProjectThatComesBackHasNoYesToItsBoard`).
+  (adr-20261227-a-program-moves-the-card-and-never-twice, adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit)
 - A project in a tracker is made only by a person's press, by one request that is written down before it goes and is never repeated by itself, and only where the
-  section of its board can be sent. Whether it was made is told by its short id, its name and its maker, else by the person; Reel removes nothing there. Checked by
-  `TestAPlaceIsMadeByOneRequest`, `TestAPlaceThatWasAskedForIsSettled`, `TestNoPlaceIsMadeForASectionThatCannotBeSent`, `domain/nodes/place_test.go` and
-  `adapters/board/youtrack/youtrack_test.go`. (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
+  section of its board can be sent, or can go with the connection of its folder: here and, as asked right before, on the forge. It is remembered for the folder, also when the
+  connection is given up. Whether it was made is told by its short id, its name and its maker, else by the person; Reel removes nothing there. Checked by
+  `TestAPlaceIsMadeByOneRequest`, `TestAPlaceThatWasAskedForIsSettled`, `TestNoPlaceIsMadeForASectionThatCannotBeSent`, `TestNothingIsMadeForAFolderThatCannotBeConnected`,
+  `TestAFolderIsHeldWhileAPlaceIsMadeForIt`, `domain/nodes/place_test.go` and `adapters/board/youtrack/youtrack_test.go`. (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit)
 - A message to the team goes out only on a person's press, to the channel and with the text they saw, once: Reel sends none again by itself, and calls one failed
   only when it certainly did not go. Checked by `domain/nodes/channel_test.go`, `domain/lead/channel_test.go` and `adapters/channel/slack/slack_test.go`.
   (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)

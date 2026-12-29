@@ -2,6 +2,7 @@
 package connect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,9 +22,11 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 type Handler struct {
@@ -34,7 +37,9 @@ type Handler struct {
 	NoAgents string
 	// Words are those of the forge of a checkout's origin; nil where none is asked.
 	Words func(ctx context.Context, root string) forge.Words
-	Log   *slog.Logger
+	// Boards makes the section of a board that a person chose; nil where Reel moves no cards.
+	Boards settings.Boards
+	Log    *slog.Logger
 }
 
 // Each bounds a request over all, in place of the framework's 30 s. A commit has its own in acts.
@@ -95,6 +100,26 @@ type plan struct {
 	Kept     []string  `json:"kept"`
 	// Blank are the shared documents the commit adds, which an agent may write.
 	Blank []string `json:"blank"`
+	// Board is what the chosen tracker adds, and NoBoard why the plan is without it.
+	Board   *plannedBoard `json:"board"`
+	NoBoard string        `json:"noBoard"`
+	// Described says that the default branch has a board already, so that none is offered.
+	Described bool `json:"described"`
+}
+
+// plannedBoard is the file of the process before and after, and the board as it is read back from it. No other list of
+// the plan names the file then.
+type plannedBoard struct {
+	Old     string              `json:"old"`
+	New     string              `json:"new"`
+	Created bool                `json:"created"`
+	Board   settings.BoardShown `json:"board"`
+}
+
+// tracker is what a person chose for the cards of the folder, with the short id of the place they stand in.
+type tracker struct {
+	settings.SectionForm
+	Short string `json:"short"`
 }
 
 // added is a file a bare plan adds, whole; changed is one it changes, as it is and as it becomes.
@@ -121,6 +146,8 @@ type branch struct {
 	Since  time.Time `json:"since"`
 	// Bare says that the folder had no Jig before the branch.
 	Bare bool `json:"bare"`
+	// Board says that the default branch describes a board.
+	Board bool `json:"board"`
 }
 
 // words are what the folder's forge calls itself and its pull request.
@@ -175,24 +202,52 @@ type answer struct {
 	Reading *reading `json:"reading"`
 	// Barred says why no pull request can be opened of a waiting branch.
 	Barred string `json:"barred"`
+	// Place is what Reel made in a tracker for the folder, or asked for; null for none.
+	Place *settings.PlaceShown `json:"place"`
 }
 
 // Show is the page. What the folder holds comes after it: reading it starts git.
 func (h *Handler) Show(r *web.Request) *web.Response {
-	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path"), "startable": h.NoAgents})
+	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path"), "startable": h.NoAgents,
+		"tracker": h.Boards != nil && h.Boards.KeepsTrackers() == nil})
 }
 
 // Look answers with what connecting the folder would do.
 func (h *Handler) Look(r *web.Request) *web.Response {
-	return web.JSON(h.look(r, r.URL.Query().Get("path")))
+	return web.JSON(h.look(r, r.URL.Query().Get("path"), nil))
 }
 
-func (h *Handler) look(ctx context.Context, path string) answer {
+// LookWith is Look with a tracker, which the page alone holds until the commit.
+func (h *Handler) LookWith(r *web.Request) *web.Response {
+	in, err := r.Bind[form]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(h.look(r, in.Path, in.Tracker))
+}
+
+// chosen is the tracker as the plan takes it, nil for none.
+func (h *Handler) chosen(t *tracker) (*attach.Tracker, error) {
+	if t == nil {
+		return nil, nil
+	}
+	if h.Boards == nil {
+		return nil, errors.New("this Reel moves no cards")
+	}
+	out, err := h.Boards.ChosenTracker(t.Draft(), t.Short)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	ctx, cancel := context.WithTimeout(ctx, lookWithin)
 	defer cancel()
 	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}}
 	out.Project, out.Add = h.Acts.Listed(ctx, h.Home, path)
-	seen, err := h.Acts.Look(ctx, h.Home, path)
+	with, noBoard := h.chosen(t)
+	seen, err := h.Acts.Look(ctx, h.Home, path, with)
 	if err != nil {
 		h.Log.Info("a folder cannot be looked at", "error", plain(err))
 		out.Error, out.NoRepository = plain(err), h.Acts.NoRepository(h.Home, path)
@@ -200,6 +255,7 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		return out
 	}
 	out.Path, out.Name, out.Project, out.Noted = seen.Path, filepath.Base(seen.Path), seen.Project, seen.Noted
+	out.Place = settings.ShowPlace(seen.Place)
 	if h.Words != nil && seen.Why == nil {
 		w := frame.Words(ctx, h.Words, seen.Path)
 		tool, _, _ := strings.Cut(w.SignIn, " ")
@@ -214,19 +270,31 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		out.Error = plain(seen.Why)
 	case seen.Plan != nil:
 		out.State, out.Plan = statePlan, planned(*seen.Plan)
+		out.Plan.Described = seen.Branch.Board
+		if noBoard = cmp.Or(noBoard, seen.Plan.NoBoard); noBoard == nil && seen.Plan.Board != nil {
+			out.Plan.Board, noBoard = shownBoard(*seen.Plan.Board)
+		}
+		if noBoard != nil {
+			out.Plan.NoBoard = plain(noBoard)
+		}
 		if seen.Reading != nil {
 			out.Reading = proposed(*seen.Reading)
 		}
 	default:
 		b := seen.Branch
 		out.State = string(b.State)
-		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since, b.Bare}
+		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since, b.Bare, b.Board}
 		out.Unpushed = commits(seen.Unpushed)
 		if seen.Barred != nil {
 			out.Barred = plain(seen.Barred)
 		}
 	}
 	return out
+}
+
+func shownBoard(b attach.AddedBoard) (*plannedBoard, error) {
+	out := &plannedBoard{Old: visible(b.Old), New: visible(b.New), Created: !b.Had, Board: settings.BoardShown{Found: true}}
+	return out, out.Board.Show(b.Setup)
 }
 
 func commits(all []attach.Commit) []commit {
@@ -273,6 +341,9 @@ func planned(p attach.Proposal) *plan {
 	}
 	var removed []string
 	for _, c := range p.Preview() {
+		if p.Board != nil && c.Path == process.ProjectPath {
+			continue
+		}
 		if p.Bare {
 			if was, held := p.Was[c.Path]; held {
 				out.Changed = append(out.Changed, changed{c.Path, visible(was), visible(c.Content)})
@@ -355,6 +426,8 @@ type form struct {
 	Yes []string `json:"yes"`
 	// Decisions are on the proposed documents.
 	Decisions []decision `json:"decisions"`
+	// Tracker is the one the plan was shown with, or is to be; null for none.
+	Tracker *tracker `json:"tracker"`
 }
 
 type decision struct {
@@ -373,21 +446,25 @@ func (h *Handler) Connect(r *web.Request) *web.Response {
 	for _, id := range in.Yes {
 		yes[id] = true
 	}
-	shown := acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes}
+	with, err := h.chosen(in.Tracker)
+	if err != nil {
+		return web.JSON(answer{Error: plain(err)})
+	}
+	shown := acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes, Tracker: with}
 	for _, d := range in.Decisions {
 		shown.Decisions = append(shown.Decisions, acts.Decision{Path: d.Path, Digest: d.Digest, Accept: d.Accept})
 	}
 	_, err = h.Acts.Connect(r, h.Home, in.Path, shown)
 	switch {
 	case errors.Is(err, attach.ErrMoved):
-		out := h.look(r, in.Path)
+		out := h.look(r, in.Path, in.Tracker)
 		out.Moved = true
 		return web.JSON(out)
 	case err != nil:
 		h.Log.Info("a folder was not connected", "error", plain(err))
 		return web.JSON(answer{Error: plain(err)})
 	}
-	return web.JSON(h.look(r, in.Path))
+	return web.JSON(h.look(r, in.Path, nil))
 }
 
 type sent struct {

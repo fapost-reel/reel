@@ -2,25 +2,29 @@
 import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { ask, tell, useAction } from '../actions'
+import BoardSetup from '../components/BoardSetup.vue'
 import Command from '../components/Command.vue'
 import ConnectBare from '../components/ConnectBare.vue'
 import ConnectKnowledge from '../components/ConnectKnowledge.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
 import ConnectRead from '../components/ConnectRead.vue'
+import ConnectTracker from '../components/ConnectTracker.vue'
 import Icon from '../components/Icon.vue'
 import LineMark from '../components/LineMark.vue'
 import Rail from '../components/Rail.vue'
+import type { ChosenBoard } from '../boardSetup'
 import { connectAt, useFolderWindow, type Look } from '../connect'
-import { forgeWords } from '../forge'
+import { forgeWords, provideForge } from '../forge'
 import '../../css/queue.css'
 import '../../css/connect.css'
 
 /** Connecting a folder: choose it, see what changes, get the branch merged. */
-const props = defineProps<{ path: string; startable?: string }>()
+const props = defineProps<{ path: string; startable?: string; /** Whether this Reel sets a board up. */ tracker?: boolean }>()
 
 const typed = ref(props.path)
 const look = ref<Look | null>(null)
+provideForge(() => look.value?.forge ?? undefined)
 /** Counts the answers, so that the parts below are made anew for each: no yes outlives its plan. */
 const shown = ref(0)
 const reading = ref(false)
@@ -49,6 +53,25 @@ const agent = ref(false)
 /** The answers on the documents of the look that is shown. */
 const decided = ref(new Map<string, boolean>())
 
+/** The board chosen for the cards of the folder at of, which goes with every look at it and with its connection. */
+const board = ref<ChosenBoard | null>(null)
+let of = ''
+/** Whether the setup stands in place of the plan. Once opened it is kept, so that a change goes on from where it was left. */
+const setting = ref(false)
+const opened = ref(false)
+/** Why the setup could not begin. */
+const barred = ref('')
+const setUp = () => void (setting.value = opened.value = true)
+function lookWith(chosen: ChosenBoard | null) {
+    board.value = chosen
+    setting.value = false
+    void read(look.value!.path)
+}
+function bar(reason: string) {
+    barred.value = reason
+    setting.value = opened.value = false
+}
+
 function show(got: Look) {
     look.value = got
     shown.value++
@@ -59,6 +82,7 @@ function show(got: Look) {
 const proposed = computed(() => look.value?.reading?.documents.length ? look.value.reading : null)
 const view = computed(() => {
     if (look.value?.state !== 'plan' || !look.value.plan) return ''
+    if (setting.value) return 'board'
     if (!look.value.plan.bare) return 'jig'
     if (agent.value) return 'read'
     return proposed.value && met.value === look.value.plan.digest ? 'knowledge' : 'bare'
@@ -71,6 +95,11 @@ async function read(path: string) {
         bare.value = false
         met.value = ''
     }
+    if (path !== of) {
+        board.value = null
+        setting.value = opened.value = false
+    }
+    barred.value = ''
     agent.value = false
     reading.value = true
     took.value = false
@@ -78,9 +107,13 @@ async function read(path: string) {
     refusal.value = ''
     add.refusal.value = ''
     try {
-        const got = await ask<Look>('/connect/look?path=' + encodeURIComponent(path))
+        const got = await (board.value ? tell<Look>('/connect/look', gone.signal, { path, tracker: board.value }) : ask<Look>('/connect/look?path=' + encodeURIComponent(path)))
         if (mine !== asked) return
         show(got)
+        // A project of the list has a setup of its own.
+        if (got.project) board.value = null
+        else if (props.tracker && got.path !== of && got.state === 'plan' && got.place?.state === 'asked') setUp()
+        of = got.path
         typed.value = got.path
         // A reload looks at the same folder.
         window.history.replaceState(window.history.state, '', connectAt(got.path))
@@ -100,7 +133,7 @@ async function connect(yes: string[], decisions: { path: string; digest: string;
     connecting.value = true
     refusal.value = ''
     try {
-        const got = await tell<Look>('/connect', gone.signal, { path: look.value!.path, base: plan.base, digest: plan.digest, yes, ...(plan.bare && { decisions }) })
+        const got = await tell<Look>('/connect', gone.signal, { path: look.value!.path, base: plan.base, digest: plan.digest, yes, ...(plan.bare && { decisions }), ...(plan.board && { tracker: board.value }) })
         // An answer with no state is a press that did nothing: the plan stays.
         if (got.state) {
             agent.value = false
@@ -119,6 +152,8 @@ async function taken() {
 }
 
 const addIt = () => add.post('/projects', { path: look.value!.path })
+
+const asksTracker = computed(() => !!props.tracker && !look.value?.project)
 
 const form = computed(() => !reading.value && (!look.value || look.value.state === 'refused'))
 const step = computed(() => {
@@ -172,7 +207,9 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
             <ConnectPlan
                 v-else-if="view === 'jig'" :key="shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" @connect="connect" @add="addIt"
-            />
+            >
+                <ConnectTracker v-if="asksTracker" :plan="look!.plan!" :place="look!.place" :barred="barred" @set="setUp" @leave="lookWith(null)" @again="lookWith(board)" />
+            </ConnectPlan>
             <ConnectRead
                 v-else-if="view === 'read'" :path="look!.path" :proposed="!!proposed" :busy="connecting" :refusal="refusal"
                 @ready="read(look!.path)" @stopped="read(look!.path)" @without="connect([])"
@@ -185,8 +222,14 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                 v-else-if="view === 'bare'" :key="'b' + shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" :unavailable="startable ?? ''" :proposed="!!proposed"
                 @connect="connect" @add="addIt" @read="met = look!.plan!.digest; agent = true" @documents="met = look!.plan!.digest"
-            />
-            <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" />
+            >
+                <ConnectTracker v-if="asksTracker" :plan="look!.plan!" :place="look!.place" :barred="barred" @set="setUp" @leave="lookWith(null)" @again="lookWith(board)" />
+            </ConnectBare>
+            <ConnectMerge v-else-if="look && view !== 'board'" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" />
+            <div v-if="opened" v-show="view === 'board' && !reading" class="content">
+                <div class="cn-lead"><h2>A YouTrack board for {{ look?.name }}</h2></div>
+                <section class="cn-board" aria-label="Tracker"><BoardSetup :folder="look?.path" @close="lookWith(board)" @put="lookWith" @barred="bar" /></section>
+            </div>
         </main>
     </div>
 </template>

@@ -32,9 +32,9 @@ func (f *folder) Branch(ctx context.Context, root string) (attach.Branch, error)
 	return git.BranchOf(ctx, root)
 }
 
-func (f *folder) Propose(ctx context.Context, root string) (attach.Proposal, error) {
+func (f *folder) Propose(ctx context.Context, root string, with *attach.Tracker) (attach.Proposal, error) {
 	f.asked.Add(1)
-	return git.Propose(ctx, root)
+	return git.Propose(ctx, root, with)
 }
 
 func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
@@ -100,7 +100,7 @@ func connecting(t *testing.T) (*fixture, *folder, string, acts.Looked) {
 	git := &folder{}
 	f.acts.Folder = git
 	root := jigs(t)
-	seen, err := f.acts.Look(f.ctx, "", root)
+	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	if seen.Plan == nil {
 		t.Fatalf("no plan: %+v", seen)
@@ -148,7 +148,7 @@ func TestAHeldOrTakenFolderGetsNoBranch(t *testing.T) {
 	f, git, root, seen := connecting(t)
 	git.held = errors.New("git is held off the project")
 	before := git.asked.Load()
-	again, err := f.acts.Look(f.ctx, "", root)
+	again, err := f.acts.Look(f.ctx, "", root, nil)
 	if err != nil || again.Why == nil || again.Plan != nil {
 		t.Errorf("looked at: %+v %v", again, err)
 	}
@@ -231,18 +231,18 @@ func TestAFolderIsLookedAtAsItIs(t *testing.T) {
 	f, _, root, _ := connecting(t)
 	gitIn(t, root, "rm", "-q", ".ai/manifest")
 	gitIn(t, root, "commit", "-qm", "a part of Jig is left")
-	seen, err := f.acts.Look(f.ctx, "", root)
+	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	if err != nil || !errors.Is(seen.Why, attach.ErrRefused) || seen.Plan != nil || seen.Branch.State != attach.BranchNone {
 		t.Errorf("a trace of Jig: %+v %v", seen, err)
 	}
 	gitIn(t, root, "rm", "-q", "-r", ".ai")
 	gitIn(t, root, "commit", "-qm", "no Jig")
-	seen, err = f.acts.Look(f.ctx, "", root)
+	seen, err = f.acts.Look(f.ctx, "", root, nil)
 	if err != nil || seen.Why != nil || seen.Plan == nil || !seen.Plan.Bare {
 		t.Errorf("no Jig: %+v %v", seen, err)
 	}
 	var why acts.Refusal
-	if _, err := f.acts.Look(f.ctx, "", t.TempDir()); !errors.As(err, &why) {
+	if _, err := f.acts.Look(f.ctx, "", t.TempDir(), nil); !errors.As(err, &why) {
 		t.Errorf("no repository: %v", err)
 	}
 }

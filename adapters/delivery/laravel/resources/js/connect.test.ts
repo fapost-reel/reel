@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import BeingConnected from './components/BeingConnected.vue'
+import type { SetupPlace, SetupStart } from './boardSetup'
 import type { Look, Plan, Reading } from './connect'
 import Connect from './pages/Connect.vue'
 import Empty from './pages/Empty.vue'
@@ -61,14 +62,15 @@ beforeEach(() => {
     }))
 })
 
-async function show(first: Look) {
+async function show(first: Look, props: { tracker?: boolean } = {}) {
     answers['/connect/look'] = [first]
-    const page = mount(Connect, { props: { path: first.path } })
+    const page = mount(Connect, { props: { path: first.path, ...props }, attachTo: document.body })
     await flushPromises()
     return page
 }
 type Page = Awaited<ReturnType<typeof show>>
-const primary = (page: Page) => page.findAll('.btn.primary')
+/** Those in sight: a setup that was left is kept behind the plan. */
+const primary = (page: Page) => page.findAll('.btn.primary').filter((b) => b.isVisible())
 const button = (page: Page, name: string) => page.findAll('button').find((b) => b.text() === name)!
 
 describe('connecting a folder', () => {
@@ -473,6 +475,217 @@ describe('what an agent proposed', () => {
         await flushPromises()
         expect(asked.at(-1)!.path).toBe('/connect/read')
         expect(page.findAll('button').map((b) => b.text())).not.toContain('Connect without it')
+    })
+})
+
+const cloud = 'https://team.youtrack.cloud'
+const start = (over: Partial<SetupStart> = {}): SetupStart => ({
+    reason: '', byHand: false, stages: [], level: 'pull_request', place: null, accounts: [], service: '',
+    kept: [{ address: cloud, as: 'olena', projects: [], state: 'saved', saved: '2026-12-29T09:00:00', reason: '' }], ...over,
+})
+const board: NonNullable<Plan['board']> = {
+    old: 'schema: 1\n', new: 'schema: 1\n\nboard:\n  policy: forward\n', created: false,
+    board: {
+        found: true, problem: '', digest: 'd9', allowed: false, allowedAt: null, command: [], hosts: [], reads: [], ids: null, columns: ['Open', '<b>Done</b>'], policy: 'forward',
+        http: { address: cloud, header: 'Authorization: Bearer <your token>', who: { tool: '', request: 'GET /me', arguments: '', column: 'login' }, token: { state: 'unknown', saved: null, reason: '', as: '', others: [] } },
+        moves: [{ event: 'merged', stage: '', column: '<b>Done</b>' }], read: { tool: '', request: 'GET /i', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /i', arguments: '{}', column: '' },
+    },
+}
+const made: SetupPlace = { state: 'made', address: cloud, id: '0-7', name: 'Bookshelf', short: 'BOOK', login: 'olena' }
+const chosen = { address: cloud, field: 'State', columns: ['Open', 'Done'], policy: 'forward', moves: [{ event: 'merged', stage: '', column: 'Done' }], short: 'BOOK' }
+const boarded = (of: Plan): Plan => ({ ...of, digest: of.digest + '+', board })
+const offer = 'Set up a YouTrack board'
+const text = (page: Page) => page.text().replace(/\s+/g, ' ')
+const press = async (page: Page, name: string) => (await button(page, name).trigger('click'), await flushPromises())
+async function pick(page: Page, id: string, option: string) {
+    await page.find('#' + id).trigger('click')
+    await page.findAll('[role="option"]').find((o) => o.text().startsWith(option))!.trigger('click')
+    await flushPromises()
+}
+
+/** The setup with what its steps answer, opened from the plan. */
+async function settingUp(first = look('plan'), begin: SetupStart[] = [start()], pressed = true) {
+    Object.assign(answers, {
+        '/connect/board': begin, '/connect/board/places': [{ places: [{ id: '0-7', name: 'Bookshelf', short: 'BOOK' }], more: false, error: '' }],
+        '/connect/board/fields': [{ fields: [{ name: 'State', columns: [{ name: 'Open', resolved: false }, { name: 'Done', resolved: true }], unfit: [] }], error: '' }],
+        '/connect/board/numbers': [{ says: '' }],
+        '/connect/board/preview': [{ preview: { old: board.old, new: board.new, created: false, digest: 'x', level: 'pull_request', board: board.board }, section: '', error: '' }],
+    })
+    const page = await show(first, { tracker: true })
+    if (pressed) await press(page, offer)
+    return page
+}
+/** The board chosen in the setup, as far as the plan that has it. */
+async function choosing(page: Page, then: Look) {
+    await page.find('#board-address').setValue(cloud)
+    await flushPromises()
+    await pick(page, 'board-place', 'Bookshelf')
+    await pick(page, 'board-event-2', 'Done')
+    await press(page, 'Show the section')
+    answers['/connect/look'] = [then]
+    await press(page, 'Put it into the connection')
+}
+
+describe('a tracker', () => {
+    it('is asked about beside the plan alone, by a Reel that keeps tokens, and never in a listed project', async () => {
+        const offered = async (first: Look, tracker = true) => !!button(await show(first, { tracker }), offer)
+        expect(await offered(look('plan'))).toBe(true)
+        expect(await offered(look('plan', { plan: bare }))).toBe(true)
+        expect(await offered(look('plan'), false)).toBe(false)
+        expect(await offered(look('plan', { project: 'p', add: false }))).toBe(false)
+        expect(await offered(look('waits'))).toBe(false)
+        const page = await show(look('plan', { place: made }), { tracker: true })
+        expect(text(page)).toContain('Reel made Bookshelf (BOOK) at https://team.youtrack.cloud for this folder.')
+        expect(primary(page).map((b) => b.text())).toEqual(['Connect'])
+        expect(asked.some((a) => a.path.startsWith('/connect/board'))).toBe(false)
+    })
+
+    it('is set up for the folder as the chosen account, and goes with every look and with the connection', async () => {
+        const page = await settingUp(look('plan', { plan: { ...plan, questions: [] } }), [start({ accounts: ['ada', 'bob'], service: 'GitHub' }), start()])
+        expect(button(page, 'Connect')).toBeUndefined()
+        expect(page.find('#board-address').exists()).toBe(false)
+        await press(page, 'bob')
+        const of = 'path=%2Fwork%2Fa+b&account=bob'
+        expect(asked.at(-1)!.path).toBe('/connect/board?' + of)
+        await choosing(page, look('plan', { plan: { ...boarded(plan), questions: [] }, place: made }))
+        for (const { path } of asked.filter((a) => a.path.startsWith('/connect/board/'))) expect(path).toContain(of)
+        expect(asked.at(-1)).toEqual({ path: '/connect/look', body: { path: '/work/a b', tracker: chosen } })
+        expect(text(page)).toContain('policy: forward')
+        expect(text(page)).toContain('<b>Done</b>')
+        expect(text(page)).toContain('no card moves until you allow it')
+        expect(primary(page).map((b) => b.text())).toEqual(['Connect'])
+        // Another plan by now: it is shown with the board, and nothing is left out in silence.
+        answers['/connect'] = [look('plan', { moved: true, plan: { ...boarded(plan), questions: [], digest: 'd3' } }), look('waits')]
+        await press(page, 'Connect')
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'd1+', yes: [], tracker: chosen })
+        expect(text(page)).toContain('policy: forward')
+        await press(page, 'Connect')
+        expect(asked.find((a) => (a.body as { digest?: string })?.digest === 'd3')!.body).toMatchObject({ tracker: chosen })
+    })
+
+    it('can be changed from where it was left, and left out', async () => {
+        const page = await settingUp()
+        await choosing(page, look('plan', { plan: boarded(plan) }))
+        await press(page, 'Change')
+        expect(page.find<HTMLInputElement>('#board-address').element.value).toBe(cloud)
+        expect(button(page, 'Put it into the connection')).toBeDefined()
+        await press(page, 'Leave the setup')
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', tracker: chosen })
+        answers['/connect/look'] = [look('plan')]
+        await press(page, 'Leave it out')
+        expect(asked.at(-1)).toEqual({ path: '/connect/look?path=%2Fwork%2Fa%20b', body: undefined })
+        expect(button(page, offer)).toBeDefined()
+    })
+
+    it('keeps its steps and the account when a token is saved', async () => {
+        const page = await settingUp(look('plan'), [start({ accounts: ['ada', 'bob'], service: 'GitHub' }), start({ kept: [] }), start()])
+        await press(page, 'bob')
+        await page.find('#board-address').setValue(cloud)
+        await page.find('input[type="password"]').setValue('typed-by-hand')
+        post.mockClear()
+        await page.find('.board-setup form').trigger('submit')
+        const [path, body, options] = post.mock.calls[0]!
+        expect([path, body]).toEqual(['/connect/board/token?path=%2Fwork%2Fa+b&account=bob', { address: cloud, password: 'typed-by-hand' }])
+        // The visit ends on this page again, with its props anew.
+        await page.setProps({ path: '/work/a b', tracker: true })
+        options.onSuccess({})
+        options.onFinish({})
+        await flushPromises()
+        expect(asked.at(-2)!.path).toBe('/connect/board?path=%2Fwork%2Fa+b&account=bob')
+        expect(page.find<HTMLInputElement>('#board-address').element.value).toBe(cloud)
+        expect(page.find('#board-place').exists()).toBe(true)
+    })
+
+    it('says why there is none in place of the button, and asks anew', async () => {
+        const page = await settingUp(look('plan'), [start({ reason: 'The folder has no remote named origin.' }), start()])
+        expect(text(page)).toContain('The folder has no remote named origin.')
+        expect(button(page, offer)).toBeUndefined()
+        expect(primary(page).map((b) => b.text())).toEqual(['Connect'])
+        await press(page, 'Look again')
+        await press(page, offer)
+        expect(page.find('#board-address').exists()).toBe(true)
+        // A plan that cannot hold what was chosen says so, and is connected without it.
+        await choosing(page, look('plan', { plan: { ...plan, questions: [], board: null, noBoard: 'The file has a board already.' } }))
+        expect(text(page)).toContain('The file has a board already.')
+        await press(page, 'Look again')
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', tracker: chosen })
+        answers['/connect'] = [look('waits')]
+        await press(page, 'Connect')
+        expect(asked.find((a) => a.path === '/connect')!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'd1', yes: [] })
+    })
+
+    it('is not offered where the project describes a board already', async () => {
+        const page = await show(look('plan', { plan: { ...plan, questions: [], described: true } }), { tracker: true })
+        expect(text(page)).toContain('This project describes a board already.')
+        expect(button(page, offer)).toBeUndefined()
+        expect(button(page, 'Look again')).toBeUndefined()
+        expect(page.find('[role="alert"]').exists()).toBe(false)
+        answers['/connect'] = [look('waits')]
+        await press(page, 'Connect')
+        expect(asked.find((a) => a.path === '/connect')!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'd1', yes: [] })
+    })
+
+    it('opens at a project nobody knows the end of, once', async () => {
+        const page = await settingUp(look('plan', { place: { ...made, state: 'asked', id: '' } }), [start({ place: { ...made, state: 'asked', id: '' } })], false)
+        expect(text(page)).toContain('It is not known yet whether Bookshelf (BOOK) was made at https://team.youtrack.cloud.')
+        expect(button(page, 'It is not there')).toBeDefined()
+        await press(page, 'Leave the setup')
+        expect(text(page)).toContain('It is not known yet whether Bookshelf (BOOK) was made')
+        expect(button(page, 'Connect')).toBeDefined()
+        expect(button(page, offer)).toBeDefined()
+    })
+
+    it('stays with the plan while an agent reads the code, and goes with the documents', async () => {
+        const page = await settingUp(look('plan', { plan: bare }))
+        await choosing(page, look('plan', { plan: boarded(bare) }))
+        await readCode(page)
+        answers['/connect/look'] = [proposedLook({}, { plan: boarded(bare) })]
+        socket().tell({ type: 'result', result: { ready: true } })
+        socket().tell({ type: 'ended', why: '' })
+        await flushPromises()
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', tracker: chosen })
+        expect(text(page)).toContain('What the agent proposes')
+        for (const at of [0, 1]) {
+            await page.findAll('.know-item')[at]!.trigger('click')
+            await button(page, 'Leave out').trigger('click')
+        }
+        answers['/connect'] = [look('waits')]
+        await press(page, 'Connect')
+        expect(asked.find((a) => a.path === '/connect')!.body).toMatchObject({ digest: 'b1+', tracker: chosen })
+    })
+
+    it('is not taken over to another folder', async () => {
+        const page = await settingUp()
+        await choosing(page, look('plan', { plan: boarded(plan) }))
+        answers['/connect'] = [look('refused', { path: '/work/a b', error: 'No.' })]
+        await page.find('input[type="checkbox"]').setValue(true)
+        await press(page, 'Connect')
+        await page.find('input[name="folder"]').setValue('/work/other')
+        answers['/connect/look'] = [look('plan', { path: '/work/other', name: 'other' })]
+        await press(page, 'Look again')
+        expect(asked.at(-1)).toEqual({ path: '/connect/look?path=%2Fwork%2Fother', body: undefined })
+        await press(page, offer)
+        expect(asked.at(-1)!.path).toBe('/connect/board?path=%2Fwork%2Fother')
+        expect(page.find<HTMLInputElement>('#board-address').element.value).toBe('')
+    })
+
+    it('goes with no look at a folder that became a project of the list', async () => {
+        const page = await settingUp()
+        await choosing(page, look('refused', { project: 'p', add: false, error: 'It is a project of the list already.' }))
+        answers['/connect/look'] = [look('plan', { project: 'p', add: false })]
+        await press(page, 'Look again')
+        expect(asked.at(-1)!.body).toBeUndefined()
+        expect(button(page, 'Connect')).toBeDefined()
+    })
+
+    it('is named where it stays, and where its moves are allowed', async () => {
+        const page = await takingBack(look('waits', { place: made }), held('ours', 'none'))
+        expect(dialog(page).text()).toContain('Bookshelf (BOOK) at https://team.youtrack.cloud stays: Reel removes nothing in YouTrack.')
+        expect(dialog(await takingBack(look('waits'), held('ours', 'none'))).text()).not.toContain('YouTrack')
+        const connected = look('connected')
+        const says = 'This project describes a board. Its settings open next: Reel moves no card until you allow it there.'
+        expect(text(await show({ ...connected, branch: { ...connected.branch!, board: true } }))).toContain(says)
+        expect(text(await show(connected))).not.toContain(says)
     })
 })
 

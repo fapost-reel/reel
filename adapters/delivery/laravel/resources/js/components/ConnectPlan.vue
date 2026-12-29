@@ -35,6 +35,7 @@ function connect() {
             <p class="c2">Knowledge, specifications, tasks, the queue, <code>.ai/config.yaml</code> and the check profiles stay as they are.</p>
             <p v-if="plan.uncommitted" class="c2">Files with uncommitted changes: {{ plan.uncommitted }}. They stay as they are.</p>
         </div>
+        <slot />
         <section v-if="plan.questions.length" aria-label="Changed by hand">
             <h2 class="queue-head">Changed by hand <span class="c3">{{ plan.questions.length }}</span><span class="c2 queue-note">Each goes only with your yes, and stays in the history.</span></h2>
             <div v-for="q in plan.questions" :key="q.id" class="cn-ask">

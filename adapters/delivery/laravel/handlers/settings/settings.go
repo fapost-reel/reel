@@ -72,6 +72,8 @@ type Handler struct {
 	NoScripts string
 	// Boards is nil where Reel moves no cards, for the reason NoScripts says.
 	Boards Boards
+	// Folder is the folder at a path by its real name, or why no board is set up for its connection.
+	Folder func(ctx context.Context, path string) (string, error)
 	// Places is nil where Reel looks for no container, and NoPlaces says why.
 	Places   Places
 	NoPlaces string

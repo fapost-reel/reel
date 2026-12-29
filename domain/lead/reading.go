@@ -106,7 +106,7 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string) (executors.C
 	if branch.State != attach.BranchNone {
 		return nil, errors.New("The folder has the branch " + attach.AttachBranch + " already. Look at the folder again.")
 	}
-	plan, err := l.Folder.Propose(ctx, path)
+	plan, err := l.Folder.Propose(ctx, path, nil)
 	if err != nil {
 		return nil, err
 	}

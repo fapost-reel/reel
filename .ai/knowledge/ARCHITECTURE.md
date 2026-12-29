@@ -15,7 +15,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
   and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). It reads Jig's manifest and refuses an unknown major version.
 - **attach** (`domain/attach`) — which files the next commit has when Reel takes Jig's place and when it leaves, and what a person
-  is asked first; for a project without Jig, the files that begin its `.ai/` and what an agent may propose for them. It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
+  is asked first; for a project without Jig, the files that begin its `.ai/` and what an agent may propose for them; and the section `board` of a tracker the person chose
+  (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit). It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
   its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask. Its port `attach.Folder`, which `cmd/reel` makes, serves the page
   "Connect project" too: `adapters/delivery/acts` asks it, and `domain/lead` sends the branch and holds the conversation that reads the folder.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
@@ -222,7 +223,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
-  proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow" (lost with the
+  proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow", or until "Connect" for a folder (lost with the
   page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
@@ -245,7 +246,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 3. **Attach.** `reel attach`, or the page "Connect project", reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
    removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
    merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project. On the page a project
-   that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted.
+   that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted. A board of YouTrack can be set up there too, and goes with the same commit; its moves are allowed after the merge
+   (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
    Until the merge one press takes the connection back, there and here (adr-20261228-a-connection-is-taken-back-by-one-press).
 
 ## System-wide constraints and invariants

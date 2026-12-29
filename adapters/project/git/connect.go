@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // BranchOf says how far the connection of the project at root is, whatever is checked out there. It
@@ -29,6 +31,7 @@ func BranchOf(ctx context.Context, root string) (attach.Branch, error) {
 	}
 	b.On = name
 	b.Tip = a.commit("refs/heads/" + name)
+	b.Board = b.Tip != "" && a.describesBoard(b.Tip)
 	origin := a.commit("refs/remotes/origin/" + name)
 	commit := a.commit("refs/heads/" + attach.AttachBranch)
 	switch {
@@ -194,6 +197,15 @@ func (a *asking) connected(commit string) bool {
 	return a.has(commit, attach.RecordPath) && !a.has(commit, jigformat.ManifestPath)
 }
 
+// describesBoard says whether the process file of a commit has a section board, one that cannot be read included.
+func (a *asking) describesBoard(commit string) bool {
+	_, found, err := Source{}.Board(a.ctx, a.root, commit)
+	if err != nil && !errors.Is(err, external.ErrBoard) && !errors.Is(err, process.ErrInvalid) {
+		a.failed = cmp.Or(a.failed, err)
+	}
+	return found || errors.Is(err, external.ErrBoard)
+}
+
 // ours reads what reel/attach holds: it is a connection when it adds the record to its one parent.
 func (a *asking) ours(b *attach.Branch, commit string) {
 	b.State, b.Commit = attach.BranchForeign, commit
@@ -221,48 +233,83 @@ func (a *asking) ours(b *attach.Branch, commit string) {
 	}
 }
 
-// shownPlan is the commit the page shows and makes: the command's, or for a folder that never had Jig the
-// one that begins it, with the files of the commit it stands on.
-func shownPlan(ctx context.Context, root string) (Move, commitTree, error) {
+// shown is the commit the page shows and makes, with the files of the commit a bare one stands on.
+type shown struct {
+	Move
+	tree commitTree
+	// board is what the tracker that was chosen adds, and noBoard why it adds nothing.
+	board   *attach.AddedBoard
+	noBoard error
+}
+
+// shownPlan plans the command's commit, or for a folder that never had Jig the one that begins it, with the
+// board of the tracker where one was chosen.
+func shownPlan(ctx context.Context, root string, with *attach.Tracker) (s shown, err error) {
 	if _, err := Head(ctx, root); errors.Is(err, nodes.ErrNotFound) {
 		switch empty, err := Empty(ctx, root); {
 		case err != nil:
-			return Move{}, commitTree{}, err
+			return s, err
 		case empty:
-			return Move{}, commitTree{}, attach.NoCommit(root)
+			return s, attach.NoCommit(root)
 		}
-		return Move{}, commitTree{}, notMoved("%s stands on a branch with no commit. Check out a branch that has one, then look again", root)
+		return s, notMoved("%s stands on a branch with no commit. Check out a branch that has one, then look again", root)
 	}
-	m, err := PlanAttach(ctx, root)
-	if !errors.Is(err, attach.ErrNoJig) {
-		return m, commitTree{}, err
+	if s.Move, s.tree, err = planAttach(ctx, root); errors.Is(err, attach.ErrNoJig) {
+		if s.Move, s.tree, err = opened(ctx, root, attach.AttachBranch, beginSubject); err == nil {
+			s.Plan, err = attach.Begin(s.tree, s.On)
+		}
 	}
-	m, tree, err := opened(ctx, root, attach.AttachBranch, beginSubject)
+	if err == nil && with != nil {
+		err = s.addBoard(ctx, *with)
+	}
 	if err != nil {
-		return Move{}, tree, err
+		return shown{}, err
 	}
-	if m.Plan, err = attach.Begin(tree, m.On); err != nil {
-		return Move{}, tree, err
+	// Last, so that it looks at every file the commit has.
+	return s, s.unheld(ctx, s.tree)
+}
+
+// addBoard adds the section to the process file as the plan leaves it. Its error is git's; a file or a choice
+// the section does not fit is said in noBoard, and the plan stays without it.
+func (s *shown) addBoard(ctx context.Context, with attach.Tracker) error {
+	file, err := Source{}.BoardFile(ctx, s.root, s.Base)
+	if err != nil {
+		if errors.Is(err, process.ErrInvalid) {
+			s.noBoard, err = err, nil
+		}
+		return err
 	}
-	return m, tree, m.unheld(ctx, tree)
+	added := attach.AddedBoard{Old: file.Content, Had: file.Had}
+	if begun, writes := s.Content(process.ProjectPath); writes {
+		file.Content, file.Had = begun, true
+	}
+	if added.New, added.Setup, s.noBoard = (Source{}).WithBoard(file, with.Board); s.noBoard != nil {
+		return nil
+	}
+	plan, pattern, err := s.AddBoard(s.tree, added.New, with.Short)
+	if s.noBoard = err; err == nil {
+		added.Pattern = pattern
+		s.Plan, s.board = plan, &added
+	}
+	return nil
 }
 
 // Propose works out the connection of the project and all a person is shown of it. It writes nothing.
-func Propose(ctx context.Context, root string) (attach.Proposal, error) {
+func Propose(ctx context.Context, root string, with *attach.Tracker) (attach.Proposal, error) {
 	var none attach.Proposal
-	m, tree, err := shownPlan(ctx, root)
+	m, err := shownPlan(ctx, root, with)
 	if err != nil {
 		return none, err
 	}
-	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions}
+	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions, Board: m.board, NoBoard: m.noBoard}
 	if m.Bare {
-		p.Total, p.Was = len(tree.files), map[string][]byte{}
-		p.Overview = attach.Briefing(m.Blank, tree.files)
+		p.Total, p.Was = len(m.tree.files), map[string][]byte{}
+		p.Overview = attach.Briefing(m.Blank, m.tree.files)
 		for _, c := range m.Preview() {
-			if _, held := tree.files[c.Path]; !held {
+			if _, held := m.tree.files[c.Path]; !held {
 				continue
 			}
-			if p.Was[c.Path], err = tree.Read(c.Path); err != nil {
+			if p.Was[c.Path], err = m.tree.Read(c.Path); err != nil {
 				return none, err
 			}
 		}
@@ -288,11 +335,11 @@ func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 // CommitShown plans again and commits only the plan that was shown, named by its base and digest, with
 // the accepted documents in place of the empty forms.
 func CommitShown(ctx context.Context, root string, a attach.Answer) (string, error) {
-	m, _, err := shownPlan(ctx, root)
+	m, err := shownPlan(ctx, root, a.Tracker)
 	if err != nil {
 		return "", err
 	}
-	if m.Base != a.Base || (attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On}).Digest() != a.Digest {
+	if m.noBoard != nil || m.Base != a.Base || (attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On}).Digest() != a.Digest {
 		return "", attach.ErrMoved
 	}
 	if m.Plan, err = m.Fill(a.Knowledge); err != nil {

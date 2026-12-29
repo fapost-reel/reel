@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -304,4 +306,58 @@ func TestAForgeThatCannotBeAskedSaysWhy(t *testing.T) {
 	w.c.sent = &forge.Sent{Remote: forge.HeldOurs, Pull: forge.PullNone}
 	_, err := w.l.ConnectionRequest(w.ctx, root, "")
 	w.must(err)
+}
+
+// AC-09: whoever reads the request learns of the board its commit adds, and of none that was there. The names are the
+// tracker's: they call nobody and close nothing.
+func TestAPullRequestNamesTheBoardItsCommitAdds(t *testing.T) {
+	draft := section()
+	draft.Columns = append(draft.Columns, "Ask @ops")
+	declared, err := (&youtrack{}).Section(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(before string) string {
+		after, _, err := sections{}.WithBoard(external.BoardFile{Content: []byte(before), Had: before != "", Outside: []string{"qa"}}, declared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(after)
+	}
+	const names = "`" + tracked + "`. The columns, in their order: `Open`, `Doing`, `Review`, `Done`, `Ask @ops`."
+	for name, c := range map[string]struct {
+		before, after string
+		says          []string
+		silent        bool
+	}{
+		"a new file":                    {after: with("schema: 1\n"), says: []string{names, "No file of the project is written over"}},
+		"at the end of the team's file": {before: processFile, after: with(processFile), says: []string{names, "at the end of", "No other file of the project is written over"}},
+		"a board that was there":        {before: with(processFile), after: with(processFile), silent: true},
+		"no board":                      {before: processFile, after: processFile, silent: true},
+		"no process file":               {silent: true},
+	} {
+		for _, bare := range []bool{true, false} {
+			w := newConnecting(t)
+			w.l.BoardSource, w.c.branch.Bare = sections{w.pub}, bare
+			for commit, content := range map[string]string{base: c.before, connection: c.after} {
+				if w.pub.docs[commit] = map[string]string{}; content != "" {
+					w.pub.docs[commit][process.ProjectPath] = content
+				}
+			}
+			_, err := w.l.SendConnection(w.ctx, root, "", connection)
+			w.must(err)
+			body := w.pub.opened[0].Body
+			for _, says := range c.says {
+				if (bare || says == names) && !strings.Contains(body, says) {
+					t.Errorf("%s, bare %t, says no %q: %s", name, bare, says, body)
+				}
+			}
+			if c.silent == strings.Contains(body, "board") || c.silent == strings.Contains(body, "moves no card until") {
+				t.Errorf("%s, bare %t: %s", name, bare, body)
+			}
+			if c.before != "" && !c.silent && strings.Contains(body, "No file of the project is written over") {
+				t.Errorf("%s, bare %t, promises too much: %s", name, bare, body)
+			}
+		}
+	}
 }

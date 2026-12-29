@@ -24,9 +24,10 @@ same change.
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
   person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice). The token for a
-  board over HTTP is the person's, typed in the settings of a project and kept in the Keychain, one for an address on the whole machine
-  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http). Where there is no section, the page sets a board of YouTrack up and sends it; the project
-  of the tracker that Reel was asked to make is in the database (`board_place`), and in no file (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text).
+  board over HTTP is the person's, typed in the settings of a project or while its folder is connected, and kept in the Keychain, one for an address on the whole machine
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http). Where there is no section, the page sets a board of YouTrack up and sends it, or puts it into the commit that connects
+  the folder; the project of the tracker that Reel was asked to make is in the database by its folder (`tracker_places`), and in no file (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
   typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document

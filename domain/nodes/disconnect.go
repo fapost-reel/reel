@@ -12,7 +12,8 @@ import (
 
 // A project is disconnected, never deleted: its records and its folder stay as they are, and the store
 // finds it no more, so that nothing is led, watched or shown of it. The same folder added again is the
-// same project, with its tasks and runs. Its autopilot is off then.
+// same project, with its tasks and runs. Its autopilot is off then, and no board is allowed: its team may have
+// described another one meanwhile that reads the same as the one a person said yes to.
 
 const (
 	projectDisconnected = "project.disconnected"
@@ -161,8 +162,14 @@ func (c *change) connect(path, account string) (Project, bool, error) {
 	if account != "" {
 		p.Account = account
 	}
+	allowed := p.BoardDigest != ""
+	p.BoardDigest, p.BoardSince, p.BoardLeads = "", 0, ""
 	if err := c.UpdateProject(p); err != nil {
 		return p, false, err
 	}
-	return p, true, c.event(journal.Scope{Project: p.ID}, projectConnected, p.Path)
+	scope := journal.Scope{Project: p.ID}
+	if err := c.event(scope, projectConnected, p.Path); err != nil || !allowed {
+		return p, true, err
+	}
+	return p, true, c.event(scope, BoardOff, "")
 }

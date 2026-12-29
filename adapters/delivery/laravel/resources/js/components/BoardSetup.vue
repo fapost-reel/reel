@@ -3,20 +3,32 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, tell, useAction } from '../actions'
 import { policies, teamSees, when, type BoardMove } from '../board'
-import { useStep, type ListedPlace, type SectionPreview, type SetupPlace, type SetupStart, type StateField } from '../boardSetup'
+import { useStep, type ChosenBoard, type ListedPlace, type SectionPreview, type SetupPlace, type SetupStart, type StateField } from '../boardSetup'
 import { choicesOf } from '../choice'
 import { useForge } from '../forge'
 import { savedOn } from '../format'
 import { sends } from '../levels'
 import BoardPlace from './BoardPlace.vue'
 import BoardText from './BoardText.vue'
+import ChooseAccount from './ChooseAccount.vue'
 import Dropdown from './Dropdown.vue'
 import SettingRow from './SettingRow.vue'
 import TeamDiff from './TeamDiff.vue'
 
-const props = defineProps<{ address: string }>()
-const emit = defineEmits<{ sent: []; close: [] }>()
-const at = props.address + '/settings/board/setup'
+const props = defineProps<{
+    /** Of a project, which sends the section itself. */
+    address?: string
+    /** The folder whose connection takes the section. */
+    folder?: string
+}>()
+/** Who the forge of a folder is asked as. */
+const account = ref('')
+const emit = defineEmits<{ sent: []; close: []; put: [board: ChosenBoard]; barred: [reason: string] }>()
+const at = props.folder ? '/connect/board' : props.address + '/settings/board/setup'
+function to(step: string, query: Record<string, string> = {}) {
+    const all = new URLSearchParams({ ...query, ...(props.folder && { path: props.folder }), ...(account.value && { account: account.value }) }).toString()
+    return at + step + (all && '?' + all)
+}
 const forge = useForge()
 const gone = new AbortController()
 onBeforeUnmount(() => gone.abort())
@@ -25,7 +37,8 @@ const start = ref<SetupStart | null>(null)
 const unread = ref('')
 async function begin() {
     try {
-        const got = await ask<SetupStart>(at)
+        const got = await ask<SetupStart>(to(''))
+        if (got.reason && props.folder) return void emit('barred', got.reason)
         // The address a person typed for a project that Reel asked for or made, never one of the project's file.
         if (!start.value) typed.value = got.place?.address ?? ''
         start.value = got
@@ -35,7 +48,8 @@ async function begin() {
     }
 }
 onMounted(begin)
-const steps = computed(() => !!start.value && (!start.value.reason || start.value.byHand))
+const which = computed(() => start.value?.accounts ?? [])
+const steps = computed(() => !!start.value && !which.value.length && (!start.value.reason || start.value.byHand))
 
 // The address and the token.
 const typed = ref('')
@@ -51,7 +65,7 @@ function save() {
     const password = token.value
     token.value = ''
     refused.value = ''
-    saving.post(at + '/token', { address: tracker.value, password }, {
+    saving.post(to('/token'), { address: tracker.value, password }, {
         onError: (errors) => (refused.value = errors.tracker_token ?? ''),
         onSuccess: () => ((replacing.value = false), void begin()),
     })
@@ -81,7 +95,7 @@ async function readFields() {
     field.value = ''
     reading.drop()
     if (!place.value) return
-    const got = await reading.step(ask<{ fields: StateField[]; error: string }>(at + '/fields?' + new URLSearchParams({ address: tracker.value, place: place.value.id })))
+    const got = await reading.step(ask<{ fields: StateField[]; error: string }>(to('/fields', { address: tracker.value, place: place.value.id })))
     if (!got || got.error) return
     fields.value = got.fields
     if (got.fields.length === 1) field.value = got.fields[0].name
@@ -122,7 +136,7 @@ watch(draft, away)
 async function show() {
     preview.value = null
     section.value = said.value = ''
-    const got = await looking.step(tell<{ preview: SectionPreview | null; section: string; error: string }>(at + '/preview', gone.signal, draft.value))
+    const got = await looking.step(tell<{ preview: SectionPreview | null; section: string; error: string }>(to('/preview'), gone.signal, draft.value))
     if (!got) return
     preview.value = got.preview
     section.value = got.section
@@ -137,7 +151,7 @@ watch(place, (now) => (issue.value = now ? now.short + '-1' : ''))
 async function tryIt() {
     const number = issue.value.trim()
     tried.value = ''
-    const got = await trying.step(tell<{ column: string; error: string }>(at + '/try', gone.signal, { ...draft.value, issue: number }))
+    const got = await trying.step(tell<{ column: string; error: string }>(to('/try'), gone.signal, { ...draft.value, issue: number }))
     if (got && !got.error) tried.value = `${number} is in ${got.column}`
 }
 
@@ -162,9 +176,13 @@ function send() {
 <!-- The names are the tracker's: interpolated only, never markup. -->
 <template>
     <p v-if="unread" class="tone-fail" role="alert">{{ unread }}</p>
-    <p v-else-if="!start" class="c2" role="status">Looking whether a board can be sent from here. Reel asks git and {{ forge.service }}, which may take a while.</p>
+    <p v-else-if="!start" class="c2" role="status">Looking whether a board can be set up here. Reel asks git and {{ forge.service }}, which may take a while.</p>
     <p v-if="start?.reason" class="tone-fail" role="alert">{{ start.reason }}</p>
     <p v-if="start?.byHand" class="c2">The steps below still make the section, for you to put into the file. No project can be created from here until then.</p>
+    <template v-if="which.length">
+        <p class="c2">Choose the {{ start!.service }} account.</p>
+        <ChooseAccount :logins="which" :busy="false" @choose="(account = $event), (start = null), begin()" />
+    </template>
     <table v-if="steps && start" class="set-table board-setup">
         <tbody>
             <SettingRow name="Your YouTrack" field="board-address">
@@ -188,7 +206,7 @@ function send() {
                     <span v-if="kept?.projects.length"> There is one token for each address, so another one serves these projects too: {{ kept.projects.join(', ') }}.</span>
                 </template>
             </SettingRow>
-            <BoardPlace v-if="kept" :key="tracker + kept.saved" v-model="place" :at="at" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand" />
+            <BoardPlace v-if="kept" :key="tracker + kept.saved" v-model="place" :to="to" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand" />
             <SettingRow v-if="place && (reading.busy.value || reading.failed.value || fields.length !== 1)" name="Field of the column" field="board-field" :refusal="reading.failed.value">
                 <p v-if="reading.busy.value" class="c2" role="status">Reading the columns</p>
                 <button v-else-if="reading.failed.value" type="button" class="btn" @click="readFields">Try again</button>
@@ -229,8 +247,8 @@ function send() {
             </template>
         </tbody>
     </table>
-    <div v-if="steps && !preview" class="set-actions">
-        <button v-if="field" type="button" class="btn primary" :disabled="!ready || looking.busy.value" @click="show">Show what is sent</button>
+    <div v-if="(steps || folder) && !preview" class="set-actions">
+        <button v-if="field" type="button" class="btn primary" :disabled="!ready || looking.busy.value" @click="show">{{ folder ? 'Show the section' : 'Show what is sent' }}</button>
         <button type="button" class="btn" @click="emit('close')">Leave the setup</button>
         <span v-if="field && !ready" class="c3">Lead at least one event to a column.</span>
     </div>
@@ -240,11 +258,11 @@ function send() {
         <p>Put this at the end of <code>.reel/process.yaml</code> on the default branch, then allow it here:</p>
         <pre class="script-text"><code>{{ section }}</code></pre>
     </template>
-    <div v-if="preview" ref="panel" class="set-preview" tabindex="-1" role="group" aria-label="What is sent">
+    <div v-if="preview" ref="panel" class="set-preview" tabindex="-1" role="group" :aria-label="folder ? 'The section' : 'What is sent'">
         <p v-if="changed" class="tone-fail" role="alert">{{ changed }}</p>
         <p><template v-if="preview.created">This makes</template><template v-else>This changes</template> <code>.reel/process.yaml</code>:</p>
         <TeamDiff :old="preview.old" :new="preview.new" />
-        <p>{{ sends(preview.level, forge) }}</p>
+        <p v-if="!folder">{{ sends(preview.level, forge) }}</p>
         <BoardText :board="preview.board" />
         <form class="set-add" @submit.prevent="tryIt">
             <input v-model="issue" type="text" class="field mono" aria-label="Number of an issue" autocomplete="off" spellcheck="false" />
@@ -254,12 +272,14 @@ function send() {
         <p v-else-if="trying.failed.value" class="tone-fail" role="alert">{{ trying.failed.value }}</p>
         <p v-else-if="tried" role="status">{{ tried }}</p>
         <p v-else class="c2">Reel reads where its card is, as it would from then on, and moves nothing.</p>
-        <p class="script-warning">
+        <p v-if="folder" class="script-warning">It goes into the commit of the connection. No card moves until you allow it in the project’s settings after the merge.</p>
+        <p v-else class="script-warning">
             {{ teamSees(true) }} What happens in a run from this press on moves its card once this text is on the default branch, and nothing moves before.
         </p>
         <p v-if="said || refusal" class="tone-fail" role="alert">{{ said || refusal }}</p>
         <div class="set-actions">
-            <button type="button" class="btn primary" :disabled="busy" @click="send">{{ busy ? 'Sending' : 'Send and allow' }}</button>
+            <button v-if="folder" type="button" class="btn primary" @click="emit('put', { ...draft, short: place!.short })">Put it into the connection</button>
+            <button v-else type="button" class="btn primary" :disabled="busy" @click="send">{{ busy ? 'Sending' : 'Send and allow' }}</button>
             <button type="button" class="btn" @click="emit('close')">Leave the setup</button>
         </div>
     </div>

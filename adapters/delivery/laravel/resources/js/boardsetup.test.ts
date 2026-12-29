@@ -90,7 +90,7 @@ describe('the setup of a board', () => {
     })
 
     it('says that it looks, that Reel is silent, and why no section can be sent, before anything is asked of a person', async () => {
-        for (const [answer, says] of [[null, 'Looking whether a board can be sent'], [new Error('gone'), 'Reel does not answer'], [start({ reason: 'The project has no hooks.' }), 'The project has no hooks.']] as const) {
+        for (const [answer, says] of [[null, 'Looking whether a board can be set up'], [new Error('gone'), 'Reel does not answer'], [start({ reason: 'The project has no hooks.' }), 'The project has no hooks.']] as const) {
             const { view, press, text } = await setup({ '/setup': answer })
             await press('Set up a YouTrack board')
             expect(text()).toContain(says)
@@ -179,7 +179,7 @@ describe('the setup of a board', () => {
         await view.find('#board-new-name').setValue(' Bookshelf ')
         await view.find('#board-new-short').setValue('book')
         await flushPromises()
-        expect(text()).toContain('YouTrack will have a new project Bookshelf (BOOK) at team.youtrack.cloud, led by you, and others there may see it. Reel removes nothing in YouTrack: it stays there also when you disconnect this project.')
+        expect(text()).toContain('YouTrack will have a new project Bookshelf (BOOK) at team.youtrack.cloud, led by you, and others there may see it. Reel removes nothing in YouTrack: it stays there also when you take the connection back or disconnect the project.')
         expect(text()).toContain('Add this line.')
         await make().trigger('click')
         await make().trigger('click')

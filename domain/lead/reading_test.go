@@ -32,7 +32,7 @@ func (f *bareFolder) Branch(context.Context, string) (attach.Branch, error) {
 	return attach.Branch{State: f.branch, On: "main"}, nil
 }
 
-func (f *bareFolder) Propose(context.Context, string) (attach.Proposal, error) {
+func (f *bareFolder) Propose(context.Context, string, *attach.Tracker) (attach.Proposal, error) {
 	f.asked++
 	return f.plan, nil
 }

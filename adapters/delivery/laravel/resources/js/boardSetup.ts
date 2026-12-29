@@ -1,6 +1,6 @@
 // What the page asks and is told while a person sets a board up.
 import { ref } from 'vue'
-import type { Board, KeptTracker } from './board'
+import type { Board, BoardMove, KeptTracker } from './board'
 import type { Level } from './types'
 
 /** What a setup begins with. */
@@ -14,6 +14,9 @@ export interface SetupStart {
     level: Level
     place: SetupPlace | null
     kept: KeptTracker[]
+    /** The logins to choose from before the setup of a folder begins, of the forge called service. */
+    accounts?: string[]
+    service?: string
 }
 
 /** A project of the tracker that Reel made, or asked for and does not know the end of. */
@@ -54,6 +57,17 @@ export interface SectionPreview {
     digest: string
     level: Level
     board: Board
+}
+
+/** What a person chose for the cards of a folder. The page alone holds it until the commit. */
+export interface ChosenBoard {
+    address: string
+    field: string
+    columns: string[]
+    policy: string
+    moves: BoardMove[]
+    /** The id of the project the cards stand in. */
+    short: string
 }
 
 /** One step of a setup: it is asked for once at a time, and an answer that a newer question overtook is dropped. */

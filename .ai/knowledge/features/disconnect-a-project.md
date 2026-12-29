@@ -35,9 +35,10 @@ A project added by mistake, or done with, stayed in the list, in the count of wh
   the folder of a project the person took out.
 - It is refused while a run is ready, runs or waits, while anything of the project has entered the gate of work, while a script after a merge is due or runs, while
   Reel is to merge a pull request or asks whether to, while a change of the project's files is on its way, and while a project is being made for it in a tracker. The refusal says which.
-  A project of a tracker that was made stays there, and so does one nobody knows the end of.
+  A project of a tracker that was made stays there, and so does one nobody knows the end of. Reel remembers it for the folder, so it is known again when the project is back.
 - It comes back as the account it had, or as the one chosen while its folder was being connected again (`change.connect`).
 - The autopilot goes off with it and is off when the project is back: a return must not start work or a merge by itself.
+- The yes to a board goes when the project comes back: its team may have described another one meanwhile that reads the same as the one that was allowed. The journal says so.
 - An older build would lead such a project on, so the migration that adds it makes such a build refuse the records.
 
 ## Known limits

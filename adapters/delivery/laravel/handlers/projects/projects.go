@@ -55,7 +55,14 @@ func (h *Handler) Add(r *web.Request) *web.Response {
 	case err != nil:
 		return frame.Fail(err)
 	}
-	return web.Redirect("/projects/" + p.ID + "/settings")
+	at := "/projects/" + p.ID + "/settings"
+	// The moves of a board that the project brings wait for a yes there. The project is added, whatever git answers.
+	if board, err := h.Acts.DescribesBoard(r, p.Path); err != nil {
+		h.Log.Info("the default branch of an added project cannot be read", "error", err)
+	} else if board {
+		at += "#team"
+	}
+	return web.Redirect(at)
 }
 
 // Disconnect takes a project out of Reel, or says what of it goes on yet. Its folder is not touched.

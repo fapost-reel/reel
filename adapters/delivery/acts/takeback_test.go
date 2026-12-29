@@ -126,7 +126,7 @@ func TestAForgottenConnectionIsTakenBackWithoutAskingAForge(t *testing.T) {
 	if got := w.server.asked.Load(); got != 0 {
 		t.Errorf("a forge was asked %d times", got)
 	}
-	seen, err := w.acts.Look(w.ctx, "", w.root)
+	seen, err := w.acts.Look(w.ctx, "", w.root, nil)
 	w.must(err)
 	if seen.Plan == nil || seen.Branch.State != attach.BranchNone {
 		t.Errorf("not as before: %+v", seen)
@@ -283,7 +283,7 @@ func TestARepositoryWithNoCommitIsNotAdded(t *testing.T) {
 	if _, err := f.acts.AddProject(f.ctx, "", root); !errors.As(err, &why) || !strings.Contains(err.Error(), "has no commit yet") || f.projects() != 1 {
 		t.Errorf("added: %v %d", err, f.projects())
 	}
-	seen, err := f.acts.Look(f.ctx, "", root)
+	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	if !errors.Is(seen.Why, attach.ErrNoCommit) || seen.Plan != nil {
 		t.Errorf("looked at: %+v", seen)

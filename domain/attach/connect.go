@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/external"
 )
 
 // AttachBranch is the branch a connection is made on, beside the default one.
@@ -37,6 +39,26 @@ type Branch struct {
 	Since          time.Time
 	// Bare says that the commit reel/attach stands on had no Jig.
 	Bare bool
+	// Board says that Tip describes a board, one that cannot be read included.
+	Board bool
+}
+
+// Tracker is what a person chose for the cards of a folder that is being connected. Short is what the
+// numbers of the issues there begin with.
+type Tracker struct {
+	Board external.DeclaredBoard
+	Short string
+}
+
+// AddedBoard is the process file with the section board that a plan adds at its end.
+type AddedBoard struct {
+	// Old is the file as the project has it, with no Had where it has none.
+	Old, New []byte
+	Had      bool
+	// Setup is the board as it is read back from New.
+	Setup external.Setup
+	// Pattern says that the plan begins the config and names the issues of the place there.
+	Pattern bool
 }
 
 // Commit is a commit as a person is shown it.
@@ -62,6 +84,9 @@ type Proposal struct {
 	// Overview is what an agent that reads the folder is given first: the documents asked for, then
 	// the folders, manifests and documents by name.
 	Overview []byte
+	// Board is what a Tracker that was asked for adds, and NoBoard why the plan is without it.
+	Board   *AddedBoard
+	NoBoard error
 }
 
 // Digest names what was shown: the commit it stands on, every file it changes and every question.
@@ -91,6 +116,8 @@ type Answer struct {
 	// Knowledge are the accepted documents of a bare plan by their paths; what is not here stays an
 	// empty form.
 	Knowledge map[string]string
+	// Tracker is the one the plan was shown with, nil for none.
+	Tracker *Tracker
 }
 
 // NoCommit is the folder, by its path, of a repository with no commit: nothing to add or to connect.
@@ -111,7 +138,8 @@ type Folder interface {
 	// Free refuses a project whose git is held off, by the records of both lines, and starts no git.
 	Free(ctx context.Context, root string) error
 	Branch(ctx context.Context, root string) (Branch, error)
-	Propose(ctx context.Context, root string) (Proposal, error)
+	// Propose plans the connection, with the board of a Tracker where one is given.
+	Propose(ctx context.Context, root string, with *Tracker) (Proposal, error)
 	// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks.
 	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
 	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.

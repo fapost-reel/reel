@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -15,9 +16,11 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
@@ -33,8 +36,8 @@ func (f *folder) Branch(ctx context.Context, root string) (attach.Branch, error)
 	return git.BranchOf(ctx, root)
 }
 
-func (f *folder) Propose(ctx context.Context, root string) (attach.Proposal, error) {
-	return git.Propose(ctx, root)
+func (f *folder) Propose(ctx context.Context, root string, with *attach.Tracker) (attach.Proposal, error) {
+	return git.Propose(ctx, root, with)
 }
 
 func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
@@ -96,11 +99,34 @@ type env struct {
 	sender *sender
 }
 
+// boards are the trackers of this Reel. A section with no field is one that cannot be made.
+type boards struct {
+	settings.Boards
+	none error
+}
+
+func (b *boards) KeepsTrackers() error { return b.none }
+
+func (*boards) ChosenTracker(d external.SectionDraft, short string) (attach.Tracker, error) {
+	if d.Field == "" {
+		return attach.Tracker{}, fmt.Errorf("%w: no field is chosen", nodes.ErrRefused)
+	}
+	out := external.DeclaredBoard{
+		HTTP: &external.BoardHTTP{Address: d.Address, Auth: external.BoardAuth{Header: "Authorization", Prefix: "Bearer "},
+			Who: external.Whose{Call: external.Call{Get: "/api/users/me?fields=login"}, Name: "login"}},
+		Columns: d.Columns, Policy: d.Policy, Moves: d.Moves,
+	}
+	out.Read.Get, out.Read.Column = "/api/issues/{issue}?fields=state", d.Field
+	out.Move.Post, out.Move.Body = "/api/issues/{issue}", map[string]any{"state": "{column}"}
+	return attach.Tracker{Board: out, Short: short}, nil
+}
+
 func serve(t *testing.T, without bool) env {
 	t.Helper()
 	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}}
 	d := e.Deps()
 	d.NoRuns = "no runs here"
+	d.Boards = &boards{}
 	d.Acts = acts.New(e.Engine, nil, "no runs here")
 	if !without {
 		d.Acts.Folder, d.Acts.Sender = e.folder, e.sender
@@ -115,7 +141,8 @@ type answer struct {
 	State, Error, Path, Project, Service, URL string
 	Moved, Add, Noted, NoRepository           bool
 	Accounts                                  []string
-	Branch                                    *struct{ Bare bool }
+	Branch                                    *struct{ Bare, Board bool }
+	Place                                     *struct{ State, Name, Short string }
 	Plan                                      *struct {
 		Base, Digest, Branch string
 		Bare                 bool
@@ -123,7 +150,17 @@ type answer struct {
 		Added                []struct{ Path, Content string }
 		Changed              []struct{ Path, Was, Now string }
 		Profiles             []struct{ Name, Because string }
-		Kept, Blank          []string
+		Kept, Blank, Comes   []string
+		NoBoard              string
+		Described            bool
+		Board                *struct {
+			Old, New string
+			Created  bool
+			Board    struct {
+				Digest  string
+				Columns []string
+			}
+		}
 	}
 	Reading *struct {
 		Read, Files int
@@ -481,5 +518,88 @@ func TestAFolderWithNoCommitIsNotOffered(t *testing.T) {
 	got := e.look(root)
 	if got.State != "refused" || got.Add || !strings.Contains(got.Error, "has no commit yet. Make the first one with `git commit`") {
 		t.Errorf("%+v", got)
+	}
+}
+
+// AC-02, AC-11: the plan with a chosen board shows the file of the process and the board as it is read back, and "Connect"
+// takes it in that same form. What stands in the way is said, and the plan is then the one without it.
+func TestABoardIsShownAndConnectedAsItWasChosen(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"a": "b", ".reel/process.yaml": "schema: 1\n"})
+	tracker := map[string]any{"address": "https://team.youtrack.cloud", "field": "state", "columns": []string{"Open", "<b>Done</b>"}, "policy": "forward",
+		"moves": []map[string]any{{"event": "merged", "column": "<b>Done</b>"}}, "short": "BOOK"}
+	plain := e.look(root)
+	if plain.Plan == nil || plain.Plan.Board != nil || plain.Plan.NoBoard != "" || plain.Plan.Described || plain.Place != nil {
+		t.Fatalf("%+v", plain)
+	}
+	e.Must(e.Engine.AskPlace(t.Context(), root, nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", By: "1-7"}))
+	seen := e.post("/connect/look", map[string]any{"path": root, "tracker": tracker})
+	if seen.Plan == nil || seen.Plan.Board == nil || seen.Place == nil || seen.Place.State != "asked" || seen.Place.Short != "BOOK" {
+		t.Fatalf("%+v", seen)
+	}
+	board := seen.Plan.Board
+	if board.Old != "schema: 1\n" || !strings.HasPrefix(board.New, board.Old) || board.Created || board.Board.Digest == "" || fmt.Sprint(board.Board.Columns) != "[Open <b>Done</b>]" {
+		t.Errorf("%+v", board)
+	}
+	for _, f := range seen.Plan.Changed {
+		if f.Path == ".reel/process.yaml" {
+			t.Errorf("the file of the board is shown twice: %+v", f)
+		}
+	}
+	press := func(with any, digest string) answer {
+		return e.post("/connect", map[string]any{"path": root, "base": seen.Plan.Base, "digest": digest, "tracker": with})
+	}
+	// Another choice than the one shown commits nothing, and is shown.
+	other := maps.Clone(tracker)
+	other["columns"] = []string{"Todo", "<b>Done</b>"}
+	if got := press(other, seen.Plan.Digest); !got.Moved || got.Plan == nil || got.Plan.Board == nil || got.Plan.Board.Board.Columns[0] != "Todo" || branches(t, root) != "" {
+		t.Errorf("another choice: %+v", got)
+	}
+	unmade := map[string]any{"short": "BOOK"}
+	if got := e.post("/connect/look", map[string]any{"path": root, "tracker": unmade}); got.Plan == nil || got.Plan.Board != nil || got.Plan.NoBoard != "No field is chosen." || got.Plan.Digest != plain.Plan.Digest {
+		t.Errorf("no section: %+v", got)
+	}
+	if got := press(unmade, plain.Plan.Digest); got.Error != "No field is chosen." || branches(t, root) != "" {
+		t.Errorf("connected with no section: %+v", got)
+	}
+	if got := press(tracker, seen.Plan.Digest); got.State != "waits" || got.Error != "" || got.Branch.Board || got.Place == nil {
+		t.Fatalf("%+v", got)
+	}
+	if at := gitIn(t, root, "show", "reel/attach:.reel/process.yaml"); at+"\n" != board.New {
+		t.Errorf("%q, shown %q", at, board.New)
+	}
+	gitIn(t, root, "merge", "-q", "--ff-only", "reel/attach")
+	if got := e.look(root); got.State != "connected" || !got.Branch.Board {
+		t.Errorf("merged: %+v", got)
+	}
+}
+
+// AC-03: the first look says that the folder has a board of its own, so that none is offered.
+func TestAFolderWithABoardIsSaidToHaveOne(t *testing.T) {
+	e := serve(t, false)
+	for name, section := range map[string]string{"a board": "board:\n  policy: forward\n", "one that cannot be read": "board: {}\n"} {
+		root := repository(t, map[string]string{"a": "b", ".reel/process.yaml": "schema: 1\n" + section})
+		if got := e.look(root); got.Plan == nil || !got.Plan.Described || got.Plan.NoBoard != "" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// AC-11: a Reel that keeps no tokens has no such block.
+func TestThePageHasABlockForATrackerWhereOneCanBeSetUp(t *testing.T) {
+	e := serve(t, false)
+	offered := func() string { return string(e.Get("/connect").Props["tracker"]) }
+	if offered() != "true" {
+		t.Errorf("%s", offered())
+	}
+	d := e.Deps()
+	d.Boards = &boards{none: errors.New("no tokens are kept here")}
+	e.Serve(d)
+	if offered() != "false" {
+		t.Errorf("no tokens: %s", offered())
+	}
+	e.Serve(e.Deps())
+	if offered() != "false" {
+		t.Errorf("no runs: %s", offered())
 	}
 }

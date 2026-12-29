@@ -185,6 +185,14 @@ func choosing(err error) error {
 	return err
 }
 
+// boards are the leader's, with the choice of an account as the page takes it.
+type boards struct{ *lead.Leader }
+
+func (b boards) StartBoard(ctx context.Context, at lead.BoardAt) (lead.BoardStart, error) {
+	start, err := b.Leader.StartBoard(ctx, at)
+	return start, choosing(err)
+}
+
 // ConnectionBarred is the leader's too.
 func (s *starter) ConnectionBarred(ctx context.Context, path string) error {
 	return s.leader.ConnectionBarred(ctx, path)

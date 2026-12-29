@@ -78,6 +78,12 @@ type Tx interface {
 	PutFolderReading(FolderReading) error
 	DropFolderReading(path string) error
 
+	// FolderPlaces are what Reel made in trackers for the cards of folders, or asked for. PutFolderPlace writes the
+	// one of its path, anew or over; dropping one that is not there does nothing.
+	FolderPlaces() ([]FolderPlace, error)
+	PutFolderPlace(FolderPlace) error
+	DropFolderPlace(path string) error
+
 	// Silence is what the key names while it does not answer, ErrNotFound else. PutSilence writes it, anew or
 	// over; dropping one that is not there does nothing.
 	Silence(what string) (Silence, error)

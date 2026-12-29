@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -192,5 +193,36 @@ func TestAChangeOfEveryKindHoldsTheProject(t *testing.T) {
 		}
 		h.endSet("c1", nodes.ChangeOpened)
 		h.must(h.engine.DisconnectProject(h.ctx, h.project))
+	}
+}
+
+// AC-07: another board may read the same as the one that was allowed, so a project that comes back moves no card until
+// a person says yes again.
+func TestAProjectThatComesBackHasNoYesToItsBoard(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	off := func() (n int) {
+		for _, e := range b.events() {
+			if e.Type == nodes.BoardOff {
+				n++
+			}
+		}
+		return n
+	}
+	again := func() nodes.Project {
+		b.must(b.engine.DisconnectProject(b.ctx, b.project))
+		p, err := b.engine.AddProject(b.ctx, app)
+		b.must(err)
+		return p
+	}
+	if again(); off() != 0 {
+		t.Error("a yes that nobody gave was taken back")
+	}
+	b.allow()
+	p := again()
+	if p.ID != b.project || p.BoardDigest != "" || p.BoardSince != 0 || p.BoardLeads != "" || off() != 1 {
+		t.Errorf("%+v, taken back %d times", p, off())
+	}
+	if _, err := b.engine.CardRead(b.ctx, nodes.CardLook{Project: b.project, Issue: "FP-1", Setup: b.setup, Column: "Open"}); !refused(err) {
+		t.Errorf("a card is moved by the old yes: %v", err)
 	}
 }

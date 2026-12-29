@@ -50,12 +50,15 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// They start git or ask the forge, each within a limit of its own.
 	r.Get("/connect/rows", h.Connect.Rows).Timeout(0)
 	r.Get("/connect/look", h.Connect.Look).Timeout(0)
+	r.Post("/connect/look", h.Connect.LookWith).Timeout(0)
 	r.Get("/connect/request", h.Connect.Request).Timeout(0)
 	r.Post("/connect", h.Connect.Connect).Timeout(0)
 	r.Post("/connect/send", h.Connect.Send).Timeout(0)
 	r.Post("/connect/take-back", h.Connect.TakeBack).Timeout(0)
 	r.Post("/connect/forget", h.Connect.Forget)
 	r.Post("/connect/read", h.Terminals.Reading)
+	// The steps of a board's setup, of the folder the query names. Its section goes with the connection.
+	h.setup(r, "/connect/board")
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/requests/{event}", h.Runs.Request)
@@ -174,17 +177,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// These ask the tracker and the Keychain too.
 	r.Get("/projects/{project}/settings/board/token", h.Settings.AskTracker).Timeout(0)
 	r.Post("/projects/{project}/settings/board/token", h.Settings.SaveTracker).Timeout(0)
-	// A setup asks the forge, and the tracker up to four times, each within a limit of its own.
-	r.Get("/projects/{project}/settings/board/setup", h.Settings.StartBoard).Timeout(0)
+	h.setup(r, "/projects/{project}/settings/board/setup")
 	r.Post("/projects/{project}/settings/board/setup", h.Settings.SendBoard).Timeout(0)
-	r.Post("/projects/{project}/settings/board/setup/token", h.Settings.SaveSetupTracker).Timeout(0)
-	r.Get("/projects/{project}/settings/board/setup/places", h.Settings.BoardPlaces).Timeout(0)
-	r.Get("/projects/{project}/settings/board/setup/fields", h.Settings.BoardFields).Timeout(0)
-	r.Get("/projects/{project}/settings/board/setup/numbers", h.Settings.NumbersFit)
-	r.Post("/projects/{project}/settings/board/setup/create", h.Settings.CreatePlace).Timeout(0)
-	r.Post("/projects/{project}/settings/board/setup/settle", h.Settings.SettlePlace).Timeout(0)
-	r.Post("/projects/{project}/settings/board/setup/try", h.Settings.TryBoard).Timeout(0)
-	r.Post("/projects/{project}/settings/board/setup/preview", h.Settings.PreviewBoard).Timeout(0)
 	r.Get("/projects/{project}/settings/home_tools", h.Settings.ReadHomeTools)
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)
@@ -222,4 +216,18 @@ func Channels(c *routing.Channels) {
 	open := func(*web.Request) (bool, error) { return true, nil }
 	c.PrivateRequest(Channel("{project}"), open)
 	c.PrivateRequest(Everything, open)
+}
+
+// setup are the steps that make the section of a board. They ask the forge, and the tracker up to four times, each within
+// a limit of its own.
+func (h Handlers) setup(r *routing.Router, at string) {
+	r.Get(at, h.Settings.StartBoard).Timeout(0)
+	r.Post(at+"/token", h.Settings.SaveSetupTracker).Timeout(0)
+	r.Get(at+"/places", h.Settings.BoardPlaces).Timeout(0)
+	r.Get(at+"/fields", h.Settings.BoardFields).Timeout(0)
+	r.Get(at+"/numbers", h.Settings.NumbersFit)
+	r.Post(at+"/create", h.Settings.CreatePlace).Timeout(0)
+	r.Post(at+"/settle", h.Settings.SettlePlace).Timeout(0)
+	r.Post(at+"/try", h.Settings.TryBoard).Timeout(0)
+	r.Post(at+"/preview", h.Settings.PreviewBoard).Timeout(0)
 }

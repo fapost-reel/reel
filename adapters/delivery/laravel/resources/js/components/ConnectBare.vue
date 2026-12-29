@@ -52,6 +52,7 @@ const changes: Record<string, string> = {
                 <button v-if="add" type="button" class="cn-link" :disabled="busy || adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add it without changing it' }}</button>
             </p>
         </div>
+        <slot />
         <section aria-label="Is added">
             <h2 class="queue-head">Is added <span class="c3">{{ plan.added.length }}</span></h2>
             <ul>

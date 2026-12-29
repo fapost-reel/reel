@@ -1,6 +1,7 @@
 // Connecting a folder to Reel: what handlers/connect answers with, and the window that chooses a folder.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell } from './actions'
+import type { SectionPreview, SetupPlace } from './boardSetup'
 import type { Forge } from './types'
 
 export interface Question { id: string; path: string; what: string; was: string; now: string; unknown: boolean }
@@ -18,6 +19,11 @@ export interface Plan {
     profiles: { name: string; because: string }[]; kept: string[]
     /** The shared documents the commit adds, which an agent may write. */
     blank: string[]
+    /** What the chosen tracker adds; no other list of the plan names its file. noBoard is why the plan is without it. */
+    board?: Pick<SectionPreview, 'old' | 'new' | 'created' | 'board'> | null
+    noBoard?: string
+    /** The default branch has a board already, so none is offered. */
+    described?: boolean
 }
 
 export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
@@ -37,10 +43,12 @@ export interface Look {
     path: string; name: string; project: string
     add: boolean; noted: boolean; noRepository: boolean
     plan: Plan | null
-    branch: { on: string; commit: string; files: number; since: string; bare?: boolean } | null
+    branch: { on: string; commit: string; files: number; since: string; bare?: boolean; board?: boolean } | null
     unpushed: Commit[]
     reading?: Reading | null
     barred: string
+    /** What Reel made in a tracker for the folder, or asked for. */
+    place?: SetupPlace | null
 }
 
 export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
