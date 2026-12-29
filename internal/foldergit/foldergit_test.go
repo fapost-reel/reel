@@ -8,7 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -95,11 +97,14 @@ func repository(t *testing.T, init ...string) string {
 	return root
 }
 
-// planted is a program that only leaves a mark that it ran, and the mark.
+// planted is a program that only leaves a mark that it ran, and the mark. No other test may fork while it is
+// written: its child would hold the file open for writing, and Linux refuses to run such a file.
 func planted(t *testing.T) (program, mark string) {
 	t.Helper()
 	dir := t.TempDir()
 	program, mark = filepath.Join(dir, "program"), filepath.Join(dir, "ran")
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -366,6 +371,19 @@ func TestAnUnknownFormOfRepositoryIsRefused(t *testing.T) {
 	git(t, root, "config", "extensions.somethingNew", "true")
 	if _, err := Open(t.Context(), "git", root); err == nil || !strings.Contains(err.Error(), "extensions.somethingnew") {
 		t.Errorf("%v", err)
+	}
+}
+
+// Reel reads some of git's words, and git speaks the language of the system unless it is told another.
+func TestGitSpeaksEnglish(t *testing.T) {
+	t.Parallel()
+	folder, err := Open(t.Context(), "git", repository(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	if env := folder.Command(t.Context(), "version").Env; !slices.Contains(env, "LC_ALL=C") {
+		t.Errorf("%q", env)
 	}
 }
 

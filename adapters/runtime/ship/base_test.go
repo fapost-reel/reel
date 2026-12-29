@@ -496,6 +496,19 @@ func TestAPackThatCannotBeReadIsNotAMissingCommit(t *testing.T) {
 			t.Errorf("%q, %v", got, err)
 		}
 	})
+	// Of one that is damaged git says so, in the language of the system unless it is told another.
+	t.Run("a damaged one", func(t *testing.T) {
+		t.Parallel()
+		w, _ := copying(t)
+		fetched(t, w)
+		mine := unpushed(w)
+		for _, path := range packs(t, w.person) {
+			if err := errors.Join(os.Chmod(path, 0o600), os.WriteFile(path, []byte("no pack"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		holding(t, w, mine)
+	})
 	t.Run("the copy's", func(t *testing.T) {
 		t.Parallel()
 		w, copies := copying(t)

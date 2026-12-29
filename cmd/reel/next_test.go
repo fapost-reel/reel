@@ -712,7 +712,7 @@ func TestNextRunsTheNewestBuild(t *testing.T) {
 	install := func(commit string, at time.Time, script string) {
 		dir := folder.Dir(commit)
 		must(t, os.MkdirAll(dir, 0o700))
-		must(t, os.WriteFile(filepath.Join(dir, "reel"), []byte("#!/bin/sh\n"+script), 0o700))
+		stub(t, filepath.Join(dir, "reel"), "#!/bin/sh\n"+script)
 		must(t, local.Describe(dir, builds.Build{Commit: commit, At: at, GitHub: builds.Passed, Mac: builds.Passed}))
 	}
 	newest := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
