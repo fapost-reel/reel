@@ -1,13 +1,15 @@
 <script setup lang="ts">
-/** A board of YouTrack set up in steps: each opens once the one before it is answered, and any may be changed. */
+/** The board of a tracker set up in steps: each opens once the one before it is answered, and any may be changed. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, tell, useAction } from '../actions'
 import { policies, teamSees, when, type BoardMove } from '../board'
-import { useStep, type ChosenBoard, type ListedPlace, type SectionPreview, type SetupPlace, type SetupStart, type StateField } from '../boardSetup'
+import { useStep, type ChosenBoard, type ListedPlace, type PlaceEnd, type SectionPreview, type SetupStart, type StateField } from '../boardSetup'
 import { choicesOf } from '../choice'
 import { useForge } from '../forge'
 import { savedOn } from '../format'
 import { sends } from '../levels'
+import BoardAsked from './BoardAsked.vue'
+import BoardGiven from './BoardGiven.vue'
 import BoardPlace from './BoardPlace.vue'
 import BoardText from './BoardText.vue'
 import ChooseAccount from './ChooseAccount.vue'
@@ -23,10 +25,12 @@ const props = defineProps<{
 }>()
 /** Who the forge of a folder is asked as. */
 const account = ref('')
+/** Which of the trackers is set up, "" until one is chosen. */
+const kind = ref('')
 const emit = defineEmits<{ sent: []; close: []; put: [board: ChosenBoard]; barred: [reason: string] }>()
 const at = props.folder ? '/connect/board' : props.address + '/settings/board/setup'
 function to(step: string, query: Record<string, string> = {}) {
-    const all = new URLSearchParams({ ...query, ...(props.folder && { path: props.folder }), ...(account.value && { account: account.value }) }).toString()
+    const all = new URLSearchParams({ ...query, ...(props.folder && { path: props.folder }), ...(account.value && { account: account.value }), ...(kind.value && { kind: kind.value }) }).toString()
     return at + step + (all && '?' + all)
 }
 const forge = useForge()
@@ -39,8 +43,13 @@ async function begin() {
     try {
         const got = await ask<SetupStart>(to(''))
         if (got.reason && props.folder) return void emit('barred', got.reason)
-        // The address a person typed for a project that Reel asked for or made, never one of the project's file.
-        if (!start.value) typed.value = got.place?.address ?? ''
+        if (!start.value && !got.accounts?.length) {
+            const mine = got.trackers.find((t) => t.kind === got.place?.kind)
+            kind.value = mine?.kind ?? (got.trackers.length === 1 ? got.trackers[0].kind : '')
+            // The address a person typed for a project that Reel asked for or made, never one of the project's file, nor the
+            // one a tracker has itself: a token typed for another tracker would go there.
+            typed.value = mine && !mine.address ? got.place!.address : ''
+        }
         start.value = got
         unread.value = ''
     } catch {
@@ -51,9 +60,12 @@ onMounted(begin)
 const which = computed(() => start.value?.accounts ?? [])
 const steps = computed(() => !!start.value && !which.value.length && (!start.value.reason || start.value.byHand))
 
-// The address and the token.
+// The tracker, its address and the token.
+const words = computed(() => start.value?.trackers.find((t) => t.kind === kind.value) ?? null)
 const typed = ref('')
-const tracker = computed(() => typed.value.trim().replace(/\/+$/, ''))
+const tracker = computed(() => words.value?.address || typed.value.trim().replace(/\/+$/, ''))
+/** Whose the token of a program is. */
+const as = ref('')
 const kept = computed(() => start.value?.kept.find((k) => k.address === tracker.value) ?? null)
 const token = ref('')
 const replacing = ref(false)
@@ -71,7 +83,14 @@ function save() {
     })
 }
 
-const ended = (how: SetupPlace | null) => start.value && (start.value.place = how)
+/** How the last request for a project ended. */
+const last = ref({ why: '', unnamed: false })
+function ended({ place: how, why, unnamed }: PlaceEnd) {
+    if (!start.value) return
+    start.value.place = how
+    last.value = { why, unnamed }
+    if (how?.state === 'made' && how.kind === kind.value && how.address === tracker.value) place.value = { id: how.id, name: how.name, short: how.short, page: how.page }
+}
 
 // The columns, and what leads to them.
 const place = ref<ListedPlace | null>(null)
@@ -81,14 +100,17 @@ const columns = ref<string[]>([])
 const leads = ref<Record<string, string>>({})
 const policy = ref('forward')
 const reading = useStep()
-const values = computed(() => fields.value.find((f) => f.name === field.value)?.columns ?? [])
+/** What a section knows a field by. */
+const key = (f: StateField) => f.id || f.name
+const picked = computed(() => fields.value.find((f) => key(f) === field.value))
+const values = computed(() => picked.value?.columns ?? [])
 const known = computed(() => values.value.map((c) => c.name))
 const left = computed(() => known.value.filter((c) => !columns.value.includes(c)))
 const events = computed<BoardMove[]>(() => {
     const of = (event: string, stage = '') => ({ event, stage, column: leads.value[event + ' ' + stage] ?? '' })
     return [of('started'), of('opened'), ...(start.value?.stages ?? []).flatMap((s) => [of('waiting', s), of('ended', s)]), of('merged')]
 })
-watch(tracker, () => (place.value = null))
+watch([kind, tracker], () => (place.value = null))
 watch(() => place.value?.id, readFields)
 async function readFields() {
     fields.value = []
@@ -98,7 +120,7 @@ async function readFields() {
     const got = await reading.step(ask<{ fields: StateField[]; error: string }>(to('/fields', { address: tracker.value, place: place.value.id })))
     if (!got || got.error) return
     fields.value = got.fields
-    if (got.fields.length === 1) field.value = got.fields[0].name
+    if (got.fields.length === 1) field.value = key(got.fields[0])
 }
 watch(field, () => {
     // Among those that close an issue are Duplicate and Won't fix: as columns, Reel would lead on a card the team has closed.
@@ -113,10 +135,11 @@ function remove(column: string) {
     columns.value = columns.value.filter((c) => c !== column)
     leads.value = Object.fromEntries(Object.entries(leads.value).filter(([, to]) => to !== column))
 }
-const unfit = computed(() => fields.value.find((f) => f.name === field.value)?.unfit ?? [])
+const unfit = computed(() => picked.value?.unfit ?? [])
 
 const draft = computed(() => ({
-    address: tracker.value, field: field.value, columns: columns.value, policy: policy.value, moves: events.value.filter((e) => e.column),
+    address: tracker.value, place: place.value?.id ?? '', page: place.value?.page ?? '', field: field.value, columns: columns.value,
+    ids: Object.fromEntries(values.value.filter((c) => c.id && columns.value.includes(c.name)).map((c) => [c.name, c.id])), policy: policy.value, moves: events.value.filter((e) => e.column),
 }))
 const ready = computed(() => !!field.value && draft.value.moves.length > 0)
 
@@ -147,7 +170,7 @@ async function show() {
 const issue = ref('')
 const tried = ref('')
 const trying = useStep()
-watch(place, (now) => (issue.value = now ? now.short + '-1' : ''))
+watch(place, (now) => (issue.value = now ? (now.short && now.short + '-') + '1' : ''))
 async function tryIt() {
     const number = issue.value.trim()
     tried.value = ''
@@ -159,7 +182,7 @@ const { busy, refusal, post } = useAction()
 const said = ref('')
 function send() {
     said.value = changed.value = ''
-    post(at, { ...draft.value, digest: preview.value!.digest }, {
+    post(to(''), { ...draft.value, digest: preview.value!.digest }, {
         onSuccess: () => emit('sent'),
         onError: (errors) => {
             // Said here, at its place, and not as one general refusal.
@@ -183,13 +206,19 @@ function send() {
         <p class="c2">Choose the {{ start!.service }} account.</p>
         <ChooseAccount :logins="which" :busy="false" @choose="(account = $event), (start = null), begin()" />
     </template>
+    <BoardAsked v-if="steps && start" :to="to" :place="start.place" :why="last.why" :unnamed="last.unnamed" @ended="ended" />
     <table v-if="steps && start" class="set-table board-setup">
         <tbody>
-            <SettingRow name="Your YouTrack" field="board-address">
-                <input id="board-address" v-model="typed" type="text" inputmode="url" class="field" placeholder="https://team.youtrack.cloud" autocomplete="off" spellcheck="false" />
+            <SettingRow v-if="start.trackers.length > 1" name="Tracker" field="board-tracker">
+                <Dropdown id="board-tracker" v-model="kind" :options="start.trackers.map((t) => ({ value: t.kind, name: t.title }))" placeholder="Choose a tracker" />
+                <template #means>Where the cards of your team stand.</template>
+            </SettingRow>
+            <SettingRow v-if="words && !words.address" :name="'Your ' + words.name" field="board-address">
+                <input id="board-address" v-model="typed" type="text" inputmode="url" class="field" :placeholder="words.example" autocomplete="off" spellcheck="false" />
                 <template #means>The address you open it at, as far as its first page.</template>
             </SettingRow>
-            <SettingRow v-if="tracker" name="Your token" field="board-token" :refusal="refused || saving.refusal.value">
+            <BoardGiven v-if="words?.program" :key="kind" v-model="as" :to="to" :words="words" />
+            <SettingRow v-else-if="words && tracker" name="Your token" field="board-token" :refusal="refused || saving.refusal.value">
                 <template v-if="kept && !replacing">
                     <template v-if="kept.state === 'saved'">Saved {{ savedOn(kept.saved!) }}<template v-if="kept.as">, as {{ kept.as }}</template></template>
                     <p v-else-if="kept.reason" class="tone-fail" role="alert">{{ kept.reason }}</p>
@@ -202,16 +231,16 @@ function send() {
                 </form>
                 <template #means>
                     <template v-if="kept && !replacing">A token for this address is saved<template v-if="kept.as">, as {{ kept.as }}</template>.</template>
-                    <template v-else>Your token goes to this address and is kept in the Keychain. It needs the scope YouTrack, and YouTrack Administration to create a project. It may do more than Reel does with it: give it no other scope.</template>
+                    <template v-else>Your token goes to this address and is kept in the Keychain. {{ words.rights }} It may do more than Reel does with it: give it no other scope.</template>
                     <span v-if="kept?.projects.length"> There is one token for each address, so another one serves these projects too: {{ kept.projects.join(', ') }}.</span>
                 </template>
             </SettingRow>
-            <BoardPlace v-if="kept" :key="tracker + kept.saved" v-model="place" :to="to" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand" />
+            <BoardPlace v-if="words && (words.program ? as : kept)" :key="kind + tracker + (kept?.saved ?? as)" v-model="place" :to="to" :words="words" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand" />
             <SettingRow v-if="place && (reading.busy.value || reading.failed.value || fields.length !== 1)" name="Field of the column" field="board-field" :refusal="reading.failed.value">
                 <p v-if="reading.busy.value" class="c2" role="status">Reading the columns</p>
                 <button v-else-if="reading.failed.value" type="button" class="btn" @click="readFields">Try again</button>
-                <p v-else-if="!fields.length">None: the issues of this project have no state, so Reel cannot move them.</p>
-                <Dropdown v-else id="board-field" v-model="field" :options="fields.map((f) => ({ value: f.name, name: f.name, note: f.columns.map((c) => c.name).join(', ') }))" placeholder="Choose a field" />
+                <p v-else-if="!fields.length">None: {{ words!.fieldless }}, so Reel cannot move them.</p>
+                <Dropdown v-else id="board-field" v-model="field" :options="fields.map((f) => ({ value: key(f), name: f.name, note: f.columns.map((c) => c.name).join(', ') }))" placeholder="Choose a field" />
                 <template #means>The field of an issue whose value is the column of its card.</template>
             </SettingRow>
             <template v-if="field">
@@ -227,7 +256,8 @@ function send() {
                         <button v-for="c in left" :key="c" type="button" class="btn small" @click="columns = [...columns, c]">Add {{ c }}</button>
                     </span>
                     <template #means>
-                        The values of {{ field }} in the order your cards go through them, at first without those that close an issue. Take out what is no step of the way. One that you add, or lead an event to, stands last.
+                        The values of {{ picked?.name }} in the order your cards go through them<template v-if="words!.closing">, at first without those that close an issue</template>.
+                        <template v-if="!words!.closing">{{ words!.name }} does not say which of these end an issue. </template>Take out what is no step of the way. One that you add, or lead an event to, stands last.
                         <span v-if="unfit.length">Reel cannot name these in a section, so it leaves their cards alone: {{ unfit.join(', ') }}.</span>
                     </template>
                 </SettingRow>
@@ -278,7 +308,7 @@ function send() {
         </p>
         <p v-if="said || refusal" class="tone-fail" role="alert">{{ said || refusal }}</p>
         <div class="set-actions">
-            <button v-if="folder" type="button" class="btn primary" @click="emit('put', { ...draft, short: place!.short })">Put it into the connection</button>
+            <button v-if="folder" type="button" class="btn primary" @click="emit('put', { ...draft, kind, short: place!.short })">Put it into the connection</button>
             <button v-else type="button" class="btn primary" :disabled="busy" @click="send">{{ busy ? 'Sending' : 'Send and allow' }}</button>
             <button type="button" class="btn" @click="emit('close')">Leave the setup</button>
         </div>

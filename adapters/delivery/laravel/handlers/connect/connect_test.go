@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,17 +99,21 @@ type env struct {
 	*reeltest.Env
 	folder *folder
 	sender *sender
+	boards *boards
 }
 
 // boards are the trackers of this Reel. A section with no field is one that cannot be made.
 type boards struct {
 	settings.Boards
 	none error
+	// at are the folders a section was chosen for, each with its tracker.
+	at []lead.BoardAt
 }
 
 func (b *boards) KeepsTrackers() error { return b.none }
 
-func (*boards) ChosenTracker(d external.SectionDraft, short string) (attach.Tracker, error) {
+func (b *boards) ChosenTracker(_ context.Context, at lead.BoardAt, d external.SectionDraft, short string) (attach.Tracker, error) {
+	b.at = append(b.at, at)
 	if d.Field == "" {
 		return attach.Tracker{}, fmt.Errorf("%w: no field is chosen", nodes.ErrRefused)
 	}
@@ -118,15 +124,15 @@ func (*boards) ChosenTracker(d external.SectionDraft, short string) (attach.Trac
 	}
 	out.Read.Get, out.Read.Column = "/api/issues/{issue}?fields=state", d.Field
 	out.Move.Post, out.Move.Body = "/api/issues/{issue}", map[string]any{"state": "{column}"}
-	return attach.Tracker{Board: out, Short: short}, nil
+	return attach.Tracker{Board: out, Numbers: external.Numbers{Example: short + "-1", Pattern: regexp.QuoteMeta(short) + "-[0-9]+"}}, nil
 }
 
 func serve(t *testing.T, without bool) env {
 	t.Helper()
-	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}}
+	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}, boards: &boards{}}
 	d := e.Deps()
 	d.NoRuns = "no runs here"
-	d.Boards = &boards{}
+	d.Boards = e.boards
 	d.Acts = acts.New(e.Engine, nil, "no runs here")
 	if !without {
 		d.Acts.Folder, d.Acts.Sender = e.folder, e.sender
@@ -526,13 +532,13 @@ func TestAFolderWithNoCommitIsNotOffered(t *testing.T) {
 func TestABoardIsShownAndConnectedAsItWasChosen(t *testing.T) {
 	e := serve(t, false)
 	root := repository(t, map[string]string{"a": "b", ".reel/process.yaml": "schema: 1\n"})
-	tracker := map[string]any{"address": "https://team.youtrack.cloud", "field": "state", "columns": []string{"Open", "<b>Done</b>"}, "policy": "forward",
+	tracker := map[string]any{"kind": "youtrack", "address": "https://team.youtrack.cloud", "field": "state", "columns": []string{"Open", "<b>Done</b>"}, "policy": "forward",
 		"moves": []map[string]any{{"event": "merged", "column": "<b>Done</b>"}}, "short": "BOOK"}
 	plain := e.look(root)
 	if plain.Plan == nil || plain.Plan.Board != nil || plain.Plan.NoBoard != "" || plain.Plan.Described || plain.Place != nil {
 		t.Fatalf("%+v", plain)
 	}
-	e.Must(e.Engine.AskPlace(t.Context(), root, nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", By: "1-7"}))
+	e.Must(e.Engine.AskPlace(t.Context(), root, nodes.TrackerPlace{Kind: "youtrack", Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", By: "1-7"}))
 	seen := e.post("/connect/look", map[string]any{"path": root, "tracker": tracker})
 	if seen.Plan == nil || seen.Plan.Board == nil || seen.Place == nil || seen.Place.State != "asked" || seen.Place.Short != "BOOK" {
 		t.Fatalf("%+v", seen)
@@ -547,7 +553,7 @@ func TestABoardIsShownAndConnectedAsItWasChosen(t *testing.T) {
 		}
 	}
 	press := func(with any, digest string) answer {
-		return e.post("/connect", map[string]any{"path": root, "base": seen.Plan.Base, "digest": digest, "tracker": with})
+		return e.post("/connect", map[string]any{"path": root, "account": "bob", "base": seen.Plan.Base, "digest": digest, "tracker": with})
 	}
 	// Another choice than the one shown commits nothing, and is shown.
 	other := maps.Clone(tracker)
@@ -564,6 +570,9 @@ func TestABoardIsShownAndConnectedAsItWasChosen(t *testing.T) {
 	}
 	if got := press(tracker, seen.Plan.Digest); got.State != "waits" || got.Error != "" || got.Branch.Board || got.Place == nil {
 		t.Fatalf("%+v", got)
+	}
+	if asked := e.boards.at; len(asked) < 2 || asked[0] != (lead.BoardAt{Folder: root, Kind: "youtrack"}) || !slices.Contains(asked, lead.BoardAt{Folder: root, Kind: "youtrack", Account: "bob"}) {
+		t.Errorf("a section is chosen for %+v", asked)
 	}
 	if at := gitIn(t, root, "show", "reel/attach:.reel/process.yaml"); at+"\n" != board.New {
 		t.Errorf("%q, shown %q", at, board.New)

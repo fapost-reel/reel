@@ -102,11 +102,40 @@ type overHTTP struct {
 	keys *vault
 	// owners are whose each token is.
 	owners map[string]string
+	// lent are the tokens a program holds, by the account they are asked for as.
+	lent map[string]string
+	// lends counts what a program was asked for.
+	lends []string
+}
+
+func (o *overHTTP) Lend(_ context.Context, program, account string) ([]byte, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.lends = append(o.lends, program+" "+account)
+	if o.lent[account] == "" {
+		return nil, errors.New("gh holds no token for " + account)
+	}
+	return []byte(o.lent[account]), nil
+}
+
+// Takes knows the requests of the hub's own section, as the real one does those of the setup.
+func (o *overHTTP) Takes(what external.Setup) error {
+	if what.HTTP == nil || what.HTTP.Auth.From == "" || strings.HasPrefix(what.Move.Post, "/cards/") {
+		return nil
+	}
+	return errors.New("the token of gh goes only with the requests of Reel's own setup")
 }
 
 func (o *overHTTP) token(ctx context.Context, what external.Setup) error {
 	if what.HTTP == nil {
 		return errors.New("this board has no address")
+	}
+	if program := what.HTTP.Auth.From; program != "" {
+		if err := o.Takes(what); err != nil {
+			return err
+		}
+		_, err := o.Lend(ctx, program, what.Account)
+		return err
 	}
 	_, err := o.keys.Read(ctx, secrets.Tracker(what.HTTP.Address))
 	switch {
@@ -364,5 +393,31 @@ func TestTheProjectsOfOneTokenAreKnown(t *testing.T) {
 	b.must(b.engine(b.store).TurnBoardOff(b.ctx, b.project))
 	if got := users(); len(got) != 0 {
 		t.Errorf("%v", got)
+	}
+}
+
+// AC-03: for a board whose token a program holds none is typed, kept or read from the Keychain, though one was saved for
+// that address before.
+func TestABoardOfAProgramTakesNoTypedToken(t *testing.T) {
+	b := newOverHTTP(t)
+	b.over.lent = map[string]string{"octocat": "gho_olena"}
+	b.over.owners["gho_olena"] = "olena-gh"
+	declared := describeHTTP(t, external.Forward).DeclaredBoard
+	declared.HTTP.Auth.From, declared.Move.Post = "gh", "/cards/{issue}"
+	setup, err := external.BuildBoard(declared, nil)
+	b.must(err)
+	b.text.at[base] = setup
+	b.over.keys.put(tracked, tokenTaras)
+	l := b.boarding()
+	b.must(l.AllowBoard(b.ctx, b.project, setup.Digest))
+	if err := l.SaveTracker(b.ctx, b.project, setup.Digest, []byte(tokenOlena)); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "gh holds the token") || b.board.asked("who") != 0 || b.over.keys.has(tracked) != tokenTaras || len(b.trackers()) != 0 {
+		t.Errorf("%v, %q", err, b.board.calls)
+	}
+	if as, err := l.AskTracker(b.ctx, b.project); err != nil || as != "olena-gh" {
+		t.Errorf("%q %v", as, err)
+	}
+	b.over.lent = nil
+	if _, err := l.AskTracker(b.ctx, b.project); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "gh holds no token") {
+		t.Errorf("without one: %v", err)
 	}
 }

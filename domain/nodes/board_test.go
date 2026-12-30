@@ -509,7 +509,7 @@ func TestAnAllowedBoardSaysInWhatFormItIsKept(t *testing.T) {
 		Address string
 	}
 	want := b.setup.Leads()
-	if err := json.Unmarshal([]byte(kept), &before); err != nil || !reflect.DeepEqual(external.Leads(before), want) {
+	if err := json.Unmarshal([]byte(kept), &before); err != nil || !reflect.DeepEqual(external.Leads{Columns: before.Columns, Moves: before.Moves, Address: before.Address}, want) {
 		t.Errorf("%v, %+v", err, before)
 	}
 	if !strings.HasPrefix(kept, `{"schema":1,"columns":["Open",`) || !strings.Contains(kept, `"moves":{`) {
@@ -524,5 +524,22 @@ func TestAnAllowedBoardSaysInWhatFormItIsKept(t *testing.T) {
 		if newer != (err != nil) || newer != (len(got.Columns) == 0) || !newer && got.Moves.Merged != "Done" || strings.Contains(kept, "example.com") != (got.Address != "") {
 			t.Errorf("%s is read as %+v, %v", kept, got, err)
 		}
+	}
+}
+
+// AC-02: a board whose token a program holds shares none that a person saved for the same address.
+func TestABoardWithTheTokenOfAProgramUsesNoSavedOne(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	for from, users := range map[string]int{"": 1, "gh": 0} {
+		b.setup.HTTP = &external.BoardHTTP{Address: "https://api.example.com", Auth: external.BoardAuth{From: from, Header: "Authorization"}}
+		b.setup.Digest = "of " + from
+		b.allow()
+		b.must(b.store.Read(b.ctx, func(tx nodes.Tx) error {
+			got, err := nodes.TrackerUsers(tx, "https://api.example.com")
+			if len(got) != users {
+				t.Errorf("from %q: %d use the saved token", from, len(got))
+			}
+			return err
+		}))
 	}
 }

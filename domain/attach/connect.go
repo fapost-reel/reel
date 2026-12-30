@@ -43,11 +43,11 @@ type Branch struct {
 	Board bool
 }
 
-// Tracker is what a person chose for the cards of a folder that is being connected. Short is what the
-// numbers of the issues there begin with.
+// Tracker is what a person chose for the cards of a folder that is being connected, and how the issues there are
+// numbered.
 type Tracker struct {
-	Board external.DeclaredBoard
-	Short string
+	Board   external.DeclaredBoard
+	Numbers external.Numbers
 }
 
 // AddedBoard is the process file with the section board that a plan adds at its end.

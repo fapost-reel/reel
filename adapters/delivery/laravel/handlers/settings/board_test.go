@@ -170,7 +170,13 @@ type asking struct {
 	// fails is what a question ends with, "" for an answer.
 	fails string
 	asked int
+	// lends is the token every program gives.
+	lends string
 }
+
+func (a *asking) Lend(context.Context, string, string) ([]byte, error) { return []byte(a.lends), nil }
+
+func (*asking) Takes(external.Setup) error { return nil }
 
 func (a *asking) Who(context.Context, external.Setup, []byte) (string, error) {
 	if a.asked++; a.unknown {
@@ -197,11 +203,25 @@ func overHTTP(t *testing.T, ids bool) external.Setup {
 		d.IDs = map[string]string{"Open": "id-1", "In Progress": "id-2", "Done": "id-3"}
 		d.Move.Body["m6"] = "{column_id}"
 	}
+	return built(t, d)
+}
+
+func built(t *testing.T, d external.DeclaredBoard) external.Setup {
+	t.Helper()
 	s, err := external.BuildBoard(d, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// lentOver is a board whose token a program holds and whose cards have ids of their own.
+func lentOver(t *testing.T) external.Setup {
+	d := overHTTP(t, true).DeclaredBoard
+	d.HTTP.Page, d.HTTP.Auth.From = "https://it.example.com/boards/3", "gh"
+	d.Read.Item, d.Read.None = "r6[r7=r8].r9", "Open"
+	d.Move.Body["m7"] = "{item}"
+	return built(t, d)
 }
 
 // values are all the texts, numbers and yes or no in a value, and the names in those of its maps that are the
@@ -249,8 +269,7 @@ func (p *page) answer(path string, out any) (text string) {
 
 // AC-09: every value the digest covers is in what the person is shown, whatever the project wrote.
 func TestABoardOverHTTPIsShownWhole(t *testing.T) {
-	for _, ids := range []bool{false, true} {
-		setup := overHTTP(t, ids)
+	for _, setup := range []external.Setup{overHTTP(t, false), overHTTP(t, true), lentOver(t)} {
 		p, _, _, _ := tracking(t, setup)
 		var shown any
 		p.answer("/projects/"+p.Project.ID+"/settings/board", &shown)
@@ -264,6 +283,7 @@ func TestABoardOverHTTPIsShownWhole(t *testing.T) {
 		// The keys of the section itself are said in Reel's words.
 		var want []string
 		for _, v := range []any{setup.HTTP.Address, setup.HTTP.Auth.Header, strings.TrimSpace(setup.HTTP.Auth.Prefix), setup.HTTP.Who.Name, "POST " + setup.HTTP.Who.Post, setup.HTTP.Who.Body,
+			setup.HTTP.Page, setup.HTTP.Auth.From, setup.Read.Item, setup.Read.None,
 			"GET " + setup.Read.Get, setup.Read.Column, "PATCH " + setup.Move.Patch, setup.Move.Body, setup.Columns, setup.IDs, setup.Policy, setup.Moves.Started, setup.Moves.Merged} {
 			want = append(want, values(plain(v))...)
 		}
@@ -413,18 +433,19 @@ func TestTheTokenOfATrackerComesBackNowhere(t *testing.T) {
 
 // Next moves no cards over HTTP: it says where the tokens are, and lists none.
 func TestAReelWithoutTheTokensOfTrackersSaysSo(t *testing.T) {
-	setup := overHTTP(t, false)
-	p, branch, keys, _ := tracking(t, setup)
-	d := p.Deps()
-	d.Tokens, d.Boards = keys, &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch}
-	p.Serve(d)
-	at := "/projects/" + p.Project.ID + "/settings"
-	var got boardAnswer
-	p.answer(at+"/board", &got)
-	if token := got.Board.HTTP.Token; token.State != "unknown" || !strings.Contains(token.Reason, "stable") {
-		t.Errorf("%+v", token)
-	}
-	if said := refusal(p.Env, p.Post(at, at+"/board/allow", `{"digest":"`+setup.Digest+`"}`), "action"); !strings.Contains(said, "stable") {
-		t.Errorf("%q", said)
+	for _, setup := range []external.Setup{overHTTP(t, false), lentOver(t)} {
+		p, branch, keys, _ := tracking(t, setup)
+		d := p.Deps()
+		d.Tokens, d.Boards = keys, &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch}
+		p.Serve(d)
+		at := "/projects/" + p.Project.ID + "/settings"
+		var got boardAnswer
+		p.answer(at+"/board", &got)
+		if token := got.Board.HTTP.Token; token.State != "unknown" || !strings.Contains(token.Reason, "stable") {
+			t.Errorf("%+v", token)
+		}
+		if said := refusal(p.Env, p.Post(at, at+"/board/allow", `{"digest":"`+setup.Digest+`"}`), "action"); !strings.Contains(said, "stable") {
+			t.Errorf("%q", said)
+		}
 	}
 }

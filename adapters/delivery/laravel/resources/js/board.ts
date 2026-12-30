@@ -46,6 +46,10 @@ export interface Board {
     moves: BoardMove[]
     read: BoardCall
     move: BoardCall
+    /** Where a reading has the card that the move names, "" where the move names the issue itself. */
+    item: string
+    /** The column of a card that has none in the tracker, "" where that is no card. */
+    none: string
 }
 
 export interface BoardMove {
@@ -65,6 +69,10 @@ export interface BoardCall {
 
 export interface BoardHTTP {
     address: string
+    /** Where a person opens the board, "" where the section does not say. */
+    page: string
+    /** The program that holds the token, "" for one that was typed. */
+    from: string
     /** The header the token goes in, with words in the place of the token. */
     header: string
     who: BoardCall
@@ -99,6 +107,10 @@ export const policies: Record<string, string> = {
     ask: 'Cards go forward by themselves. Reel asks before it moves one back.',
     free: 'Cards go forward and back by themselves, back only where Reel put them.',
 }
+
+/** What a person has to know of a token that a program holds and that goes to the address. */
+export const lent = (address: string) =>
+    `This token is not kept by Reel. It may do more than Reel does with it: Reel sends it to ${address.replace(/^https:\/\//, '')} alone, with the requests shown below.`
 
 /** What a yes to a board means for others. */
 export const teamSees = (http: boolean) =>

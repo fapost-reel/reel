@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -92,9 +93,10 @@ type youtrack struct {
 	during map[string]func()
 }
 
-func (y *youtrack) ask(ctx context.Context, name, address string, token []byte, about string) (external.Asker, error) {
+func (y *youtrack) ask(ctx context.Context, name string, at external.TrackerAt, about string) (external.Asker, error) {
+	address := at.Address
 	y.mu.Lock()
-	as, known := y.owners[string(token)]
+	as, known := y.owners[string(at.Token)]
 	y.calls = append(y.calls, strings.TrimSpace(name+" "+address+" "+as.Login+" "+about))
 	during := y.during[name]
 	y.mu.Unlock()
@@ -127,12 +129,24 @@ func (y *youtrack) set(change func(*youtrack)) {
 	change(y)
 }
 
-func (y *youtrack) Who(ctx context.Context, address string, token []byte) (external.Asker, error) {
-	return y.ask(ctx, "who", address, token, "")
+func (y *youtrack) Words(string, string) external.TrackerWords {
+	return external.TrackerWords{Kind: "youtrack", Title: "YouTrack", Name: "YouTrack", Example: "https://team.example.com", Short: "BOOK"}
 }
 
-func (y *youtrack) Places(ctx context.Context, address string, token []byte, search string) (out []external.TrackerPlace, more bool, err error) {
-	if _, err := y.ask(ctx, "places", address, token, search); err != nil {
+func (y *youtrack) Numbers(short string) external.Numbers {
+	return external.Numbers{Example: short + "-1", Pattern: regexp.QuoteMeta(short) + "-[0-9]+"}
+}
+
+func (y *youtrack) Sample(string, string) external.SectionDraft {
+	return external.SectionDraft{Address: "https://tracker.example.com", Field: "State", Columns: []string{"Open", "Done"}, Policy: external.Forward, Moves: external.BoardMoves{Merged: "Done"}}
+}
+
+func (y *youtrack) Who(ctx context.Context, at external.TrackerAt) (external.Asker, error) {
+	return y.ask(ctx, "who", at, "")
+}
+
+func (y *youtrack) Places(ctx context.Context, at external.TrackerAt, search string) (out []external.TrackerPlace, more bool, err error) {
+	if _, err := y.ask(ctx, "places", at, search); err != nil {
 		return nil, false, err
 	}
 	y.mu.Lock()
@@ -143,8 +157,8 @@ func (y *youtrack) Places(ctx context.Context, address string, token []byte, sea
 	return out, false, nil
 }
 
-func (y *youtrack) Fields(ctx context.Context, address string, token []byte, place string) ([]external.StateField, error) {
-	_, err := y.ask(ctx, "fields", address, token, place)
+func (y *youtrack) Fields(ctx context.Context, at external.TrackerAt, place string) ([]external.StateField, error) {
+	_, err := y.ask(ctx, "fields", at, place)
 	return y.fields, err
 }
 
@@ -155,8 +169,8 @@ func (y *youtrack) Check(d external.PlaceDraft) error {
 	return nil
 }
 
-func (y *youtrack) Create(ctx context.Context, address string, token []byte, d external.PlaceDraft) (external.TrackerPlace, error) {
-	as, err := y.ask(ctx, "create", address, token, d.Short+" "+d.Name+" "+d.Template+" for "+d.Leader)
+func (y *youtrack) Create(ctx context.Context, at external.TrackerAt, d external.PlaceDraft) (external.TrackerPlace, error) {
+	as, err := y.ask(ctx, "create", at, d.Short+" "+d.Name+" "+d.Template+" for "+d.Leader)
 	if err != nil {
 		return external.TrackerPlace{}, err
 	}
@@ -178,8 +192,8 @@ func (y *youtrack) Create(ctx context.Context, address string, token []byte, d e
 	return *made, nil
 }
 
-func (y *youtrack) Find(ctx context.Context, address string, token []byte, short string) (external.TrackerPlace, bool, error) {
-	if _, err := y.ask(ctx, "find", address, token, short); err != nil {
+func (y *youtrack) Find(ctx context.Context, at external.TrackerAt, d external.PlaceDraft) (external.TrackerPlace, bool, error) {
+	if _, err := y.ask(ctx, "find", at, d.Short); err != nil {
 		return external.TrackerPlace{}, false, err
 	}
 	y.mu.Lock()
@@ -187,15 +201,15 @@ func (y *youtrack) Find(ctx context.Context, address string, token []byte, short
 	if y.findErr != nil {
 		return external.TrackerPlace{}, false, y.findErr
 	}
-	p, found := y.places[short]
+	p, found := y.places[d.Short]
 	if y.unnamed {
 		p.By = ""
 	}
 	return p, found, nil
 }
 
-func (y *youtrack) Try(ctx context.Context, what external.Setup, token []byte, issue string) (string, error) {
-	_, err := y.ask(ctx, "try", what.HTTP.Address, token, issue+" "+what.Read.Column)
+func (y *youtrack) Try(ctx context.Context, at external.TrackerAt, what external.Setup, issue string) (string, error) {
+	_, err := y.ask(ctx, "try", at, issue+" "+what.Read.Column)
 	return "In Progress", err
 }
 
@@ -213,11 +227,81 @@ func (y *youtrack) Section(d external.SectionDraft) (external.DeclaredBoard, err
 	return out, nil
 }
 
-// settingUp is a world with no board, whose person has a tracker.
+// hub is a tracker like GitHub: gh holds its token, its places have a name and an owner and no short id, it numbers the
+// issues alone, and it never says that a place of another is the one that was asked for.
+type hub struct{ *youtrack }
+
+const hubAddress = "https://api.github.com"
+
+func (h hub) Words(owner, repository string) external.TrackerWords {
+	return external.TrackerWords{Kind: "github", Title: "GitHub Projects", Name: "GitHub", Host: "github.com", Address: hubAddress, Program: "gh", Where: "of " + owner + ", linked to " + owner + "/" + repository}
+}
+
+func (h hub) Numbers(string) external.Numbers {
+	return external.Numbers{Example: "1", Pattern: "[0-9]+"}
+}
+
+func (h hub) Sample(string, string) external.SectionDraft {
+	return external.SectionDraft{Place: "P1", Page: "https://github.com/orgs/acme/projects/1", Field: "F1", Columns: []string{"Todo", "Done"}, Policy: external.Forward, Moves: external.BoardMoves{Merged: "Done"}}
+}
+
+func (h hub) Check(d external.PlaceDraft) error {
+	if d.Name == "" || d.Short+d.Template != "" {
+		return errors.New("a project has a name alone")
+	}
+	return nil
+}
+
+func (h hub) Create(ctx context.Context, at external.TrackerAt, d external.PlaceDraft) (external.TrackerPlace, error) {
+	as, err := h.ask(ctx, "create", at, at.Owner+"/"+at.Repository+" "+d.Name)
+	if err != nil {
+		return external.TrackerPlace{}, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	made := external.TrackerPlace{ID: "P7", Name: d.Name, Page: "https://github.com/orgs/" + at.Owner + "/projects/7", By: as.ID}
+	if h.create != nil {
+		there, err := h.create(made)
+		if there != nil {
+			h.places[at.Owner+" "+there.ID] = *there
+		}
+		return made, err
+	}
+	h.places[at.Owner+" "+made.ID] = made
+	return made, nil
+}
+
+func (h hub) Find(ctx context.Context, at external.TrackerAt, d external.PlaceDraft) (external.TrackerPlace, bool, error) {
+	if _, err := h.ask(ctx, "find", at, at.Owner+" "+d.Name); err != nil {
+		return external.TrackerPlace{}, false, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key, p := range h.places {
+		if strings.HasPrefix(key, at.Owner+" ") && p.Name == d.Name && (d.Leader == "" || p.By == "" || p.By == d.Leader) {
+			return p, true, nil
+		}
+	}
+	return external.TrackerPlace{}, false, nil
+}
+
+func (h hub) Section(d external.SectionDraft) (external.DeclaredBoard, error) {
+	out := external.DeclaredBoard{
+		HTTP: &external.BoardHTTP{Address: d.Address, Page: d.Page, Auth: external.BoardAuth{From: "gh", Header: "Authorization", Prefix: "Bearer "},
+			Who: external.Whose{Call: external.Call{Get: "/user"}, Name: "login"}},
+		Columns: d.Columns, Policy: d.Policy, Moves: d.Moves,
+	}
+	out.Read.Get, out.Read.Column = "/repos/"+d.Owner+"/"+d.Repository+"/issues/{issue}", d.Field
+	out.Move.Post, out.Move.Body = "/cards/"+d.Place+"/{issue}", map[string]any{d.Field: "{column}"}
+	return out, nil
+}
+
+// settingUp is a world with no board, whose person has a tracker and is signed in to a forge.
 type settingUp struct {
 	boarded
 	pub *publisher
 	yt  *youtrack
+	gh  hub
 }
 
 const (
@@ -231,8 +315,11 @@ func newSettingUp(t *testing.T) settingUp {
 	b := boarded{world: newWorld(t), board: &tracker{cards: map[string]string{"BOOK-1": "Open", "BOOK-2": "Open"}}, mcp: &tracker{}, bases: &bases{commit: base}}
 	b.tasks.Pattern = `BOOK-[0-9]+`
 	b.over = &overHTTP{tracker: b.board, keys: &vault{held: map[secrets.Name]string{}}, owners: map[string]string{tokenOlena: "olena", tokenTaras: "taras"}}
+	b.over.lent = map[string]string{"octocat": "gho_olena", "taras-gh": "gho_taras"}
 	s := settingUp{b, newPublisher(), &youtrack{places: map[string]external.TrackerPlace{}, during: map[string]func(){},
-		owners: map[string]external.Asker{tokenOlena: {ID: "1-7", Login: "olena"}, tokenTaras: {ID: "1-8", Login: "taras"}}}}
+		owners: map[string]external.Asker{tokenOlena: {ID: "1-7", Login: "olena"}, tokenTaras: {ID: "1-8", Login: "taras"}}},
+		hub{&youtrack{places: map[string]external.TrackerPlace{}, during: map[string]func(){},
+			owners: map[string]external.Asker{"gho_olena": {ID: "olena-gh", Login: "olena-gh"}, "gho_taras": {ID: "taras-gh", Login: "taras-gh"}}}}}
 	s.pub.files[base] = teamFile
 	s.pub.docs[base] = map[string]string{process.ProjectPath: processFile}
 	s.pub.merge = s.outbox.merge
@@ -241,7 +328,7 @@ func newSettingUp(t *testing.T) settingUp {
 
 func (s settingUp) setting() *lead.Leader {
 	l := s.boarding()
-	l.Publisher, l.BoardSource, l.BoardSetup = s.pub, sections{s.pub}, s.yt
+	l.Publisher, l.BoardSource, l.BoardSetup = s.pub, sections{s.pub}, []external.Connector{s.yt, s.gh}
 	l.Outbox = headOfTheChange{s.outbox, nil}
 	return l
 }
@@ -268,12 +355,16 @@ func section() external.SectionDraft {
 
 // send is what a person does: looks at what would be sent and presses the one button.
 func (s settingUp) send(d external.SectionDraft) (nodes.FileChange, error) {
+	return s.sendOn(s.in(), d)
+}
+
+func (s settingUp) sendOn(at lead.BoardAt, d external.SectionDraft) (nodes.FileChange, error) {
 	l := s.setting()
-	shown, err := l.PreviewBoard(s.ctx, s.in(), d)
+	shown, err := l.PreviewBoard(s.ctx, at, d)
 	if err != nil {
 		return nodes.FileChange{}, err
 	}
-	return l.SendBoard(s.ctx, s.project, d, shown.Digest)
+	return l.SendBoard(s.ctx, at, d, shown.Digest)
 }
 
 func (s settingUp) sets() (out []nodes.FileChange) {
@@ -290,7 +381,9 @@ func (s settingUp) placeAt(folder string) (place nodes.TrackerPlace) {
 	return place
 }
 
-func (s settingUp) in() lead.BoardAt { return lead.BoardAt{Project: s.project} }
+func (s settingUp) in() lead.BoardAt { return lead.BoardAt{Project: s.project, Kind: "youtrack"} }
+
+func (s settingUp) onHub() lead.BoardAt { return lead.BoardAt{Project: s.project, Kind: "github"} }
 
 // lands puts a text of the process file on the default branch.
 func (s settingUp) lands(text string) {
@@ -330,7 +423,7 @@ func TestABoardIsAllowedWithTheSendingAndMovesNothingBeforeTheMerge(t *testing.T
 				if len(s.sets()) != 0 || s.now().BoardDigest != "" {
 					t.Fatal("looking recorded something")
 				}
-				sent, err := l.SendBoard(s.ctx, s.project, section(), shown.Digest)
+				sent, err := l.SendBoard(s.ctx, s.in(), section(), shown.Digest)
 				s.must(err)
 				if s.now().BoardDigest != shown.Setup.Digest || sent.Text != shown.New || sent.Kind != nodes.BoardText || !strings.HasPrefix(sent.Branch, "task/board-") {
 					t.Fatalf("%+v, allowed %q", sent, s.now().BoardDigest)
@@ -413,7 +506,7 @@ func TestTheColumnsOfAPullRequestCallNobody(t *testing.T) {
 		_, err := s.send(draft)
 		s.must(err)
 		s.runs(time.Hour)
-		if want := "`" + tracked + "`. The columns, in their order: `Open`, `Doing`, `Review`, `Done`, `Fixes #12`, `Ask @ops`, `a' @ops 'b`.\n"; !strings.HasSuffix(s.pub.opened[0].Body, want) {
+		if want := "<" + tracked + ">. The columns, in their order: `Open`, `Doing`, `Review`, `Done`, `Fixes #12`, `Ask @ops`, `a' @ops 'b`.\n"; !strings.HasSuffix(s.pub.opened[0].Body, want) {
 			t.Errorf("%q", s.pub.opened[0].Body)
 		}
 	})
@@ -438,7 +531,7 @@ func TestABoardIsSentThoughThePageIsClosed(t *testing.T) {
 	l.Publisher, l.Engine.Store = closing{s.pub, closed}, &full{Store: s.store}
 	shown, err := l.PreviewBoard(page, s.in(), section())
 	s.must(err)
-	if _, err := l.SendBoard(page, s.project, section(), shown.Digest); err != nil || len(s.sets()) != 1 || s.now().BoardDigest != shown.Setup.Digest {
+	if _, err := l.SendBoard(page, s.in(), section(), shown.Digest); err != nil || len(s.sets()) != 1 || s.now().BoardDigest != shown.Setup.Digest {
 		t.Errorf("%v, %+v, allowed %q", err, s.sets(), s.now().BoardDigest)
 	}
 }
@@ -451,11 +544,11 @@ func TestOnlyTheProcessFileThatWasSeenIsSentAndMerged(t *testing.T) {
 	s.must(err)
 	other := section()
 	other.Policy = external.Free
-	if _, err := l.SendBoard(s.ctx, s.project, other, shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
+	if _, err := l.SendBoard(s.ctx, s.in(), other, shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
 		t.Errorf("another choice than the one shown: %v", err)
 	}
 	s.lands(processFile + "max_attempts: 2\n")
-	if _, err := l.SendBoard(s.ctx, s.project, section(), shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
+	if _, err := l.SendBoard(s.ctx, s.in(), section(), shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
 		t.Errorf("another file than the one shown: %v", err)
 	}
 	if len(s.sets()) != 0 || s.now().BoardDigest != "" || len(s.pub.built) != 0 {
@@ -714,7 +807,7 @@ func TestAPlaceThatWasAskedForIsSettled(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSettingUp(t).tokened()
-			s.must(s.engine(s.store).AskPlace(s.ctx, root, nodes.TrackerPlace{Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}))
+			s.must(s.engine(s.store).AskPlace(s.ctx, root, nodes.TrackerPlace{Kind: "youtrack", Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}))
 			if c.there != nil {
 				s.yt.places["BOOK"] = *c.there
 			}
@@ -738,7 +831,7 @@ func TestAPlaceThatWasAskedForIsSettled(t *testing.T) {
 	if _, err := s.setting().SettlePlace(s.ctx, s.in(), "BOOK", lead.PlaceLook); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("nothing is asked for: %v", err)
 	}
-	s.must(s.engine(s.store).AskPlace(s.ctx, root, nodes.TrackerPlace{Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}))
+	s.must(s.engine(s.store).AskPlace(s.ctx, root, nodes.TrackerPlace{Kind: "youtrack", Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7", Login: "olena"}))
 	if _, err := s.setting().SettlePlace(s.ctx, s.in(), "SHELF", lead.PlaceTheirs); !errors.Is(err, nodes.ErrRefused) || s.place().State != nodes.PlaceAsked {
 		t.Errorf("a page that is old: %v", err)
 	}
@@ -797,8 +890,12 @@ func TestATokenOfASetupGoesToTheAddressThatWasTyped(t *testing.T) {
 	s := newSettingUp(t)
 	l := s.setting()
 	for address, token := range map[string]string{tracked + "/": tokenOlena, "http://team.youtrack.cloud": tokenOlena, "team.youtrack.cloud": tokenOlena, tracked: "two words"} {
-		if err := l.SaveSetupTracker(s.ctx, s.in(), address, []byte(token)); !errors.Is(err, nodes.ErrRefused) || strings.Contains(err.Error(), token) || len(s.yt.calls) != 0 {
+		err := l.SaveSetupTracker(s.ctx, s.in(), address, []byte(token))
+		if !errors.Is(err, nodes.ErrRefused) || strings.Contains(err.Error(), token) || len(s.yt.calls) != 0 {
 			t.Errorf("%s: %v, %q", address, err, s.yt.calls)
+		}
+		if token == tokenOlena && !strings.Contains(err.Error(), "as https://team.example.com:") {
+			t.Errorf("not in the words of the tracker: %v", err)
 		}
 	}
 	if err := l.SaveSetupTracker(s.ctx, s.in(), tracked, []byte("aB3xyz-nobody-0123")); !errors.Is(err, nodes.ErrRefused) || strings.Contains(err.Error(), "aB3xyz") || len(s.trackers()) != 0 {
@@ -809,11 +906,11 @@ func TestATokenOfASetupGoesToTheAddressThatWasTyped(t *testing.T) {
 		t.Errorf("%q, %+v", s.over.keys.has(tracked), got)
 	}
 	s.yt.calls = nil
-	_, _, err := l.BoardPlaces(s.ctx, "https://elsewhere.example.com", "")
+	_, _, err := l.BoardPlaces(s.ctx, s.in(), "https://elsewhere.example.com", "")
 	if !errors.Is(err, nodes.ErrRefused) || len(s.yt.calls) != 0 {
 		t.Errorf("another address: %v, %q", err, s.yt.calls)
 	}
-	if _, _, err := l.BoardPlaces(s.ctx, tracked, "book"); err != nil || !slices.Equal(s.yt.calls, []string{"places " + tracked + " olena book"}) {
+	if _, _, err := l.BoardPlaces(s.ctx, s.in(), tracked, "book"); err != nil || !slices.Equal(s.yt.calls, []string{"places " + tracked + " olena book"}) {
 		t.Errorf("%v, %q", err, s.yt.calls)
 	}
 
@@ -829,12 +926,12 @@ func TestATokenOfASetupGoesToTheAddressThatWasTyped(t *testing.T) {
 	next.Tracker, next.BoardSetup = nil, nil
 	_, start := next.StartBoard(s.ctx, s.in())
 	_, preview := next.PreviewBoard(s.ctx, s.in(), section())
-	_, sent := next.SendBoard(s.ctx, s.project, section(), "")
+	_, sent := next.SendBoard(s.ctx, s.in(), section(), "")
 	_, made := next.CreatePlace(s.ctx, s.in(), tracked, bookshelf())
 	_, settled := next.SettlePlace(s.ctx, s.in(), "BOOK", lead.PlaceLook)
-	_, _, places := next.BoardPlaces(s.ctx, tracked, "")
-	_, fields := next.BoardFields(s.ctx, tracked, "0-7")
-	_, tried := next.TryBoard(s.ctx, section(), "BOOK-1")
+	_, _, places := next.BoardPlaces(s.ctx, s.in(), tracked, "")
+	_, fields := next.BoardFields(s.ctx, s.in(), tracked, "0-7")
+	_, tried := next.TryBoard(s.ctx, s.in(), section(), "BOOK-1")
 	for name, err := range map[string]error{"start": start, "preview": preview, "send": sent, "create": made, "settle": settled, "places": places, "fields": fields, "try": tried,
 		"token": next.SaveSetupTracker(s.ctx, s.in(), tracked, []byte(tokenOlena))} {
 		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "stable Reel") {
@@ -864,17 +961,17 @@ func TestNumbersThatReelWouldNotKnowAreSaid(t *testing.T) {
 func TestASectionIsTriedBeforeItIsSent(t *testing.T) {
 	s := newSettingUp(t).tokened()
 	s.yt.fields = []external.StateField{{Name: "State", Columns: []external.StateColumn{{Name: "Open"}}}}
-	if got, err := s.setting().BoardFields(s.ctx, tracked, "0-7"); err != nil || len(got) != 1 || got[0].Name != "State" {
+	if got, err := s.setting().BoardFields(s.ctx, s.in(), tracked, "0-7"); err != nil || len(got) != 1 || got[0].Name != "State" {
 		t.Errorf("%+v %v", got, err)
 	}
 	draft := section()
 	draft.Moves, draft.Policy = external.BoardMoves{}, ""
 	s.yt.calls = nil
-	if got, err := s.setting().TryBoard(s.ctx, draft, "BOOK-1"); err != nil || got != "In Progress" || !slices.Equal(s.yt.calls, []string{"try " + tracked + " olena BOOK-1 State"}) {
+	if got, err := s.setting().TryBoard(s.ctx, s.in(), draft, "BOOK-1"); err != nil || got != "In Progress" || !slices.Equal(s.yt.calls, []string{"try " + tracked + " olena BOOK-1 State"}) {
 		t.Errorf("%q %v, %q", got, err, s.yt.calls)
 	}
 	draft.Columns = nil
-	if _, err := s.setting().TryBoard(s.ctx, draft, "BOOK-1"); !errors.Is(err, nodes.ErrRefused) {
+	if _, err := s.setting().TryBoard(s.ctx, s.in(), draft, "BOOK-1"); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("no columns: %v", err)
 	}
 	draft = section()
@@ -897,8 +994,8 @@ type plannedFolder struct {
 	branch   attach.BranchState
 	// begins says that the folder has no config, so that the plan writes one.
 	begins bool
-	// shorts are the ids that a plan was asked for with.
-	shorts []string
+	// numbers are the patterns that a plan was asked for with.
+	numbers []string
 }
 
 func (f *plannedFolder) Branch(context.Context, string) (attach.Branch, error) {
@@ -906,7 +1003,7 @@ func (f *plannedFolder) Branch(context.Context, string) (attach.Branch, error) {
 }
 
 func (f *plannedFolder) Propose(ctx context.Context, folder string, with *attach.Tracker) (attach.Proposal, error) {
-	f.shorts = append(f.shorts, with.Short)
+	f.numbers = append(f.numbers, with.Numbers.Pattern)
 	p := attach.Proposal{Base: base, Plan: attach.Plan{Bare: f.begins}}
 	file, err := f.sections.BoardFile(ctx, folder, base)
 	added := attach.AddedBoard{Old: file.Content, Had: file.Had, Pattern: f.begins}
@@ -934,7 +1031,9 @@ func newSettingFolder(t *testing.T) settingFolder {
 	return settingFolder{s, nodes.RealFolder(t.TempDir()), &plannedFolder{sections: sections{s.pub}, branch: attach.BranchNone}, &connectorFake{pushed: map[string]string{}}}
 }
 
-func (s settingFolder) in() lead.BoardAt { return lead.BoardAt{Folder: s.folder, Account: "ada"} }
+func (s settingFolder) in() lead.BoardAt {
+	return lead.BoardAt{Folder: s.folder, Account: "ada", Kind: "youtrack"}
+}
 
 func (s settingFolder) setting() *lead.Leader {
 	l := s.settingUp.setting()
@@ -1024,8 +1123,8 @@ func TestNothingIsMadeForAFolderThatCannotBeConnected(t *testing.T) {
 	if _, err := l.PreviewBoard(s.ctx, s.in(), bad); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "Nowhere") {
 		t.Errorf("a column that is not listed: %v", err)
 	}
-	with, err := l.ChosenTracker(section(), "BOOK")
-	if err != nil || with.Short != "BOOK" || with.Board.HTTP == nil || with.Board.HTTP.Address != tracked {
+	with, err := l.ChosenTracker(s.ctx, s.in(), section(), "BOOK")
+	if err != nil || with.Numbers.Example != "BOOK-1" || with.Board.HTTP == nil || with.Board.HTTP.Address != tracked {
 		t.Errorf("%+v %v", with, err)
 	}
 }
@@ -1091,8 +1190,8 @@ func TestAFolderIsHeldWhileAPlaceIsMadeForIt(t *testing.T) {
 func TestNoLineIsAdvisedThatReelWrites(t *testing.T) {
 	s := newSettingFolder(t)
 	s.tasks.Pattern, s.plans.begins = "", true
-	if got, err := s.setting().NumbersFit(s.ctx, s.in(), "BOOK"); err != nil || got != "" || !slices.Equal(s.plans.shorts, []string{"BOOK"}) {
-		t.Errorf("%q %v, planned with %q", got, err, s.plans.shorts)
+	if got, err := s.setting().NumbersFit(s.ctx, s.in(), "BOOK"); err != nil || got != "" || !slices.Equal(s.plans.numbers, []string{"BOOK-[0-9]+"}) {
+		t.Errorf("%q %v, planned with %q", got, err, s.plans.numbers)
 	}
 	s.pub.docs[base][process.ProjectPath] = "stags: 1\n"
 	if got, err := s.setting().NumbersFit(s.ctx, s.in(), "BOOK"); err != nil || !strings.Contains(got, "stags") {
@@ -1103,4 +1202,213 @@ func TestNoLineIsAdvisedThatReelWrites(t *testing.T) {
 	if got, err := s.setting().NumbersFit(s.ctx, s.in(), "BOOK"); err != nil || !strings.Contains(got, "task.issue_pattern is FP-[0-9]+") {
 		t.Errorf("a config of the project's: %q %v", got, err)
 	}
+}
+
+func onHub() external.SectionDraft {
+	return external.SectionDraft{Place: "P7", Page: "https://github.com/orgs/acme/projects/7", Field: "F1", Columns: []string{"Todo", "Doing", "Done"}, Policy: external.Forward,
+		Moves: external.BoardMoves{Started: "Doing", Merged: "Done"}}
+}
+
+// AC-01: a tracker is offered where the repository of the project can have its cards there, and each step goes to the
+// one that was chosen.
+func TestATrackerIsOfferedForItsOwnForgeAlone(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(s settingUp)
+		kinds  []string
+	}{
+		"on github.com":             {func(settingUp) {}, []string{"youtrack", "github"}},
+		"on another forge":          {func(s settingUp) { s.pub.repository.Host = "gitlab.com" }, []string{"youtrack"}},
+		"on a GitHub of a company":  {func(s settingUp) { s.pub.repository.Host = "github.acme.com" }, []string{"youtrack"}},
+		"with an origin of no host": {func(s settingUp) { s.pub.repository = forge.Repository{} }, []string{"youtrack"}},
+	} {
+		s := newSettingUp(t)
+		c.change(s)
+		start, err := s.setting().StartBoard(s.ctx, lead.BoardAt{Project: s.project})
+		s.must(err)
+		var kinds []string
+		for _, w := range start.Trackers {
+			kinds = append(kinds, w.Kind)
+			if w.Kind == "github" && !strings.Contains(w.Where, "acme/shop") {
+				t.Errorf("%s: %+v", name, w)
+			}
+		}
+		if !slices.Equal(kinds, c.kinds) {
+			t.Errorf("%s: %q", name, kinds)
+		}
+		_, _, places := s.setting().BoardPlaces(s.ctx, s.onHub(), "", "")
+		_, sent := s.setting().PreviewBoard(s.ctx, s.onHub(), onHub())
+		for what, err := range map[string]error{"places": places, "preview": sent} {
+			if offered := len(c.kinds) == 2; offered != (err == nil) || !offered && (!errors.Is(err, nodes.ErrRefused) || len(s.gh.calls) != 0 || len(s.over.lends) != 0) {
+				t.Errorf("%s, %s: %v, %q", name, what, err, s.gh.calls)
+			}
+		}
+	}
+	s := newSettingUp(t).tokened()
+	for _, kind := range []string{"", "jira"} {
+		at := s.in()
+		at.Kind = kind
+		_, _, places := s.setting().BoardPlaces(s.ctx, at, tracked, "")
+		_, made := s.setting().CreatePlace(s.ctx, at, tracked, bookshelf())
+		_, shown := s.setting().PreviewBoard(s.ctx, at, section())
+		for what, err := range map[string]error{"places": places, "made": made, "preview": shown, "token": s.setting().SaveSetupTracker(s.ctx, at, tracked, []byte(tokenTaras))} {
+			if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "choose a tracker") || len(s.yt.calls)+len(s.gh.calls) != 0 {
+				t.Errorf("%q, %s: %v", kind, what, err)
+			}
+		}
+	}
+}
+
+// AC-03, AC-04: the token is the one gh holds for the account of the project, it goes to the one address of its
+// tracker, and nobody types one.
+func TestATokenOfAProgramGoesToItsTrackerAlone(t *testing.T) {
+	s := newSettingUp(t)
+	l := s.setting()
+	if as, err := l.SetupAccount(s.ctx, s.onHub()); err != nil || as != "olena-gh" {
+		t.Errorf("%q %v", as, err)
+	}
+	s.must(s.engine(s.store).SetAccount(s.ctx, s.project, "taras-gh"))
+	if as, err := l.SetupAccount(s.ctx, s.onHub()); err != nil || as != "taras-gh" {
+		t.Errorf("%q %v", as, err)
+	}
+	s.gh.calls = nil
+	_, _, err := l.BoardPlaces(s.ctx, s.onHub(), "https://elsewhere.example.com", "shelf")
+	s.must(err)
+	_, err = l.BoardFields(s.ctx, s.onHub(), "https://elsewhere.example.com", "P7")
+	s.must(err)
+	draft := onHub()
+	draft.Address, draft.Owner, draft.Repository = "https://elsewhere.example.com", "other", "other"
+	_, err = l.TryBoard(s.ctx, s.onHub(), draft, "1")
+	s.must(err)
+	if want := []string{"places " + hubAddress + " taras-gh shelf", "fields " + hubAddress + " taras-gh P7", "try " + hubAddress + " taras-gh 1 F1"}; !slices.Equal(s.gh.calls, want) {
+		t.Errorf("%q", s.gh.calls)
+	}
+	shown, err := l.PreviewBoard(s.ctx, s.onHub(), draft)
+	s.must(err)
+	if shown.Setup.HTTP.Address != hubAddress || shown.Setup.Read.Get != "/repos/acme/shop/issues/{issue}" {
+		t.Errorf("%+v", shown.Setup.DeclaredBoard)
+	}
+	s.gh.calls = nil
+	if err := l.SaveSetupTracker(s.ctx, s.onHub(), hubAddress, []byte(tokenOlena)); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "gh holds the token") || len(s.gh.calls) != 0 || len(s.trackers()) != 0 || s.over.keys.has(hubAddress) != "" {
+		t.Errorf("a token that was typed: %v, %q", err, s.gh.calls)
+	}
+	if _, err := l.SetupAccount(s.ctx, s.in()); !errors.Is(err, nodes.ErrRefused) || len(s.yt.calls) != 0 {
+		t.Errorf("a tracker with a token of its own: %v", err)
+	}
+	s.must(s.engine(s.store).SetAccount(s.ctx, s.project, "nobody"))
+	if _, err := l.SetupAccount(s.ctx, s.onHub()); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "gh holds no token for nobody") || len(s.gh.calls) != 0 {
+		t.Errorf("an account gh does not hold: %v, %q", err, s.gh.calls)
+	}
+
+	// A folder has the account that was chosen for its connection.
+	f := newSettingFolder(t)
+	at := f.in()
+	at.Kind, at.Account = "github", "taras-gh"
+	if as, err := f.setting().SetupAccount(f.ctx, at); err != nil || as != "taras-gh" {
+		t.Errorf("%q %v", as, err)
+	}
+}
+
+// AC-06, AC-07: a place without a short id is asked for once, of the owner that the origin named then, and is known by
+// its name and its maker. Another's of that name says nothing of it, so the question stays.
+func TestAPlaceKnownByItsNameIsMadeByOneRequest(t *testing.T) {
+	shop := external.PlaceDraft{Name: "Shop"}
+	s := newSettingUp(t)
+	end, err := s.setting().CreatePlace(s.ctx, s.onHub(), "", shop)
+	s.must(err)
+	got := s.place()
+	if end.TrackerPlace != got || got.State != nodes.PlaceMade || got.Kind != "github" || got.Owner != "acme" || got.Repository != "shop" || got.Address != hubAddress || got.Named() != "Shop" ||
+		got.ID != "P7" || got.Page != "https://github.com/orgs/acme/projects/7" || got.By != "olena-gh" {
+		t.Errorf("%+v, kept %+v", end, got)
+	}
+	if want := []string{"who " + hubAddress + " olena-gh", "find " + hubAddress + " olena-gh acme Shop", "create " + hubAddress + " olena-gh acme/shop Shop"}; !slices.Equal(s.gh.calls, want) {
+		t.Errorf("%q", s.gh.calls)
+	}
+
+	s = newSettingUp(t)
+	s.gh.places["acme P1"] = external.TrackerPlace{ID: "P1", Name: "Shop", By: "ada"}
+	if _, err := s.setting().CreatePlace(s.ctx, s.onHub(), "", shop); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "Shop is taken") || !strings.Contains(err.Error(), "another name") || s.gh.asked("create") != 0 || s.place() != (nodes.TrackerPlace{}) {
+		t.Errorf("a name that is taken: %v", err)
+	}
+
+	// The answer is lost, and a colleague makes one of the same name meanwhile.
+	s = newSettingUp(t)
+	s.gh.create = func(external.TrackerPlace) (*external.TrackerPlace, error) {
+		return &external.TrackerPlace{ID: "P2", Name: "Shop", By: "ada"}, lost
+	}
+	l := s.setting()
+	end, err = l.CreatePlace(s.ctx, s.onHub(), "", shop)
+	s.must(err)
+	if s.place().State != nodes.PlaceAsked || !strings.Contains(end.Why, "shows no project Shop") {
+		t.Fatalf("%+v", end)
+	}
+	if _, err := l.CreatePlace(s.ctx, s.onHub(), "", external.PlaceDraft{Name: "Shop 2"}); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "whether Shop was made") || s.gh.asked("create") != 1 {
+		t.Errorf("a second one: %v, %q", err, s.gh.calls)
+	}
+	// The origin and the account are others by now, and the page has the other tracker chosen.
+	s.pub.repository = forge.Repository{Host: "gitlab.com", Owner: "other", Name: "other"}
+	s.must(s.engine(s.store).SetAccount(s.ctx, s.project, "taras-gh"))
+	s.gh.calls = nil
+	end, err = l.SettlePlace(s.ctx, s.in(), "Shop", lead.PlaceLook)
+	s.must(err)
+	if want := []string{"find " + hubAddress + " taras-gh acme Shop"}; !slices.Equal(s.gh.calls, want) || len(s.yt.calls) != 0 || s.place().State != nodes.PlaceAsked {
+		t.Errorf("%q, %q, %+v", s.gh.calls, s.yt.calls, end)
+	}
+	s.gh.places["acme P7"] = external.TrackerPlace{ID: "P7", Name: "Shop", Page: "https://github.com/orgs/acme/projects/7", By: "olena-gh"}
+	end, err = l.SettlePlace(s.ctx, s.in(), "Shop", lead.PlaceLook)
+	s.must(err)
+	if got := s.place(); got.State != nodes.PlaceMade || got.ID != "P7" || got.Page == "" || end.TrackerPlace != got {
+		t.Errorf("%+v, kept %+v", end, got)
+	}
+}
+
+// AC-11: where the numbers are plain ones, the line a config takes is told in quotes, and so are the tasks whose ids
+// would be read as the numbers of issues.
+func TestTasksThatWouldBeReadAsIssuesAreNamed(t *testing.T) {
+	const line = "task.issue_pattern: '[0-9]+'"
+	for name, c := range map[string]struct {
+		pattern string
+		ids     []string
+		says    []string
+		silent  []string
+	}{
+		"no pattern and no such task":  {ids: []string{"fix-login"}, says: []string{line}, silent: []string{"fix-login"}},
+		"no pattern and tasks like it": {ids: []string{"404-page", "fix-login", "2fa-login", "12"}, says: []string{line, "404-page"}, silent: []string{"fix-login", "2fa-login"}},
+		"another pattern":              {pattern: "FP-[0-9]+", ids: []string{"404-page"}, says: []string{line, "task.issue_pattern is FP-[0-9]+", "acme/shop", "404-page"}},
+		"one that fits":                {pattern: "[0-9]+", ids: []string{"fix-login"}},
+		"one that fits, and a task":    {pattern: "[0-9]+", ids: []string{"404-page", "fix-login"}, says: []string{"Reel takes these tasks", "404-page"}, silent: []string{"task.issue_pattern", "fix-login"}},
+	} {
+		s := newSettingUp(t)
+		s.tasks.Pattern = c.pattern
+		for _, id := range c.ids {
+			s.must(s.tasks.Create(root, nodes.NewTask{ID: id, Title: "A task", Class: process.T1}))
+		}
+		got, err := s.setting().NumbersFit(s.ctx, s.onHub(), "")
+		if err != nil || (len(c.says) == 0) != (got == "") {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+		for _, says := range c.says {
+			if !strings.Contains(got, says) {
+				t.Errorf("%s: no %q in %q", name, says, got)
+			}
+		}
+		for _, says := range c.silent {
+			if strings.Contains(got, says) {
+				t.Errorf("%s: %q in %q", name, says, got)
+			}
+		}
+	}
+}
+
+// A pull request names the board where a person opens it: the address of an API says to nobody whose cards move.
+func TestAPullRequestNamesTheBoardByItsPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSettingUp(t)
+		s.reach(reach.PullRequest)
+		_, err := s.sendOn(s.onHub(), onHub())
+		s.must(err)
+		s.runs(time.Hour)
+		if body := s.pub.opened[0].Body; !strings.Contains(body, "those of <https://github.com/orgs/acme/projects/7>.") || strings.Contains(body, "api.github.com") {
+			t.Errorf("%q", body)
+		}
+	})
 }

@@ -835,11 +835,18 @@ func TestRecordsFromBeforeThePlaceOfAFolderAreRead(t *testing.T) {
 	if got, err := placeIn(ctx, s, "/work/new"); err != nil || got.State != nodes.PlaceAsked || got.Short != "NEW" {
 		t.Errorf("after a restart: %+v %v", got, err)
 	}
-	if err := e.DropPlace(ctx, "/work/new", nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Short: "NEW"}, "no", journal.Person); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := placeIn(ctx, s, "/work/new"); err != nil || got.State != "" {
-		t.Errorf("dropped: %+v %v", got, err)
+	// It is settled by what is read of it, and so is one from before a record said whose tracker it is.
+	for _, folder := range []string{"/work/new", "/work/p"} {
+		asked, err := placeIn(ctx, s, folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.DropPlace(ctx, folder, asked, "no", journal.Person); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := placeIn(ctx, s, folder); err != nil || got.State != "" {
+			t.Errorf("dropped: %+v %v", got, err)
+		}
 	}
 	if _, err := open(ctx, dir, before, hooks{}); !errors.Is(err, ErrNewer) {
 		t.Error("an older build opened the records", err)

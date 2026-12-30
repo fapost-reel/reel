@@ -9,7 +9,7 @@ paths:
   - "adapters/project/**"
   - domain/lead/language.go
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # The process file and the stage instructions
 
@@ -81,6 +81,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   what a URL may hold, anything else as `%XX`, and no part that is `.` or `..`; what is put in place of a mark is escaped by Reel. A tracker that takes no name of a
   column gets `{column_id}`, and `ids` then names the id of every column. A new field of the section is left out of its JSON while it is empty, or every yes
   given before would be asked for again.
+  Four fields say what a tracker as GitHub needs (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh): `http.auth.from` names the program that holds the token, `http.page` where a
+  person opens the board, `read.item` where the id of the card stands in the answer, which the move takes as `{item}`, and `read.none` the column of a card that is on the board without
+  one. `read.none` needs `read.item`, which tells such a card from no card. A place in the answer may choose an element by a key inside it: `nodes[project.id=…]`.
 - Reel changes a file that is there in one case alone (connecting a project adds one where there is none): a person sets a board up on the page, in the settings of a project
   (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text) or while they connect its folder
   (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit). The section is added after the last line and nothing before it is touched, comments and order included.

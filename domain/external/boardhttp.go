@@ -14,15 +14,19 @@ import (
 	"github.com/fapost-reel/reel/domain/tracker"
 )
 
-// BoardHTTP is a tracker that is asked over its own HTTP API, with a token the person types on the page.
+// BoardHTTP is a tracker that is asked over its own HTTP API. Page is where a person opens the board: Reel sends
+// nothing there.
 type BoardHTTP struct {
 	Address string    `yaml:"address,omitempty" json:"address"`
+	Page    string    `yaml:"page,omitempty" json:"page,omitempty"`
 	Auth    BoardAuth `yaml:"auth,omitempty" json:"auth"`
 	Who     Whose     `yaml:"who,omitempty" json:"who"`
 }
 
-// BoardAuth is the header the token goes in, after the Prefix.
+// BoardAuth is the header the token goes in, after the Prefix. From is the program of the person's that holds the
+// token, "" for one they type on the page.
 type BoardAuth struct {
+	From   string `yaml:"from,omitempty" json:"from,omitempty"`
 	Header string `yaml:"header,omitempty" json:"header"`
 	Prefix string `yaml:"prefix,omitempty" json:"prefix"`
 }
@@ -42,6 +46,9 @@ type Request struct {
 var (
 	authHeader = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
 	authPrefix = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]{0,30} )?$`)
+	authFrom   = regexp.MustCompile(`^([a-z][a-z0-9-]{0,30})?$`)
+	// boardPage is no more than a link needs, so that what a person is shown is where it leads.
+	boardPage = regexp.MustCompile(`^(https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)*)?$`)
 	// clientsOwn are headers that the client writes itself, or that say how a request is carried.
 	clientsOwn = regexp.MustCompile(`(?i)^(host|cookie|connection|transfer-encoding|user-agent|accept|te|trailer|upgrade|expect|(content|proxy|accept)-.*)$`)
 	// inPath are the characters a request may hold after the address.
@@ -78,6 +85,12 @@ func (d DeclaredBoard) checkHTTP() error {
 	if err := tracker.CheckAddress(h.Address); err != nil {
 		return fmt.Errorf("http.address: %w", err)
 	}
+	if !boardPage.MatchString(h.Page) {
+		return fmt.Errorf("http.page: %q: write the address a person opens the board at: https://, a host in lower case and a path", h.Page)
+	}
+	if !authFrom.MatchString(h.Auth.From) {
+		return fmt.Errorf("http.auth.from: %q: name the program that holds the token, or leave it out", h.Auth.From)
+	}
 	if !authHeader.MatchString(h.Auth.Header) || clientsOwn.MatchString(h.Auth.Header) {
 		return fmt.Errorf("http.auth.header: %q: name the header the token goes in, such as Authorization", h.Auth.Header)
 	}
@@ -85,12 +98,16 @@ func (d DeclaredBoard) checkHTTP() error {
 		return fmt.Errorf(`http.auth.prefix: %q: write one word and a blank, such as "Bearer ", or leave it out`, h.Auth.Prefix)
 	}
 	asks, changes := []string{http.MethodGet, http.MethodPost}, []string{http.MethodPost, http.MethodPut, http.MethodPatch}
+	moved := allMarks
+	if d.Read.Item != "" {
+		moved = append(slices.Clone(allMarks), itemMark)
+	}
 	for _, c := range []struct {
 		name  string
 		call  Call
 		takes []string
 		marks []string
-	}{{"http.who", h.Who.Call, asks, nil}, {"read", d.Read.Call, asks, []string{issueMark}}, {"move", d.Move, changes, allMarks}} {
+	}{{"http.who", h.Who.Call, asks, nil}, {"read", d.Read.Call, asks, []string{issueMark}}, {"move", d.Move, changes, moved}} {
 		if err := c.call.checkRequest(c.name, c.takes, c.marks); err != nil {
 			return err
 		}
@@ -111,7 +128,7 @@ func (c Call) checkRequest(name string, takes, marks []string) error {
 		return fmt.Errorf("%s: get has no body", name)
 	}
 	bare := path
-	for _, mark := range allMarks {
+	for _, mark := range slices.Concat(allMarks, marks) {
 		bare = strings.ReplaceAll(bare, mark, "x")
 	}
 	if other := inBraces.FindString(bare); other != "" {
@@ -145,8 +162,12 @@ func (c Call) checkMarks(name string, marks []string) error {
 			return fmt.Errorf("%s: %s has no meaning here", name, mark)
 		}
 	}
-	if slices.Contains(marks, issueMark) && !has(issueMark) {
-		return fmt.Errorf("%s: nothing holds %q, so it would not say which card", name, issueMark)
+	card := issueMark
+	if slices.Contains(marks, itemMark) {
+		card = itemMark
+	}
+	if slices.Contains(marks, card) && !has(card) {
+		return fmt.Errorf("%s: nothing holds %q, so it would not say which card", name, card)
 	}
 	if slices.Contains(marks, columnMark) && !has(columnMark) && !has(idMark) {
 		return fmt.Errorf("%s: nothing holds %q or %q, so it would not say which column", name, columnMark, idMark)
@@ -220,9 +241,13 @@ func (s Setup) ReadRequest(issue string) (Request, error) {
 	return s.request(s.Read.Call, []string{issueMark, issue})
 }
 
-// MoveRequest moves it.
-func (s Setup) MoveRequest(issue, column string) (Request, error) {
-	return s.request(s.Move, []string{issueMark, issue, columnMark, column, idMark, s.IDs[column]})
+// MoveRequest moves it. item is what Card read, for a tracker that moves that.
+func (s Setup) MoveRequest(issue, item, column string) (Request, error) {
+	values := []string{issueMark, issue, columnMark, column, idMark, s.IDs[column]}
+	if s.item != nil {
+		values = append(values, itemMark, item)
+	}
+	return s.request(s.Move, values)
 }
 
 // request puts the values in place of their marks, once: escaped in the path and in the query, as text in the body.

@@ -13,7 +13,7 @@ import (
 )
 
 func book() nodes.TrackerPlace {
-	return nodes.TrackerPlace{Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", Template: "scrum", By: "1-7", Login: "olena"}
+	return nodes.TrackerPlace{Kind: "youtrack", Address: "https://team.youtrack.cloud", Name: "Bookshelf", Short: "BOOK", Template: "scrum", By: "1-7", Login: "olena"}
 }
 
 // app is the folder of the harness's project.
@@ -54,13 +54,13 @@ func TestAPlaceStaysAskedForUntilItIsKnownHowItEnded(t *testing.T) {
 		}
 	}
 	// An answer about another place, from a page that is old, settles nothing.
-	if err := h.engine.PlaceMade(h.ctx, app, other, "0-1", journal.Person); !errors.Is(err, nodes.ErrRefused) {
+	if err := h.engine.PlaceMade(h.ctx, app, other, "0-1", "", journal.Person); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("made another: %v", err)
 	}
 	if err := h.engine.DropPlace(h.ctx, app, other, "no", journal.Person); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("dropped another: %v", err)
 	}
-	h.must(h.engine.PlaceMade(h.ctx, app, book(), "0-12", journal.Reel))
+	h.must(h.engine.PlaceMade(h.ctx, app, book(), "0-12", "", journal.Reel))
 	want.State, want.ID, want.At = nodes.PlaceMade, "0-12", h.place(app).At
 	if got := h.place(app); got != want {
 		t.Errorf("%+v", got)
@@ -92,6 +92,13 @@ func TestAPlaceSaysInWhatFormItIsKept(t *testing.T) {
 		}
 		return err
 	}))
+	// One kept before there was another tracker is of YouTrack.
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		return tx.PutFolderPlace(nodes.FolderPlace{Path: app, Content: `{"schema":1,"state":"made","address":"https://team.youtrack.cloud","name":"Bookshelf","short":"BOOK","template":"","by":"1-7","login":"olena","id":"0-1","at":"2026-12-29T10:00:00Z"}`})
+	}))
+	if place := h.place(app); place.Kind != "youtrack" || place.Named() != "BOOK" || place.ID != "0-1" {
+		t.Errorf("%+v", place)
+	}
 	for _, kept := range []string{`{"schema":2,"state":"asked"}`, `{`} {
 		h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error { return tx.PutFolderPlace(nodes.FolderPlace{Path: app, Content: kept}) }))
 		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
@@ -145,7 +152,7 @@ func TestAPlaceStaysWithItsFolder(t *testing.T) {
 	stays("“Forget it”", nodes.PlaceAsked)
 	h.must(h.engine.KeepConnection(h.ctx, folder, "olena"))
 	stays("“Connect”", nodes.PlaceAsked)
-	h.must(h.engine.PlaceMade(h.ctx, folder, book(), "0-7", journal.Person))
+	h.must(h.engine.PlaceMade(h.ctx, folder, book(), "0-7", "", journal.Person))
 	h.must(h.engine.ForgetConnection(h.ctx, link))
 	stays("“Take it back”", nodes.PlaceMade)
 
@@ -175,5 +182,37 @@ func TestAPlaceStaysWithItsFolder(t *testing.T) {
 	h.must(h.engine.DropPlace(h.ctx, folder, other, "no", journal.Person))
 	if got := h.place(link); got != (nodes.TrackerPlace{}) {
 		t.Errorf("%+v", got)
+	}
+}
+
+// AC-06: a place with no short id is known by its name, and by whose it was asked for: an answer about one of the same
+// name elsewhere settles nothing.
+func TestAPlaceWithoutAShortIDIsKnownByItsNameAndOwner(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	shop := nodes.TrackerPlace{Kind: "github", Owner: "acme", Repository: "shop", Address: "https://api.github.com", Name: "Shop", By: "olena", Login: "olena"}
+	h.must(h.engine.AskPlace(h.ctx, app, shop))
+	if err := h.engine.AskPlace(h.ctx, app, book()); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "whether Shop was made") {
+		t.Errorf("another while one is asked for: %v", err)
+	}
+	for name, change := range map[string]func(*nodes.TrackerPlace){
+		"another name":       func(p *nodes.TrackerPlace) { p.Name = "Shop 2" },
+		"another owner":      func(p *nodes.TrackerPlace) { p.Owner = "other" },
+		"another repository": func(p *nodes.TrackerPlace) { p.Repository = "other" },
+		"another tracker":    func(p *nodes.TrackerPlace) { p.Kind = "youtrack" },
+	} {
+		other := shop
+		change(&other)
+		if err := h.engine.PlaceMade(h.ctx, app, other, "PVT_1", "", journal.Person); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	h.must(h.engine.PlaceMade(h.ctx, app, shop, "PVT_1", "https://github.com/orgs/acme/projects/3", journal.Reel))
+	want := shop
+	want.State, want.ID, want.Page, want.At = nodes.PlaceMade, "PVT_1", "https://github.com/orgs/acme/projects/3", h.place(app).At
+	if got := h.place(app); got != want {
+		t.Errorf("%+v", got)
+	}
+	if got, want := h.placeEvents(), []string{"place.asked by person: Shop at https://api.github.com", "place.made by reel: Shop at https://api.github.com"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
 	}
 }

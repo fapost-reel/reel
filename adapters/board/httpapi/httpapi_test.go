@@ -299,7 +299,7 @@ func TestATrackerThatWasAskedTooOftenIsLeftAlone(t *testing.T) {
 				w.WriteHeader(http.StatusTooManyRequests)
 			})
 			_, first := cards.Column(ctx, "FP-1")
-			if first == nil || !strings.Contains(first.Error(), "HTTP 429") {
+			if first == nil || !strings.Contains(first.Error(), "asked too often") {
 				t.Fatal(first)
 			}
 			s.answers(inColumn("Open"))
@@ -446,18 +446,18 @@ func TestASetupAndTheCardsKeepOneDistanceAndOneRest(t *testing.T) {
 	b.pace = 300 * time.Millisecond
 	cards := talk(t, b, declared(nil))
 	auth := external.BoardAuth{Header: "Authorization", Prefix: "Bearer "}
-	ask := func() ([]byte, error) {
+	ask := func() ([]byte, http.Header, error) {
 		return b.Ask(ctx, address, auth, external.Request{Method: "GET", URL: address + "/projects"}, []byte(token))
 	}
 	began := time.Now()
-	body, err := ask()
-	if err != nil || string(body) != `{"state":{"name":"Open"}}` {
-		t.Fatalf("%s %v", body, err)
+	body, header, err := ask()
+	if err != nil || string(body) != `{"state":{"name":"Open"}}` || header.Get("Date") == "" {
+		t.Fatalf("%s %v %v", body, header, err)
 	}
 	if _, err := cards.Column(ctx, "FP-1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ask(); err != nil {
+	if _, _, err := ask(); err != nil {
 		t.Fatal(err)
 	}
 	if took := time.Since(began); took < 2*b.pace {
@@ -465,17 +465,227 @@ func TestASetupAndTheCardsKeepOneDistanceAndOneRest(t *testing.T) {
 	}
 	s.answers(said(http.StatusTooManyRequests, ""))
 	var refused *external.TrackerError
-	if _, err := ask(); !errors.As(err, &refused) || refused.Status != http.StatusTooManyRequests || !refused.Left {
+	if _, _, err := ask(); !errors.As(err, &refused) || refused.Status != http.StatusTooManyRequests || !refused.Left {
 		t.Errorf("asked too often: %+v", refused)
 	}
 	asked := len(s.all())
 	if _, err := cards.Column(ctx, "FP-2"); err == nil {
 		t.Error("a card is read while the tracker is left alone for a setup")
 	}
-	if _, err := ask(); !errors.As(err, &refused) || refused.Status != 0 || refused.Left {
+	if _, _, err := ask(); !errors.As(err, &refused) || refused.Status != 0 || refused.Left {
 		t.Errorf("a request that was never made: %+v", refused)
 	}
 	if n := len(s.all()); n != asked {
 		t.Errorf("%d requests in the rest", n-asked)
+	}
+}
+
+// byItem is a board that moves its own item, with the token of a program of the person's.
+func byItem(d *external.DeclaredBoard) {
+	d.HTTP.Auth.From = "gh"
+	d.Read.Item, d.Read.Column, d.Read.None = "items[board.id=B].id", "items[board.id=B].values[field=F].name", "Open"
+	d.Move.Post, d.Move.Body = "/move", map[string]any{"item": "{item}", "to": "{column}"}
+}
+
+// card is the answer about a card of that board; without a column it has no value.
+func card(item, column string) http.HandlerFunc {
+	value := ""
+	if column != "" {
+		value = `{"field":"F","name":"` + column + `"}`
+	}
+	return said(200, `{"items":[{"id":"`+item+`","board":{"id":"B"},"values":[`+value+`]}]}`)
+}
+
+// program lends the token to the account of the project, and takes what takes says.
+func program(asked *[]string, takes func(external.Setup) error) map[string]Program {
+	return map[string]Program{"gh": {Takes: takes, Token: func(_ context.Context, account string) ([]byte, error) {
+		*asked = append(*asked, account)
+		return []byte(token), nil
+	}}}
+}
+
+func taken(external.Setup) error { return nil }
+
+// AC-09: a move goes to the card that was read last, and to no card where that reading failed.
+func TestAMoveGoesToTheCardThatWasReadLast(t *testing.T) {
+	b, s, _ := opened(t)
+	b.Programs = program(new([]string), taken)
+	cards := talk(t, b, declared(byItem))
+	reads := func(give http.HandlerFunc, issue, column string) {
+		t.Helper()
+		s.answers(give)
+		if got, err := cards.Column(ctx, issue); got != column || (err == nil) != (column != "") {
+			t.Errorf("%s: %q %v", issue, got, err)
+		}
+	}
+	moves := func(issue, item string) {
+		t.Helper()
+		before := len(s.all())
+		s.answers(said(200, `{}`))
+		err := cards.Move(ctx, issue, "Done")
+		got := s.all()[before:]
+		if item == "" && (err == nil || len(got) != 0) || item != "" && (err != nil || len(got) != 1 || got[0].body != `{"item":"`+item+`","to":"Done"}`) {
+			t.Errorf("%s: %v %+v", issue, err, got)
+		}
+	}
+	reads(card("I_7", ""), "7", "Open")
+	moves("7", "I_7")
+	reads(card("I_8", "Done"), "8", "Done")
+	moves("8", "I_8")
+	moves("7", "")
+	reads(said(500, ""), "9", "")
+	moves("9", "")
+	// The card was taken off the board and put there again: the old one is not moved.
+	reads(card("I_8", "Open"), "8", "Open")
+	reads(said(200, `{"items":[]}`), "8", "")
+	moves("8", "")
+	reads(card("I_80", "Open"), "8", "Open")
+	moves("8", "I_80")
+}
+
+// AC-10: an answer that holds an error is none, whatever else stands in it: taken for a card without a value, it would
+// lead a card that is done back.
+func TestAnAnswerWithAnErrorIsNone(t *testing.T) {
+	for name, c := range map[string]struct {
+		errors, says string
+		status       int
+		right        bool
+	}{
+		"not found":     {`[{"type":"NOT_FOUND","message":"TRACKERS WORD"}]`, "has nothing there", 404, false},
+		"forbidden":     {`[{"type":"FORBIDDEN","message":"TRACKERS WORD"}]`, "does not let", 403, false},
+		"no right":      {`[{"type":"INSUFFICIENT_SCOPES","message":"TRACKERS WORD"}]`, "a right", 403, true},
+		"another":       {`[{"type":"SERVICE_UNAVAILABLE","message":"TRACKERS WORD"}]`, "with an error", 200, false},
+		"no type":       {`[{"message":"TRACKERS WORD"}]`, "with an error", 200, false},
+		"a bare word":   {`["TRACKERS WORD"]`, "with an error", 200, false},
+		"two, a doubt":  {`[{"type":"NOT_FOUND"},{"message":"TRACKERS WORD"}]`, "with an error", 200, false},
+		"two of a kind": {`[{"type":"NOT_FOUND"},{"type":"NOT_FOUND"}]`, "has nothing there", 404, false},
+	} {
+		b, s, _ := opened(t)
+		b.Programs = program(new([]string), taken)
+		cards := talk(t, b, declared(byItem))
+		s.answers(said(200, `{"items":[{"id":"I","board":{"id":"B"},"values":[]}],"errors":`+c.errors+`}`))
+		column, err := cards.Column(ctx, "7")
+		var refused *external.TrackerError
+		if !errors.As(err, &refused) || column != "" || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "TRACKERS") ||
+			refused.Status != c.status || refused.Right != c.right || !refused.Left {
+			t.Errorf("%s: %q %+v", name, column, err)
+		}
+		s.answers(card("I", ""))
+		if _, err := cards.Column(ctx, "7"); err != nil {
+			t.Errorf("%s: the tracker is left alone for it: %v", name, err)
+		}
+		s.answers(said(200, `{"errors":`+c.errors+`}`))
+		if err := cards.Move(ctx, "7", "Done"); err == nil {
+			t.Errorf("%s: a move that was refused went", name)
+		}
+	}
+	b, s, _ := opened(t)
+	for _, none := range []string{`[]`, `null`, `"few"`} {
+		s.answers(said(200, `{"state":{"name":"Open"},"errors":`+none+`}`))
+		if column, err := talk(t, b, declared(nil)).Column(ctx, "FP-1"); err != nil || column != "Open" {
+			t.Errorf("%s: %q %v", none, column, err)
+		}
+	}
+}
+
+// AC-12: GitHub says so with 200 and 403 too, and the limit of its second kind may name no time at all.
+func TestALimitThatIsNo429IsKeptToo(t *testing.T) {
+	start := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) string { return fmt.Sprint(start.Add(d).Unix()) }
+	const secondary = "You have exceeded a secondary rate limit. TRACKERS WORD"
+	for name, c := range map[string]struct {
+		status int
+		header map[string]string
+		body   string
+		wait   time.Duration
+	}{
+		"403 with a time":            {403, map[string]string{"Retry-After": "90"}, `{}`, 90 * time.Second},
+		"403 with none left":         {403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": at(5 * time.Minute)}, `{}`, 5 * time.Minute},
+		"200 with none left":         {200, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": at(2 * time.Minute)}, `{"errors":[{"type":"RATE_LIMITED","message":"x"}]}`, 2 * time.Minute},
+		"403 that only says so":      {403, map[string]string{"X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": at(50 * time.Minute)}, `{"message":"` + secondary + `"}`, time.Minute},
+		"200 that only says so":      {200, nil, `{"errors":[{"message":"` + secondary + `"}]}`, time.Minute},
+		"200 by its type":            {200, nil, `{"errors":[{"type":"RATE_LIMITED"}]}`, time.Minute},
+		"403 for want of a right":    {403, map[string]string{"X-RateLimit-Remaining": "4000"}, `{"message":"Resource not accessible"}`, 0},
+		"200 with another error":     {200, map[string]string{"X-RateLimit-Remaining": "12"}, `{"errors":[{"type":"NOT_FOUND"}]}`, 0},
+		"the last one that is taken": {200, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": at(5 * time.Minute)}, `{"state":{"name":"rate limit"}}`, 0},
+		"404 with a time of its own": {404, map[string]string{"X-RateLimit-Reset": at(5 * time.Minute)}, `{}`, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, s, _ := opened(t)
+			now, began := start, time.Now()
+			b.now = func() time.Time { return now.Add(time.Since(began)) }
+			cards := talk(t, b, declared(nil))
+			s.answers(func(w http.ResponseWriter, r *http.Request) {
+				for key, value := range c.header {
+					w.Header().Set(key, value)
+				}
+				said(c.status, c.body)(w, r)
+			})
+			_, first := cards.Column(ctx, "FP-1")
+			if strings.Contains(fmt.Sprint(first), "TRACKERS") || c.wait > 0 && !strings.Contains(fmt.Sprint(first), "asked too often") {
+				t.Fatal(first)
+			}
+			s.answers(inColumn("Open"))
+			now = start.Add(max(0, c.wait-5*time.Second))
+			if _, err := cards.Column(ctx, "FP-2"); (err == nil) != (c.wait == 0) {
+				t.Errorf("before the time: %v", err)
+			}
+			now = start.Add(c.wait + 5*time.Second)
+			if _, err := cards.Column(ctx, "FP-3"); err != nil {
+				t.Errorf("after the time: %v", err)
+			}
+		})
+	}
+}
+
+// AC-04: the token of a program may do far more than move a card, so it is not even asked for where the section is not
+// one that it may go with.
+func TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken(t *testing.T) {
+	b, s, k := opened(t)
+	k.err = errors.New("the Keychain was asked")
+	var asked []string
+	b.Programs = program(&asked, func(what external.Setup) error {
+		if what.Move.Post != "/move" {
+			return errors.New("not as Reel writes it")
+		}
+		return nil
+	})
+	setup := declared(byItem)
+	setup.Account = "octocat"
+	s.answers(card("I", ""))
+	cards := talk(t, b, setup)
+	if len(asked) != 0 {
+		t.Errorf("a conversation that asks nothing took the token: %v", asked)
+	}
+	for _, issue := range []string{"7", "7", "8"} {
+		if _, err := cards.Column(ctx, issue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(asked) != 2 || asked[0] != "octocat" || s.all()[0].header.Get("Authorization") != "Bearer "+token {
+		t.Errorf("one token for one card: %v", asked)
+	}
+	if got, err := b.Lend(ctx, "gh", "octocat"); err != nil || string(got) != token {
+		t.Errorf("%s %v", got, err)
+	}
+	asked, s.got = nil, nil
+	other := declared(func(d *external.DeclaredBoard) { byItem(d); d.Move.Post = "/repos/acme/shop/git/refs" })
+	unknown := declared(func(d *external.DeclaredBoard) { byItem(d); d.HTTP.Auth.From = "glab" })
+	for name, what := range map[string]external.Setup{"not as Reel writes it": other, "glab": unknown} {
+		if err := b.Takes(what); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := b.Open(ctx, what, nil); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s is opened: %v", name, err)
+		}
+		if _, err := b.Who(ctx, what, []byte(token)); err == nil {
+			t.Errorf("%s: the token went to ask whose it is", name)
+		}
+	}
+	if _, err := b.Lend(ctx, "glab", ""); err == nil || len(asked) != 0 || len(s.all()) != 0 {
+		t.Errorf("%v %v %+v", err, asked, s.all())
+	}
+	if err := b.Takes(declared(nil)); err != nil {
+		t.Errorf("a token that a person typed goes with what they allowed: %v", err)
 	}
 }

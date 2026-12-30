@@ -327,6 +327,27 @@ func (f *Forge) token(ctx context.Context, account string) ([]byte, error) {
 	return token, nil
 }
 
+// BoardToken is the account's token for a board on the same host, for the caller to clear. No account is the only one
+// that gh holds.
+func (f *Forge) BoardToken(ctx context.Context, account string) ([]byte, error) {
+	if account == "" {
+		logins, err := f.Accounts(ctx, forge.Repository{Host: host})
+		switch {
+		case err != nil:
+			return nil, err
+		case len(logins) == 0:
+			return nil, noAccount("gh holds no account of " + host + "; sign in with: gh auth login")
+		case len(logins) > 1:
+			return nil, noAccount("gh holds several accounts, " + strings.Join(logins, ", ") + ": choose the one of this project in its settings")
+		}
+		account = logins[0]
+	}
+	if !plainLogin.MatchString(account) {
+		return nil, noAccount("the account is not a login of " + host)
+	}
+	return f.token(ctx, account)
+}
+
 // held is the key of an account's token in the context of a call that makes several requests.
 type held string
 

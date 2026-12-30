@@ -51,7 +51,8 @@ func (e *Engine) DropTracker(ctx context.Context, address string) error {
 	})
 }
 
-// TrackerUsers are the projects whose person lets Reel move cards on the tracker at the address, in their order.
+// TrackerUsers are the projects whose person lets Reel move cards on the tracker at the address with the token they
+// saved for it, in their order.
 func TrackerUsers(tx Tx, address string) ([]Project, error) {
 	all, err := tx.Projects()
 	if err != nil {
@@ -60,7 +61,7 @@ func TrackerUsers(tx Tx, address string) ([]Project, error) {
 	var out []Project
 	for _, p := range all {
 		// One whose record cannot be read is left out: its section of the board says the fault.
-		if board, err := BoardOf(p); p.BoardDigest != "" && err == nil && board.Address == address {
+		if board, err := BoardOf(p); p.BoardDigest != "" && err == nil && board.Address == address && board.From == "" {
 			out = append(out, p)
 		}
 	}

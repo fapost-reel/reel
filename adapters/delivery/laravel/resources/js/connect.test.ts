@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import BeingConnected from './components/BeingConnected.vue'
-import type { SetupPlace, SetupStart } from './boardSetup'
+import type { SetupPlace, SetupStart, TrackerWords } from './boardSetup'
 import type { Look, Plan, Reading } from './connect'
 import Connect from './pages/Connect.vue'
 import Empty from './pages/Empty.vue'
@@ -479,22 +479,28 @@ describe('what an agent proposed', () => {
 })
 
 const cloud = 'https://team.youtrack.cloud'
+const youtrack: TrackerWords = {
+    kind: 'youtrack', title: 'YouTrack', name: 'YouTrack', address: '', example: 'https://team.youtrack.cloud', program: '',
+    rights: 'It needs the scope YouTrack, and YouTrack Administration to create a project.', short: 'BOOK', shortForm: '^[A-Z][A-Z0-9]{0,19}$', shortSays: 'Capital letters.',
+    templates: [{ value: 'scrum', name: 'Scrum' }, { value: 'kanban', name: 'Kanban' }, { value: '', name: 'None' }], templated: 'YouTrack makes the columns by it.',
+    where: 'at {host}, led by you', issues: '', fieldless: 'the issues of this project have no state', closing: true,
+}
 const start = (over: Partial<SetupStart> = {}): SetupStart => ({
-    reason: '', byHand: false, stages: [], level: 'pull_request', place: null, accounts: [], service: '',
+    reason: '', byHand: false, stages: [], level: 'pull_request', place: null, accounts: [], service: '', trackers: [youtrack],
     kept: [{ address: cloud, as: 'olena', projects: [], state: 'saved', saved: '2026-12-29T09:00:00', reason: '' }], ...over,
 })
 const board: NonNullable<Plan['board']> = {
     old: 'schema: 1\n', new: 'schema: 1\n\nboard:\n  policy: forward\n', created: false,
     board: {
         found: true, problem: '', digest: 'd9', allowed: false, allowedAt: null, command: [], hosts: [], reads: [], ids: null, columns: ['Open', '<b>Done</b>'], policy: 'forward',
-        http: { address: cloud, header: 'Authorization: Bearer <your token>', who: { tool: '', request: 'GET /me', arguments: '', column: 'login' }, token: { state: 'unknown', saved: null, reason: '', as: '', others: [] } },
-        moves: [{ event: 'merged', stage: '', column: '<b>Done</b>' }], read: { tool: '', request: 'GET /i', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /i', arguments: '{}', column: '' },
+        http: { address: cloud, page: '', from: '', header: 'Authorization: Bearer <your token>', who: { tool: '', request: 'GET /me', arguments: '', column: 'login' }, token: { state: 'unknown', saved: null, reason: '', as: '', others: [] } },
+        moves: [{ event: 'merged', stage: '', column: '<b>Done</b>' }], read: { tool: '', request: 'GET /i', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /i', arguments: '{}', column: '' }, item: '', none: '',
     },
 }
-const made: SetupPlace = { state: 'made', address: cloud, id: '0-7', name: 'Bookshelf', short: 'BOOK', login: 'olena' }
-const chosen = { address: cloud, field: 'State', columns: ['Open', 'Done'], policy: 'forward', moves: [{ event: 'merged', stage: '', column: 'Done' }], short: 'BOOK' }
+const made: SetupPlace = { state: 'made', kind: 'youtrack', named: 'BOOK', page: '', owner: '', address: cloud, id: '0-7', name: 'Bookshelf', short: 'BOOK', login: 'olena' }
+const chosen = { kind: 'youtrack', address: cloud, place: '0-7', page: '', field: 'State', columns: ['Open', 'Done'], ids: {}, policy: 'forward', moves: [{ event: 'merged', stage: '', column: 'Done' }], short: 'BOOK' }
 const boarded = (of: Plan): Plan => ({ ...of, digest: of.digest + '+', board })
-const offer = 'Set up a YouTrack board'
+const offer = 'Set up a board'
 const text = (page: Page) => page.text().replace(/\s+/g, ' ')
 const press = async (page: Page, name: string) => (await button(page, name).trigger('click'), await flushPromises())
 async function pick(page: Page, id: string, option: string) {
@@ -506,8 +512,8 @@ async function pick(page: Page, id: string, option: string) {
 /** The setup with what its steps answer, opened from the plan. */
 async function settingUp(first = look('plan'), begin: SetupStart[] = [start()], pressed = true) {
     Object.assign(answers, {
-        '/connect/board': begin, '/connect/board/places': [{ places: [{ id: '0-7', name: 'Bookshelf', short: 'BOOK' }], more: false, error: '' }],
-        '/connect/board/fields': [{ fields: [{ name: 'State', columns: [{ name: 'Open', resolved: false }, { name: 'Done', resolved: true }], unfit: [] }], error: '' }],
+        '/connect/board': begin, '/connect/board/places': [{ places: [{ id: '0-7', name: 'Bookshelf', short: 'BOOK', page: '' }], more: false, error: '' }],
+        '/connect/board/fields': [{ fields: [{ id: '', name: 'State', columns: [{ id: '', name: 'Open', resolved: false }, { id: '', name: 'Done', resolved: true }], unfit: [] }], error: '' }],
         '/connect/board/numbers': [{ says: '' }],
         '/connect/board/preview': [{ preview: { old: board.old, new: board.new, created: false, digest: 'x', level: 'pull_request', board: board.board }, section: '', error: '' }],
     })
@@ -563,6 +569,28 @@ describe('a tracker', () => {
         expect(asked.find((a) => (a.body as { digest?: string })?.digest === 'd3')!.body).toMatchObject({ tracker: chosen })
     })
 
+    it('of GitHub goes with its kind, its project and the ids of its columns', async () => {
+        const github: TrackerWords = { ...youtrack, kind: 'github', title: 'GitHub Projects', name: 'GitHub', address: 'https://api.github.com', program: 'gh', short: '', templates: [], where: 'of acme', closing: false }
+        const page = await settingUp(look('plan', { plan: { ...plan, questions: [] } }), [start({ trackers: [youtrack, github], kept: [] })])
+        const at = 'https://github.com/orgs/acme/projects/3'
+        answers['/connect/board/account'] = [{ as: 'octocat', error: '' }]
+        answers['/connect/board/places'] = [{ places: [{ id: 'PVT_3', name: 'Shop', short: '', page: at }], more: false, error: '' }]
+        answers['/connect/board/fields'] = [{ fields: [{ id: 'PVTSSF_1', name: 'Status', columns: [{ id: 'f75a', name: 'Todo', resolved: false }, { id: '4711', name: 'Done', resolved: false }], unfit: [] }], error: '' }]
+        await pick(page, 'board-tracker', 'GitHub Projects')
+        expect(page.text()).not.toContain('YouTrack')
+        await pick(page, 'board-place', 'Shop')
+        await pick(page, 'board-event-2', 'Done')
+        await press(page, 'Show the section')
+        for (const { path } of asked.filter((a) => a.path.startsWith('/connect/board/'))) expect(path).toContain('kind=github')
+        answers['/connect/look'] = [look('plan', { plan: { ...boarded(plan), questions: [] } })]
+        await press(page, 'Put it into the connection')
+        const tracker = { kind: 'github', address: 'https://api.github.com', place: 'PVT_3', page: at, field: 'PVTSSF_1', columns: ['Todo', 'Done'], ids: { Todo: 'f75a', Done: '4711' }, policy: 'forward', moves: [{ event: 'merged', stage: '', column: 'Done' }], short: '' }
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', tracker })
+        answers['/connect'] = [look('waits')]
+        await press(page, 'Connect')
+        expect(asked.find((a) => a.path === '/connect')!.body).toMatchObject({ tracker })
+    })
+
     it('can be changed from where it was left, and left out', async () => {
         const page = await settingUp()
         await choosing(page, look('plan', { plan: boarded(plan) }))
@@ -585,13 +613,13 @@ describe('a tracker', () => {
         post.mockClear()
         await page.find('.board-setup form').trigger('submit')
         const [path, body, options] = post.mock.calls[0]!
-        expect([path, body]).toEqual(['/connect/board/token?path=%2Fwork%2Fa+b&account=bob', { address: cloud, password: 'typed-by-hand' }])
+        expect([path, body]).toEqual(['/connect/board/token?path=%2Fwork%2Fa+b&account=bob&kind=youtrack', { address: cloud, password: 'typed-by-hand' }])
         // The visit ends on this page again, with its props anew.
         await page.setProps({ path: '/work/a b', tracker: true })
         options.onSuccess({})
         options.onFinish({})
         await flushPromises()
-        expect(asked.at(-2)!.path).toBe('/connect/board?path=%2Fwork%2Fa+b&account=bob')
+        expect(asked.at(-2)!.path).toBe('/connect/board?path=%2Fwork%2Fa+b&account=bob&kind=youtrack')
         expect(page.find<HTMLInputElement>('#board-address').element.value).toBe(cloud)
         expect(page.find('#board-place').exists()).toBe(true)
     })
@@ -680,8 +708,11 @@ describe('a tracker', () => {
 
     it('is named where it stays, and where its moves are allowed', async () => {
         const page = await takingBack(look('waits', { place: made }), held('ours', 'none'))
-        expect(dialog(page).text()).toContain('Bookshelf (BOOK) at https://team.youtrack.cloud stays: Reel removes nothing in YouTrack.')
-        expect(dialog(await takingBack(look('waits'), held('ours', 'none'))).text()).not.toContain('YouTrack')
+        expect(dialog(page).text()).toContain('Bookshelf (BOOK) at https://team.youtrack.cloud stays: Reel removes nothing there.')
+        // One that has no short id is known by its name, and by where a person opens it.
+        const shop: SetupPlace = { ...made, kind: 'github', named: 'Shop', name: 'Shop', short: '', id: 'PVT_3', page: 'https://github.com/orgs/acme/projects/3', owner: 'acme', address: 'https://api.github.com' }
+        expect(dialog(await takingBack(look('waits', { place: shop }), held('ours', 'none'))).text()).toContain('Shop at https://github.com/orgs/acme/projects/3 stays: Reel removes nothing there.')
+        expect(dialog(await takingBack(look('waits'), held('ours', 'none'))).text()).not.toContain('Reel removes nothing')
         const connected = look('connected')
         const says = 'This project describes a board. Its settings open next: Reel moves no card until you allow it there.'
         expect(text(await show({ ...connected, branch: { ...connected.branch!, board: true } }))).toContain(says)

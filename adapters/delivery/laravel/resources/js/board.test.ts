@@ -81,7 +81,7 @@ describe('the card of a run', () => {
 
 const board = (over: Partial<Board> = {}): Board => ({
     found: true, problem: '', digest: 'd1', allowed: false, allowedAt: null, command: ['tracker-mcp', '--name', 'my board'],
-    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], http: null, ids: null, columns: ['Open', 'In Review', 'Done'], policy: 'forward',
+    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], http: null, item: '', none: '', ids: null, columns: ['Open', 'In Review', 'Done'], policy: 'forward',
     moves: [{ event: 'opened', stage: '', column: 'In Review' }, { event: 'waiting', stage: 'qa', column: 'Done' }, { event: 'merged', stage: '', column: 'Done' }],
     read: { tool: 'get_issue', request: '', arguments: '{\n  "issueId": "{issue}"\n}', column: 'state' },
     move: { tool: 'update_issue', request: '', arguments: '{\n  "State": "{column}"\n}', column: '' },
@@ -142,12 +142,12 @@ describe('the settings of the board', () => {
 const overHTTP = (token: Partial<BoardHTTP['token']> = {}, over: Partial<Board> = {}): Board => board({
     command: [], hosts: [], reads: [], ids: { Open: 'id-1', 'In Review': 'id-2', Done: 'id-3' },
     http: {
-        address: 'https://team.youtrack.cloud', header: 'Authorization: Bearer <your token>',
+        address: 'https://team.youtrack.cloud', page: '', from: '', header: 'Authorization: Bearer <your token>',
         who: { tool: '', request: 'GET /api/users/me?fields=login', arguments: '', column: 'login' },
         token: { state: 'missing', saved: null, reason: '', as: '', others: [], ...token },
     },
     read: { tool: '', request: 'GET /api/issues/{issue}?fields=state', arguments: '', column: 'state.name' },
-    move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{\n  "state": "{column}"\n}', column: '' },
+    move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{\n  "state": "{column}"\n}', column: '' }, item: '', none: '',
     ...over,
 })
 const saved = { state: 'saved', saved: '2026-12-29T09:00:00', as: 'olena' } as const
@@ -212,6 +212,33 @@ describe('a board over HTTP', () => {
         expect(asked).toContain('/projects/p/settings/board/token')
         await button('Turn off')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/settings/board/off', {}])
+    })
+
+    /** One whose token gh holds. */
+    const ofGh = (over: Partial<Board> = {}, token: Partial<BoardHTTP['token']> = { state: '' as never }) => {
+        const it = overHTTP(token, { item: 'data.items[project.id=P].id', none: 'Open', ...over })
+        return { ...it, http: { ...it.http!, address: 'https://api.github.com', page: 'https://github.com/orgs/acme/projects/3', from: 'gh', header: 'Authorization: Bearer <the token of gh>' } }
+    }
+
+    it('says of the token of gh where it goes, and takes none', async () => {
+        const before = await tracked(ofGh(), null)
+        expect(before.view.find('a[href="https://github.com/orgs/acme/projects/3"]').text()).toBe('https://github.com/orgs/acme/projects/3')
+        for (const part of ['<the token of gh>', 'data.items[project.id=P].id', 'A card with no value there counts as Open.']) expect(before.text(), part).toContain(part)
+        expect(before.text()).not.toContain('is saved')
+        expect(before.button('Allow these moves')).toBeTruthy()
+        expect(before.asked).toEqual(['/projects/p/settings/board'])
+
+        const allowed = { allowed: true, allowedAt: '2026-12-29T09:00:00' }
+        const { view, text, button } = await tracked(ofGh(allowed), { as: 'octocat', error: '' })
+        expect(text()).toContain('From gh, as octocat')
+        expect(text()).toContain('It may do more than Reel does with it: Reel sends it to api.github.com alone')
+        expect(view.find('input').exists() || !!button('Replace')).toBe(false)
+        const lacks = await tracked(ofGh(allowed), { as: '', error: 'gh holds no right to projects for octocat.' })
+        expect(lacks.text()).toContain('gh holds no right to projects for octocat.')
+        await lacks.button('Look again')!.trigger('click')
+        expect(lacks.asked.filter((path) => path.endsWith('/board/token'))).toHaveLength(2)
+        const next = await tracked(ofGh({}, { state: 'unknown', reason: 'The tokens of trackers stay with the stable Reel.' }), null)
+        expect(next.button('Allow these moves')).toBeUndefined()
     })
 
     it('takes no yes where this Reel keeps no tokens', async () => {

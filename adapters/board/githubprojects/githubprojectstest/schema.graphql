@@ -1,0 +1,191 @@
+# What the requests of Reel touch of the public schema of GitHub, docs.github.com/public/fpt/schema.docs.graphql as it
+# was on 2026-12-30. A default stands as null here, whatever it is
+# there: a request of Reel names each argument whose default would matter.
+
+type Query implements Node {
+  resource(url: URI!): UniformResourceLocatable
+  repository(followRenames: Boolean = null, name: String!, owner: String!): Repository
+  repositoryOwner(login: String!): RepositoryOwner
+  node(id: ID!): Node
+}
+
+type Mutation {
+  createProjectV2(input: CreateProjectV2Input!): CreateProjectV2Payload
+  updateProjectV2ItemFieldValue(input: UpdateProjectV2ItemFieldValueInput!): UpdateProjectV2ItemFieldValuePayload
+}
+
+interface Node {
+  id: ID!
+}
+
+interface UniformResourceLocatable {
+  url: URI!
+}
+
+interface RepositoryOwner {
+  id: ID!
+  login: String!
+}
+
+interface ProjectV2Owner {
+  id: ID!
+  projectsV2(after: String, before: String, first: Int, last: Int, minPermissionLevel: ProjectV2PermissionLevel = null, orderBy: ProjectV2Order = null, query: String): ProjectV2Connection!
+}
+
+interface Actor {
+  login: String!
+}
+
+type Repository implements Node & UniformResourceLocatable {
+  id: ID!
+  owner: RepositoryOwner!
+  projectsV2(after: String, before: String, first: Int, last: Int, minPermissionLevel: ProjectV2PermissionLevel = null, orderBy: ProjectV2Order = null, query: String): ProjectV2Connection!
+  url: URI!
+}
+
+type Organization implements Actor & Node & ProjectV2Owner & RepositoryOwner & UniformResourceLocatable {
+  id: ID!
+  login: String!
+  projectsV2(after: String, before: String, first: Int, last: Int, minPermissionLevel: ProjectV2PermissionLevel = null, orderBy: ProjectV2Order = null, query: String): ProjectV2Connection!
+  url: URI!
+}
+
+type User implements Actor & Node & ProjectV2Owner & RepositoryOwner & UniformResourceLocatable {
+  id: ID!
+  login: String!
+  projectsV2(after: String, before: String, first: Int, last: Int, minPermissionLevel: ProjectV2PermissionLevel = null, orderBy: ProjectV2Order = null, query: String): ProjectV2Connection!
+  url: URI!
+}
+
+type Issue implements Node & ProjectV2Owner & UniformResourceLocatable {
+  id: ID!
+  url: URI!
+  projectItems(after: String, before: String, first: Int, includeArchived: Boolean = null, last: Int): ProjectV2ItemConnection
+}
+
+type PullRequest implements Node & ProjectV2Owner & UniformResourceLocatable {
+  id: ID!
+  url: URI!
+  projectItems(after: String, before: String, first: Int, includeArchived: Boolean = null, last: Int): ProjectV2ItemConnection
+}
+
+type ProjectV2Connection {
+  nodes: [ProjectV2]
+  pageInfo: PageInfo!
+}
+
+type ProjectV2ItemConnection {
+  nodes: [ProjectV2Item]
+  pageInfo: PageInfo!
+}
+
+type ProjectV2ItemFieldValueConnection {
+  nodes: [ProjectV2ItemFieldValue]
+}
+
+type ProjectV2FieldConfigurationConnection {
+  nodes: [ProjectV2FieldConfiguration]
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+}
+
+type ProjectV2 implements Node {
+  id: ID!
+  title: String!
+  number: Int!
+  url: URI!
+  closed: Boolean!
+  template: Boolean!
+  viewerCanUpdate: Boolean!
+  creator: Actor
+  fields(after: String, before: String, first: Int, last: Int, orderBy: ProjectV2FieldOrder = null): ProjectV2FieldConfigurationConnection!
+}
+
+type ProjectV2Item implements Node {
+  id: ID!
+  project: ProjectV2!
+  fieldValues(after: String, before: String, first: Int, last: Int, orderBy: ProjectV2ItemFieldValueOrder = null): ProjectV2ItemFieldValueConnection!
+}
+
+type ProjectV2ItemFieldSingleSelectValue implements Node {
+  name: String
+  field: ProjectV2FieldConfiguration!
+}
+
+type ProjectV2ItemFieldTextValue implements Node {
+  text: String
+  field: ProjectV2FieldConfiguration!
+}
+
+type ProjectV2Field implements Node {
+  id: ID!
+  name: String!
+}
+
+type ProjectV2SingleSelectField implements Node {
+  id: ID!
+  name: String!
+  isIssueField: Boolean!
+  options(names: [String!]): [ProjectV2SingleSelectFieldOption!]!
+}
+
+type ProjectV2SingleSelectFieldOption {
+  id: String!
+  name: String!
+}
+
+type CreateProjectV2Payload {
+  projectV2: ProjectV2
+}
+
+type UpdateProjectV2ItemFieldValuePayload {
+  projectV2Item: ProjectV2Item
+}
+
+union ProjectV2ItemFieldValue = ProjectV2ItemFieldSingleSelectValue | ProjectV2ItemFieldTextValue
+
+union ProjectV2FieldConfiguration = ProjectV2Field | ProjectV2SingleSelectField
+
+enum OrderDirection {
+  ASC
+  DESC
+}
+
+enum ProjectV2OrderField {
+  CREATED_AT
+  NUMBER
+  TITLE
+  UPDATED_AT
+}
+
+input CreateProjectV2Input {
+  clientMutationId: String
+  ownerId: ID!
+  repositoryId: ID
+  teamId: ID
+  title: String!
+}
+
+input UpdateProjectV2ItemFieldValueInput {
+  clientMutationId: String
+  fieldId: ID!
+  itemId: ID!
+  projectId: ID!
+  value: ProjectV2FieldValue!
+}
+
+input ProjectV2FieldValue {
+  date: Date
+  iterationId: String
+  multiSelectOptionIds: [String!]
+  number: Float
+  singleSelectOptionId: String
+  text: String
+}
+
+input ProjectV2Order {
+  direction: OrderDirection!
+  field: ProjectV2OrderField!
+}

@@ -14,25 +14,66 @@ export interface SetupStart {
     level: Level
     place: SetupPlace | null
     kept: KeptTracker[]
+    /** The trackers there are for the repository. */
+    trackers: TrackerWords[]
     /** The logins to choose from before the setup of a folder begins, of the forge called service. */
     accounts?: string[]
     service?: string
 }
 
+/** A kind of tracker with the words the page says of it. */
+export interface TrackerWords {
+    kind: string
+    title: string
+    name: string
+    /** The one address there is, "" where a person types their own, such as example. */
+    address: string
+    example: string
+    /** What holds the token, "" for one a person types, which needs the rights. */
+    program: string
+    rights: string
+    /** An example of the short id of a project, which the numbers of its issues begin with, "" where it has none. */
+    short: string
+    /** The regular expression one to be made has to match, and the same in words. */
+    shortForm: string
+    shortSays: string
+    /** What a new project can be made by, and what each brings. */
+    templates: { value: string; name: string }[]
+    templated: string
+    /** Ends "a new project Bookshelf", with {host} for that of the address. */
+    where: string
+    /** How issues get their cards, "" where each has one. */
+    issues: string
+    /** Why no column can be chosen where a project has no fit field. */
+    fieldless: string
+    /** The tracker tells which columns end an issue. */
+    closing: boolean
+}
+
 /** A project of the tracker that Reel made, or asked for and does not know the end of. */
 export interface SetupPlace {
     state: 'asked' | 'made'
+    kind: string
+    /** What a person knows it by, and what their word on it goes back with. */
+    named: string
+    page: string
+    /** Whose it is, "" where the tracker has no such thing. */
+    owner: string
     address: string
     id: string
     name: string
     short: string
     login: string
 }
+/** The project as a person reads it, with its short id where it has one, and where it is. */
+export const called = (p: { name: string; short: string }) => p.name + (p.short && ` (${p.short})`)
+export const stands = (p: SetupPlace) => p.page || p.address + (p.owner && ' for ' + p.owner)
 
 export interface ListedPlace {
     id: string
     name: string
     short: string
+    page: string
 }
 
 export interface PlaceEnd {
@@ -44,8 +85,10 @@ export interface PlaceEnd {
 }
 
 export interface StateField {
+    /** The ids are "" where the tracker goes by the names. */
+    id: string
     name: string
-    columns: { name: string; resolved: boolean }[]
+    columns: { id: string; name: string; resolved: boolean }[]
     /** The values Reel cannot name a column by. */
     unfit: string[]
 }
@@ -61,12 +104,17 @@ export interface SectionPreview {
 
 /** What a person chose for the cards of a folder. The page alone holds it until the commit. */
 export interface ChosenBoard {
+    kind: string
     address: string
+    place: string
+    page: string
     field: string
     columns: string[]
+    /** Those of the columns, by their names, where the tracker gives any. */
+    ids: Record<string, string>
     policy: string
     moves: BoardMove[]
-    /** The id of the project the cards stand in. */
+    /** What the numbers of its issues begin with, "" for numbers alone. */
     short: string
 }
 

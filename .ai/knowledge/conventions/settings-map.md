@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # Settings map: every setting has a row
 
@@ -25,7 +25,8 @@ same change.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
   person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice). The token for a
   board over HTTP is the person's, typed in the settings of a project or while its folder is connected, and kept in the Keychain, one for an address on the whole machine
-  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http). Where there is no section, the page sets a board of YouTrack up and sends it, or puts it into the commit that connects
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http), or that of `gh` where the section says so (`http.auth.from`), which is kept nowhere
+  (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh). Where there is no section, the page sets a board of YouTrack or of GitHub Projects up and sends it, or puts it into the commit that connects
   the folder; the project of the tracker that Reel was asked to make is in the database by its folder (`tracker_places`), and in no file (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
   adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
@@ -198,15 +199,16 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one conversation with a project's board, and the cards it was too short for come first at the next look; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
 | `domain/lead/incoming.go` | Review requests to the person: each project looked at every 5 min (`requestsEvery`); a pull request without a change is read again after 1 h (`requestAgain`); the channel is read 7 days back at first (`channelBack`), at most 5 pages of 200 messages a look (`channelPages`); a silent source is said after 24 h (`readPatience`) |
 | `domain/nodes/incoming.go` | `incomingOld` 24 h: a request older than that at the first look at its source is kept and not told |
-| `domain/external/board.go` | `maxColumn` 100 characters of a column's name, and of the name of a token's owner |
+| `domain/external/board.go` | `maxColumn` 100 characters of a column's name, and of the name of a token's owner; the id of a card that goes into a move has at most 200 (`itemID`) |
 | `domain/tracker/server.go` | The address of a tracker's API is at most 300 characters |
 | `domain/secrets/tracker.go` | A token of a tracker has 8 to 1000 characters |
 | `domain/lead/channel.go` | The channel looked at every 30 s, each thing by the times of `watch.go`; a lost message is looked for from 1 min before to 5 min after its time; what is not read or not asked about for 24 h is said on the page, each message by its own count, sooner where nobody could be asked any more after that |
 | `domain/nodes/channel.go` | An opened or merged pull request is asked about within 24 h of its record (`messageFresh`); a sending is given up after 1 min (`MessageLost`); a task's title in a draft is cut at 300; that a channel is not read is told to the person once in 24 h for a project |
 | `domain/external/channel.go` | A text of the section is at most 1000 characters, a message 3000 |
 | `adapters/board/mcp/mcp.go` | `longest` 4 MiB of an answer; `answerTime` 60 s for one, `writeTime` 10 s to send a request, `stopTime` 30 s to stop the server |
-| `adapters/board/httpapi/httpapi.go` | `answerTime` 30 s for one answer, `longest` 4 MiB of it; `distance` 700 ms between two requests to one address; a tracker that was asked too often is left alone until the time it names, `shortRest` 1 min where it names none and `longRest` 1 h at the most |
+| `adapters/board/httpapi/httpapi.go` | `answerTime` 30 s for one answer, `longest` 4 MiB of it; `distance` 700 ms between two requests to one address; a tracker that was asked too often is left alone until the time it names, `shortRest` 1 min where it names none and `longRest` 1 h at the most, also where it says so in an answer of 200 or 403 |
 | `adapters/board/youtrack/youtrack.go` | `listed` 50 projects shown at once, the others by a search; a short id Reel asks for is a capital Latin letter and up to 19 more letters and digits (`shortID`), for YouTrack names no limit of its own |
+| `adapters/board/githubprojects/githubprojects.go` | 50 projects of the repository and 50 of its owner shown at once, the others by a search; 100 newest projects looked through for the one Reel made; 100 fields of a project, 100 boards of an issue and 100 values of its card, the most GitHub gives; an id has at most 100 characters (`nodeID`), as has the title of a project |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |

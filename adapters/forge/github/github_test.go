@@ -34,6 +34,12 @@ var repo = forge.Repository{Host: "github.com", Owner: "owner", Name: "name", Ki
 // fakeGH writes down what it was told and answers as gh does.
 func fakeGH(t *testing.T) (program string, seen func() string) {
 	t.Helper()
+	return ghHolding(t, `{"state":"success","login":"second","active":false},{"state":"error","login":"first","active":true},{"state":"error","login":"-bad;rm"}`)
+}
+
+// ghHolding is a gh with these accounts.
+func ghHolding(t *testing.T, accounts string) (program string, seen func() string) {
+	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	program = filepath.Join(dir, "gh it's") // a path a shell would take apart
@@ -41,7 +47,7 @@ func fakeGH(t *testing.T) (program string, seen func() string) {
 		"{ echo \"args: $*\"; /usr/bin/env; } >> '" + log + "'\n" +
 		"case \"$2\" in\n" +
 		"token) [ \"$6\" = nobody ] && { echo 'no oauth token found' >&2; exit 1; }; echo " + token + " ;;\n" +
-		`status) echo '{"hosts":{"github.com":[{"state":"success","login":"second","active":false},{"state":"error","login":"first","active":true},{"state":"error","login":"-bad;rm"}]}}' ;;` + "\n" +
+		`status) echo '{"hosts":{"github.com":[` + accounts + `]}}' ;;` + "\n" +
 		"esac\n"
 	// No other test may fork meanwhile: its child would hold the file open for writing, and Linux
 	// refuses to run such a file.
@@ -220,6 +226,28 @@ func TestAccountsAreTheOnesGhHolds(t *testing.T) {
 	}
 	if _, err := f.Accounts(context.Background(), forge.Repository{Host: "example.com"}); err == nil {
 		t.Error("another host was asked for")
+	}
+}
+
+// AC-02: a board gets the token of the account the project works as, and none where nobody can tell which that is.
+func TestABoardGetsTheTokenOfItsOwnAccount(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ holds, account, of, says string }{
+		"the account of the project": {`{"login":"first"},{"login":"second"}`, "second", "second", ""},
+		"the only one":               {`{"login":"first"}`, "", "first", ""},
+		"one of several":             {`{"login":"first"},{"login":"second"}`, "", "", "first, second"},
+		"none":                       {``, "", "", "gh auth login"},
+		"one gh does not hold":       {`{"login":"first"}`, "nobody", "", "gh gives no token for nobody"},
+		"an option":                  {`{"login":"first"}`, "--show", "", "not a login"},
+	} {
+		program, seen := ghHolding(t, c.holds)
+		got, err := (&Forge{GH: program}).BoardToken(context.Background(), c.account)
+		if c.of != "" && (err != nil || string(got) != token || !strings.Contains(seen(), "args: auth token --hostname github.com --user "+c.of+"\n")) {
+			t.Errorf("%s: %v\n%s", name, err, seen())
+		}
+		if c.of == "" && (got != nil || err == nil || !strings.Contains(err.Error(), c.says) || name != "one gh does not hold" && strings.Contains(seen(), "args: auth token")) {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
 	}
 }
 

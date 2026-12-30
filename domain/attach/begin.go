@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
@@ -283,10 +284,10 @@ func (p Plan) Content(file string) ([]byte, bool) {
 }
 
 // AddBoard is the plan with process, the process file with a section board at its end, in place of what it
-// did with that file. Where the plan itself begins the config, pattern says that it names the issues of
-// short there too; a config of the project's is not touched. Whoever read the file for process has refused a link
+// did with that file. Where the plan itself begins the config, pattern says that it names the issues so
+// numbered there too; a config of the project's is not touched. Whoever read the file for process has refused a link
 // or a folder in its place.
-func (p Plan) AddBoard(tree Tree, process []byte, short string) (with Plan, pattern bool, err error) {
+func (p Plan) AddBoard(tree Tree, process []byte, numbers external.Numbers) (with Plan, pattern bool, err error) {
 	with = p
 	with.changes = slices.DeleteFunc(slices.Clone(p.changes), func(c Change) bool { return c.Path == processFile })
 	with.Kept = slices.DeleteFunc(slices.Clone(p.Kept), func(file string) bool { return file == processFile })
@@ -295,8 +296,8 @@ func (p Plan) AddBoard(tree Tree, process []byte, short string) (with Plan, patt
 	if at < 0 {
 		return with, false, nil
 	}
-	config := append(slices.Clone(with.changes[at].Content), "task.issue_pattern: '"+regexp.QuoteMeta(short)+"-[0-9]+'\n"...)
-	issue := short + "-1"
+	config := append(slices.Clone(with.changes[at].Content), "task.issue_pattern: '"+numbers.Pattern+"'\n"...)
+	issue := numbers.Example
 	if known, err := jigformat.IssuePatternOf(config); err != nil || known.In(issue) != issue {
 		return p, false, refuse("Reel cannot tell an issue such as %q at the start of a task's id, so no card would move: choose another project", issue)
 	}
