@@ -1,6 +1,7 @@
 #!/bin/bash
 # The PreToolUse hook of Claude Code on Bash. Exit 2 refuses the command and shows the agent why:
-# a bare `go test`, which takes no turn, and `jig task ship` of code that `make mac` did not pass on.
+# a bare `go test`, which takes no turn, and `jig task ship` of code that `make mac` did not pass on; where
+# only tests changed since a pass, until `scripts/mac-passed tests` passed on them.
 # Whatever goes wrong here lets the command through, but a ship whose code cannot be judged.
 input=$(cat) || exit 0
 

@@ -1,10 +1,12 @@
 #!/bin/bash
-# Usage: scripts/mac-passed hash | record <hash> | check
+# Usage: scripts/mac-passed hash | record <hash> | check | tests
 #
 # Keeps which code `make mac` passed on. record takes the hash read before the tests. check exits 0
 # where this code passed, or differs from origin's main in documents alone, 1 where it did not, and 2
-# where it cannot tell. The record is of this checkout. Documents are the *.md at the top and those of
-# the agents' folders: others are test data or are built into the program.
+# where it cannot tell. Where only test files changed since a pass, check says so, and tests runs those
+# alone and keeps the code they passed on; CI runs the rest. A test file is a *_test.go outside testdata/
+# or a *.test.ts of the interface; a helper of tests is code. The record is of this checkout. Documents
+# are the *.md at the top and those of the agents' folders: others are test data or are built into the program.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
 gitdir=$(git rev-parse --absolute-git-dir) || exit 2
@@ -15,42 +17,127 @@ scratch=$(mktemp -d) || exit 2
 trap 'rm -rf "$scratch"' EXIT
 export GIT_INDEX_FILE="$scratch/index"
 
-# code_of prints the hash of the files in the scratch index, documents left out.
-code_of() {
+interface=adapters/delivery/laravel
+
+# listing prints the files in the scratch index, documents left out.
+listing() {
 	files=$(git ls-files -s) || return
-	printf '%s\n' "$files" | grep -vE $'\t''"?([^/]*|\.(ai|claude|codex)/.*)\.md"?$' | git hash-object --stdin
+	printf '%s\n' "$files" | grep -vE $'\t''"?([^/]*|\.(ai|claude|codex)/.*)\.md"?$' || [ $? = 1 ]
 }
 
 # now is the code of the working tree, files in no commit included.
 now() {
 	# -p: git reads the time of the index file to see which files to look into again.
-	cp -p "$real" "$GIT_INDEX_FILE" && git add -A && code_of
+	cp -p "$real" "$GIT_INDEX_FILE" && git add -A && listing
+}
+
+# named prints the hash of a listing.
+named() {
+	printf '%s\n' "$1" | git hash-object --stdin
+}
+
+# keep records a listing as code that passed.
+keep() {
+	printf '%s\n' "$1" >"$record.$$" && mv "$record.$$" "$record"
+}
+
+# part prints, of the listing $2, the lines of the test files where $1 is 1 and all others where it is 0.
+# A path of plain characters can be split into words; a symlink is no test.
+part() {
+	printf '%s\n' "$2" | LC_ALL=C awk -F '\t' -v want="$1" '{
+		test = $1 ~ /^100(644|755) / && $2 ~ /^[A-Za-z0-9_.\/-]+$/ && $2 !~ /(^|\/)testdata\// &&
+			($2 ~ /_test\.go$/ || $2 ~ /^adapters\/delivery\/laravel\/resources\/js\/.*\.test\.ts$/)
+		if (test == want) print
+	}'
+}
+
+# tests_changed sets changed to the test files in which $code differs from the record. It fails where
+# there is no record or anything else differs.
+tests_changed() {
+	was=$(cat "$record" 2>/dev/null) || return 1
+	[ "$(part 0 "$was")" = "$(part 0 "$code")" ] || return 1
+	changed=$({ part 1 "$was" && part 1 "$code"; } | LC_ALL=C sort | LC_ALL=C uniq -u | cut -f2 | LC_ALL=C sort -u)
+	[ -n "$changed" ]
+}
+
+# unrecorded refuses tests, whose code is then not kept.
+unrecorded() {
+	echo "mac-passed: $1" >&2
+	exit 1
 }
 
 case "${1:-}" in
 hash)
-	now || exit 2
+	code=$(now) || exit 2
+	named "$code"
 	;;
 record)
-	after=$(now) || exit 2
-	if [ "$after" != "${2:-}" ]; then
+	code=$(now) || exit 2
+	if [ "$(named "$code")" != "${2:-}" ]; then
 		echo "mac-passed: the code changed while the tests ran, so nothing is recorded: run make mac again" >&2
 		exit 0
 	fi
-	echo "$after" >"$record" || exit 2
+	keep "$code" || exit 2
 	;;
 check)
 	code=$(now) || exit 2
 	[ "$(cat "$record" 2>/dev/null)" = "$code" ] && exit 0
 	if base=$(git merge-base HEAD origin/main 2>/dev/null); then
 		git read-tree "$base" || exit 2
-		[ "$(code_of)" = "$code" ] && exit 0
+		main=$(listing) || exit 2
+		[ "$main" = "$code" ] && exit 0
 	fi
-	echo "mac-passed: the heavy tests have not passed on this code: run make mac" >&2
+	if tests_changed; then
+		printf 'mac-passed: only tests changed since the heavy tests passed: run scripts/mac-passed tests\n%s\n' "$changed" >&2
+	else
+		echo "mac-passed: the heavy tests have not passed on this code: run make mac" >&2
+	fi
 	exit 1
 	;;
+tests)
+	code=$(now) || exit 2
+	if [ "$(cat "$record" 2>/dev/null)" = "$code" ]; then
+		echo "mac-passed: no test changed since the last pass"
+		exit 0
+	fi
+	tests_changed || unrecorded "more than tests changed since the heavy tests passed, or they never passed here: run make mac"
+	# A whole package, since its test files hold helpers of each other.
+	packages='' pages=''
+	for file in $changed; do
+		case $file in
+		*_test.go)
+			folder=$(dirname "$file")
+			[ "$folder" = . ] || folder=./$folder
+			if [ -f "$file" ]; then
+				# go test passes without a word of a file that it does not build.
+				built=$(env -u GIT_INDEX_FILE go list -f '{{range .TestGoFiles}}{{println .}}{{end}}{{range .XTestGoFiles}}{{println .}}{{end}}' "$folder") &&
+					printf '%s\n' "$built" | grep -qxF -- "${file##*/}" ||
+					unrecorded "go does not build $file here: run make mac"
+			elif ! ls "$folder"/*.go >/dev/null 2>&1; then
+				continue
+			fi
+			packages+=$folder$'\n'
+			;;
+		*)
+			[ ! -f "$file" ] || pages+=" ${file#"$interface"/}"
+			;;
+		esac
+	done
+	packages=$(printf '%s' "$packages" | LC_ALL=C sort -u)
+	# Without it npm would fetch a vitest of its own.
+	[ -z "$pages" ] || [ -x "$interface/node_modules/.bin/vitest" ] ||
+		unrecorded "vitest is not installed here: run npm --prefix $interface ci"
+	failed="the changed tests did not pass, so nothing is recorded: fix them and run scripts/mac-passed tests again"
+	# env -u: a test that runs git must not reach the scratch index.
+	[ -z "$packages" ] || env -u GIT_INDEX_FILE scripts/in-turn go test $packages || unrecorded "$failed"
+	[ -z "$pages" ] || env -u GIT_INDEX_FILE scripts/in-turn npm --prefix "$interface" exec -- \
+		vitest run --passWithNoTests=false --root "$interface" $pages || unrecorded "$failed"
+	after=$(now) || exit 2
+	[ "$after" = "$code" ] || unrecorded "the files changed while the tests ran, so nothing is recorded: run scripts/mac-passed tests again"
+	keep "$code" || exit 2
+	;;
 *)
-	echo "usage: scripts/mac-passed hash | record <hash> | check" >&2
+	echo "usage: scripts/mac-passed hash | record <hash> | check | tests" >&2
 	exit 2
 	;;
 esac
