@@ -141,7 +141,9 @@ new class requires.
 
 - While Reel runs this project, file, order and start tasks through Reel's tools, not `jig`.
 - A task's id starts with its card in the tracker's `REEL` project: `REEL-34-tracker-task-ids`, so its
-  branch is `task/REEL-34-tracker-task-ids`. Create the card first, then file the task. A queued task
+  branch is `task/REEL-34-tracker-task-ids`. New work is only a card until it is
+  started: file the task then, not before, and move the card whenever the task moves
+  (`.ai/knowledge/conventions/tasks-live-in-the-tracker.md`). A queued task
   filed without a number keeps its id until it is taken into work; then file it again under its card's
   number (the card's title ends with the old id) with the same description, priority, dependencies and
   `Spec:` line, abandon the old one with the new id as the reason, and for a task of a spec point its
