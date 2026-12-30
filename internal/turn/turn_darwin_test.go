@@ -231,12 +231,42 @@ func TestWithoutATurnTheCommandStillRuns(t *testing.T) {
 	}
 }
 
-// checkout is a repository with Reel's scripts, Makefile and hook, at origin's main. Its go is a fake
-// that passes, or fails where the file "broken" stands beside it in tools.
+// fakeGo stands for go. "list" names, of a folder, the test files that it would build: none that begins with _
+// or has a build constraint. Any other call is logged, runs "during" where that stands beside it, and fails
+// where "broken" does. None may see the scratch index of scripts/mac-passed.
+const fakeGo = `#!/bin/sh
+[ -z "${GIT_INDEX_FILE+set}" ] || { echo "GIT_INDEX_FILE is set" >&2; exit 1; }
+if [ "$1" = list ]; then
+	for folder; do :; done
+	found=
+	for file in "$folder"/*.go; do
+		[ -f "$file" ] || continue
+		case "${file##*/}" in _*) continue ;; esac
+		if grep -q '^//go:build' "$file"; then continue; fi
+		found=1
+		case "$file" in *_test.go) echo "${file##*/}" ;; esac
+	done
+	[ -n "$found" ] || { echo "no Go files" >&2; exit 1; }
+	exit 0
+fi
+echo "go $*" >>"TOOLS/log"
+[ ! -x "TOOLS/during" ] || "TOOLS/during"
+[ ! -e "TOOLS/broken" ]
+`
+
+// fakeNpm logs its call, and fails as fakeGo does.
+const fakeNpm = `#!/bin/sh
+[ -z "${GIT_INDEX_FILE+set}" ] || { echo "GIT_INDEX_FILE is set" >&2; exit 1; }
+echo "npm $*" >>"TOOLS/log"
+[ ! -e "TOOLS/broken" ]
+`
+
+// checkout is a repository with Reel's scripts, Makefile and hook, at origin's main. Its go and npm are fakes.
 func checkout(t *testing.T) (dir, tools string, env []string, git func(...string) string) {
 	t.Helper()
 	dir, tools = t.TempDir(), t.TempDir()
-	write(t, tools, "go", "#!/bin/sh\n[ ! -e \""+tools+"/broken\" ]\n")
+	write(t, tools, "go", strings.ReplaceAll(fakeGo, "TOOLS", tools))
+	write(t, tools, "npm", strings.ReplaceAll(fakeNpm, "TOOLS", tools))
 	env = world(t.TempDir(), "PATH="+tools+":"+os.Getenv("PATH"))
 	for _, file := range []string{"Makefile", "scripts/in-turn", "scripts/mac-passed", ".claude/hooks/before-command.sh"} {
 		content, err := os.ReadFile(filepath.Join(root(t), file))
@@ -247,7 +277,7 @@ func checkout(t *testing.T) (dir, tools string, env []string, git func(...string
 	}
 	write(t, dir, "code.go", "package p\n")
 	write(t, dir, "README.md", "read me\n")
-	write(t, dir, ".gitignore", "*.log\n")
+	write(t, dir, ".gitignore", "*.log\nnode_modules/\n")
 	git = func(args ...string) string {
 		r := do(t, command(t, dir, env, "git", args...))
 		if r.code != 0 {
@@ -350,6 +380,7 @@ func TestMakeMacRecordsOnlyAPass(t *testing.T) {
 	}
 }
 
+// It takes over 5 s for the hook's some 40 runs, and each ship among them starts git and mac-passed.
 func TestTheHook(t *testing.T) {
 	t.Parallel()
 	dir, _, env, git := checkout(t)
@@ -439,6 +470,287 @@ func TestTheHook(t *testing.T) {
 	}
 	passes(worktree, ship)
 	passes(worktree, "go test ./...")
+
+	// After a pass of make mac the refusal of a test edit is handed on as it is.
+	if r := do(t, command(t, dir, env, "make", "mac")); r.code != 0 {
+		t.Fatal(r)
+	}
+	write(t, dir, "code_test.go", "package q\n")
+	refused(ship, "scripts/mac-passed tests")
+	if r := do(t, command(t, dir, env, filepath.Join(dir, "scripts", "mac-passed"), "tests")); r.code != 0 {
+		t.Fatal(r)
+	}
+	passes(dir, ship)
+}
+
+const (
+	laravel  = "adapters/delivery/laravel"
+	pageTest = laravel + "/resources/js/x.test.ts"
+)
+
+// shipped is a checkout with tests of Go and of the interface.
+type shipped struct {
+	dir, tools string
+	env        []string
+	git        func(...string) string
+}
+
+func withTests(t *testing.T) shipped {
+	t.Helper()
+	dir, tools, env, git := checkout(t)
+	for _, file := range []string{"p/a.go", "p/a_test.go", "q/b.go", "q/b_test.go"} {
+		write(t, dir, file, "package "+file[:1]+"\n")
+	}
+	write(t, dir, pageTest, "test\n")
+	git("add", "-A")
+	git("commit", "-qm", "tests")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	return shipped{dir, tools, env, git}
+}
+
+// passedMac is withTests after make mac passed on it.
+func passedMac(t *testing.T) shipped {
+	t.Helper()
+	s := withTests(t)
+	if r := do(t, command(t, s.dir, s.env, "make", "mac")); r.code != 0 {
+		t.Fatal(r)
+	}
+	s.ran(t)
+	return s
+}
+
+func (s shipped) mac(t *testing.T, arg string) outcome {
+	t.Helper()
+	return do(t, command(t, s.dir, s.env, filepath.Join(s.dir, "scripts", "mac-passed"), arg))
+}
+
+// ran gives the calls of go and npm that ran tests since the last time it was asked.
+func (s shipped) ran(t *testing.T) []string {
+	t.Helper()
+	log := filepath.Join(s.tools, "log")
+	content, err := os.ReadFile(log)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove(t, s.tools, "log")
+	return strings.Split(strings.TrimSpace(string(content)), "\n")
+}
+
+func (s shipped) green(t *testing.T, when string) {
+	t.Helper()
+	if r := s.mac(t, "check"); r.code != 0 {
+		t.Errorf("%s: %+v", when, r)
+	}
+}
+
+// asksForTests holds the refusal to naming the command and the files, and not make mac.
+func (s shipped) asksForTests(t *testing.T, when string, files ...string) {
+	t.Helper()
+	r := s.mac(t, "check")
+	if r.code != 1 || !strings.Contains(r.err, "scripts/mac-passed tests") || strings.Contains(r.err, "make mac") {
+		t.Errorf("%s: %+v", when, r)
+	}
+	for _, file := range files {
+		if !strings.Contains(r.err, file) {
+			t.Errorf("%s: %s is not named: %q", when, file, r.err)
+		}
+	}
+}
+
+// asksForMac holds both check and tests to asking for make mac, with no test run.
+func (s shipped) asksForMac(t *testing.T, when string) {
+	t.Helper()
+	if r := s.mac(t, "check"); r.code != 1 || !strings.Contains(r.err, "make mac") || strings.Contains(r.err, "mac-passed tests") {
+		t.Errorf("%s: check: %+v", when, r)
+	}
+	if r := s.mac(t, "tests"); r.code != 1 || !strings.Contains(r.err, "make mac") {
+		t.Errorf("%s: tests: %+v", when, r)
+	}
+	if ran := s.ran(t); ran != nil {
+		t.Errorf("%s: ran %q", when, ran)
+	}
+}
+
+// pass runs the changed tests, which must be these calls, and leaves the check green.
+func (s shipped) pass(t *testing.T, when string, calls ...string) {
+	t.Helper()
+	if r := s.mac(t, "tests"); r.code != 0 {
+		t.Errorf("%s: %+v", when, r)
+	}
+	if ran := s.ran(t); !slices.Equal(ran, calls) {
+		t.Errorf("%s: ran %q, not %q", when, ran, calls)
+	}
+	s.green(t, when)
+}
+
+func remove(t *testing.T, dir, file string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(dir, file)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAfterMakeMacTheChangedTestsAreEnough(t *testing.T) {
+	t.Parallel()
+	s := passedMac(t)
+	write(t, s.dir, "p/a_test.go", "package p // edited\n")
+	s.asksForTests(t, "edited", "p/a_test.go")
+	s.pass(t, "edited", "go test ./p")
+	write(t, s.dir, "p/a_test.go", "package p // edited again\n")
+	s.asksForTests(t, "edited after its pass", "p/a_test.go")
+	s.pass(t, "edited after its pass", "go test ./p")
+	if err := os.Chmod(filepath.Join(s.dir, "p/a_test.go"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.asksForTests(t, "another mode", "p/a_test.go")
+	s.pass(t, "another mode", "go test ./p")
+
+	write(t, s.dir, "r/c_test.go", "package r\n")
+	s.asksForTests(t, "added", "r/c_test.go")
+	s.pass(t, "added", "go test ./r")
+	// The other tests of the package may have leaned on what the file held.
+	remove(t, s.dir, "q/b_test.go")
+	s.asksForTests(t, "deleted", "q/b_test.go")
+	s.pass(t, "deleted", "go test ./q")
+	// Nothing is left of the package to run.
+	remove(t, s.dir, "r/c_test.go")
+	s.asksForTests(t, "the last file of a package deleted", "r/c_test.go")
+	s.pass(t, "the last file of a package deleted")
+
+	write(t, s.dir, "p/a_test.go", "package p // with another\n")
+	write(t, s.dir, "q/d_test.go", "package q\n")
+	s.asksForTests(t, "two packages", "p/a_test.go", "q/d_test.go")
+	s.pass(t, "two packages", "go test ./p ./q")
+	// Documents beside the tests ask for nothing.
+	write(t, s.dir, "README.md", "read me again\n")
+	s.green(t, "a document")
+	s.git("add", "-A")
+	s.git("commit", "-qm", "tests again")
+	s.green(t, "committed")
+	if staged := s.git("diff", "--cached", "--name-only"); staged != "" {
+		t.Error("the index changed:", staged)
+	}
+}
+
+func TestWhatIsNotATestAsksForMakeMac(t *testing.T) {
+	t.Parallel()
+	s := passedMac(t)
+	for _, files := range [][]string{
+		{"p/a_test.go", "p/a.go"},
+		{"Makefile"},
+		{"p/helpers.go"},
+		{"p/testdata/x_test.go"},
+		{laravel + "/resources/js/testdata/y.test.ts"},
+		{"web/y.test.ts"},
+		{"p/é_test.go"},
+		{"p/a b_test.go"},
+	} {
+		for _, file := range files {
+			content := "package p // changed\n"
+			if file == "Makefile" {
+				content = "# changed\n" + s.git("show", "HEAD:Makefile")
+			}
+			write(t, s.dir, file, content)
+		}
+		s.asksForMac(t, strings.Join(files, " and "))
+		s.git("checkout", "-q", "--", ".")
+		s.git("clean", "-qfd")
+	}
+	if err := os.Symlink("a.go", filepath.Join(s.dir, "p/l_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	s.asksForMac(t, "a symlink")
+	remove(t, s.dir, "p/l_test.go")
+	s.green(t, "all taken back")
+}
+
+func TestTestsAloneDoNotStandForMakeMac(t *testing.T) {
+	t.Parallel()
+	s := withTests(t)
+	write(t, s.dir, "p/a_test.go", "package p // edited\n")
+	s.asksForMac(t, "make mac never passed here")
+	// The record of an earlier scripts/mac-passed: one hash.
+	write(t, s.dir, ".git/reel-mac-passed", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n")
+	s.asksForMac(t, "an old record")
+}
+
+func TestATestFileThatIsNotBuiltAsksForMakeMac(t *testing.T) {
+	t.Parallel()
+	s := passedMac(t)
+	for file, content := range map[string]string{
+		"p/never_test.go": "//go:build never\n\npackage p\n",
+		"p/_x_test.go":    "package p\n",
+		"p/a_test.go":     "//go:build never\n\npackage p\n",
+	} {
+		write(t, s.dir, file, content)
+		if r := s.mac(t, "tests"); r.code != 1 || !strings.Contains(r.err, "make mac") || !strings.Contains(r.err, file) {
+			t.Errorf("%s: %+v", file, r)
+		}
+		if ran := s.ran(t); ran != nil {
+			t.Errorf("%s: ran %q", file, ran)
+		}
+		if r := s.mac(t, "check"); r.code != 1 {
+			t.Errorf("%s: recorded: %+v", file, r)
+		}
+		s.git("checkout", "-q", "--", ".")
+		s.git("clean", "-qfd")
+	}
+}
+
+func TestOnlyTestsThatPassedAreRecorded(t *testing.T) {
+	t.Parallel()
+	s := passedMac(t)
+	write(t, s.dir, "p/a_test.go", "package p // edited\n")
+	write(t, s.tools, "broken", "")
+	if r := s.mac(t, "tests"); r.code == 0 {
+		t.Errorf("failed tests: %+v", r)
+	}
+	s.asksForTests(t, "failed tests", "p/a_test.go")
+	remove(t, s.tools, "broken")
+	s.ran(t)
+
+	write(t, s.tools, "during", "#!/bin/sh\necho '// more' >>p/a_test.go\n")
+	if r := s.mac(t, "tests"); r.code == 0 || !strings.Contains(r.err, "changed while") {
+		t.Errorf("changed under the tests: %+v", r)
+	}
+	s.asksForTests(t, "changed under the tests", "p/a_test.go")
+	remove(t, s.tools, "during")
+	s.ran(t)
+	s.pass(t, "at last", "go test ./p")
+}
+
+func TestTheChangedTestsOfTheInterface(t *testing.T) {
+	t.Parallel()
+	s := passedMac(t)
+	write(t, s.dir, pageTest, "test more\n")
+	s.asksForTests(t, "edited", pageTest)
+	// npm would fetch vitest where it is not installed.
+	if r := s.mac(t, "tests"); r.code != 1 || !strings.Contains(r.err, "npm --prefix "+laravel+" ci") {
+		t.Errorf("without node_modules: %+v", r)
+	}
+	if ran := s.ran(t); ran != nil {
+		t.Errorf("without node_modules: ran %q", ran)
+	}
+	write(t, s.dir, laravel+"/node_modules/.bin/vitest", "")
+	vitest := "npm --prefix " + laravel + " exec -- vitest run --passWithNoTests=false --root " + laravel + " "
+	write(t, s.tools, "broken", "")
+	if r := s.mac(t, "tests"); r.code == 0 {
+		t.Errorf("failed tests: %+v", r)
+	}
+	s.asksForTests(t, "failed tests", pageTest)
+	remove(t, s.tools, "broken")
+	s.ran(t)
+	s.pass(t, "edited", vitest+"resources/js/x.test.ts")
+
+	write(t, s.dir, "p/a_test.go", "package p // edited\n")
+	write(t, s.dir, laravel+"/resources/js/sub/z.test.ts", "test\n")
+	s.pass(t, "both", "go test ./p", vitest+"resources/js/sub/z.test.ts")
+	remove(t, s.dir, pageTest)
+	s.asksForTests(t, "deleted", pageTest)
+	s.pass(t, "deleted")
 }
 
 // The hook holds nobody unless Claude Code is told of it, and the shared cache needs GOFLAGS there.

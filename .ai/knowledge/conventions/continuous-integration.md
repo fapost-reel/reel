@@ -15,7 +15,7 @@ paths:
   - "internal/verifymap/**"
   - ".ai/profiles/interface/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # Continuous integration
 
@@ -28,7 +28,8 @@ reviewed_at: 2026-12-29
   the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
-- **A change is shipped only after `make mac` passed on it, on a Mac.** CI does not check this: a green Linux run says
+- **A change is shipped only after `make mac` passed on it, on a Mac**, or passed before an edit of test files alone
+  that `scripts/mac-passed tests` then passed on (convention-checks-on-this-mac). CI does not check this: a green Linux run says
   nothing about the sandbox. The pull request says so and names the macOS version. Claude Code has a hook that
   refuses `jig task ship` without it; Codex, a terminal and Reel do not.
 - **In a run of Reel these tests do not run:** a sandbox does not start in another. Where the change is inside one of

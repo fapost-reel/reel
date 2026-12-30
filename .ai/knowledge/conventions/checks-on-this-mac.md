@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
@@ -23,6 +23,10 @@ reviewed_at: 2026-12-29
 - The heavy tests are `MAC` in the `Makefile`. Do not run them while working, but for the package you edit.
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
+- Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
+  in place of it: it runs the changed tests, the whole package of each Go file, and records the code they passed on.
+  Code, scripts, the `Makefile`, the settings of the checks, test data and helpers of tests (`internal/prepared`,
+  `nodestest`) still ask for `make mac`. The refusal names which of the two to run.
 - A new package with tests that Linux skips, or with slow ones (about 20 s on a free Mac), goes into `MAC`.
 - A test that starts processes stays cheap. Take a repository from `internal/prepared` (`builtWorld`, `builtRepository`,
   `noted`): built once per package run, copied per test, shared by none. One built to be copied calls `prepared.Quiet`
@@ -51,3 +55,8 @@ time, and `cmd/reel` alone started it 14,000 times. A session that waits for the
 file; only Claude Code has the hook that holds to this rule. Rejected: `go env -w` (a person's own setting), a profile for
 the heavy tests (every plain `jig verify` would run them), `hooks.ready` and `hooks.ship` (Reel would open no pull request
 for a team's file), and a lock inside the tests (their time limit would run while they wait).
+
+One line fixed in one test ran all of `make mac` again, and waited for the turn each time: more than 20 minutes for an
+edit of a couple (2026-12-30), so the changed tests are enough after a pass. The price, accepted by the owner,
+2026-12-30: a break in tests that Linux skips, and that were not among the changed ones, is found only by the next
+`make mac`.
