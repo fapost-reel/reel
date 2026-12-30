@@ -34,7 +34,7 @@ if [ -n "$cwd" ] && there=$(common "$cwd"); then
 fi
 
 if [ "$go_test" = 1 ] && [ -x "$tree/scripts/in-turn" ]; then
-	echo "Run tests through scripts/in-turn: scripts/in-turn go test ... (or jig verify --files). It takes the Mac's turn." >&2
+	echo "Run tests through scripts/in-turn: scripts/in-turn go test ... (or jig verify --files). It leaves room for the person at this Mac." >&2
 	exit 2
 fi
 if [ "$ship" = 1 ] && [ -x "$tree/scripts/mac-passed" ]; then

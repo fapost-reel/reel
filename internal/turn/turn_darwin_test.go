@@ -1,5 +1,5 @@
 // Package turn holds scripts/in-turn, scripts/mac-passed and the hook of Claude Code to what they
-// promise: one check of this project at a time on a Mac, and nothing shipped that its tests did not pass on.
+// promise: a check of this project leaves room on the Mac, and nothing shipped that its tests did not pass on.
 // It holds scripts/build-tools too: a build that lacks a tool says so before it begins.
 package turn
 
@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +30,7 @@ func root(t *testing.T) string {
 	return dir
 }
 
-// world is an environment with a home, and so a turn, of its own.
+// world is an environment with a home of its own.
 func world(home string, more ...string) []string {
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
@@ -70,103 +69,32 @@ func do(t *testing.T, c *exec.Cmd) outcome {
 	return outcome{out: out.String(), err: errs.String(), code: c.ProcessState.ExitCode()}
 }
 
-// running is a command that has the turn until it is released.
-type running struct {
-	cmd *exec.Cmd
-	in  io.WriteCloser
-}
-
-func hold(t *testing.T, dir string, env []string) running {
-	t.Helper()
-	c := command(t, dir, env, filepath.Join(root(t), "scripts", "in-turn"), "sh", "-c", "echo held; read x || true")
-	in, err := c.StdinPipe()
+// Two checks run at once: the second ends while the first still runs, and says nothing of a wait.
+func TestChecksRunSideBySide(t *testing.T) {
+	t.Parallel()
+	env := world(t.TempDir())
+	script := filepath.Join(root(t), "scripts", "in-turn")
+	first := command(t, t.TempDir(), env, script, "sh", "-c", "echo began; read x || true")
+	in, err := first.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := c.StdoutPipe()
+	out, err := first.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Start(); err != nil {
+	if err := first.Start(); err != nil {
 		t.Fatal(err)
 	}
-	if line, err := bufio.NewReader(out).ReadString('\n'); line != "held\n" {
+	if line, err := bufio.NewReader(out).ReadString('\n'); line != "began\n" {
 		t.Fatal(line, err)
 	}
-	return running{c, in}
-}
-
-func (r running) release(t *testing.T) {
-	t.Helper()
-	r.in.Close()
-	if err := r.cmd.Wait(); err != nil {
+	if r := do(t, command(t, t.TempDir(), env, script, "echo", "ran")); r.code != 0 || r.out != "ran\n" || r.err != "" {
+		t.Errorf("the second, beside the first: %+v", r)
+	}
+	in.Close()
+	if err := first.Wait(); err != nil {
 		t.Error(err)
-	}
-}
-
-// follower starts a second run and gives the first line it says before the command ran.
-func follower(t *testing.T, dir string, env []string) (*exec.Cmd, string, *bufio.Reader, *bytes.Buffer) {
-	t.Helper()
-	c := command(t, dir, env, filepath.Join(root(t), "scripts", "in-turn"), "echo", "ran")
-	out := &bytes.Buffer{}
-	c.Stdout = out
-	pipe, err := c.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Start(); err != nil {
-		t.Fatal(err)
-	}
-	said := bufio.NewReader(pipe)
-	line, _ := said.ReadString('\n')
-	return c, line, said, out
-}
-
-func TestOneRunAtATime(t *testing.T) {
-	t.Parallel()
-	home, first, second := t.TempDir(), t.TempDir(), t.TempDir()
-	env := world(home)
-	holder := hold(t, first, env)
-	// A TERM to the script does not give the turn away while the command lives.
-	if err := holder.cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(100 * time.Millisecond)
-
-	c, line, said, out := follower(t, second, env)
-	if !strings.Contains(line, "waiting") || !strings.Contains(line, filepath.Base(filepath.Dir(first))+"/"+filepath.Base(first)) || !strings.Contains(line, "since") {
-		t.Errorf("the second says %q", line)
-	}
-	time.Sleep(200 * time.Millisecond)
-	if out.Len() != 0 {
-		t.Error("the second ran beside the first")
-	}
-	holder.release(t)
-	rest, _ := io.ReadAll(said)
-	if err := c.Wait(); err != nil {
-		t.Fatal(err)
-	}
-	if out.String() != "ran\n" || !strings.Contains(string(rest), "waited") {
-		t.Errorf("%q %q", out, rest)
-	}
-}
-
-// Several sessions wait at once, for minutes: a wait that asks for the turn without a pause takes a
-// whole core each. The test takes the 2 seconds it measures.
-func TestAWaitForTheTurnTakesNoCPU(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	env := world(home)
-	holder := hold(t, t.TempDir(), env)
-	c, _, said, _ := follower(t, t.TempDir(), env)
-	time.Sleep(2 * time.Second)
-	holder.release(t)
-	_, _ = io.Copy(io.Discard, said)
-	if err := c.Wait(); err != nil {
-		t.Fatal(err)
-	}
-	if took := c.ProcessState.UserTime() + c.ProcessState.SystemTime(); took > 700*time.Millisecond {
-		t.Errorf("a wait of 2 s took %s of CPU", took)
 	}
 }
 
@@ -183,32 +111,14 @@ func TestWhatARunIsGiven(t *testing.T) {
 	if r.code != 7 || len(lines) != 2 || lines[0] != "-count=1 -trimpath -p=4" || strings.TrimSpace(lines[1]) != strconv.Itoa(min(mine+10, 20)) {
 		t.Errorf("%+v, own priority %d", r, mine)
 	}
-	// A run inside a run does not wait for its own parent.
-	r = do(t, command(t, dir, world(home), script, script, "sh", "-c", `echo "$GOFLAGS"`))
-	if r.code != 0 || r.out != "-trimpath -p=4\n" || r.err != "" {
+	// A run inside a run is given it once.
+	r = do(t, command(t, dir, world(home), script, script, "sh", "-c", `echo "$GOFLAGS"; ps -o nice= -p $$`))
+	if want := "-trimpath -p=4\n" + strconv.Itoa(min(mine+10, 20)); r.code != 0 || strings.Join(strings.Fields(r.out), " ") != strings.Join(strings.Fields(want), " ") || r.err != "" {
 		t.Errorf("nested: %+v", r)
 	}
 }
 
-func TestAChildLeftBehindDoesNotHoldTheTurn(t *testing.T) {
-	t.Parallel()
-	home, dir := t.TempDir(), t.TempDir()
-	script := filepath.Join(root(t), "scripts", "in-turn")
-	r := do(t, command(t, dir, world(home), script, "sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"))
-	child, err := strconv.Atoi(strings.TrimSpace(r.out))
-	if err != nil {
-		t.Fatal(r)
-	}
-	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
-	if err := syscall.Kill(child, 0); err != nil {
-		t.Fatal("the child is gone:", err)
-	}
-	if r = do(t, command(t, dir, world(home), script, "true")); r.code != 0 || r.err != "" {
-		t.Errorf("%+v", r)
-	}
-}
-
-func TestWithoutATurnTheCommandStillRuns(t *testing.T) {
+func TestTheCommandRunsInCIAndInASandbox(t *testing.T) {
 	t.Parallel()
 	home, dir := t.TempDir(), t.TempDir()
 	script := filepath.Join(root(t), "scripts", "in-turn")
@@ -226,7 +136,7 @@ func TestWithoutATurnTheCommandStillRuns(t *testing.T) {
 	r = do(t, command(t, dir, world(home), "sandbox-exec", "-p",
 		`(version 1)(allow default)(deny file-write*)(allow file-write* (literal "/dev/null"))`, script, "echo", "ran"))
 	// Reel reads "Operation not permitted" in a check's output as a refusal of its sandbox.
-	if r.code != 0 || r.out != "ran\n" || !strings.Contains(r.err, "no turn") || strings.Contains(r.err, "not permitted") || strings.Count(r.err, "\n") != 1 {
+	if r.code != 0 || r.out != "ran\n" || r.err != "" {
 		t.Errorf("in a sandbox: %+v", r)
 	}
 }
