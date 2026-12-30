@@ -53,9 +53,11 @@ func follow(mode string) int {
 		time.Sleep(time.Minute)
 		return 0
 	}
-	// A shell, since a Go program may open a descriptor 3 of its own.
-	child, err := exec.Command("/bin/sh", "-c", `env; if { : <&3; } 2>/dev/null; then echo "descriptor 3 is open"; fi`).CombinedOutput()
+	// A shell, since a Go program may open a descriptor 3 of its own. The look is in a shell inside, since
+	// that of Linux ends where the descriptor is closed.
+	child, err := exec.Command("/bin/sh", "-c", `env; if ( : <&3 ) 2>/dev/null; then echo "descriptor 3 is open"; fi`).CombinedOutput()
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "the shell:", err)
 		return 4
 	}
 	fmt.Printf("token=%s args=%q env=%q\nchild: %s\ngiven\n", f.Token, os.Args[1:], os.Environ(), child)
