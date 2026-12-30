@@ -79,7 +79,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
 - A yes given by Reel to a design, a design nobody else read, and what the run's tree was not given are told under **Route** too.
 - The title and text of a pull request say what changed and why, what was checked and what was not, and what a person
-  has to see before the merge; no report of a stage is put into them. They are made of the knowledge report's front
+  has to see before the merge; no report of a stage is put into them, and the proof of a criterion
+  stays in Reel (adr-20261230-a-pull-request-carries-a-short-summary-and-the-proof-stays-in-reel). They are made of the knowledge report's front
   matter and lists, the verification's criteria and Reel's own records (`adapters/runtime/ship/body.go`), so what a
   person has to see is not left to the report.
 - At the stop before ship a person may write both. Their words are a decision `wording` of the run, no yes, and stand
