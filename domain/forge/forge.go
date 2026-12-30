@@ -149,8 +149,18 @@ type Preview struct {
 	Repository, Account string
 	// Files are the paths the commit changes, LeftOut the new ones it does not hold.
 	Files, LeftOut []string
-	// Digest names all of this: what is sent after a yes has the same.
+	// Digest names all of the above: what is sent after a yes has the same.
 	Digest string
+	// Words are the title, before the tracker's number, and the text, without Reel's last lines, as a
+	// person edits them; Own names Reel's own text, and Reworded says that the words are a person's.
+	Words    PullText
+	Own      string
+	Reworded bool
+}
+
+// PullText is what a person may write of a pull request.
+type PullText struct {
+	Title, Text string
 }
 
 // Ending is how a pull request ended, if it has.

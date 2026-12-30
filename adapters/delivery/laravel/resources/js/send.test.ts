@@ -16,7 +16,7 @@ const waiting: Waiting = {
     need: 'send', reason: 'send', stage: 'ship', node: 'n5', stop: 40, raised: '', higher: false, questions: [], error: '',
 }
 let answers: Preview[]
-const fetched = vi.fn(async (_path: string) => ({ ok: true, json: async () => answers.shift() }))
+const fetched = vi.fn(async (_path: string, _init?: RequestInit) => ({ ok: true, json: async () => answers.shift() }))
 
 async function dock(...got: Preview[]) {
     answers = got
@@ -80,6 +80,75 @@ describe('the stop before ship', () => {
         await page.setProps({ waiting: { ...waiting, stop: 41 } })
         await flushPromises()
         expect(fetched).toHaveBeenCalledTimes(2)
+    })
+})
+
+describe('a person writes the text of a pull request', () => {
+    const own = 'b'.repeat(64)
+    const reels: Preview = { ...preview, title: 'Add the thing', body: 'Reel says.', words: { title: 'Add the thing', text: 'Reel says.' }, own, reworded: false }
+    const mine: Preview = { ...reels, title: '<b>Mine</b>', body: 'My text.', words: { title: '<b>Mine</b>', text: 'My text.' }, reworded: true, digest: 'c'.repeat(64) }
+    const sent = () => fetched.mock.calls.slice(1).map((call) => [call[0], JSON.parse(call[1]!.body as string)])
+
+    it('edits, saves and shows, and only the yes after sends', async () => {
+        const page = await dock(reels, mine)
+        await flushPromises()
+        await button(page, 'Edit the text').trigger('click')
+        expect(page.find('input').element.value).toBe('Add the thing')
+        expect(page.find('textarea').element.value).toBe('Reel says.')
+        // What is being written is not what a yes would send.
+        expect(button(page, 'Send').attributes('disabled')).toBeDefined()
+        await page.find('input').setValue('<b>Mine</b>')
+        await page.find('textarea').setValue('My text.')
+        await button(page, 'Save and show').trigger('click')
+        await flushPromises()
+        expect(sent()).toEqual([['/projects/p/runs/r/wording', { node: 'n5', stop: 40, title: '<b>Mine</b>', text: 'My text.', over: own }]])
+        expect(page.find('textarea').exists()).toBe(false)
+        expect(page.text()).toContain('<b>Mine</b>')
+        expect(page.find('.send-preview b').exists()).toBe(false)
+        expect(page.emitted('act')).toBeUndefined()
+        await button(page, 'Send').trigger('click')
+        expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: mine.digest, merge: false }]])
+    })
+
+    it('keeps what was typed when it is not saved, and can drop it', async () => {
+        const page = await dock(reels, { ...reels, error: 'Nothing was saved. A key is in it.', digest: '' })
+        await flushPromises()
+        await button(page, 'Edit the text').trigger('click')
+        await page.find('textarea').setValue('A secret.')
+        await button(page, 'Save and show').trigger('click')
+        await flushPromises()
+        expect(page.text()).toContain('A key is in it.')
+        expect(page.find('textarea').element.value).toBe('A secret.')
+        await button(page, 'Discard the edit').trigger('click')
+        expect(page.find('textarea').exists()).toBe(false)
+        expect(page.text()).toContain('Reel says.')
+        expect(button(page, 'Send').attributes('disabled')).toBeUndefined()
+    })
+
+    it('goes back to the text of Reel', async () => {
+        const page = await dock(mine, reels)
+        await flushPromises()
+        await button(page, "Use Reel's text").trigger('click')
+        await flushPromises()
+        expect(sent()).toEqual([['/projects/p/runs/r/wording', { node: 'n5', stop: 40, own: true }]])
+        expect(page.text()).toContain('Reel says.')
+        expect(button(page, "Use Reel's text")).toBeUndefined()
+    })
+
+    it('says when what was written did not fit what Reel says now', async () => {
+        const page = await dock(reels, { ...reels, body: 'Reel says more.' })
+        await flushPromises()
+        await button(page, 'Edit the text').trigger('click')
+        await button(page, 'Save and show').trigger('click')
+        await flushPromises()
+        expect(page.text()).toContain('Reel says more.')
+        expect(page.text()).toContain('Reel shows its own text')
+    })
+
+    it('offers no edit where no pull request is opened', async () => {
+        const page = await dock({ ...reels, title: '', body: '' })
+        await flushPromises()
+        expect(button(page, 'Edit the text')).toBeUndefined()
     })
 })
 

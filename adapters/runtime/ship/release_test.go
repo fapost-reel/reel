@@ -177,3 +177,23 @@ func TestNotesWrittenAgainSendTheRulesDocument(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 }
+
+// The text of a release's notes is in the request, with what they leave out: the rules of a release
+// promise it as the text for the tag and the request.
+func TestAReleasesTextHoldsItsNotes(t *testing.T) {
+	t.Parallel()
+	w, _ := copying(t)
+	write(t, w.node, "code.go", "package a\n\n// done\n")
+	change := w.snapshot("## What changed\n\nThe notes.\n\n## Release\n\n```json\n{\"number\": \"1.2.0\", \"section\": \"## 1.2.0\\n\\n- Runs are counted once.\", " +
+		"\"changes\": [{\"change\": \"" + strings.Repeat("b", 40) + "\", \"left_out\": \"a test alone\"}]}\n```\n")
+	req := w.request(change, change)
+	req.Run.Release, req.Run.Reach = true, reach.PullRequest
+	result, _ := run(t, w.ship, req)
+	completed(t, result)
+	body := w.forge.opened[0].Body
+	for _, want := range []string{"**Release notes**\n\n## 1.2.0\n\n- Runs are counted once.", "**Not in the notes**\n- bbbbbbbbbbbb: a test alone"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in\n%s", want, body)
+		}
+	}
+}

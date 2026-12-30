@@ -304,8 +304,9 @@ var reportSections = map[string]bool{
 // nothingSection is where an author says why no change of the tree mends what they were sent back for.
 const nothingSection = "nothing to repair"
 
-// noReason is a section that says there is none, as the other sections of a report may.
-var noReason = regexp.MustCompile(`(?i)^[\W_]*(none|nothing|n/a)[\W_]*$`)
+// noItem is a line or a section that says there is nothing. \W of Go is of ASCII alone, and would take
+// a word of another language for punctuation.
+var noItem = regexp.MustCompile(`(?i)^[\s\p{P}\p{S}]*(none|nothing|n/a)[\s\p{P}\p{S}]*$`)
 
 // NothingToRepair is the reason a change report gives for having nothing to repair, "" for none. A
 // section that only says None gives none.
@@ -320,7 +321,7 @@ func NothingToRepair(summary string) string {
 		}
 	}
 	reason := oneLine(strings.Join(said, " "))
-	if noReason.MatchString(reason) {
+	if noItem.MatchString(reason) {
 		return ""
 	}
 	return reason

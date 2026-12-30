@@ -60,8 +60,9 @@ type Request struct {
 	// Instruction is the text the agent is told, InstructionVersion its digest.
 	InstructionVersion string
 	Instruction        []byte
-	// Language is what the agent is told after the instruction of the languages the person chose, nil
-	// for nothing. It is of the moment, so it is no part of the pinned instruction.
+	// Language is what the agent is told of languages after the instruction: those the person chose and
+	// how the repository names its work, nil for nothing. It is of the moment, so it is no part of the
+	// pinned instruction.
 	Language []byte
 	// Knowledge is what the stage is told about the project.
 	Knowledge []byte
@@ -162,9 +163,25 @@ type RunInfo struct {
 	Deferred, Dismissed []string
 	// Waived are the refusals of the project's scripts a person set aside, one line each.
 	Waived []string
+	// Wording is the title and text a person wrote for the pull request, nil for Reel's own.
+	Wording *Wording
 	// Release says that the work is a release's notes: it is sent only while the default branch holds
 	// nothing after the base commit, and it says that they go that far.
 	Release bool
+}
+
+// How long the title and the text of a pull request may be, in characters.
+const (
+	TitleLimit = 200
+	TextLimit  = 60_000
+)
+
+// Wording is a person's title and text of a pull request. Over is the digest of Reel's own text they
+// were written over: they stand for no other.
+type Wording struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Over  string `json:"over"`
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.

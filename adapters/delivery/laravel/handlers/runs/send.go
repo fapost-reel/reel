@@ -2,10 +2,13 @@ package runs
 
 import (
 	"context"
+	"errors"
 
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -27,6 +30,16 @@ type preview struct {
 	To string `json:"to"`
 	// Merges says that a yes is to the merge too, once the checks pass (nodes.Engine.MergesOnYes).
 	Merges bool `json:"merges"`
+	// Words are what a person edits of the title and the body, Own names Reel's own text, which the
+	// edit is written over, and Reworded says that what is shown is a person's (forge.Preview).
+	Words    words  `json:"words"`
+	Own      string `json:"own"`
+	Reworded bool   `json:"reworded"`
+}
+
+type words struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }
 
 // Preview answers with what a run that waits to be seen would send. It is a request of its own: git
@@ -42,6 +55,11 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 	}); err != nil {
 		return frame.Fail(err)
 	}
+	return h.preview(r, id)
+}
+
+// preview answers with what the run would send now.
+func (h *Handler) preview(r *web.Request, id string) *web.Response {
 	out := preview{Files: []string{}, LeftOut: []string{}}
 	if h.Machine == nil {
 		out.Error = h.noMachine()
@@ -63,7 +81,52 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 	}
 	out.Repository, out.Account, out.Branch, out.Base, out.Title, out.Body, out.Digest = p.Repository, p.Account, p.Branch, p.Base, p.Title, p.Body, p.Digest
 	out.Files, out.LeftOut = append(out.Files, p.Files...), append(out.LeftOut, p.LeftOut...)
+	out.Words, out.Own, out.Reworded = words(p.Words), p.Own, p.Reworded
 	return web.JSON(out)
+}
+
+type wordingForm struct {
+	Named
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	// Over is the Own of the preview the words were written over.
+	Over string `json:"over"`
+	// Drop goes back to Reel's own text.
+	Drop bool `json:"own"`
+}
+
+// Wording keeps a person's title and text for the stop the page showed, and answers with what would
+// be sent now. It is no yes: that is given to the digest of that answer. It answers in JSON, as
+// Preview does, and says there why nothing was kept.
+func (h *Handler) Wording(r *web.Request) *web.Response {
+	form, err := r.Bind[wordingForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	refused := func(why string) *web.Response {
+		return web.JSON(preview{Error: why, Files: []string{}, LeftOut: []string{}})
+	}
+	// Words name their stop: without one they would fit whatever the run does by now.
+	if form.Named == (Named{}) {
+		return refused(movedOn)
+	}
+	id := r.PathValue("run")
+	// The words alone are kept under the lock of the actions: making the preview takes seconds.
+	err = h.Acts.Act(r, r.PathValue("project"), id, &form.Named, func(ctx context.Context, run string) error {
+		if form.Drop {
+			return h.Engine.Reword(ctx, run, nil)
+		}
+		return h.Engine.Reword(ctx, run, &executors.Wording{Title: form.Title, Text: form.Text, Over: form.Over})
+	})
+	switch {
+	case errors.Is(err, acts.ErrMoved):
+		return refused(movedOn)
+	case errors.Is(err, nodes.ErrRefused):
+		return refused("Nothing was saved. " + frame.Said(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return h.preview(r, id)
 }
 
 type sendForm struct {

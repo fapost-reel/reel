@@ -467,6 +467,9 @@ type bases struct {
 	slow string
 	// during is what happens while the forge is asked.
 	during func()
+	// titles are those of what was merged last.
+	titles    []string
+	titlesErr error
 	// fail is what a fetch of the project at a root fails with.
 	fail map[string]error
 	// lost are commits neither repository has; back says that a fetch brings them again, holdErr
@@ -513,6 +516,10 @@ func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {
 		return "", err
 	}
 	return commit, nil
+}
+
+func (b *bases) Titles(context.Context, string, string) ([]string, error) {
+	return b.titles, b.titlesErr
 }
 
 func (b *bases) Fetched(context.Context, string) (string, error) {

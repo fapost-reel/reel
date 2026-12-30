@@ -30,8 +30,9 @@ The next stage sees that file and the tree, and nothing of your reasoning. State
 Write everything that leads to the change (a discovery, a specification, alternatives, a design, a plan, the
 check of a plan and the questions) in the language of the brief: the person reads them. The reports of a change,
 of a review, of a verification and of the knowledge are sent out. Write them, like code, comments and knowledge
-documents, in the project's language, the one the project's knowledge names. If it names none, write those
-reports in the language of the brief. Keep the headings and keys that Reel names as they are given.
+documents, in the project's language, the one the project's knowledge names. If it names none, what is said
+under `Languages` of the request holds, and without that the language of the brief. Keep the headings and keys
+that Reel names as they are given.
 Put no secret, no personal data and no path outside the project into the file.
 
 ## Questions

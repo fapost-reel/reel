@@ -289,7 +289,9 @@ func (l *Leader) lookSent(ctx context.Context, at standing) forge.Sent {
 	// With no record of one, the same inputs make the same commit. One that cannot be made leaves
 	// whose a branch is unknown, and so does a level that came to the machine or left it meanwhile:
 	// nobody recorded at which of the two the text was made.
-	if commit == "" && (now == reach.Commit) == (req.Run.Reach == reach.Commit) {
+	// A person's words are in the commit only where a pull request was opened then and would be now.
+	worded := req.Run.Wording != nil && !(opensPull(now) && opensPull(req.Run.Reach))
+	if commit == "" && (now == reach.Commit) == (req.Run.Reach == reach.Commit) && !worded {
 		if preview, err := l.Outbox.Preview(ctx, req); err == nil {
 			commit = preview.Commit
 		}

@@ -249,6 +249,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             v-else-if="waiting.need === 'send'"
             :key="standing"
             :address="address ?? ''"
+            :node="waiting.node"
+            :stop="waiting.stop"
             :busy="busy"
             @send="(digest, merge) => send('send', { digest, merge })"
             @cancel="send('cancel', $event)"

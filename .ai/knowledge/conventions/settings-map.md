@@ -116,7 +116,7 @@ A decision is one of:
 |---|---|---|
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
 | `spoken_language` | machine | The language agents speak to the person in: conversations from their first message, questions, and what leads to a change. Nothing by default: the language the person writes in. Chosen on "This Mac", by a person alone |
-| `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
+| `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: then the titles of what was merged into the repository lately name it, and without them the brief's does. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `slack_token` | machine | The person's own token of Slack for the messages to the team and the look for messages that name them, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
 | `tracker_tokens` | machine | The person's own tokens of the trackers whose boards are asked over HTTP, one for an address, typed in the settings of a project once its board is allowed, or for the address the person typed in a setup, and kept in the Keychain. The database has the addresses and whose each token was when it was saved. "This Mac" lists them and takes one out; none is shown. Next keeps none |
@@ -256,7 +256,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
 | `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
 | `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
-| `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
+| `adapters/runtime/ship/body.go`, `domain/executors/executors.go` | `TextLimit` 60,000 characters of a pull request's text and `TitleLimit` 200 of its title; of an agent's words `sentenceLimit` 1000 for the goal and the why, `itemLimit` 500 for one line, `itemsShown` 12 lines of a list |
+| `adapters/runtime/ship/titles.go` | `titlesShown` 10 titles of what was merged are told to a stage that writes, out of the last `titlesRead` 50 commits |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10; `shownCommits` 250, all that GitHub lists of a pull request |
 | `adapters/forge/github/asked.go` | `searchLimit` 1000 results that GitHub gives of one search: more pull requests that wait for the person is a failure |

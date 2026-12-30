@@ -94,6 +94,9 @@ type Bases interface {
 	// Mend is asked when the copy did not give what stands on the commit. A copy that cannot give it
 	// whole is given up, so that the next Fresh makes it anew, and mended says so.
 	Mend(ctx context.Context, root, commit string) (mended bool, err error)
+	// Titles are those of what was merged last into the branch up to the commit, newest first, read
+	// from the checkout and the copy as they are.
+	Titles(ctx context.Context, root, commit string) ([]string, error)
 	// Since compares a commit of the checkout with the copy as it is: nothing is fetched. documents
 	// are the hashes, by path, of those to look up on the default branch.
 	Since(ctx context.Context, root, commit string, documents map[string]string) (forge.Since, error)
@@ -1006,6 +1009,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		if req.Run.Notes, err = l.Engine.Notes(ctx, run.ID); err == nil {
 			req.Run.Deferred, req.Run.Dismissed, err = l.Engine.ReviewNotes(ctx, run.ID)
 		}
+		if err == nil {
+			req.Run.Wording, err = l.Engine.WordingOf(ctx, run.ID)
+		}
 		return req, told, err
 	}
 	if stage.Checks {
@@ -1058,7 +1064,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
 		return req, told, err
 	}
-	if req.Language, err = l.stageLanguage(ctx); err != nil {
+	if req.Language, err = l.stageLanguage(ctx, run, project.Path, stage); err != nil {
 		return req, told, err
 	}
 	if told, err = l.Engine.Knowledge(ctx, run.ID, node.Stage, req.Inputs); err != nil {

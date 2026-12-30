@@ -17,7 +17,7 @@ paths:
   - domain/nodes/incoming.go
   - domain/nodes/trackers.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # How the daemon carries a run
 
@@ -72,12 +72,21 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   its own search path before them again; without it an old Go in `/usr/local/go` won over the one in Homebrew.
 - A P0 or a P1 is repaired twice by Reel in every mode; then the run waits, holds no slot and counts as no failure
   (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). The deferred and dismissed findings are told in the
-  `Review` section of the pull request, and the deferred ones in the commit too. They come from the ledger, which does not move once ship
+  pull request's text under **Deferred findings** and **Dismissed findings**, and the deferred ones in the commit too. They come from the ledger, which does not move once ship
   has begun. What the route left out, a hotfix, a lowered class or a plan
-  nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
+  nobody checked, is told under **Route** in the pull request's text, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
 - A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
-- A yes given by Reel to a design, a design nobody else read, and what the run's tree was not given are told in the `Route` section too.
+- A yes given by Reel to a design, a design nobody else read, and what the run's tree was not given are told under **Route** too.
+- The title and text of a pull request say what changed and why, what was checked and what was not, and what a person
+  has to see before the merge; no report of a stage is put into them. They are made of the knowledge report's front
+  matter and lists, the verification's criteria and Reel's own records (`adapters/runtime/ship/body.go`), so what a
+  person has to see is not left to the report.
+- At the stop before ship a person may write both. Their words are a decision `wording` of the run, no yes, and stand
+  for the one text they were written over, named by its digest: a finding or a waiver that came since shows Reel's own
+  again. A person may take out of their text what Reel names there, a finding or a criterion nobody checked among it: the
+  edit is theirs, and the text is sent as they leave it. An older build would send Reel's own over a sending that was
+  begun with a person's and could not finish it, so migration `0035_wording` has it refuse the records.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.
@@ -124,7 +133,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Of a lost sending both the person's repository and the forge are asked, whatever the level is now. A branch or a pull
   request is the run's only by its commit: the one its `ship` recorded as pushed or branched, else the one that a
   preview makes. None is made when the level has crossed between staying on the machine and going to the forge since the run began: the text
-  of the commit may be another one, so whose the branch is stays unknown.
+  of the commit may be another one, so whose the branch is stays unknown. So it is with a person's words for the pull
+  request where no pull request is opened now or was then.
 - A paused run is told what changed around it (`domain/lead/changes.go`), by a request of its own that shares the one look
   in a tree with the above: `Resume`, a cancel, the end of the run and the daemon's stop cut it off and wait for it before
   anything begins there, and a press waits for nothing. As a pause begins, Reel writes the files that differ from the run's

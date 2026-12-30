@@ -483,27 +483,48 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if len(private) > 0 {
 		return none, refuse(executors.Validation, "these files are the person's own and are never sent: %s: take them out of the change, or commit their removal by hand, then run again", strings.Join(private, ", "))
 	}
-	// At the level commit no repository is asked for, and the texts stay as they are written.
-	defuse := func(text string) string { return s.runtime.defused(out.repository, text) }
-	title := cut(defuse(pullTitle(in.brief, in.knowledge.Summary, run.Task)), titleLimit)
-	title = withIssue(title, run.Issue)
-	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title, defuse); err != nil {
-		return none, err
-	}
-	// A name of a file may hold a key too, and these names are shown and go into the artifact and
-	// the events.
+	// A name of a file may hold a key too, and these names are shown and go into the texts, the
+	// artifact and the events.
 	for _, paths := range [][]string{files, left} {
 		for i, path := range paths {
 			paths[i] = string(artifacts.Redact([]byte(path)))
 		}
 	}
+	// At the level commit no repository is asked for, and the texts stay as they are written.
+	defuse := func(text string) string { return s.runtime.defused(out.repository, text) }
+	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
+	var text string
+	var parts bodyParts
+	if opensPull(level) {
+		var documents []string
+		for _, path := range files {
+			if strings.HasPrefix(path, knowledge) {
+				documents = append(documents, path)
+			}
+		}
+		parts = bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
+			knowledge: in.knowledge.Summary, leftOut: left, documents: documents, notes: run.Notes,
+			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived, through: s.through(),
+			run: run.ID, defuse: defuse}
+		text = pullText(parts)
+		out.shown.Own = ownText(title, text)
+		// A person's words stand for the text they were written over and no other: what Reel has to
+		// say since, such as a finding or a waiver, would else not be in them.
+		if w := run.Wording; w != nil && w.Over == out.shown.Own {
+			title, text, out.shown.Reworded = titled(w.Title), worded(w.Text), true
+		}
+		// Never more than can be sent, so that it can be saved again as it is.
+		out.shown.Words = forge.PullText{Title: unbroken(title), Text: cut(unbroken(text), bodyLimit)}
+	}
+	title = withIssue(cut(defuse(title), titleLimit), run.Issue)
+	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title, defuse); err != nil {
+		return none, err
+	}
 	out.shown.Files, out.shown.LeftOut = files, left
 	out.shown.Branch = branchOf(run)
 	if opensPull(level) {
 		out.shown.Title, out.shown.Base = title, out.base
-		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
-			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
-			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived, through: s.through(), defuse: defuse})
+		out.shown.Body = parts.described(text)
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil

@@ -397,6 +397,12 @@ export interface Preview {
     to: Level
     /** Whether a yes to this is to the merge too, once the checks pass. */
     merges?: boolean
+    /** What a person edits of the title and the body. */
+    words?: { title: string; text: string }
+    /** Names Reel's own text, which an edit is written over. */
+    own?: string
+    /** Whether what is shown is a person's text. */
+    reworded?: boolean
 }
 
 export interface Artifact {

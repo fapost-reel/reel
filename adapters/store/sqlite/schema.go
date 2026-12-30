@@ -185,6 +185,9 @@ func migrations() []db.Migration {
 		// A place in a tracker says of which kind it is, and a board whose token gh holds. An older build would take one
 		// of GitHub for a project of YouTrack, so it refuses the records.
 		statements("0034_board_of_github"),
+		// A person's words for a pull request are a decision of the run. An older build would send its own text over a
+		// sending begun with theirs and could not finish it, so it refuses the records.
+		statements("0035_wording"),
 	}
 }
 

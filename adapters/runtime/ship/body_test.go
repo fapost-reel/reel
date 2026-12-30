@@ -31,12 +31,18 @@ const loud = "@octocat and @org/team, (@dev) `@code` closes #1, Fixes: #22, reso
 	"# heading @h #8\n| table | @t |\n|---|---|\n| #9 | x |\n\n```\n@in-code #10\n```\n" +
 	"<!-- hidden -->\n<details><summary>x</summary></details>\n&#64;entity &commat;other &#35;11 \\@escaped \\#12\n"
 
+// pullBody is the description of the pull request as Reel writes it.
+func pullBody(p bodyParts) string { return p.described(pullText(p)) }
+
 func TestTheBodyCallsNobody(t *testing.T) {
 	t.Parallel()
 	text := []byte("# " + strings.ReplaceAll(loud, "\n", " ") + "\n\n## Goal\n\n" + loud + "\n## Other\n")
+	one := strings.Join(strings.Fields(loud), " ")
+	knows := "## Checked\n- " + one + "\n\n## Not checked\n- " + one + "\n\n## Left for a person\n\n" + loud
 	body := pullBody(bodyParts{
-		brief: text, changes: loud, verification: []byte("---\nresult: passed\n---\n" + loud), knowledge: loud,
-		run: "run-1", leftOut: []string{"@left/#13", "<b>x</b>"},
+		brief: text, changes: "## Found and fixed outside the scope\n\n" + loud, knowledge: knows,
+		verification: judgedBy("- accepted | AC-05 | " + one), notes: []string{one}, deferred: []string{one},
+		dismissed: []string{one}, waived: []string{one}, run: "run-1", leftOut: []string{"@left/#13", "<b>x</b>"},
 	})
 	title := pullTitle(text, "", "task")
 	message := title
@@ -50,13 +56,12 @@ func TestTheBodyCallsNobody(t *testing.T) {
 	// Only invisible breaks were put in: what is read is what was written.
 	read := strings.ReplaceAll(body, "\u200b", "")
 	for _, line := range strings.Split(strings.TrimSpace(loud), "\n") {
-		if strings.Count(read, line) < 4 {
+		if strings.Count(read, line) < 3 {
 			t.Errorf("%q is read %d times", line, strings.Count(read, line))
 		}
 	}
 	// What the agent names the work with goes the same way.
-	one := strings.Join(strings.Fields(loud), " ")
-	report := "---\ntitle: \"" + one + "\"\ngoal: \"" + one + "\"\n---\nk\n"
+	report := "---\ntitle: \"" + one + "\"\ngoal: \"" + one + "\"\nwhy: \"" + one + "\"\nknowledge: \"" + one + "\"\n---\n"
 	body = pullBody(bodyParts{brief: text, knowledge: report, run: "run-1"})
 	reported := pullTitle(text, report, "task")
 	for _, s := range []string{body, reported} {
@@ -69,7 +74,7 @@ func TestTheBodyCallsNobody(t *testing.T) {
 			}
 		}
 	}
-	if read := strings.ReplaceAll(body, "\u200b", ""); !strings.Contains(read, "## What\n\n"+one+"\n") {
+	if read := strings.ReplaceAll(body, "\u200b", ""); !strings.HasPrefix(read, one+"\n\n**Why.** "+one+"\n\n**Knowledge.** "+one+"\n") {
 		t.Errorf("the goal is not what was written:\n%s", read)
 	}
 	if utf8.RuneCountInString(reported) > 200 {
@@ -91,7 +96,7 @@ func TestTheBodyCallsNobody(t *testing.T) {
 
 func TestTheBodyIsBounded(t *testing.T) {
 	t.Parallel()
-	body := pullBody(bodyParts{brief: []byte("## Goal\nx\n"), changes: "```go\n" + strings.Repeat("é\n", 70_000), run: "run-1", knowledge: "k"})
+	body := pullBody(bodyParts{brief: []byte("## Goal\nx\n"), changes: "## Found and fixed outside the scope\n```go\n" + strings.Repeat("é\n", 70_000), run: "run-1"})
 	if n := utf8.RuneCountInString(body); n > 60_000 || !utf8.ValidString(body) {
 		t.Errorf("%d characters", n)
 	}
@@ -103,8 +108,8 @@ func TestTheBodyIsBounded(t *testing.T) {
 // A fence left open by one part would turn the parts after it into code.
 func TestAnOpenFenceIsClosed(t *testing.T) {
 	t.Parallel()
-	body := pullBody(bodyParts{brief: []byte("## Goal\n~~~~\nopen\n```\n"), changes: "  ```\nopen", run: "r", knowledge: "k"})
-	want := "## What\n\n~~~~\nopen\n```\n~~~~\n\n## Changes\n\n```\nopen\n```\n\n## Knowledge\n\nk\n\nReel run r\n"
+	body := pullBody(bodyParts{brief: []byte("## Goal\n~~~~\nopen\n```\n"), knowledge: "## Left for a person\n\n```\nopen", run: "r"})
+	want := "~~~~\nopen\n```\n~~~~\n\n**Left for a person**\n\n```\nopen\n```\n\nReel run r\n"
 	if body != want {
 		t.Errorf("%q", body)
 	}
@@ -114,14 +119,16 @@ func TestAnOpenFenceIsClosed(t *testing.T) {
 func TestTheBodyHoldsNoKey(t *testing.T) {
 	t.Parallel()
 	key := "ghp_" + strings.Repeat("a1", 20)
-	body := pullBody(bodyParts{brief: []byte("# " + key), changes: key, run: "r"})
-	if strings.Contains(body+pullTitle([]byte("# "+key), "", "t"), key) {
+	body := pullBody(bodyParts{brief: []byte("# " + key), changes: "## Found and fixed outside the scope\n" + key,
+		knowledge: "## Checked\n- " + strings.Repeat("x", 490) + " " + key, run: "r"})
+	// An item is redacted before it is cut, which would leave half a key that nothing knows.
+	if strings.Contains(body+pullTitle([]byte("# "+key), "", "t"), "ghp_") {
 		t.Error("the key is sent")
 	}
 	report := "---\ntitle: \"Uses " + key + "\"\ngoal: \"Holds " + key + "\"\n---\nk\n"
 	body = pullBody(bodyParts{knowledge: report, run: "r"})
 	title := pullTitle(nil, report, "t")
-	if strings.Contains(body+title, key) || !strings.HasPrefix(title, "Uses ") || !strings.Contains(body, "## What\n\nHolds ") {
+	if strings.Contains(body+title, key) || !strings.HasPrefix(title, "Uses ") || !strings.HasPrefix(body, "Holds ") {
 		t.Errorf("the key of the report: %q\n%s", title, body)
 	}
 }
@@ -145,18 +152,14 @@ func TestTheReportNamesTheWork(t *testing.T) {
 		"no newline at all": {"---\ntitle: \"T\"\ngoal: \"G.\"\n---", "T", "G."},
 	} {
 		report := c.report
-		// A report that is nothing but front matter has no Knowledge section.
-		text := "NO_DURABLE_KNOWLEDGE"
+		// The text of the report itself is not sent.
 		if name != "no newline at all" {
-			report += text + "\n"
+			report += "NO_DURABLE_KNOWLEDGE\n"
 		}
 		if got := pullTitle(brief, report, "task"); got != c.title {
 			t.Errorf("%s: the title %q", name, got)
 		}
-		want := "## What\n\n" + c.goal + "\n\n## Knowledge\n\n" + text + "\n\nReel run r\n"
-		if name == "no newline at all" {
-			want = "## What\n\n" + c.goal + "\n\nReel run r\n"
-		}
+		want := c.goal + "\n\nReel run r\n"
 		if got := pullBody(bodyParts{brief: brief, knowledge: report, run: "r"}); got != want {
 			t.Errorf("%s: the body %q", name, got)
 		}
@@ -171,7 +174,7 @@ func TestTheBodySaysWhatTheRouteLeftOut(t *testing.T) {
 		notes: []string{"Hotfix route: no plan and no review.", "Class lowered from T2 to T1: see #12 by @octocat"}}
 	body := pullBody(parts)
 	read := strings.ReplaceAll(body, "\u200b", "")
-	for _, want := range []string{"## Route\n\n- Hotfix route: no plan and no review.\n- Class lowered from T2 to T1: see #12 by @octocat"} {
+	for _, want := range []string{"**Route**\n- Hotfix route: no plan and no review.\n- Class lowered from T2 to T1: see #12 by @octocat"} {
 		if !strings.Contains(read, want) {
 			t.Errorf("lacks %q:\n%s", want, body)
 		}
@@ -180,7 +183,7 @@ func TestTheBodySaysWhatTheRouteLeftOut(t *testing.T) {
 		t.Errorf("%s", body)
 	}
 	parts.notes = nil
-	if got := pullBody(parts); strings.Contains(got, "## Route") {
+	if got := pullBody(parts); strings.Contains(got, "**Route**") {
 		t.Errorf("an empty section:\n%s", got)
 	}
 }
@@ -193,11 +196,17 @@ func TestTheTextForGitHubIsUntouched(t *testing.T) {
 	repository := forge.Repository{Host: "github.com", Owner: "o", Name: "n", Kind: github.Kind}
 	defuse := func(s string) string { return r.defused(repository, s) }
 	text := []byte("# " + pinned + "\n\n## Goal\n\n" + pinned)
-	body := pullBody(bodyParts{brief: text, changes: pinned, verification: []byte("---\nresult: passed\n---\n" + pinned),
-		knowledge: pinned, run: "run-1", deferred: []string{pinned}, leftOut: []string{"!5"}, defuse: defuse})
+	parts := bodyParts{brief: text, changes: "## Found and fixed outside the scope\n" + pinned, verification: judgedBy("- accepted | AC-05 | ok"),
+		knowledge: "## Left for a person\n" + pinned, run: "run-1", deferred: []string{pinned}, leftOut: []string{"!5"}}
+	plain := pullBody(parts)
+	parts.defuse = defuse
+	body := pullBody(parts)
+	if body != plain {
+		t.Errorf("GitHub's text is touched: %q", body)
+	}
 	title := defuse(pullTitle([]byte("# Draft: /merge !5 closes ABC-1 #2 @x\n"), "", "t"))
 	for text, sum := range map[string]string{
-		body:  "6a7079226c1cb11237ff34da7a9dd06f1b2f65c6d631cf7ec6cde734159742d2",
+		body:  "32b1078d9f49d1b4c6429f12fe5b258c8f1db8d69de96847653b967b4ab977a3",
 		title: "c86abdbb6fb6399cec2116747fe4a8e6a2fb1e782e5622b083024dd0b20618cd",
 	} {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(text))); got != sum {
@@ -220,7 +229,7 @@ func TestTheTextForGitLabActsOnNothing(t *testing.T) {
 	r := &Runtime{Forge: forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}}}
 	repository := forge.Repository{Host: "gitlab.com", Owner: "g", Name: "p", Kind: gitlab.Kind}
 	defuse := func(s string) string { return r.defused(repository, s) }
-	body := pullBody(bodyParts{changes: pinned, run: "run-1", defuse: defuse})
+	body := pullBody(bodyParts{knowledge: "## Left for a person\n" + pinned, run: "run-1", defuse: defuse})
 	var fenced, open []string
 	lines(body, func(line string, inside bool) {
 		if inside {
@@ -270,8 +279,8 @@ const pinned = "/merge\n/approve me\n  /assign\nsee !5 &6 %7 $8 ~bug GL-9 [issue
 func TestTheBodyNamesWhatWasNotProvenHere(t *testing.T) {
 	t.Parallel()
 	body := pullBody(bodyParts{run: "r", verification: judgedBy("- ci | AC-02 | go: tests | checks", `- accepted | AC-05 | "I looked, @ada"`)})
-	for _, want := range []string{"## Proof", "- AC-02: proven only by the check `checks` of this pull request; Reel merges only once it passed",
-		"Accepted by the person:\n- AC-05: \"I looked,"} {
+	for _, want := range []string{"**Not checked**\n- AC-02: proven only by the check `checks` of this pull request; Reel merges only once it passed",
+		"**Accepted by the person**\n- AC-05: \"I looked,"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in\n%s", want, body)
 		}
@@ -281,7 +290,145 @@ func TestTheBodyNamesWhatWasNotProvenHere(t *testing.T) {
 			t.Errorf("%q in\n%s", found, body)
 		}
 	}
-	if body := pullBody(bodyParts{run: "r", verification: []byte("---\nresult: passed\n---\nok\n")}); strings.Contains(body, "## Proof") {
+	if body := pullBody(bodyParts{run: "r", verification: []byte("---\nresult: passed\n---\nok\n")}); strings.Contains(body, "**") {
 		t.Errorf("%s", body)
+	}
+}
+
+// The whole text: what changed, why, what was checked and what was not, the knowledge in a line. No
+// report of a stage is put into it, and no section stands empty.
+func TestTheWholeText(t *testing.T) {
+	t.Parallel()
+	parts := bodyParts{
+		brief: []byte("# T\n\n## Goal\n\nFrom the brief.\n"),
+		knowledge: "---\ntitle: \"T\"\ngoal: \"An item without a title joins no wave.\"\nwhy: \"The guard never held.\"\n" +
+			"knowledge: \"Written in features/a.md.\"\n---\n## Checked\n\n- `TestA` covers it\n  and fails without.\n- The old tests pass.\n\n" +
+			"## Not checked\n\n- The full set.\n\n## Left for a person\n\nNone.\n",
+		changes:      "## What changed\n\n| a table |\n\n## Found and fixed outside the scope\n\nNone\n",
+		verification: []byte("---\nresult: passed\n---\nA long report.\n"),
+		run:          "r",
+	}
+	want := "An item without a title joins no wave.\n\n**Why.** The guard never held.\n\n" +
+		"**Checked**\n- `TestA` covers it and fails without.\n- The old tests pass.\n\n**Not checked**\n- The full set.\n\n" +
+		"**Knowledge.** Written in features/a.md.\n\nReel run r\n"
+	if got := pullBody(parts); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	// Nothing said and a word of another language that ends as "none" does.
+	parts.knowledge = "## Checked\n- None.\n\n## Not checked\n- полный набор: none\n"
+	want = "From the brief.\n\n**Not checked**\n- полный набор: none\n\nReel run r\n"
+	if got := pullBody(parts); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// What a person has to see before the merge is put by Reel from its own records, whatever the report
+// leaves unsaid.
+func TestWhatMustBeSeenIsSaidByReel(t *testing.T) {
+	t.Parallel()
+	body := pullBody(bodyParts{
+		brief: []byte("## Goal\nx\n"), knowledge: "---\ngoal: \"g\"\n---\nNothing to say.\n",
+		changes:      "## Found and fixed outside the scope\nA guard at a.go:1, TestB.\n",
+		verification: judgedBy("- ci | AC-02 | go: tests | checks", "- accepted | AC-05 | I looked"),
+		deferred:     []string{"F1 P2 later"}, dismissed: []string{"F2 P1 wrong"}, waived: []string{"hooks.ship set aside"},
+		notes: []string{"The design was approved by Reel."}, leftOut: []string{"coverage.out"}, run: "r",
+	})
+	for _, want := range []string{"**Not checked**\n- AC-02:", "**Accepted by the person**\n- AC-05: I looked",
+		"**Found and fixed outside the scope**\n\nA guard at a.go:1, TestB.", "**Deferred findings**\n- F1 P2 later",
+		"**Dismissed findings**\n- F2 P1 wrong", "**Hook waivers**\n- hooks.ship set aside",
+		"**Route**\n- The design was approved by Reel.", "**Left out**\n- coverage.out"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in\n%s", want, body)
+		}
+	}
+}
+
+// What the consolidation leaves for a person, a text of a document among it, is sent whole.
+func TestWhatIsLeftForAPersonIsSent(t *testing.T) {
+	t.Parallel()
+	left := "Accept the rule:\n\n```\n### Retries\n\nAt most two.\n```"
+	body := pullBody(bodyParts{knowledge: "## Left for a person\n\n" + left + "\n\n## Checked\nNone\n", run: "r"})
+	if want := "**Left for a person**\n\n" + left + "\n\nReel run r\n"; body != want {
+		t.Errorf("%q, want %q", body, want)
+	}
+}
+
+// A text of a document written there as it is, headings and all, arrives whole: the section is the
+// report's last, and only a heading of the form ends it.
+func TestAWholeDocumentIsLeftForAPerson(t *testing.T) {
+	t.Parallel()
+	left := "Add this decision:\n\n# Retry twice\n\n## Context\n\nIt failed.\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+	body := pullBody(bodyParts{knowledge: "## Left for a person\n\n" + left + "\n\n## Supersedes\n- old | new\n", run: "r"})
+	if want := "**Left for a person**\n\n" + left + "\n\nReel run r\n"; body != want {
+		t.Errorf("%q, want %q", body, want)
+	}
+}
+
+// What the verification says nobody checked is told where the knowledge report says nothing of it.
+func TestNotCheckedOfTheVerificationIsTold(t *testing.T) {
+	t.Parallel()
+	parts := bodyParts{
+		verification: []byte("---\nresult: passed\n---\n## Not checked\n\n- The page in a browser.\n" + strings.Repeat("- "+strings.Repeat("y", 2000)+"\n", 14)),
+		knowledge:    "---\ngoal: \"g\"\n---\n## Checked\n- a\n", run: "r",
+	}
+	body := pullBody(parts)
+	for _, want := range []string{"**Not checked**\n- The page in a browser.\n- y", "- and 3 more in the run"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in\n%.300s", want, body)
+		}
+	}
+	if len(body) > 8000 {
+		t.Errorf("%d bytes", len(body))
+	}
+	parts.knowledge += "## Not checked\n- The full set.\n"
+	if body = pullBody(parts); !strings.Contains(body, "**Not checked**\n- The full set.") || strings.Contains(body, "browser") {
+		t.Errorf("%s", body)
+	}
+}
+
+// A report from before these fields, or none, as for notes written again, still says what was done.
+func TestAReportWithoutTheFieldsStillSaysWhatWasDone(t *testing.T) {
+	t.Parallel()
+	parts := bodyParts{
+		brief:        []byte("# T\n\n## Goal\n\nThe thing is there.\n"),
+		verification: judgedBy("- proven | AC-01 | TestA passes"),
+		documents:    []string{".ai/knowledge/RULES.md"}, run: "r",
+	}
+	want := "The thing is there.\n\n**Checked**\n- AC-01: TestA passes\n\n**Knowledge.** .ai/knowledge/RULES.md\n\nReel run r\n"
+	for _, report := range []string{"", "NO_DURABLE_KNOWLEDGE\n", "---\ntitle: \"T\"\n---\nk\n"} {
+		parts.knowledge = report
+		if got := pullBody(parts); got != want {
+			t.Errorf("%q: %q, want %q", report, got, want)
+		}
+	}
+	if got := pullBody(bodyParts{run: "r"}); got != "\n\nReel run r\n" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Long words of an agent leave room for what a person has to see.
+func TestLongWordsPushNothingOut(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("word ", 14_000)
+	items := strings.Repeat("- "+strings.Repeat("y", 2000)+"\n", 40)
+	body := pullBody(bodyParts{
+		brief:        []byte("## Goal\n" + long + "\n"),
+		knowledge:    "---\nwhy: \"" + long + "\"\n---\n## Checked\n" + items + "\n## Not checked\n" + items + "\n## Left for a person\n" + long,
+		changes:      "## Found and fixed outside the scope\n" + long + "\n## Release\n```json\n{\"number\":\"1.0.0\",\"section\":\"" + long + "\"}\n```\n",
+		through:      "Release-Notes-Through: abc",
+		verification: judgedBy("- ci | AC-02 | go: tests | checks", "- accepted | AC-05 | I looked"),
+		deferred:     []string{"F1 P2 later"}, waived: []string{"set aside"}, notes: []string{"a note"}, leftOut: []string{"a.out"}, run: "r",
+	})
+	if n := utf8.RuneCountInString(body); n > 60_000 {
+		t.Errorf("%d characters", n)
+	}
+	for _, want := range []string{"**Why.** word", "- AC-02:", "- AC-05: I looked", "- F1 P2 later", "- set aside", "- a note", "- a.out",
+		"- and 28 more in the run", "Release-Notes-Through: abc\n\nReel run r\n"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in %d characters", want, len(body))
+		}
+	}
+	if got := strings.Count(body, "- and 28 more in the run"); got != 2 {
+		t.Errorf("%d lists are bounded", got)
 	}
 }
