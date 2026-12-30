@@ -169,13 +169,11 @@ func TestStableIsMadeOnce(t *testing.T) {
 }
 
 // The tests take minutes: what is tested is said at once, and now and then what is waited for and for
-// how long. Waiting for the turn is not testing.
+// how long.
 func TestTheTestsSayHowFarTheyAre(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := &world{tests: func(out io.Writer) error {
-			fmt.Fprintln(out, "in-turn: waiting for the turn, held by /other since 10:00:00")
-			time.Sleep(40 * time.Second)
-			fmt.Fprint(out, "in-turn: waited 40 s\nok  \tgithub.com/fapost-reel/reel/cmd/")
+			fmt.Fprint(out, "ok  \tgithub.com/fapost-reel/reel/cmd/")
 			time.Sleep(35 * time.Second)
 			fmt.Fprint(out, "reel\t35.0s\n")
 			time.Sleep(30 * time.Second)
@@ -187,12 +185,9 @@ func TestTheTestsSayHowFarTheyAre(t *testing.T) {
 			t.Error("tests that failed passed")
 		}
 		want := `Testing on this Mac, which takes several minutes: ./cmd/reel/ ./adapters/project/git/ ./internal/turn/
-in-turn: waiting for the turn, held by /other since 10:00:00
-still waiting for the turn after 30s
-in-turn: waited 40 s
-still testing after 20s: ./cmd/reel/ (0 of 3 done)
+still testing after 30s: ./cmd/reel/ (0 of 3 done)
 ok  	github.com/fapost-reel/reel/cmd/reel	35.0s
-still testing after 50s: ./adapters/project/git/ (1 of 3 done)
+still testing after 1m0s: ./adapters/project/git/ (1 of 3 done)
 FAIL	github.com/fapost-reel/reel/adapters/project/git	30.0s
 FAIL
 The tests of this Mac failed after 1m5s

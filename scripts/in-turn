@@ -1,12 +1,12 @@
 #!/bin/bash
 # Usage: scripts/in-turn <command> [argument...]
 #
-# Runs a test or a check of this project on a Mac that a person works at: one at a time from all of its
-# checkouts, at most 4 processes of Go, at a low priority, with one build cache for every checkout.
-# In CI and off macOS it runs the command as it is.
+# Runs a test or a check of this project on a Mac that a person works at: at most 4 processes of Go, at a
+# low priority, with one build cache for every checkout. Checks run side by side. The name is from when they
+# took turns; the hook, the profiles and the open checkouts call it. In CI and off macOS it runs the command as it is.
 set -u
 [ $# -gt 0 ] || { echo "usage: scripts/in-turn <command> [argument...]" >&2; exit 2; }
-# REEL_IN_TURN: a run inside a run would wait for its own parent.
+# REEL_IN_TURN: a run inside a run would lower the priority once more.
 if [ -n "${CI:-}" ] || [ "$(uname)" != Darwin ] || [ -n "${REEL_IN_TURN:-}" ]; then
 	exec "$@"
 fi
@@ -16,25 +16,5 @@ case " ${GOFLAGS:-} " in *" -trimpath "*) ;; *) GOFLAGS="${GOFLAGS:+$GOFLAGS }-t
 case " $GOFLAGS " in *" -p="*) ;; *) GOFLAGS="$GOFLAGS -p=4" ;; esac
 export GOFLAGS
 
-turn="$HOME/Library/Caches/reel-checks"
-# A sandbox cannot write here. Reel reads a refusal in the output of a check, so nothing of it is printed.
-if { mkdir -p "$turn" && : >>"$turn/turn"; } 2>/dev/null; then
-	exec 9>>"$turn/turn"
-	if ! /usr/bin/lockf -s -t 0 9; then
-		echo "in-turn: waiting for the turn, held by $(cat "$turn/holder" 2>/dev/null || echo "another run")" >&2
-		began=$SECONDS
-		# lockf waits by asking without a pause, which takes a whole core; perl sleeps in flock(2) and is woken in order.
-		# The lock is the open file's, so it stays with this script when perl ends.
-		/usr/bin/perl -e 'open(my $turn, ">&=", 9) or exit 1; flock($turn, 2) or exit 1' || /usr/bin/lockf -s 9 || exit
-		echo "in-turn: waited $((SECONDS - began)) s" >&2
-	fi
-	{ echo "$PWD since $(date +%H:%M:%S)" >"$turn/holder"; } 2>/dev/null
-	export REEL_IN_TURN=1
-else
-	echo "in-turn: no turn here, the command runs beside any other" >&2
-fi
-
-# A signal to this script alone must not free the turn while the command lives.
-trap : TERM INT
-# 9>&- : a process that a test leaves behind would hold the turn for good.
-nice -n 10 "$@" 9>&-
+export REEL_IN_TURN=1
+exec nice -n 10 "$@"

@@ -368,9 +368,8 @@ type progress struct {
 	// first of them is the one waited for.
 	left []string
 	all  int
-	// waiting is whether scripts/in-turn waits for another run; began is when that, or the tests, began.
-	waiting bool
-	began   time.Time
+	// began is when the tests began.
+	began time.Time
 }
 
 func (p *progress) Write(b []byte) (int, error) {
@@ -392,12 +391,6 @@ func (p *progress) Write(b []byte) (int, error) {
 }
 
 func (p *progress) read(line string) {
-	switch {
-	case strings.HasPrefix(line, "in-turn: waiting "):
-		p.waiting, p.began = true, time.Now()
-	case strings.HasPrefix(line, "in-turn: waited "):
-		p.waiting, p.began = false, time.Now()
-	}
 	if words := strings.Fields(line); len(words) > 1 && (words[0] == "ok" || words[0] == "FAIL" || words[0] == "?") {
 		p.left = slices.DeleteFunc(p.left, func(folder string) bool {
 			return strings.HasSuffix(words[1], strings.TrimSuffix(folder[1:], "/"))
@@ -410,12 +403,9 @@ func (p *progress) took() time.Duration { return time.Since(p.began).Round(time.
 func (p *progress) still() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	switch {
-	case p.waiting:
-		fmt.Fprintf(p.out, "still waiting for the turn after %s\n", p.took())
-	case len(p.left) > 0:
+	if len(p.left) > 0 {
 		fmt.Fprintf(p.out, "still testing after %s: %s (%d of %d done)\n", p.took(), p.left[0], p.all-len(p.left), p.all)
-	default:
+	} else {
 		fmt.Fprintf(p.out, "still testing after %s\n", p.took())
 	}
 }
