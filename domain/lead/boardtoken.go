@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -35,6 +36,8 @@ func (l *Leader) allowedTracker(ctx context.Context, project string) (external.S
 	switch {
 	case p.BoardDigest == "" || now.Setup.Digest != p.BoardDigest:
 		return external.Setup{}, fmt.Errorf("%w: the board of the default branch is not the one you allowed; read it again", nodes.ErrRefused)
+	case now.Problem != "":
+		return external.Setup{}, fmt.Errorf("%w: %s", nodes.ErrRefused, now.Problem)
 	case now.Setup.HTTP == nil:
 		return external.Setup{}, fmt.Errorf("%w: this board takes no token", nodes.ErrRefused)
 	}
@@ -58,6 +61,9 @@ func (l *Leader) SaveTracker(ctx context.Context, project, digest string, value 
 	}
 	if setup.Digest != digest {
 		return fmt.Errorf("%w: the board has changed since it was shown, so the token was not used; read it again", nodes.ErrRefused)
+	}
+	if from := setup.HTTP.Auth.From; from != "" {
+		return fmt.Errorf("%w: %s holds the token of this board: none is typed for it", nodes.ErrRefused, from)
 	}
 	as, err := l.Tracker.Who(ctx, setup, value)
 	if err != nil {
@@ -105,6 +111,9 @@ func (l *Leader) AskTracker(ctx context.Context, project string) (as string, err
 	if err != nil {
 		return "", err
 	}
+	if setup.HTTP.Auth.From != "" {
+		return l.askLent(ctx, setup)
+	}
 	token, err := l.trackerToken(ctx, setup.HTTP.Address)
 	if err != nil {
 		return "", err
@@ -113,6 +122,29 @@ func (l *Leader) AskTracker(ctx context.Context, project string) (as string, err
 	if as, err = l.Tracker.Who(ctx, setup, token); err != nil {
 		return "", refusedBy(err)
 	}
+	return as, nil
+}
+
+// askLent is AskTracker for a board whose token a program holds. The module of its tracker says what the token lacks.
+func (l *Leader) askLent(ctx context.Context, setup external.Setup) (as string, err error) {
+	from := setup.HTTP.Auth.From
+	token, err := l.Tracker.Lend(ctx, from, setup.Account)
+	if err != nil {
+		return "", refusedBy(err)
+	}
+	defer clear(token)
+	if at := slices.IndexFunc(l.BoardSetup, func(c external.Connector) bool { return c.Words("", "").Program == from }); at >= 0 {
+		var who external.Asker
+		who, err = l.BoardSetup[at].Who(ctx, external.TrackerAt{Address: setup.HTTP.Address, Token: token})
+		as = who.Login
+	} else {
+		as, err = l.Tracker.Who(ctx, setup, token)
+	}
+	if err != nil {
+		return "", refusedBy(err)
+	}
+	// It may have got a right since the cards were read last.
+	l.newTracker.Store(true)
 	return as, nil
 }
 

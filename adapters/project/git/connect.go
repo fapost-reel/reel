@@ -286,7 +286,7 @@ func (s *shown) addBoard(ctx context.Context, with attach.Tracker) error {
 	if added.New, added.Setup, s.noBoard = (Source{}).WithBoard(file, with.Board); s.noBoard != nil {
 		return nil
 	}
-	plan, pattern, err := s.AddBoard(s.tree, added.New, with.Short)
+	plan, pattern, err := s.AddBoard(s.tree, added.New, with.Numbers)
 	if s.noBoard = err; err == nil {
 		added.Pattern = pattern
 		s.Plan, s.board = plan, &added

@@ -55,6 +55,12 @@ func (l *Leader) boardOf(ctx context.Context, p nodes.Project) (ProjectBoard, er
 	if errors.Is(err, external.ErrBoard) {
 		return ProjectBoard{Commit: tip, Found: true, Problem: err.Error()}, nil
 	}
+	setup.Account = p.Account
+	if err == nil && found && setup.HTTP != nil && l.Tracker != nil {
+		if why := l.Tracker.Takes(setup); why != nil {
+			return ProjectBoard{Commit: tip, Found: true, Problem: why.Error(), Setup: setup}, nil
+		}
+	}
 	return ProjectBoard{Commit: tip, Found: found, Setup: setup}, err
 }
 
@@ -254,6 +260,10 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 	}
 	if unread != nil {
 		return fail(unread)
+	}
+	if board.Problem != "" && setup.Digest == p.BoardDigest {
+		// The text the person allowed, which this Reel does not follow: they are told as of a board that is silent.
+		return fail(errors.New(board.Problem))
 	}
 	if board.Problem != "" || setup.Digest != p.BoardDigest {
 		turns.other, turns.again = p.BoardDigest, now.Add(watchSoonest)

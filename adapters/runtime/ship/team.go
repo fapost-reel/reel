@@ -384,14 +384,19 @@ func (r *Runtime) Words(ctx context.Context, root string) forge.Words {
 	return r.Forge.Words(repository)
 }
 
+// Repository is the one on the forge that the checkout's origin names.
+func (r *Runtime) Repository(ctx context.Context, root string) (forge.Repository, error) {
+	git, err := opened(root)
+	if err != nil {
+		return forge.Repository{}, err
+	}
+	return r.origin(ctx, git, root)
+}
+
 // Accounts are the logins known on this machine for the forge of the checkout's origin, and that
 // forge's words.
 func (r *Runtime) Accounts(ctx context.Context, root string) ([]string, forge.Words, error) {
-	git, err := opened(root)
-	if err != nil {
-		return nil, forge.Words{}, err
-	}
-	repository, err := r.origin(ctx, git, root)
+	repository, err := r.Repository(ctx, root)
 	if err != nil {
 		return nil, forge.Words{}, err
 	}

@@ -144,8 +144,9 @@ type Leader struct {
 	Board       external.Board
 	Tracker     external.Tracker
 	BoardSource BoardSource
-	// BoardSetup helps a person describe a board on the page; with nil none is set up.
-	BoardSetup external.Connector
+	// BoardSetup helps a person describe a board on the page, one for each kind of tracker in the order they are offered
+	// in; with none nothing is set up.
+	BoardSetup []external.Connector
 	// Channel speaks to the channel of a team with a token Keys holds, and ChannelSource reads what a project says of
 	// it. With one of them or Bases nil, nobody is asked about a message to a team.
 	Channel       external.Channel

@@ -467,7 +467,7 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 	machines(t, p.next, func(string) *machine {
 		carried = &machine{sandbox: openSandbox{}, trees: plainTrees{t}, runtimes: map[string]executors.Runtime{}, forge: &fakeForge{address: repo.bare},
 			desktop: seen, telegram: seen, channel: recordedTeam{seen}, tracker: recordedTracker{recorded: seen},
-			boardSetup: &youtrack.Connector{HTTP: &httpapi.Board{Keys: seen}}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
+			boardSetup: []external.Connector{&youtrack.Connector{HTTP: &httpapi.Board{Keys: seen}}}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
 		return carried
 	})
 	stable := p.startStable()

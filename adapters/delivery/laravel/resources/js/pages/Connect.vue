@@ -227,7 +227,7 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
             </ConnectBare>
             <ConnectMerge v-else-if="look && view !== 'board'" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" />
             <div v-if="opened" v-show="view === 'board' && !reading" class="content">
-                <div class="cn-lead"><h2>A YouTrack board for {{ look?.name }}</h2></div>
+                <div class="cn-lead"><h2>A board for {{ look?.name }}</h2></div>
                 <section class="cn-board" aria-label="Tracker"><BoardSetup :folder="look?.path" @close="lookWith(board)" @put="lookWith" @barred="bar" /></section>
             </div>
         </main>

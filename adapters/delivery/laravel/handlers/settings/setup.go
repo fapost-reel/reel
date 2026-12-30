@@ -24,16 +24,18 @@ type BoardSetup interface {
 	// StartBoard fails with a *runs.ChooseAccount where the person has to say first who the forge is asked as.
 	StartBoard(ctx context.Context, at lead.BoardAt) (lead.BoardStart, error)
 	SaveSetupTracker(ctx context.Context, at lead.BoardAt, address string, value []byte) error
-	BoardPlaces(ctx context.Context, address, search string) (places []external.TrackerPlace, more bool, err error)
-	BoardFields(ctx context.Context, address, place string) ([]external.StateField, error)
+	// SetupAccount is whose the token is that a program holds for the tracker.
+	SetupAccount(ctx context.Context, at lead.BoardAt) (as string, err error)
+	BoardPlaces(ctx context.Context, at lead.BoardAt, address, search string) (places []external.TrackerPlace, more bool, err error)
+	BoardFields(ctx context.Context, at lead.BoardAt, address, place string) ([]external.StateField, error)
 	NumbersFit(ctx context.Context, at lead.BoardAt, short string) (string, error)
 	CreatePlace(ctx context.Context, at lead.BoardAt, address string, draft external.PlaceDraft) (lead.PlaceEnd, error)
-	SettlePlace(ctx context.Context, at lead.BoardAt, short string, word lead.PlaceWord) (lead.PlaceEnd, error)
-	TryBoard(ctx context.Context, draft external.SectionDraft, issue string) (column string, err error)
+	SettlePlace(ctx context.Context, at lead.BoardAt, named string, word lead.PlaceWord) (lead.PlaceEnd, error)
+	TryBoard(ctx context.Context, at lead.BoardAt, draft external.SectionDraft, issue string) (column string, err error)
 	PreviewBoard(ctx context.Context, at lead.BoardAt, draft external.SectionDraft) (lead.BoardPreview, error)
 	// ChosenTracker is what a person chose for a folder, as its connection takes it.
-	ChosenTracker(draft external.SectionDraft, short string) (attach.Tracker, error)
-	SendBoard(ctx context.Context, project string, draft external.SectionDraft, digest string) (nodes.FileChange, error)
+	ChosenTracker(ctx context.Context, at lead.BoardAt, draft external.SectionDraft, short string) (attach.Tracker, error)
+	SendBoard(ctx context.Context, at lead.BoardAt, draft external.SectionDraft, digest string) (nodes.FileChange, error)
 }
 
 // setupStart is what the page begins with. Reason is why no section can be sent from here, and ByHand that the file
@@ -45,14 +47,42 @@ type setupStart struct {
 	Level  reach.Level   `json:"level"`
 	Place  *PlaceShown   `json:"place"`
 	Kept   []keptTracker `json:"kept"`
+	// Trackers are those there are for the repository, each with the words the page says of it.
+	Trackers []trackerWords `json:"trackers"`
 	// Accounts are the logins to choose from before a folder's setup begins, of the forge called Service.
 	Accounts []string `json:"accounts"`
 	Service  string   `json:"service"`
 }
 
-// PlaceShown is a project of the tracker that Reel made or asked for, as the page takes it.
+// trackerWords are external.TrackerWords under the names of the page.
+type trackerWords struct {
+	Kind      string                   `json:"kind"`
+	Title     string                   `json:"title"`
+	Name      string                   `json:"name"`
+	Host      string                   `json:"-"`
+	Address   string                   `json:"address"`
+	Example   string                   `json:"example"`
+	Program   string                   `json:"program"`
+	Rights    string                   `json:"rights"`
+	Short     string                   `json:"short"`
+	ShortForm string                   `json:"shortForm"`
+	ShortSays string                   `json:"shortSays"`
+	Templates []external.PlaceTemplate `json:"templates"`
+	Templated string                   `json:"templated"`
+	Where     string                   `json:"where"`
+	Issues    string                   `json:"issues"`
+	Fieldless string                   `json:"fieldless"`
+	Closing   bool                     `json:"closing"`
+}
+
+// PlaceShown is a project of the tracker that Reel made or asked for, as the page takes it. Named is what a person knows
+// it by, and what their word on it goes back with.
 type PlaceShown struct {
 	State   nodes.PlaceState `json:"state"`
+	Kind    string           `json:"kind"`
+	Named   string           `json:"named"`
+	Page    string           `json:"page"`
+	Owner   string           `json:"owner"`
 	Address string           `json:"address"`
 	ID      string           `json:"id"`
 	Name    string           `json:"name"`
@@ -65,17 +95,18 @@ func ShowPlace(p nodes.TrackerPlace) *PlaceShown {
 	if p.State == "" {
 		return nil
 	}
-	return &PlaceShown{State: p.State, Address: p.Address, ID: p.ID, Name: p.Name, Short: p.Short, Login: p.Login}
+	return &PlaceShown{State: p.State, Kind: p.Kind, Named: p.Named(), Page: p.Page, Owner: p.Owner, Address: p.Address, ID: p.ID, Name: p.Name, Short: p.Short, Login: p.Login}
 }
 
-// at is where the board of the request is set up: the project of its address, or the folder its query names.
+// at is where the board of the request is set up, the project of its address or the folder its query names, and in which
+// tracker.
 func (h *Handler) at(r *web.Request) (lead.BoardAt, error) {
-	if project := r.PathValue("project"); project != "" {
-		return lead.BoardAt{Project: project}, h.known(r, project)
-	}
 	query := r.URL.Query()
+	if project := r.PathValue("project"); project != "" {
+		return lead.BoardAt{Project: project, Kind: query.Get("kind")}, h.known(r, project)
+	}
 	folder, err := h.Folder(r, query.Get("path"))
-	return lead.BoardAt{Folder: folder, Account: query.Get("account")}, err
+	return lead.BoardAt{Folder: folder, Account: query.Get("account"), Kind: query.Get("kind")}, err
 }
 
 // setup is the answer to one step: ask fills it in. Its error goes to the page in words, that of a project Reel does
@@ -100,7 +131,7 @@ func (h *Handler) setup(r *web.Request, out any, failed *string, ask func(at lea
 
 // StartBoard answers what a setup begins with.
 func (h *Handler) StartBoard(r *web.Request) *web.Response {
-	out := setupStart{Stages: []string{}, Kept: []keptTracker{}, Accounts: []string{}}
+	out := setupStart{Stages: []string{}, Kept: []keptTracker{}, Trackers: []trackerWords{}, Accounts: []string{}}
 	return h.setup(r, &out, &out.Reason, func(at lead.BoardAt) error {
 		var place nodes.TrackerPlace
 		if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
@@ -128,6 +159,9 @@ func (h *Handler) StartBoard(r *web.Request) *web.Response {
 			return err
 		}
 		out.ByHand = err != nil
+		for _, t := range start.Trackers {
+			out.Trackers = append(out.Trackers, trackerWords(t))
+		}
 		kept, failed := h.trackers(r)
 		if failed != nil {
 			return failed
@@ -155,10 +189,23 @@ func (h *Handler) SaveSetupTracker(r *web.Request) *web.Response {
 	})
 }
 
+// BoardAccount answers whose the token is that a program holds for the tracker, or what it lacks.
+func (h *Handler) BoardAccount(r *web.Request) *web.Response {
+	var out struct {
+		As    string `json:"as"`
+		Error string `json:"error"`
+	}
+	return h.setup(r, &out, &out.Error, func(at lead.BoardAt) (err error) {
+		out.As, err = h.Boards.SetupAccount(r, at)
+		return err
+	})
+}
+
 type listedPlace struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Short string `json:"short"`
+	Page  string `json:"page"`
 }
 
 // BoardPlaces answers the projects of a tracker a person may choose from.
@@ -169,10 +216,10 @@ func (h *Handler) BoardPlaces(r *web.Request) *web.Response {
 		Error  string        `json:"error"`
 	}{Places: []listedPlace{}}
 	query := r.URL.Query()
-	return h.setup(r, &out, &out.Error, func(lead.BoardAt) error {
-		places, more, err := h.Boards.BoardPlaces(r, query.Get("address"), query.Get("search"))
+	return h.setup(r, &out, &out.Error, func(at lead.BoardAt) error {
+		places, more, err := h.Boards.BoardPlaces(r, at, query.Get("address"), query.Get("search"))
 		for _, p := range places {
-			out.Places = append(out.Places, listedPlace{ID: p.ID, Name: p.Name, Short: p.Short})
+			out.Places = append(out.Places, listedPlace{ID: p.ID, Name: p.Name, Short: p.Short, Page: p.Page})
 		}
 		out.More = more
 		return err
@@ -180,6 +227,7 @@ func (h *Handler) BoardPlaces(r *web.Request) *web.Response {
 }
 
 type listedField struct {
+	ID      string         `json:"id"`
 	Name    string         `json:"name"`
 	Columns []listedColumn `json:"columns"`
 	// Unfit are the values Reel cannot name a column by.
@@ -187,6 +235,7 @@ type listedField struct {
 }
 
 type listedColumn struct {
+	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Resolved bool   `json:"resolved"`
 }
@@ -198,12 +247,12 @@ func (h *Handler) BoardFields(r *web.Request) *web.Response {
 		Error  string        `json:"error"`
 	}{Fields: []listedField{}}
 	query := r.URL.Query()
-	return h.setup(r, &out, &out.Error, func(lead.BoardAt) error {
-		fields, err := h.Boards.BoardFields(r, query.Get("address"), query.Get("place"))
+	return h.setup(r, &out, &out.Error, func(at lead.BoardAt) error {
+		fields, err := h.Boards.BoardFields(r, at, query.Get("address"), query.Get("place"))
 		for _, f := range fields {
-			one := listedField{Name: f.Name, Columns: []listedColumn{}, Unfit: append([]string{}, f.Unfit...)}
+			one := listedField{ID: f.ID, Name: f.Name, Columns: []listedColumn{}, Unfit: append([]string{}, f.Unfit...)}
 			for _, c := range f.Columns {
-				one.Columns = append(one.Columns, listedColumn{Name: c.Name, Resolved: c.Resolved})
+				one.Columns = append(one.Columns, listedColumn{ID: c.ID, Name: c.Name, Resolved: c.Resolved})
 			}
 			out.Fields = append(out.Fields, one)
 		}
@@ -259,7 +308,7 @@ func (h *Handler) CreatePlace(r *web.Request) *web.Response {
 // SettlePlace takes a person's word on a project that is not known to be made.
 func (h *Handler) SettlePlace(r *web.Request) *web.Response {
 	form, err := r.Bind[struct {
-		Short string         `json:"short"`
+		Named string         `json:"named"`
 		Word  lead.PlaceWord `json:"word"`
 	}]()
 	if err != nil {
@@ -267,24 +316,28 @@ func (h *Handler) SettlePlace(r *web.Request) *web.Response {
 	}
 	var out placeEnd
 	return h.setup(r, &out, &out.Error, func(at lead.BoardAt) error {
-		return out.of(h.Boards.SettlePlace(r, at, form.Short, form.Word))
+		return out.of(h.Boards.SettlePlace(r, at, form.Named, form.Word))
 	})
 }
 
 // SectionForm is what a person chose for the section. Issue is one to try it on, Digest that of what was shown.
 type SectionForm struct {
-	Address string      `json:"address"`
-	Field   string      `json:"field"`
-	Columns []string    `json:"columns"`
-	Policy  string      `json:"policy"`
-	Moves   []boardMove `json:"moves"`
-	Issue   string      `json:"issue"`
-	Digest  string      `json:"digest"`
+	Address string   `json:"address"`
+	Place   string   `json:"place"`
+	Page    string   `json:"page"`
+	Field   string   `json:"field"`
+	Columns []string `json:"columns"`
+	// IDs are those of the columns, by their names, where the tracker gives any.
+	IDs    map[string]string `json:"ids"`
+	Policy string            `json:"policy"`
+	Moves  []boardMove       `json:"moves"`
+	Issue  string            `json:"issue"`
+	Digest string            `json:"digest"`
 }
 
 // Draft is the form as the leader takes it.
 func (f SectionForm) Draft() external.SectionDraft {
-	out := external.SectionDraft{Address: f.Address, Field: f.Field, Columns: f.Columns, Policy: external.Policy(f.Policy)}
+	out := external.SectionDraft{Address: f.Address, Place: f.Place, Page: f.Page, Field: f.Field, Columns: f.Columns, IDs: f.IDs, Policy: external.Policy(f.Policy)}
 	for _, m := range f.Moves {
 		switch m.Event {
 		case "started":
@@ -319,8 +372,8 @@ func (h *Handler) TryBoard(r *web.Request) *web.Response {
 		Column string `json:"column"`
 		Error  string `json:"error"`
 	}
-	return h.setup(r, &out, &out.Error, func(lead.BoardAt) (err error) {
-		out.Column, err = h.Boards.TryBoard(r, form.Draft(), form.Issue)
+	return h.setup(r, &out, &out.Error, func(at lead.BoardAt) (err error) {
+		out.Column, err = h.Boards.TryBoard(r, at, form.Draft(), form.Issue)
 		return err
 	})
 }
@@ -371,14 +424,14 @@ func (h *Handler) SendBoard(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	project := r.PathValue("project")
-	if err := h.known(r, project); err != nil {
+	at, err := h.at(r)
+	if err != nil {
 		return frame.Fail(err)
 	}
 	if h.Boards == nil {
 		return web.Invalid("board", h.noBoards())
 	}
-	switch _, err := h.Boards.SendBoard(r, project, form.Draft(), form.Digest); {
+	switch _, err := h.Boards.SendBoard(r, at, form.Draft(), form.Digest); {
 	case errors.Is(err, nodes.ErrFileChanged):
 		return web.Invalid("changed", "The file has changed since.")
 	case err != nil:

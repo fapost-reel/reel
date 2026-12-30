@@ -27,6 +27,8 @@ import (
 type Publisher interface {
 	// HasOrigin reports whether the checkout at root has a remote named origin.
 	HasOrigin(ctx context.Context, root string) (bool, error)
+	// Repository is the one on the forge that origin names. An error says in words why none is known.
+	Repository(ctx context.Context, root string) (forge.Repository, error)
 	// LocalDefault is the default branch as the checkout knows it without the forge, and the commit at
 	// its tip, whatever is checked out.
 	LocalDefault(ctx context.Context, root string) (name, tip string, err error)

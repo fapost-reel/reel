@@ -26,7 +26,7 @@ func bookshelf() *attach.Tracker {
 	}
 	d.Read.Get, d.Read.Column = "/api/issues/{issue}?fields=state", "state"
 	d.Move.Post, d.Move.Body = "/api/issues/{issue}", map[string]any{"state": "{column}"}
-	return &attach.Tracker{Board: d, Short: "BOOK"}
+	return &attach.Tracker{Board: d, Numbers: external.Numbers{Example: "BOOK-1", Pattern: "BOOK-[0-9]+"}}
 }
 
 // lookedWith is the look at a folder with a board, and the press that answers it.

@@ -6,12 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -565,7 +567,7 @@ func TestWhatIsNotCommittedIsCountedAsGitCountsIt(t *testing.T) {
 func chosen(short string) *attach.Tracker {
 	board := drawn()
 	board.Moves.Stages = nil
-	return &attach.Tracker{Board: board, Short: short}
+	return &attach.Tracker{Board: board, Numbers: external.Numbers{Example: short + "-1", Pattern: regexp.QuoteMeta(short) + "-[0-9]+"}}
 }
 
 func proposedWith(t *testing.T, root string, with *attach.Tracker) attach.Proposal {
@@ -615,6 +617,14 @@ func TestATrackerAddsNothingButItsSection(t *testing.T) {
 	}
 	if len(with) != len(plain) {
 		t.Errorf("%d files, not %d", len(with), len(plain))
+	}
+	// Where the numbers are plain ones the config knows them too, in a text that YAML does not read as a list.
+	numbered := chosen("")
+	numbered.Numbers = external.Numbers{Example: "1", Pattern: "[0-9]+"}
+	config := planned(proposedWith(t, bare, numbered))[configFile]
+	known, err := jigformat.IssuePatternOf([]byte(config))
+	if err != nil || known.In("12") != "12" || known.Of("12-fix-login") != "12" || known.Of("fix-login") != "" || config != plain[configFile]+"task.issue_pattern: '[0-9]+'\n" {
+		t.Errorf("the config with plain numbers: %q %v", config, err)
 	}
 
 	plain, with = planned(proposed(t, jig)), planned(proposedWith(t, jig, chosen("BOOK")))

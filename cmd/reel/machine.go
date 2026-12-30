@@ -45,8 +45,8 @@ type machine struct {
 	// keeper keeps; nil leaves those boards alone.
 	board   external.Board
 	tracker external.Tracker
-	// boardSetup makes the section of such a board from what a person chooses on the page; nil sets none up.
-	boardSetup external.Connector
+	// boardSetup are the trackers such a board is set up in, from what a person chooses on the page; none sets none up.
+	boardSetup []external.Connector
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees

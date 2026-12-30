@@ -11,14 +11,16 @@ const forge = useForge()
 const command = computed(() => props.board.command.map((word) => (/^[^\s"']+$/.test(word) ? word : JSON.stringify(word))).join(' '))
 const listed = (list: string[] | null) => list?.join(', ') || 'none'
 
+/** Whose token goes with the requests. */
+const token = computed(() => (props.board.http?.from ? 'The token of ' + props.board.http.from : 'Your token'))
 /** The requests to a tracker over HTTP as they are sent, but for the marks, in the order Reel makes them. */
 const requests = computed(() => {
     const { http, read, move } = props.board
     if (!http) return []
     const sent = (call: BoardCall) => call.request + (call.arguments && '\n' + call.arguments)
     return [
-        { says: 'To learn whose your token is, it sends this and takes the name from', from: http.who.column, sent: sent(http.who) },
-        { says: 'It sends this each time it looks at a card, so this request must change nothing. It takes the column from', from: read.column, sent: sent(read) },
+        { says: 'To learn whose the token is, it sends this and takes the name from', from: http.who.column, sent: sent(http.who) },
+        { says: 'It sends this each time it looks at a card, so this request must change nothing. It takes the column from', from: read.column, sent: sent(read), reads: true },
         { says: 'To move a card it sends', from: '', sent: sent(move) },
     ]
 })
@@ -29,7 +31,11 @@ const requests = computed(() => {
         <template v-if="board.http">
             <dt>Tracker</dt>
             <dd><code>{{ board.http.address }}</code></dd>
-            <dt>Your token goes in</dt>
+            <template v-if="board.http.page">
+                <dt>Board</dt>
+                <dd><a :href="board.http.page" target="_blank" rel="noopener">{{ board.http.page }}</a></dd>
+            </template>
+            <dt>{{ token }} goes in</dt>
             <dd><code>{{ board.http.header }}</code></dd>
         </template>
         <template v-else>
@@ -56,6 +62,9 @@ const requests = computed(() => {
     <template v-for="r in requests" :key="r.says">
         <p class="c2">{{ r.says }}<template v-if="r.from">{{ ' ' }}<code>{{ r.from }}</code></template>:</p>
         <pre class="script-text"><code>{{ r.sent }}</code></pre>
+        <p v-if="r.reads && board.item" class="c2">
+            <template v-if="board.none">A card with no value there counts as {{ board.none }}. </template>The card that a move names is at <code>{{ board.item }}</code>.
+        </p>
     </template>
     <template v-if="!board.http">
         <p class="c2">To read a card it calls <code>{{ board.read.tool }}</code> and takes the column from <code>{{ board.read.column }}</code>:</p>

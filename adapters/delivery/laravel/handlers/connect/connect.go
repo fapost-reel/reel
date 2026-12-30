@@ -26,6 +26,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -119,6 +120,7 @@ type plannedBoard struct {
 // tracker is what a person chose for the cards of the folder, with the short id of the place they stand in.
 type tracker struct {
 	settings.SectionForm
+	Kind  string `json:"kind"`
 	Short string `json:"short"`
 }
 
@@ -227,14 +229,18 @@ func (h *Handler) LookWith(r *web.Request) *web.Response {
 }
 
 // chosen is the tracker as the plan takes it, nil for none.
-func (h *Handler) chosen(t *tracker) (*attach.Tracker, error) {
+func (h *Handler) chosen(ctx context.Context, path, account string, t *tracker) (*attach.Tracker, error) {
 	if t == nil {
 		return nil, nil
 	}
 	if h.Boards == nil {
 		return nil, errors.New("this Reel moves no cards")
 	}
-	out, err := h.Boards.ChosenTracker(t.Draft(), t.Short)
+	folder, err := h.Acts.Unlisted(ctx, h.Home, path)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.Boards.ChosenTracker(ctx, lead.BoardAt{Folder: folder, Account: account, Kind: t.Kind}, t.Draft(), t.Short)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +252,7 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	defer cancel()
 	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}}
 	out.Project, out.Add = h.Acts.Listed(ctx, h.Home, path)
-	with, noBoard := h.chosen(t)
+	with, noBoard := h.chosen(ctx, path, "", t)
 	seen, err := h.Acts.Look(ctx, h.Home, path, with)
 	if err != nil {
 		h.Log.Info("a folder cannot be looked at", "error", plain(err))
@@ -446,7 +452,7 @@ func (h *Handler) Connect(r *web.Request) *web.Response {
 	for _, id := range in.Yes {
 		yes[id] = true
 	}
-	with, err := h.chosen(in.Tracker)
+	with, err := h.chosen(r, in.Path, in.Account, in.Tracker)
 	if err != nil {
 		return web.JSON(answer{Error: plain(err)})
 	}

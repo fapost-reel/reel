@@ -134,6 +134,32 @@ func TestADescriptionWithAServerKeepsItsDigest(t *testing.T) {
 	}
 }
 
+// AC-14: nor is one asked for again that was given before a tracker could move something else than the issue. What only
+// looks like the new mark stays the text it was.
+func TestADescriptionOverHTTPKeepsItsDigestAndItsText(t *testing.T) {
+	t.Parallel()
+	s, err := external.BuildBoard(overHTTP(), []string{"qa"})
+	if err != nil || s.Digest != "934a79386bde30473fd36f6bbcf7f9b722905bda50cf137334c62407445a0716" {
+		t.Errorf("every yes that stands would be asked for again: %s %v", s.Digest, err)
+	}
+	d := overHTTP()
+	d.Move.Body["query"] = `mutation{move(id:"{issue}"){item}}`
+	if s, err = external.BuildBoard(d, []string{"qa"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.MoveRequest("FP-1", "I_1", "Done"); err != nil || !strings.Contains(string(got.Body), `mutation{move(id:\"FP-1\"){item}}`) {
+		t.Errorf("%s %v", got.Body, err)
+	}
+	// A key with a dot is found as it was, before anything inside.
+	place, err := external.ParsePlace("fields[a.b=x].v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := place.In(map[string]any{"fields": []any{map[string]any{"a.b": "x", "v": "old"}}}); err != nil || got != "old" {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
 // AC-01: a description that would send the token or a card elsewhere is refused, with what to do.
 func TestARequestThatCannotBeTrustedIsRefusedWithWhatToDo(t *testing.T) {
 	t.Parallel()
@@ -200,6 +226,22 @@ func TestARequestThatCannotBeTrustedIsRefusedWithWhatToDo(t *testing.T) {
 		"a token of the tracker": {func(d *external.DeclaredBoard) {
 			d.Move.Body["t"] = "pk_" + "12345678_" + strings.Repeat("A1B2C3D4", 4)
 		}, "secret"},
+		"an item that is not read":    {func(d *external.DeclaredBoard) { d.Move.Body["id"] = "{item}" }, "read.item"},
+		"an item in a list, not read": {func(d *external.DeclaredBoard) { d.Move.Body["ids"] = []any{"{item}"} }, "read.item"},
+		"an item in the path, unread": {func(d *external.DeclaredBoard) { d.Move.Post = "/api/items/{item}" }, "{item}"},
+		"an item that is not moved":   {func(d *external.DeclaredBoard) { byItem(d); d.Move.Body = map[string]any{"to": "{column}"} }, `"{item}"`},
+		"an item without quotes":      {func(d *external.DeclaredBoard) { byItem(d); d.Move.Body["id"] = map[string]any{"item": nil} }, `"{item}" in quotes`},
+		"a reading of an item":        {func(d *external.DeclaredBoard) { byItem(d); d.Read.Get += "&i={item}" }, "{item}"},
+		"a broken place of an item":   {func(d *external.DeclaredBoard) { byItem(d); d.Read.Item = "items[id" }, "read.item"},
+		"a column for no value alone": {func(d *external.DeclaredBoard) { d.Read.None = "Open" }, "read.none"},
+		"no value in no column":       {func(d *external.DeclaredBoard) { byItem(d); d.Read.None = "Backlog" }, "Backlog"},
+		"an item for a server":        {func(d *external.DeclaredBoard) { *d = declared(); d.Read.Item = "id" }, "read.item"},
+		"no value for a server":       {func(d *external.DeclaredBoard) { *d = declared(); d.Read.None = "Open" }, "read.none"},
+		"a program that is a path":    {func(d *external.DeclaredBoard) { d.HTTP.Auth.From = "../gh" }, "auth.from"},
+		"a page in the clear":         {func(d *external.DeclaredBoard) { d.HTTP.Page = "http://github.com/orgs/acme/projects/3" }, "http.page"},
+		"a page that is a script":     {func(d *external.DeclaredBoard) { d.HTTP.Page = "javascript:alert(1)" }, "http.page"},
+		"a page behind a login":       {func(d *external.DeclaredBoard) { d.HTTP.Page = "https://github.com@evil.example/orgs" }, "http.page"},
+		"a page with a hidden order":  {func(d *external.DeclaredBoard) { d.HTTP.Page = "https://github.com/\u202eacme" }, "http.page"},
 	} {
 		d := overHTTP()
 		c.change(&d)
@@ -236,10 +278,74 @@ func TestTheDigestCoversTheRequests(t *testing.T) {
 		"the method":  func(d *external.DeclaredBoard) { d.Move.Put, d.Move.Post = d.Move.Post, "" },
 		"the body":    func(d *external.DeclaredBoard) { d.Move.Body["more"] = 1 },
 		"an id":       func(d *external.DeclaredBoard) { d.IDs["QA"] = "6" },
+		"the page":    func(d *external.DeclaredBoard) { d.HTTP.Page = "https://team.youtrack.cloud/projects/FP" },
+		"the program": func(d *external.DeclaredBoard) { d.HTTP.Auth.From = "gh" },
+		"the item":    func(d *external.DeclaredBoard) { byItem(d) },
+		"no value":    func(d *external.DeclaredBoard) { byItem(d); d.Read.None = "Open" },
 	} {
 		if build(change) == allowed {
 			t.Errorf("%s does not change the digest", name)
 		}
+	}
+}
+
+// byItem is a board that moves its own item and not the issue, as GitHub Projects does.
+func byItem(d *external.DeclaredBoard) {
+	d.Read.Item = "nodes[project.id=P_1].id"
+	d.Read.Column = "nodes[project.id=P_1].fields.nodes[field.id=F_1].name"
+	d.Move.Body["itemId"], d.Move.Post = "{item}", "/api/move"
+}
+
+// AC-10, AC-11: a card without a value stands where the section says. One that is not on the board, or an answer that
+// says less than it should, stands nowhere.
+func TestACardWithoutAValueIsToldFromNoCard(t *testing.T) {
+	t.Parallel()
+	d := overHTTP()
+	byItem(&d)
+	d.Read.None = "Open"
+	s, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Read.None = ""
+	strict, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(fields string) string {
+		return `{"nodes":[{"id":"I_0","project":{"id":"P_0"},"fields":{"nodes":[{"name":"Done","field":{"id":"F_1"}}]}},{"id":"I_1","project":{"id":"P_1"},"fields":` + fields + `}]}`
+	}
+	for name, c := range map[string]struct{ answer, item, column, says string }{
+		"in a column":              {on(`{"nodes":[{},{"name":"Low","field":{"id":"F_2"}},{"name":"QA","field":{"id":"F_1"}}]}`), "I_1", "QA", ""},
+		"no value":                 {on(`{"nodes":[{},{"name":"Low","field":{"id":"F_2"}}]}`), "I_1", "Open", ""},
+		"a value that is null":     {on(`{"nodes":[{"name":null,"field":{"id":"F_1"}}]}`), "I_1", "Open", ""},
+		"a value that is empty":    {on(`{"nodes":[{"name":"","field":{"id":"F_1"}}]}`), "", "", "no text"},
+		"a value without its name": {on(`{"nodes":[{"field":{"id":"F_1"}}]}`), "", "", "nothing at"},
+		"no list of values":        {on(`{"nodes":null}`), "", "", "nothing at"},
+		"no values":                {on(`null`), "", "", "nothing at"},
+		"on another board alone":   {`{"nodes":[{"id":"I_0","project":{"id":"P_0"},"fields":{"nodes":[]}}]}`, "", "", "no card"},
+		"on no board":              {`{"nodes":[]}`, "", "", "no card"},
+		"no list of boards":        {`{"nodes":null}`, "", "", "nothing at"},
+		"a card without an id":     {`{"nodes":[{"id":null,"project":{"id":"P_1"},"fields":{"nodes":[]}}]}`, "", "", "no card"},
+		"a title for its id":       {`{"nodes":[{"id":"Pay <b>now</b>","project":{"id":"P_1"},"fields":{"nodes":[]}}]}`, "", "", "no id"},
+		"nothing":                  {`null`, "", "", "nothing at"},
+	} {
+		var answer any
+		if err := json.Unmarshal([]byte(c.answer), &answer); err != nil {
+			t.Fatal(err)
+		}
+		item, column, err := s.Card(answer)
+		if item != c.item || column != c.column || (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %q %q %v", name, item, column, err)
+		}
+		if _, _, err := strict.Card(answer); c.column == "Open" && err == nil {
+			t.Errorf("%s: read as a column that the section does not name", name)
+		}
+	}
+	got, err := s.MoveRequest("7", `I_1"},{"x":"`, "QA")
+	var body map[string]any
+	if err != nil || json.Unmarshal(got.Body, &body) != nil || body["itemId"] != `I_1"},{"x":"` || len(body) != 2 {
+		t.Errorf("%s %v", got.Body, err)
 	}
 }
 
@@ -254,7 +360,7 @@ func TestARequestHoldsTheIssueAndTheColumnAsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.MoveRequest("FP/1", d.Columns[1])
+	got, err := s.MoveRequest("FP/1", "", d.Columns[1])
 	if err != nil {
 		t.Fatal(err)
 	}

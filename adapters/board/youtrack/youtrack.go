@@ -35,7 +35,7 @@ var (
 	// documentation says of its own only that it is unique and not a number.
 	placeID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
 	shortID   = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,19}$`)
-	templates = []string{"", "scrum", "kanban"}
+	templates = []external.PlaceTemplate{{Value: "scrum", Name: "Scrum"}, {Value: "kanban", Name: "Kanban"}, {Name: "None"}}
 )
 
 // The types of a state field in the settings of a project, and of one in an issue that a state machine moves.
@@ -44,19 +44,37 @@ const (
 	machineField = "StateMachineIssueCustomField"
 )
 
-func (c *Connector) Who(ctx context.Context, address string, token []byte) (external.Asker, error) {
+// Kind is what the records know a YouTrack by.
+const Kind = "youtrack"
+
+func (*Connector) Words(string, string) external.TrackerWords {
+	return external.TrackerWords{
+		Kind: Kind, Title: "YouTrack", Name: "YouTrack", Example: "https://team.youtrack.cloud",
+		Rights: "It needs the scope YouTrack, and YouTrack Administration to create a project.",
+		Short:  "BOOK", ShortForm: shortID.String(), ShortSays: "Up to 20 capital Latin letters and digits, a letter first.",
+		Templates: templates,
+		Templated: "YouTrack makes the columns by it. As its help says, Scrum brings two boards, Kanban one, and none brings none: Reel makes no board of its own.",
+		Where:     "at {host}, led by you", Fieldless: "the issues of this project have no state", Closing: true,
+	}
+}
+
+func (*Connector) Numbers(short string) external.Numbers {
+	return external.Numbers{Example: short + "-1", Pattern: regexp.QuoteMeta(short) + "-[0-9]+"}
+}
+
+func (c *Connector) Who(ctx context.Context, at external.TrackerAt) (external.Asker, error) {
 	var me struct {
 		ID, Login string
 		Guest     bool
 	}
-	if err := c.get(ctx, address, token, "/api/users/me?fields=id,login,guest", &me); err != nil {
+	if err := c.get(ctx, at, "/api/users/me?fields=id,login,guest", &me); err != nil {
 		return external.Asker{}, err
 	}
 	switch {
 	case me.Guest:
-		return external.Asker{}, unusable("YouTrack answered as a guest, so it did not take the token")
+		return external.Asker{}, httpapi.Unusable("YouTrack answered as a guest, so it did not take the token")
 	case me.ID == "" || strings.TrimSpace(me.Login) == "":
-		return external.Asker{}, unusable("YouTrack does not say whose the token is")
+		return external.Asker{}, httpapi.Unusable("YouTrack does not say whose the token is")
 	}
 	return external.Asker{ID: me.ID, Login: external.Shown(me.Login)}, nil
 }
@@ -76,13 +94,13 @@ func (p project) place() external.TrackerPlace {
 	return out
 }
 
-func (c *Connector) Places(ctx context.Context, address string, token []byte, search string) (places []external.TrackerPlace, more bool, err error) {
+func (c *Connector) Places(ctx context.Context, at external.TrackerAt, search string) (places []external.TrackerPlace, more bool, err error) {
 	path := fmt.Sprintf("/api/admin/projects?fields=id,name,shortName,archived&$top=%d", listed+1)
 	if search != "" {
 		path += "&query=" + url.QueryEscape(search)
 	}
 	var all []project
-	if err := c.get(ctx, address, token, path, &all); err != nil {
+	if err := c.get(ctx, at, path, &all); err != nil {
 		return nil, false, err
 	}
 	for _, p := range all[:min(len(all), listed)] {
@@ -100,16 +118,16 @@ type value struct {
 	Archived, IsResolved bool
 }
 
-func (c *Connector) Fields(ctx context.Context, address string, token []byte, place string) ([]external.StateField, error) {
+func (c *Connector) Fields(ctx context.Context, at external.TrackerAt, place string) ([]external.StateField, error) {
 	if !placeID.MatchString(place) {
-		return nil, unsent("choose a project of the list")
+		return nil, httpapi.Unsent("choose a project of the list")
 	}
 	var all []struct {
 		Type   string `json:"$type"`
 		Field  struct{ Name string }
 		Bundle struct{ Values []value }
 	}
-	err := c.get(ctx, address, token, "/api/admin/projects/"+place+"/customFields?fields=$type,field(name),bundle(values(name,ordinal,archived,isResolved))&$top=200", &all)
+	err := c.get(ctx, at, "/api/admin/projects/"+place+"/customFields?fields=$type,field(name),bundle(values(name,ordinal,archived,isResolved))&$top=200", &all)
 	if e := (*external.TrackerError)(nil); errors.As(err, &e) && (e.Status == http.StatusForbidden || e.Status == http.StatusNotFound) {
 		e.Why = fmt.Sprintf("YouTrack does not show you the settings of this project: ask its owner for the right Read Project Full, or write the section by hand (HTTP %d)", e.Status)
 	}
@@ -145,26 +163,26 @@ func (c *Connector) Check(draft external.PlaceDraft) error {
 		return errors.New("a project has a name of up to 100 letters, with none that cannot be seen")
 	case !shortID.MatchString(draft.Short):
 		return errors.New("a short id is up to 20 capital Latin letters and digits, a letter first, such as BOOK")
-	case !slices.Contains(templates, draft.Template):
+	case !slices.ContainsFunc(templates, func(t external.PlaceTemplate) bool { return t.Value == draft.Template }):
 		return errors.New("choose a template of the list")
 	}
 	return nil
 }
 
-func (c *Connector) Create(ctx context.Context, address string, token []byte, draft external.PlaceDraft) (external.TrackerPlace, error) {
+func (c *Connector) Create(ctx context.Context, at external.TrackerAt, draft external.PlaceDraft) (external.TrackerPlace, error) {
 	if err := c.Check(draft); err != nil {
-		return external.TrackerPlace{}, unsent(err.Error())
+		return external.TrackerPlace{}, httpapi.Unsent(err.Error())
 	}
 	body, err := json.Marshal(map[string]any{"name": draft.Name, "shortName": draft.Short, "leader": map[string]any{"id": draft.Leader}})
 	if err != nil {
-		return external.TrackerPlace{}, unsent("the request cannot be made")
+		return external.TrackerPlace{}, httpapi.Unsent("the request cannot be made")
 	}
 	path := "/api/admin/projects?"
 	if draft.Template != "" {
 		path += "template=" + draft.Template + "&"
 	}
 	var made project
-	err = c.ask(ctx, address, token, external.Request{Method: http.MethodPost, URL: address + path + "fields=" + projectFields, Body: body}, &made)
+	err = c.ask(ctx, at, external.Request{Method: http.MethodPost, URL: at.Address + path + "fields=" + projectFields, Body: body}, &made)
 	if e := (*external.TrackerError)(nil); errors.As(err, &e) {
 		switch e.Status {
 		case http.StatusForbidden:
@@ -174,7 +192,7 @@ func (c *Connector) Create(ctx context.Context, address string, token []byte, dr
 		}
 	}
 	if err == nil && !placeID.MatchString(made.ID) {
-		err = unusable("YouTrack does not say which project it made")
+		err = httpapi.Unusable("YouTrack does not say which project it made")
 	}
 	if err != nil {
 		return external.TrackerPlace{}, err
@@ -184,17 +202,18 @@ func (c *Connector) Create(ctx context.Context, address string, token []byte, dr
 
 const projectFields = "id,name,shortName,createdBy(id)"
 
-func (c *Connector) Find(ctx context.Context, address string, token []byte, short string) (external.TrackerPlace, bool, error) {
+func (c *Connector) Find(ctx context.Context, at external.TrackerAt, draft external.PlaceDraft) (external.TrackerPlace, bool, error) {
+	short := draft.Short
 	if !shortID.MatchString(short) {
-		return external.TrackerPlace{}, false, unsent("this is no short id of a project")
+		return external.TrackerPlace{}, false, httpapi.Unsent("this is no short id of a project")
 	}
 	var found project
-	err := c.get(ctx, address, token, "/api/admin/projects/"+short+"?fields="+projectFields, &found)
+	err := c.get(ctx, at, "/api/admin/projects/"+short+"?fields="+projectFields, &found)
 	if e := (*external.TrackerError)(nil); errors.As(err, &e) && e.Status == http.StatusNotFound {
 		return external.TrackerPlace{}, false, nil
 	}
 	if err == nil && (!placeID.MatchString(found.ID) || !strings.EqualFold(found.ShortName, short)) {
-		err = unusable("YouTrack answered with another project than the one it was asked for")
+		err = httpapi.Unusable("YouTrack answered with another project than the one it was asked for")
 	}
 	if err != nil {
 		return external.TrackerPlace{}, false, err
@@ -202,13 +221,13 @@ func (c *Connector) Find(ctx context.Context, address string, token []byte, shor
 	return found.place(), true, nil
 }
 
-func (c *Connector) Try(ctx context.Context, what external.Setup, token []byte, issue string) (string, error) {
+func (c *Connector) Try(ctx context.Context, at external.TrackerAt, what external.Setup, issue string) (string, error) {
 	request, err := what.ReadRequest(issue)
 	if err != nil {
-		return "", unsent("this is no number of an issue")
+		return "", httpapi.Unsent("this is no number of an issue")
 	}
 	var answer any
-	if err := c.ask(ctx, what.HTTP.Address, token, request, &answer); err != nil {
+	if err := c.ask(ctx, at, request, &answer); err != nil {
 		return "", err
 	}
 	card, _ := answer.(map[string]any)
@@ -216,12 +235,12 @@ func (c *Connector) Try(ctx context.Context, what external.Setup, token []byte, 
 	for _, x := range fields {
 		field, _ := x.(map[string]any)
 		if name, _ := field["name"].(string); field["$type"] == machineField && what.Read.Column == columnIn(name) {
-			return "", unusable("a state machine moves the issues of this project, and Reel cannot: YouTrack takes an event there in place of a column")
+			return "", httpapi.Unusable("a state machine moves the issues of this project, and Reel cannot: YouTrack takes an event there in place of a column")
 		}
 	}
 	column, err := what.Place.In(answer)
 	if err != nil {
-		return "", unusable("the issue has no column there: " + err.Error())
+		return "", httpapi.Unusable("the issue has no column there: " + err.Error())
 	}
 	return external.Shown(column), nil
 }
@@ -231,6 +250,11 @@ func columnIn(field string) string { return "customFields[name=" + field + "].va
 
 // inSection says that a section can name the field: ] ends its place in the answer, and braces are those of a mark.
 func inSection(field string) bool { return field != "" && !strings.ContainsAny(field, "]{}") }
+
+func (*Connector) Sample(string, string) external.SectionDraft {
+	return external.SectionDraft{Address: "https://team.youtrack.cloud", Field: "State", Columns: []string{"Open", "Done"},
+		Policy: external.Forward, Moves: external.BoardMoves{Merged: "Done"}}
+}
 
 func (c *Connector) Section(draft external.SectionDraft) (external.DeclaredBoard, error) {
 	if !inSection(draft.Field) {
@@ -245,38 +269,21 @@ func (c *Connector) Section(draft external.SectionDraft) (external.DeclaredBoard
 	}, nil
 }
 
-func unsent(why string) error { return &external.TrackerError{Why: why} }
-
-// unusable is an answer that was a yes and says nothing Reel can go by.
-func unusable(why string) error {
-	return &external.TrackerError{Why: why, Status: http.StatusOK, Left: true}
-}
-
-func (c *Connector) get(ctx context.Context, address string, token []byte, path string, into any) error {
-	return c.ask(ctx, address, token, external.Request{Method: http.MethodGet, URL: address + path}, into)
+func (c *Connector) get(ctx context.Context, at external.TrackerAt, path string, into any) error {
+	return c.ask(ctx, at, external.Request{Method: http.MethodGet, URL: at.Address + path}, into)
 }
 
 // ask makes the one request and reads the answer into into.
-func (c *Connector) ask(ctx context.Context, address string, token []byte, request external.Request, into any) error {
-	body, err := c.HTTP.Ask(ctx, address, bearer, request, token)
+func (c *Connector) ask(ctx context.Context, at external.TrackerAt, request external.Request, into any) error {
+	_, err := c.HTTP.Read(ctx, at.Address, bearer, request, at.Token, into)
 	if e := (*external.TrackerError)(nil); errors.As(err, &e) {
 		// The client speaks of a board that is set up already.
 		switch {
 		case e.Status >= 300 && e.Status < 400:
-			e.Why = fmt.Sprintf("%s sends Reel to another address, where it does not go: type that one (HTTP %d)", address, e.Status)
+			e.Why = fmt.Sprintf("%s sends Reel to another address, where it does not go: type that one (HTTP %d)", at.Address, e.Status)
 		case e.Status == http.StatusUnauthorized:
-			e.Why = address + " does not take the token (HTTP 401)"
+			e.Why = at.Address + " does not take the token (HTTP 401)"
 		}
 	}
-	if err != nil {
-		return err
-	}
-	if json.Unmarshal(body, into) != nil {
-		return unusable("what " + address + " answered cannot be read")
-	}
-	// A token has no sign that JSON writes in another way, so it is found in whatever was read.
-	if read, err := json.Marshal(into); err != nil || strings.Contains(string(read), string(token)) {
-		return unusable(address + " gave the token back in its answer")
-	}
-	return nil
+	return err
 }

@@ -53,15 +53,24 @@ func (s *steps) SaveSetupTracker(_ context.Context, at lead.BoardAt, address str
 
 func (s *steps) StartBoard(_ context.Context, at lead.BoardAt) (lead.BoardStart, error) {
 	s.at = append(s.at, at)
-	return lead.BoardStart{Stages: []string{"qa"}, Level: reach.PullRequest}, s.ask("start")
+	return lead.BoardStart{Stages: []string{"qa"}, Level: reach.PullRequest, Trackers: []external.TrackerWords{{Kind: "k1", Title: "k2", Name: "k3", Host: "k4",
+		Address: "k5", Example: "k6", Program: "k7", Rights: "k8", Short: "k13", ShortForm: "k14", ShortSays: "k15",
+		Templates: []external.PlaceTemplate{{Value: "k16", Name: "k17"}}, Templated: "k9", Where: "k10", Issues: "k11", Fieldless: "k12", Closing: true}}}, s.ask("start")
 }
 
-func (s *steps) BoardPlaces(_ context.Context, address, search string) ([]external.TrackerPlace, bool, error) {
-	return []external.TrackerPlace{{ID: "0-7", Name: "<b>Bookshelf</b>", Short: "BOOK", By: "1-7"}}, true, s.ask("places %s %s", address, search)
+func (s *steps) SetupAccount(_ context.Context, at lead.BoardAt) (string, error) {
+	s.at = append(s.at, at)
+	return "octocat", s.ask("account")
 }
 
-func (s *steps) BoardFields(_ context.Context, address, place string) ([]external.StateField, error) {
-	return []external.StateField{{Name: "Stage", Columns: []external.StateColumn{{Name: "Backlog"}, {Name: "Done", Resolved: true}}, Unfit: []string{"{odd}"}}},
+func (s *steps) BoardPlaces(_ context.Context, at lead.BoardAt, address, search string) ([]external.TrackerPlace, bool, error) {
+	s.at = append(s.at, at)
+	return []external.TrackerPlace{{ID: "0-7", Name: "<b>Bookshelf</b>", Short: "BOOK", Page: "https://it.example.com/3", By: "1-7"}}, true, s.ask("places %s %s", address, search)
+}
+
+func (s *steps) BoardFields(_ context.Context, at lead.BoardAt, address, place string) ([]external.StateField, error) {
+	s.at = append(s.at, at)
+	return []external.StateField{{ID: "f1", Name: "Stage", Columns: []external.StateColumn{{ID: "o1", Name: "Backlog"}, {Name: "Done", Resolved: true}}, Unfit: []string{"{odd}"}}},
 		s.ask("fields %s %s", address, place)
 }
 
@@ -75,12 +84,13 @@ func (s *steps) CreatePlace(_ context.Context, at lead.BoardAt, address string, 
 	return s.end, s.ask("create %s %s %s %s", address, d.Name, d.Short, d.Template)
 }
 
-func (s *steps) SettlePlace(_ context.Context, at lead.BoardAt, short string, word lead.PlaceWord) (lead.PlaceEnd, error) {
+func (s *steps) SettlePlace(_ context.Context, at lead.BoardAt, named string, word lead.PlaceWord) (lead.PlaceEnd, error) {
 	s.at = append(s.at, at)
-	return s.end, s.ask("settle %s %s", short, word)
+	return s.end, s.ask("settle %s %s", named, word)
 }
 
-func (s *steps) TryBoard(_ context.Context, d external.SectionDraft, issue string) (string, error) {
+func (s *steps) TryBoard(_ context.Context, at lead.BoardAt, d external.SectionDraft, issue string) (string, error) {
+	s.at = append(s.at, at)
 	return "In Progress", s.ask("try %s %+v", issue, d)
 }
 
@@ -89,7 +99,8 @@ func (s *steps) PreviewBoard(_ context.Context, at lead.BoardAt, d external.Sect
 	return lead.BoardPreview{Old: "a", New: "b", Created: true, Digest: "d1", Setup: s.setup, Level: reach.Merge}, s.ask("preview %+v", d)
 }
 
-func (s *steps) SendBoard(_ context.Context, _ string, d external.SectionDraft, digest string) (nodes.FileChange, error) {
+func (s *steps) SendBoard(_ context.Context, at lead.BoardAt, d external.SectionDraft, digest string) (nodes.FileChange, error) {
+	s.at = append(s.at, at)
 	return nodes.FileChange{}, s.ask("send %s %+v", digest, d)
 }
 
@@ -157,7 +168,7 @@ func (p *page) told(at, path, body string, out any) {
 	p.Must(json.Unmarshal([]byte(got.HTML), out))
 }
 
-const drafted = `"address":"` + tracked + `","field":"State","columns":["Open","Doing","Done"],"policy":"ask","moves":[
+const drafted = `"address":"` + tracked + `","place":"0-7","page":"https://it.example.com/3","field":"State","ids":{"Open":"o1"},"columns":["Open","Doing","Done"],"policy":"ask","moves":[
 	{"event":"started","stage":"","column":"Doing"},{"event":"opened","stage":"","column":"Doing"},{"event":"merged","stage":"","column":"Done"},
 	{"event":"waiting","stage":"qa","column":"Open"},{"event":"ended","stage":"qa","column":"Doing"}]`
 
@@ -167,26 +178,26 @@ func TestEachStepOfASetupIsAnswered(t *testing.T) {
 	p, s, _ := stepping(t)
 	p.Must(p.Engine.KeepTracker(p.Ctx, tracked, "olena"))
 	folder := p.folder()
-	of := "path=" + url.QueryEscape(folder) + "&account=ada"
+	of := "path=" + url.QueryEscape(folder) + "&account=ada&kind=youtrack"
 	t.Run("a project", func(t *testing.T) {
 		at := "/projects/" + p.Project.ID + "/settings"
-		answersEachStep(t, p, s, p.Project.Path, at, at+"/board/setup", "", lead.BoardAt{Project: p.Project.ID})
+		answersEachStep(t, p, s, p.Project.Path, at, at+"/board/setup", "kind=youtrack", lead.BoardAt{Project: p.Project.ID, Kind: "youtrack"})
 	})
 	t.Run("a folder", func(t *testing.T) {
-		answersEachStep(t, p, s, folder, "/connect?"+of, "/connect/board", of, lead.BoardAt{Folder: folder, Account: "ada"})
+		answersEachStep(t, p, s, folder, "/connect?"+of, "/connect/board", of, lead.BoardAt{Folder: folder, Account: "ada", Kind: "youtrack"})
 	})
 }
 
 func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of string, where lead.BoardAt) {
-	p.Must(p.Engine.AskPlace(p.Ctx, folder, nodes.TrackerPlace{Address: tracked, Name: "Bookshelf", Short: "BOOK", Template: "scrum", By: "1-7", Login: "olena"}))
-	draft := external.SectionDraft{Address: tracked, Field: "State", Columns: []string{"Open", "Doing", "Done"}, Policy: external.Ask,
+	p.Must(p.Engine.AskPlace(p.Ctx, folder, nodes.TrackerPlace{Kind: "youtrack", Address: tracked, Name: "Bookshelf", Short: "BOOK", Template: "scrum", By: "1-7", Login: "olena"}))
+	draft := external.SectionDraft{Address: tracked, Place: "0-7", Page: "https://it.example.com/3", IDs: map[string]string{"Open": "o1"}, Field: "State", Columns: []string{"Open", "Doing", "Done"}, Policy: external.Ask,
 		Moves: external.BoardMoves{Started: "Doing", Opened: "Doing", Merged: "Done", Stages: map[string]external.StageMoves{"qa": {Waiting: "Open", Ended: "Doing"}}}}
 	to := func(step string, query ...string) string {
 		return setup + step + "?" + strings.Join(append(query, of), "&")
 	}
 	address := "address=" + strings.NewReplacer(":", "%3A", "/", "%2F").Replace(tracked)
-	s.end = lead.PlaceEnd{TrackerPlace: nodes.TrackerPlace{State: nodes.PlaceAsked, Address: tracked, Name: "Bookshelf", Short: "BOOK"}, Unnamed: true, Why: "BOOK is there"}
-	place := `{"address":"` + tracked + `","id":"","login":"","name":"Bookshelf","short":"BOOK","state":"asked"}`
+	s.end = lead.PlaceEnd{TrackerPlace: nodes.TrackerPlace{State: nodes.PlaceMade, Kind: "github", Owner: "acme", Repository: "shop", Address: tracked, ID: "P1", Name: "Shop", Page: "https://it.example.com/3"}, Unnamed: true, Why: "BOOK is there"}
+	place := `{"address":"` + tracked + `","id":"P1","kind":"github","login":"","name":"Shop","named":"Shop","owner":"acme","page":"https://it.example.com/3","short":"","state":"made"}`
 	for name, c := range map[string]struct {
 		ask   func(out any)
 		asked string
@@ -194,16 +205,18 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 	}{
 		"start": {func(out any) { p.answer(to(""), out) }, "start",
 			`{"accounts":[],"byHand":false,"kept":[{"address":"` + tracked + `","as":"olena","projects":[],"reason":"","saved":"*","state":"saved"}],"level":"pull_request",` +
-				`"place":{"address":"` + tracked + `","id":"","login":"olena","name":"Bookshelf","short":"BOOK","state":"asked"},"reason":"","service":"","stages":["qa"]}`},
+				`"place":{"address":"` + tracked + `","id":"","kind":"youtrack","login":"olena","name":"Bookshelf","named":"BOOK","owner":"","page":"","short":"BOOK","state":"asked"},"reason":"","service":"","stages":["qa"],` +
+				`"trackers":[{"address":"k5","closing":true,"example":"k6","fieldless":"k12","issues":"k11","kind":"k1","name":"k3","program":"k7","rights":"k8","short":"k13","shortForm":"k14","shortSays":"k15","templated":"k9","templates":[{"name":"k17","value":"k16"}],"title":"k2","where":"k10"}]}`},
+		"account": {func(out any) { p.answer(to("/account"), out) }, "account", `{"as":"octocat","error":""}`},
 		"places": {func(out any) { p.answer(to("/places", "search=book+shelf", address), out) }, "places " + tracked + " book shelf",
-			`{"error":"","more":true,"places":[{"id":"0-7","name":"<b>Bookshelf</b>","short":"BOOK"}]}`},
+			`{"error":"","more":true,"places":[{"id":"0-7","name":"<b>Bookshelf</b>","page":"https://it.example.com/3","short":"BOOK"}]}`},
 		"fields": {func(out any) { p.answer(to("/fields", "place=0-7", address), out) }, "fields " + tracked + " 0-7",
-			`{"error":"","fields":[{"columns":[{"name":"Backlog","resolved":false},{"name":"Done","resolved":true}],"name":"Stage","unfit":["{odd}"]}]}`},
+			`{"error":"","fields":[{"columns":[{"id":"o1","name":"Backlog","resolved":false},{"id":"","name":"Done","resolved":true}],"id":"f1","name":"Stage","unfit":["{odd}"]}]}`},
 		"numbers": {func(out any) { p.answer(to("/numbers", "short=BOOK"), out) }, "numbers BOOK", `{"says":"no card of BOOK would move"}`},
 		"create": {func(out any) {
 			p.told(at, to("/create"), `{"address":"`+tracked+`","name":"Bookshelf","short":"BOOK","template":"scrum"}`, out)
 		}, "create " + tracked + " Bookshelf BOOK scrum", `{"error":"","place":` + place + `,"unnamed":true,"why":"BOOK is there."}`},
-		"settle": {func(out any) { p.told(at, to("/settle"), `{"short":"BOOK","word":"absent"}`, out) }, "settle BOOK absent",
+		"settle": {func(out any) { p.told(at, to("/settle"), `{"named":"BOOK","word":"absent"}`, out) }, "settle BOOK absent",
 			`{"error":"","place":` + place + `,"unnamed":true,"why":"BOOK is there."}`},
 		"try": {func(out any) { p.told(at, to("/try"), `{`+drafted+`,"issue":"BOOK-1"}`, out) }, fmt.Sprintf("try BOOK-1 %+v", draft), `{"column":"In Progress","error":""}`},
 	} {
@@ -221,7 +234,7 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 		if !slices.Equal(s.asked, []string{c.asked}) {
 			t.Errorf("%s: %q, want %q", name, s.asked, c.asked)
 		}
-		if anywhere := slices.Contains([]string{"places", "fields", "try"}, name); !anywhere && !slices.Equal(s.at, []lead.BoardAt{where}) {
+		if !slices.Equal(s.at, []lead.BoardAt{where}) {
 			t.Errorf("%s: for %+v, want %+v", name, s.at, where)
 		}
 	}
@@ -259,12 +272,12 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 	if where.Folder != "" {
 		return
 	}
-	s.asked = nil
-	if got := p.Post(at, setup, `{`+drafted+`,"digest":"d1"}`); underField(p, got, "board")+underField(p, got, "changed") != "" {
+	s.asked, s.at = nil, nil
+	if got := p.Post(at, to(""), `{`+drafted+`,"digest":"d1"}`); underField(p, got, "board")+underField(p, got, "changed") != "" {
 		t.Errorf("refused: %s", got.Props["errors"])
 	}
-	if want := fmt.Sprintf("send d1 %+v", draft); !slices.Equal(s.asked, []string{want}) {
-		t.Errorf("%q, want %q", s.asked, want)
+	if want := fmt.Sprintf("send d1 %+v", draft); !slices.Equal(s.asked, []string{want}) || !slices.Equal(s.at, []lead.BoardAt{where}) {
+		t.Errorf("%q for %+v, want %q", s.asked, s.at, want)
 	}
 }
 
@@ -328,7 +341,7 @@ func TestARefusedStepOfASetupSaysWhy(t *testing.T) {
 	}
 
 	p.Serve(p.Deps())
-	for _, path := range []string{"", "/places", "/fields", "/numbers"} {
+	for _, path := range []string{"", "/account", "/places", "/fields", "/numbers"} {
 		var got map[string]any
 		p.answer(setup+path, &got)
 		if said := fmt.Sprint(got["reason"], got["error"], got["says"]); !strings.Contains(said, "moves no cards") {
@@ -357,7 +370,7 @@ func TestAFolderThatCannotBeTakenUpGetsNoSetup(t *testing.T) {
 	refused := func(what, path, says string) {
 		t.Helper()
 		to := func(step string) string { return "/connect/board" + step + "?path=" + url.QueryEscape(path) }
-		for _, step := range []string{"", "/places", "/fields", "/numbers"} {
+		for _, step := range []string{"", "/account", "/places", "/fields", "/numbers"} {
 			var got map[string]any
 			p.answer(to(step), &got)
 			if said := fmt.Sprint(got["reason"], got["error"], got["says"]); !strings.Contains(said, says) {
@@ -443,7 +456,7 @@ func TestTheBoardSaysWhetherOneCanBeSetUp(t *testing.T) {
 	if got := offered(); got != "free" {
 		t.Errorf("%q", got)
 	}
-	place := nodes.TrackerPlace{Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7"}
+	place := nodes.TrackerPlace{Kind: "youtrack", Address: tracked, Name: "Bookshelf", Short: "BOOK", By: "1-7"}
 	p.Must(p.Engine.AskPlace(p.Ctx, p.Project.Path, place))
 	if got := offered(); got != "asked" {
 		t.Errorf("%q", got)
@@ -453,7 +466,7 @@ func TestTheBoardSaysWhetherOneCanBeSetUp(t *testing.T) {
 		t.Errorf("while the branch cannot be read: %q", got)
 	}
 	branch.err = nil
-	p.Must(p.Engine.PlaceMade(p.Ctx, p.Project.Path, place, "0-7", journal.Reel))
+	p.Must(p.Engine.PlaceMade(p.Ctx, p.Project.Path, place, "0-7", "", journal.Reel))
 	if got := offered(); got != "free" {
 		t.Errorf("%q", got)
 	}
@@ -469,13 +482,23 @@ func TestTheBoardSaysWhetherOneCanBeSetUp(t *testing.T) {
 type connector struct {
 	external.Connector
 	*asking
+	// program holds the token for the one address there is then.
+	program, address string
 	// went are the addresses the token went to.
 	went []string
 }
 
-func (c *connector) Who(ctx context.Context, address string, token []byte) (external.Asker, error) {
-	c.went = append(c.went, address)
-	as, err := c.asking.Who(ctx, external.Setup{}, token)
+func (c *connector) Words(string, string) external.TrackerWords {
+	return external.TrackerWords{Kind: "youtrack", Name: "YouTrack", Program: c.program, Address: c.address}
+}
+
+func (*connector) Numbers(string) external.Numbers { return external.Numbers{} }
+
+func (*connector) Sample(string, string) external.SectionDraft { return external.SectionDraft{} }
+
+func (c *connector) Who(ctx context.Context, at external.TrackerAt) (external.Asker, error) {
+	c.went = append(c.went, at.Address)
+	as, err := c.asking.Who(ctx, external.Setup{}, at.Token)
 	return external.Asker{ID: "1-7", Login: as}, err
 }
 
@@ -506,15 +529,15 @@ func tokenOfASetup(t *testing.T, ofFolder bool) {
 	keys, service := &locker{all: map[secrets.Name][]byte{}}, &connector{asking: &asking{}}
 	d := p.Deps()
 	d.Tokens = keys
-	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Publisher: offline{}, Tracker: service.asking, BoardSetup: service, Keys: keys, Keeper: keys}
+	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Publisher: offline{}, Tracker: service.asking, BoardSetup: []external.Connector{service}, Keys: keys, Keeper: keys}
 	d.Boards, d.Messages = leader, leader
 	taken := p.takes(&d, nil)
 	p.Serve(d)
 	p.CookiesFit()
 	at := "/projects/" + p.Project.ID + "/settings"
-	start, token := at+"/board/setup", at+"/board/setup/token"
+	start, token := at+"/board/setup?kind=youtrack", at+"/board/setup/token?kind=youtrack"
 	if ofFolder {
-		of := "?path=" + url.QueryEscape(p.folder())
+		of := "?kind=youtrack&path=" + url.QueryEscape(p.folder())
 		at, start, token = "/connect"+of, "/connect/board"+of, "/connect/board/token"+of
 		leader.Publisher, leader.Connector, leader.Folder, leader.Outbox = taken, taken, taken, taken
 	}
@@ -572,9 +595,51 @@ func tokenOfASetup(t *testing.T, ofFolder bool) {
 	}
 }
 
+// AC-05: a token that a program holds goes to the tracker alone. Whose it is and what it lacks is said, on the page of the
+// setup and beside an allowed board, and nobody can type one in its place.
+func TestTheTokenOfAProgramComesBackNowhere(t *testing.T) {
+	setup := lentOver(t)
+	p, branch, keys, _ := tracking(t, setup)
+	service := &connector{asking: &asking{lends: trackerToken}, program: "gh", address: tracked}
+	d := p.Deps()
+	d.Tokens = keys
+	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Publisher: offline{}, Tracker: service.asking, BoardSetup: []external.Connector{service}, Keys: keys, Keeper: keys}
+	d.Boards, d.Messages = leader, leader
+	p.Serve(d)
+	at := "/projects/" + p.Project.ID + "/settings"
+	p.Must(p.Engine.AllowBoard(p.Ctx, p.Project.ID, setup))
+	var texts []string
+	for _, step := range []string{"/board/setup/account?kind=youtrack", "/board/token"} {
+		for _, fails := range []string{"", "gh holds no right to projects for olena"} {
+			service.fails = fails
+			var got struct{ As, Error string }
+			texts = append(texts, p.answer(at+step, &got))
+			if fails == "" && (got.As != "olena" || got.Error != "") || fails != "" && (got.As != "" || got.Error != fails+".") {
+				t.Errorf("%s: %+v", step, got)
+			}
+		}
+	}
+	service.fails = ""
+	texts = append(texts, p.Get(at).HTML, p.answer(at+"/board", new(any)), p.written.String())
+	for _, text := range texts {
+		if strings.Contains(text, strings.Repeat("aB3", 7)) {
+			t.Errorf("the token is in %s", text)
+		}
+	}
+	before := service.asked
+	for path, body := range map[string]string{
+		"/board/setup/token?kind=youtrack": `{"address":"` + tracked + `","password":"` + trackerToken + `"}`,
+		"/board/token":                     `{"digest":"` + setup.Digest + `","password":"` + trackerToken + `"}`,
+	} {
+		if said := underField(p, p.Post(at, at+path, body), "tracker_token"); !strings.Contains(said, "gh holds the token") || service.asked != before || len(keys.all) != 0 {
+			t.Errorf("%s: %q, %d questions, %d kept", path, said, service.asked-before, len(keys.all))
+		}
+	}
+}
+
 // The page's names belong to the types the handler sends.
 func TestTheDomainNamesNothingOfASetupForThePage(t *testing.T) {
-	for _, record := range []any{lead.BoardStart{}, lead.BoardPreview{}, lead.PlaceEnd{}, external.TrackerPlace{}, external.StateField{}, external.StateColumn{}, nodes.TrackerPlace{}} {
+	for _, record := range []any{lead.BoardStart{}, lead.BoardPreview{}, lead.PlaceEnd{}, external.TrackerPlace{}, external.TrackerWords{}, external.StateField{}, external.StateColumn{}, nodes.TrackerPlace{}} {
 		kind := reflect.TypeOf(record)
 		for i := range kind.NumField() {
 			if name, tagged := kind.Field(i).Tag.Lookup("json"); tagged {

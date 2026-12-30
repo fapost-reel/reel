@@ -12,7 +12,7 @@ paths:
   - adapters/delivery/laravel/resources/js/review.ts
   - adapters/delivery/laravel/resources/css/reviews.css
 summary: What the page of reviews and the board shows, why it decides nothing and counts nothing itself, and how it keeps old or unread records from looking fresh.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # The page of the reviews and the board
 
@@ -46,6 +46,8 @@ The three are read by three loops and were seen only on the page of one run, and
   most teams have none.
 - Once the default branch describes another board than the one the person allowed, or none that Reel can take, no card is read and nothing records that. The page asks for
   that text when it opens, as the settings do, and says which of the two it is: only a board that is there can be allowed. It is not asked again while the page is open.
+- A section that may not have the token it asks for, though it was allowed, is a board that is not read: that is recorded, with the reason, and said after a day
+  (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh).
 - A board that was allowed with its sending is on no branch yet. While the section that was sent last may still come there, the page says so and links to its pull request
   (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text).
 - While git is held off the project no loop looks at it, and none of them records that. The page says it itself, or old records would look fresh.

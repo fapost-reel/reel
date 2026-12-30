@@ -64,12 +64,12 @@ const off = () => post(props.address + '/settings/board/off', {}, { onFinish: re
             </p>
             <template v-if="offered && !waits?.underWay">
                 <BoardSetup v-if="setting" :address="address" @close="setting = false" @sent="(setting = false), read()" />
-                <button v-else type="button" class="btn" @click="setting = true">Set up a YouTrack board</button>
+                <button v-else type="button" class="btn" @click="setting = true">Set up a board</button>
             </template>
         </template>
         <template v-else>
             <p v-if="board.allowed" class="c2">Allowed on {{ moment(board.allowedAt) }}. What happens in a run since then moves the card of its issue.</p>
-            <p v-else-if="board.http" class="c2">Reel would ask this tracker over HTTP with your token and move the cards of your team's board there.</p>
+            <p v-else-if="board.http" class="c2">Reel would ask this tracker over HTTP with {{ board.http.from ? `the token ${board.http.from} holds for you` : 'your token' }} and move the cards of your team's board there.</p>
             <p v-else class="c2">Reel would start this program on this Mac and move the cards of your team's board with it.</p>
             <BoardToken v-if="board.http && board.allowed && board.http.token.state !== 'unknown'" :address="address" :digest="board.digest" :http="board.http" @changed="read" />
             <p v-else-if="board.http?.token.reason" class="tone-fail" role="alert">{{ board.http.token.reason }}</p>

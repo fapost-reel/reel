@@ -182,6 +182,9 @@ func migrations() []db.Migration {
 		statements("0033_tracker_places", "create table tracker_places (path text primary key, content text not null check (content <> '')) strict",
 			"insert into tracker_places (path, content) select path, board_place from projects where board_place <> '' order by rowid",
 			"alter table projects drop column board_place"),
+		// A place in a tracker says of which kind it is, and a board whose token gh holds. An older build would take one
+		// of GitHub for a project of YouTrack, so it refuses the records.
+		statements("0034_board_of_github"),
 	}
 }
 

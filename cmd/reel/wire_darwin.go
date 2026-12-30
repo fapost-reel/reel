@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fapost-reel/reel/adapters/board/githubprojects"
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/mcp"
 	"github.com/fapost-reel/reel/adapters/board/youtrack"
@@ -19,6 +20,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/secrets/keychain"
 	"github.com/fapost-reel/reel/adapters/trees/apfs"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 )
 
 // newMachine sets up what carries runs out, for the data directory at data. It returns why there is
@@ -49,8 +51,11 @@ var newMachine = func(data string) (*machine, string) {
 		// with the first one, so it is left out of an attempt while it is not there.
 		claude.Read = append(claude.Read, filepath.Join(home, "go", "pkg", "sumdb", "sum.golang.org", "latest"))
 	}
+	gh := &github.Forge{}
 	// One client, so that a setup and the cards keep one distance and one rest.
-	trackers := &httpapi.Board{Keys: keychain.Store{}}
+	trackers := &httpapi.Board{Keys: keychain.Store{}, Programs: map[string]httpapi.Program{
+		githubprojects.Program: {Token: gh.BoardToken, Takes: githubprojects.Takes},
+	}}
 	return &machine{
 		runtimes:   map[string]executors.Runtime{"claude-code": claude},
 		sandbox:    both,
@@ -58,11 +63,11 @@ var newMachine = func(data string) (*machine, string) {
 		scripts:    seatbelt.NewScripts(box),
 		board:      cards,
 		tracker:    trackers,
-		boardSetup: &youtrack.Connector{HTTP: trackers},
+		boardSetup: []external.Connector{&youtrack.Connector{HTTP: trackers}, &githubprojects.Connector{HTTP: trackers}},
 		homeTools:  hometools.Home{},
 		ports:      ports,
 		trees:      apfs.New(filepath.Join(data, "trees"), box),
-		forge:      forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
+		forge:      forges.Forges{GitHub: gh, GitLab: &gitlab.Forge{}},
 		secrets:    keychain.Store{},
 		telegram:   telegram.Bot{},
 		channel:    slack.Client{},

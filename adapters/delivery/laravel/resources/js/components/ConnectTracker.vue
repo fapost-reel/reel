@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The tracker of a folder that is being connected: whether its cards follow the runs, and what of it the commit has. */
-import type { SetupPlace } from '../boardSetup'
+import { called, stands, type SetupPlace } from '../boardSetup'
 import type { Plan } from '../connect'
 import BoardText from './BoardText.vue'
 import TeamDiff from './TeamDiff.vue'
@@ -32,14 +32,14 @@ defineEmits<{ set: []; leave: []; again: [] }>()
         <div v-else class="cn-ask">
             <p v-if="plan.described">This project describes a board already. Its settings open at it once the project is added, and no card moves until you allow it there.</p>
             <p v-else-if="plan.noBoard || barred" class="tone-fail" role="alert">No board can be connected with this folder now. {{ plan.noBoard || barred }}</p>
-            <p v-else>The cards of a YouTrack board can follow the runs of this project.</p>
+            <p v-else>The cards of a board can follow the runs of this project.</p>
             <p v-if="place" class="c2">
-                <template v-if="place.state === 'made'">Reel made {{ place.name }} ({{ place.short }}) at {{ place.address }} for this folder.</template>
-                <template v-else>It is not known yet whether {{ place.name }} ({{ place.short }}) was made at {{ place.address }}. The setup asks about it.</template>
+                <template v-if="place.state === 'made'">Reel made {{ called(place) }} at {{ stands(place) }} for this folder.</template>
+                <template v-else>It is not known yet whether {{ called(place) }} was made at {{ stands(place) }}. The setup asks about it.</template>
             </p>
             <template v-if="!plan.described">
                 <button v-if="plan.noBoard || barred" type="button" class="btn" @click="$emit('again')">Look again</button>
-                <button v-else type="button" class="btn" @click="$emit('set')">Set up a YouTrack board</button>
+                <button v-else type="button" class="btn" @click="$emit('set')">Set up a board</button>
             </template>
         </div>
     </section>

@@ -48,14 +48,17 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
   environment. Reel writes the token of the person's Telegram bot, their own of Slack and those of trackers, which they type on the page: to the Keychain
   alone, and none is ever shown, sent back or told in an error. That of a tracker goes to the address it was given for alone: that of a text the person allowed, or
-  the one they typed themself in the setup of a board, never one of a file they did not see.
+  the one they typed themself in the setup of a board, never one of a file they did not see. A board may take the token of `gh` in its place, asked for each time and kept
+  nowhere: it goes to GitHub alone, with requests that Reel itself has written and no other (`TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken`,
+  `TestTheTokenOfAProgramComesBackNowhere`, `adapters/board/githubprojects`).
   Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram`, `adapters/channel/slack`,
   `adapters/board/httpapi`, `adapters/board/youtrack`, `domain/lead` (`TestATokenOfASetupGoesToTheAddressThatWasTyped`), `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
   adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own,
   adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes,
   adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http,
-  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
+  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+  adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh)
 - Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
   Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
   (adr-20261228-only-the-agent-itself-reaches-claude)
@@ -128,10 +131,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit)
 - A project in a tracker is made only by a person's press, by one request that is written down before it goes and is never repeated by itself, and only where the
   section of its board can be sent, or can go with the connection of its folder: here and, as asked right before, on the forge. It is remembered for the folder, also when the
-  connection is given up. Whether it was made is told by its short id, its name and its maker, else by the person; Reel removes nothing there. Checked by
+  connection is given up. Whether it was made is told by its short id, its name and its maker, by the last two alone where places have no short id, else by the person; Reel removes nothing there. Checked by
   `TestAPlaceIsMadeByOneRequest`, `TestAPlaceThatWasAskedForIsSettled`, `TestNoPlaceIsMadeForASectionThatCannotBeSent`, `TestNothingIsMadeForAFolderThatCannotBeConnected`,
-  `TestAFolderIsHeldWhileAPlaceIsMadeForIt`, `domain/nodes/place_test.go` and `adapters/board/youtrack/youtrack_test.go`. (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
-  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit)
+  `TestAFolderIsHeldWhileAPlaceIsMadeForIt`, `TestAPlaceKnownByItsNameIsMadeByOneRequest`, `domain/nodes/place_test.go`, `adapters/board/youtrack/youtrack_test.go` and
+  `adapters/board/githubprojects/githubprojects_test.go`. (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+  adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit, adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh)
 - A message to the team goes out only on a person's press, to the channel and with the text they saw, once: Reel sends none again by itself, and calls one failed
   only when it certainly did not go. Checked by `domain/nodes/channel_test.go`, `domain/lead/channel_test.go` and `adapters/channel/slack/slack_test.go`.
   (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)

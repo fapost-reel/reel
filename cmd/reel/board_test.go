@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/board/githubprojects"
+	"github.com/fapost-reel/reel/adapters/board/githubprojects/githubprojectstest"
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/youtrack"
 	"github.com/fapost-reel/reel/adapters/board/youtrack/youtracktest"
@@ -97,10 +99,11 @@ func boardOf(t *testing.T, v *visitor, at string) boardOnPage {
 	return *shown.Board
 }
 
-// followed starts a run of SRD-12 and takes it as far as the pull request: the card goes along, and the page says so.
-func followed(t *testing.T, v *visitor, at string, is func(column string) bool) {
+// followed starts the run of an issue's task and takes it as far as the pull request: the card goes along, and the page
+// says so.
+func followed(t *testing.T, v *visitor, at, issue string, is func(column string) bool) {
 	t.Helper()
-	runAt := v.post(at, at+"/runs", map[string]string{"task": "SRD-12-word"}).url
+	runAt := v.post(at, at+"/runs", map[string]string{"task": issue + "-word"}).url
 	comes(t, "the card does not move at the start", func() bool { return is("In Progress") })
 	v.seeAndSend(runAt)
 	comes(t, "the card does not move with the pull request", func() bool { return is("In Review") })
@@ -109,7 +112,7 @@ func followed(t *testing.T, v *visitor, at string, is func(column string) bool) 
 	}
 	comes(t, "the page does not say where the card is", func() bool {
 		must(t, json.Unmarshal(v.get(runAt).Props["run"], &run))
-		return run.Card != nil && run.Card.Issue == "SRD-12" && run.Card.Column == "In Review"
+		return run.Card != nil && run.Card.Issue == issue && run.Card.Column == "In Review"
 	})
 }
 
@@ -138,7 +141,7 @@ func TestACardFollowsItsRunThroughTheDaemon(t *testing.T) {
 	v := visit(t, data)
 	at := addProject(t, v, repo, "SRD-12-word")
 	v.post(at+"/settings", at+"/settings/board/allow", map[string]string{"digest": boardOf(t, v, at).Digest})
-	followed(t, v, at, board.is)
+	followed(t, v, at, "SRD-12", board.is)
 	if board.mu.Lock(); !board.swept {
 		t.Error("nothing swept what an earlier Reel left")
 	}
@@ -181,10 +184,11 @@ const (
 `
 )
 
-// onExample are the trackers of the tests at https://example.com, by the token each takes.
+// onExample are the trackers of the tests at https://example.com and the GitHub at its own address, by the token each
+// takes.
 var onExample sync.Map
 
-// It leads that one address to a server of the tests, over TLS as it really is. It is set once, before any test
+// It leads those two addresses to a server of the tests, over TLS as it really is. It is set once, before any test
 // runs, for every client of this program shares the transport.
 func init() {
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -198,8 +202,10 @@ func init() {
 	shared := http.DefaultTransport.(*http.Transport)
 	real := shared.DialContext
 	shared.TLSClientConfig = front.Client().Transport.(*http.Transport).TLSClientConfig
+	// The certificate of a test server is of this name alone.
+	shared.TLSClientConfig.ServerName = "example.com"
 	shared.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address == "example.com:443" {
+		if address == "example.com:443" || address == "api.github.com:443" {
 			address = front.Listener.Addr().String()
 		}
 		return real(ctx, network, address)
@@ -320,7 +326,7 @@ func TestACardFollowsItsRunOverHTTP(t *testing.T) {
 				t.Errorf("a token the tracker does not know: %v", refused)
 			}
 			v.post(at+"/settings", at+"/settings/board/token", map[string]string{"digest": digest, "password": c.token})
-			followed(t, v, at, func(want string) bool {
+			followed(t, v, at, issue, func(want string) bool {
 				mu.Lock()
 				defer mu.Unlock()
 				return column == want
@@ -355,6 +361,54 @@ func (v *visitor) step(at, path string, body, answer any) {
 	must(v.t, json.Unmarshal(raw, answer))
 }
 
+// merges tries the section of the form on its issue, whose card is in the column, and sends it. It is the text that was
+// shown, once the default branch has it, and no second yes is asked for.
+func merges(t *testing.T, v *visitor, repo repository, at, kind, column string, form map[string]any) string {
+	t.Helper()
+	var tried struct{ Column string }
+	if v.step(at, "/try?kind="+kind, form, &tried); tried.Column != column {
+		t.Errorf("the issue is in %q", tried.Column)
+	}
+	var seen struct {
+		Preview *struct{ Old, New, Digest string }
+	}
+	if v.step(at, "/preview?kind="+kind, form, &seen); seen.Preview == nil || seen.Preview.Old != "" {
+		t.Fatalf("%+v", seen.Preview)
+	}
+	form["digest"] = seen.Preview.Digest
+	v.post(at+"/settings", at+"/settings/board/setup?kind="+kind, form)
+	comes(t, "the section is not merged", func() bool {
+		var change shownChange
+		must(t, json.Unmarshal(v.look(at+"/settings", "boardChange").Props["boardChange"], &change))
+		if change.State != "merged" && !change.UnderWay {
+			t.Fatalf("%+v", change)
+		}
+		return change.State == "merged"
+	})
+	if sent := gitOut(t, repo.bare, nil, "cat-file", "blob", "main:.reel/process.yaml"); sent != seen.Preview.New {
+		t.Errorf("sent\n%s\nshown\n%s", sent, seen.Preview.New)
+	}
+	var now struct {
+		Board struct{ Found, Allowed bool }
+	}
+	res, err := v.client.Get(v.origin + at + "/settings/board")
+	must(t, err)
+	defer func() { _ = res.Body.Close() }()
+	if must(t, json.NewDecoder(res.Body).Decode(&now)); !now.Board.Found || !now.Board.Allowed {
+		t.Fatalf("%+v", now)
+	}
+	return seen.Preview.New
+}
+
+// numbers commits the pattern of the issues to the default branch of the forge.
+func (r repository) numbers(t *testing.T, pattern string) {
+	t.Helper()
+	put(t, filepath.Join(r.path, ".ai", "config.yaml"), "profiles: [go]\ntask.issue_pattern: '"+pattern+"'\n")
+	gitOut(t, r.path, nil, "add", "-A")
+	gitOut(t, r.path, nil, "commit", "-qm", "the numbers of issues")
+	gitOut(t, r.path, nil, "push", "-q", r.bare, "main")
+}
+
 // AC-01: a person who has a YouTrack and a token goes from nothing to a card that follows its run: the project is made
 // there, the section reaches the default branch, and their one yes allows it.
 func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
@@ -364,17 +418,14 @@ func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
 	onExample.Store(token, http.HandlerFunc(service.ServeHTTP))
 	data := sandbox(t)
 	repo := newRepository(t)
-	put(t, filepath.Join(repo.path, ".ai", "config.yaml"), "profiles: [go]\ntask.issue_pattern: '[A-Z]+-[0-9]+'\n")
-	gitOut(t, repo.path, nil, "add", "-A")
-	gitOut(t, repo.path, nil, "commit", "-qm", "the numbers of issues")
-	gitOut(t, repo.path, nil, "push", "-q", repo.bare, "main")
+	repo.numbers(t, "[A-Z]+-[0-9]+")
 	keys, forge := &chained{}, &fakeForge{address: repo.bare}
 	trackers := &httpapi.Board{Keys: keys}
 	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
 	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t}, forge: merging{forge, t},
-			tracker: trackers, boardSetup: &youtrack.Connector{HTTP: trackers}, secrets: keys, keeper: keys,
+			tracker: trackers, boardSetup: []external.Connector{&youtrack.Connector{HTTP: trackers}}, secrets: keys, keeper: keys,
 			poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond, watchPoll: 20 * time.Millisecond, mergeNoChecks: 200 * time.Millisecond,
 		}
 	})
@@ -382,20 +433,17 @@ func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
 	v := visit(t, data)
 	at := addProject(t, v, repo, "SRD-12-word")
 
-	var begun struct {
-		Reason string
-		Level  string
-	}
+	var begun struct{ Reason, Level string }
 	v.step(at, "", nil, &begun)
 	if begun.Reason != "" || begun.Level != "merge" {
 		t.Fatalf("%+v", begun)
 	}
 	const address = "https://example.com"
-	v.post(at+"/settings", at+"/settings/board/setup/token", map[string]string{"address": address, "password": token})
+	v.post(at+"/settings", at+"/settings/board/setup/token?kind=youtrack", map[string]string{"address": address, "password": token})
 	var end struct {
 		Place *struct{ State, ID, Short string }
 	}
-	v.step(at, "/create", map[string]string{"address": address, "name": "Bookshelf", "short": "SRD", "template": "scrum"}, &end)
+	v.step(at, "/create?kind=youtrack", map[string]string{"address": address, "name": "Bookshelf", "short": "SRD", "template": "scrum"}, &end)
 	if end.Place == nil || end.Place.State != "made" || end.Place.Short != "SRD" {
 		t.Fatalf("%+v", end.Place)
 	}
@@ -413,7 +461,7 @@ func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
 			Columns []struct{ Name string }
 		}
 	}
-	v.step(at, "/fields?"+url.Values{"address": {address}, "place": {end.Place.ID}}.Encode(), nil, &listed)
+	v.step(at, "/fields?"+url.Values{"kind": {"youtrack"}, "address": {address}, "place": {end.Place.ID}}.Encode(), nil, &listed)
 	if len(listed.Fields) != 1 || listed.Fields[0].Name != "State" || len(listed.Fields[0].Columns) != 5 || listed.Fields[0].Columns[2].Name != "In Review" {
 		t.Fatalf("%+v", listed)
 	}
@@ -421,43 +469,10 @@ func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
 		"address": address, "field": "State", "columns": []string{"Open", "In Progress", "In Review", "Done"}, "policy": "forward", "issue": issue,
 		"moves": []map[string]string{{"event": "started", "column": "In Progress"}, {"event": "opened", "column": "In Review"}, {"event": "merged", "column": "Done"}},
 	}
-	var tried struct{ Column string }
-	if v.step(at, "/try", form, &tried); tried.Column != "Open" {
-		t.Errorf("the issue is in %q", tried.Column)
-	}
-	var seen struct {
-		Preview *struct{ Old, New, Digest string }
-	}
-	if v.step(at, "/preview", form, &seen); seen.Preview == nil || seen.Preview.Old != "" {
-		t.Fatalf("%+v", seen.Preview)
-	}
-	form["digest"] = seen.Preview.Digest
-	v.post(at+"/settings", at+"/settings/board/setup", form)
-	comes(t, "the section is not merged", func() bool {
-		var change shownChange
-		must(t, json.Unmarshal(v.look(at+"/settings", "boardChange").Props["boardChange"], &change))
-		if change.State != "merged" && !change.UnderWay {
-			t.Fatalf("%+v", change)
-		}
-		return change.State == "merged"
-	})
-	if sent := gitOut(t, repo.bare, nil, "cat-file", "blob", "main:.reel/process.yaml"); sent != seen.Preview.New {
-		t.Errorf("sent\n%s\nshown\n%s", sent, seen.Preview.New)
-	}
-	if strings.Contains(seen.Preview.New, token) {
+	if text := merges(t, v, repo, at, "youtrack", "Open", form); strings.Contains(text, token) {
 		t.Error("the token is in the file")
 	}
-	// No second yes is asked for.
-	var now struct {
-		Board struct{ Found, Allowed bool }
-	}
-	res, err := v.client.Get(v.origin + at + "/settings/board")
-	must(t, err)
-	defer func() { _ = res.Body.Close() }()
-	if must(t, json.NewDecoder(res.Body).Decode(&now)); !now.Board.Found || !now.Board.Allowed {
-		t.Fatalf("%+v", now)
-	}
-	followed(t, v, at, func(want string) (is bool) {
+	followed(t, v, at, issue, func(want string) (is bool) {
 		service.Under(func(s *youtracktest.Service) { is = s.Projects[0].Cards[issue]["State"] == want })
 		return is
 	})
@@ -467,4 +482,92 @@ func TestABoardOfYouTrackIsSetUpFromThePage(t *testing.T) {
 	if moved := service.Got("POST /api/issues/" + issue); len(moved) != 2 {
 		t.Errorf("%d moves", len(moved))
 	}
+}
+
+// AC-01, AC-14: a person whose gh has the right to projects goes from nothing to a card that follows its run: nothing is
+// typed but the name of the project, an issue without a value counts as one in the first column, and the pull request
+// says whose cards they are.
+func TestABoardOfGitHubIsSetUpFromThePage(t *testing.T) {
+	t.Parallel()
+	const token, issue = "gho_aB3xyz-of-the-setup", "12"
+	service := &githubprojectstest.Service{Owner: "owner", Repository: "name", Issues: []string{issue},
+		Users: map[string]githubprojectstest.User{token: {Login: "ada", Scopes: "project, repo", Creates: true}}}
+	onExample.Store(token, http.HandlerFunc(service.ServeHTTP))
+	data := sandbox(t)
+	repo := newRepository(t)
+	repo.numbers(t, "[0-9]+")
+	keys, forge := &chained{}, &fakeForge{address: repo.bare}
+	trackers := &httpapi.Board{Keys: keys, Programs: map[string]httpapi.Program{githubprojects.Program: {
+		Token: func(context.Context, string) ([]byte, error) { return []byte(token), nil }, Takes: githubprojects.Takes,
+	}}}
+	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
+	machines(t, data, func(string) *machine {
+		return &machine{
+			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t}, forge: merging{forge, t},
+			tracker: trackers, boardSetup: []external.Connector{&youtrack.Connector{HTTP: trackers}, &githubprojects.Connector{HTTP: trackers}}, secrets: keys, keeper: keys,
+			poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond, watchPoll: 20 * time.Millisecond, mergeNoChecks: 200 * time.Millisecond,
+		}
+	})
+	start(t, data, "--no-open")
+	v := visit(t, data)
+	at := addProject(t, v, repo, issue+"-word")
+
+	var begun struct {
+		Reason   string
+		Trackers []struct{ Kind, Address string }
+	}
+	if v.step(at, "", nil, &begun); begun.Reason != "" || len(begun.Trackers) != 2 || begun.Trackers[1].Kind != "github" {
+		t.Fatalf("%+v", begun)
+	}
+	var account struct{ As string }
+	if v.step(at, "/account?kind=github", nil, &account); account.As != "ada" {
+		t.Errorf("as %q", account.As)
+	}
+	address := begun.Trackers[1].Address
+	var end struct {
+		Place *struct{ State, ID, Named, Page string }
+	}
+	if v.step(at, "/create?kind=github", map[string]string{"address": address, "name": "Shop"}, &end); end.Place == nil || end.Place.State != "made" || end.Place.Named != "Shop" || end.Place.Page == "" {
+		t.Fatalf("%+v", end.Place)
+	}
+	// The team adds a column, and Auto-add puts the issue on the board.
+	service.Under(func(s *githubprojectstest.Service) {
+		status := &s.Projects[0].Fields[1]
+		status.Options = slices.Insert(slices.Clone(status.Options), 2, githubprojectstest.Option{ID: "61e4505c", Name: "In Review"})
+		s.Projects[0].Cards[issue] = &githubprojectstest.Card{ID: "PVTI_12", Values: map[string]string{}}
+	})
+	var listed struct {
+		Fields []struct {
+			ID      string
+			Columns []struct{ ID, Name string }
+		}
+	}
+	v.step(at, "/fields?"+url.Values{"kind": {"github"}, "place": {end.Place.ID}}.Encode(), nil, &listed)
+	if len(listed.Fields) != 1 {
+		t.Fatalf("%+v", listed)
+	}
+	names, ids := []string{}, map[string]string{}
+	for _, c := range listed.Fields[0].Columns {
+		names, ids[c.Name] = append(names, c.Name), c.ID
+	}
+	text := merges(t, v, repo, at, "github", "Todo", map[string]any{
+		"address": address, "place": end.Place.ID, "page": end.Place.Page, "field": listed.Fields[0].ID, "columns": names, "ids": ids, "policy": "forward", "issue": issue,
+		"moves": []map[string]string{{"event": "started", "column": "In Progress"}, {"event": "opened", "column": "In Review"}, {"event": "merged", "column": "Done"}},
+	})
+	if strings.Contains(text, token) {
+		t.Error("the token is in the file")
+	}
+	if sent := forge.pulls(); len(sent) != 1 || !strings.Contains(sent[0].Body, end.Place.Page) {
+		t.Errorf("the pull request does not say whose cards move: %+v", sent)
+	}
+	followed(t, v, at, issue, func(want string) (is bool) {
+		service.Under(func(s *githubprojectstest.Service) {
+			is = s.Projects[0].Cards[issue].Values[s.Projects[0].Fields[1].ID] == want
+		})
+		return is
+	})
+	if made, moved := service.Got("createProjectV2"), service.Got("updateProjectV2ItemFieldValue"); len(made) != 1 || len(moved) != 2 {
+		t.Errorf("%d projects were asked for, %d moves", len(made), len(moved))
+	}
+	keys.kept.Range(func(name, _ any) bool { t.Errorf("%v is kept", name); return true })
 }

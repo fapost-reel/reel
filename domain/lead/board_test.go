@@ -1057,3 +1057,89 @@ func TestACardSaysWhyItIsNotReadNow(t *testing.T) {
 		}
 	})
 }
+
+// AC-02: a section that asks for the token of a program with requests of its own is not allowed, a yes that was given to
+// it moves nothing, and a person is told after a day why.
+func TestASectionThatMayNotHaveItsTokenIsNotFollowed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newOverHTTP(t)
+		b.over.lent = map[string]string{"octocat": "gho_olena"}
+		theirs := describeHTTP(t, external.Forward).DeclaredBoard
+		theirs.HTTP.Auth.From = "gh"
+		setup, err := external.BuildBoard(theirs, nil)
+		b.must(err)
+		b.text.at[base] = setup
+		l := b.boarding()
+		now, err := l.ReadBoard(b.ctx, b.project)
+		b.must(err)
+		if !now.Found || !strings.Contains(now.Problem, "the token of gh goes only with") || now.Setup.HTTP == nil {
+			t.Errorf("%+v", now)
+		}
+		if err := l.AllowBoard(b.ctx, b.project, setup.Digest); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("allowed: %v", err)
+		}
+		// As if an earlier Reel had taken it.
+		b.must(b.engine(b.store).AllowBoard(b.ctx, b.project, setup))
+		if _, err := l.AskTracker(b.ctx, b.project); !errors.Is(err, nodes.ErrRefused) || b.board.asked("who") != 0 {
+			t.Errorf("asked for whose the token is: %v", err)
+		}
+		r := b.opened("FP-1-a")
+		stop := run(b.world, l)
+		time.Sleep(20 * time.Hour)
+		synctest.Wait()
+		if n := len(b.events(r.ID, external.CardUnread)); n != 0 {
+			t.Errorf("%d after 20 hours", n)
+		}
+		time.Sleep(30 * time.Hour)
+		synctest.Wait()
+		if c := b.card(r); !strings.Contains(c.Unread, "the token of gh goes only with") || len(b.events(r.ID, external.CardUnread)) != 1 {
+			t.Errorf("after two days: %+v", c)
+		}
+		stop()
+		if b.board.asked("open")+b.board.asked("read")+b.board.asked("move") != 0 || len(b.over.lends) != 0 {
+			t.Errorf("%q, lent %q", b.board.calls, b.over.lends)
+		}
+	})
+}
+
+// AC-02, AC-03: the cards of a board with the token of a program move as the account of the project, and a right that
+// was added to it is used once a person looks again.
+func TestABoardWithTheTokenOfAProgramMovesAsTheAccountOfTheProject(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSettingUp(t)
+		s.reach(reach.PullRequest)
+		s.must(s.engine(s.store).SetAccount(s.ctx, s.project, "taras-gh"))
+		sent, err := s.sendOn(s.onHub(), onHub())
+		s.must(err)
+		s.board.cards = map[string]string{"BOOK-1": "Todo"}
+		r := s.opened("BOOK-1-a")
+		s.lands(sent.Text)
+		s.board.set(func(k *tracker) { k.readErr = errors.New("gh holds no right to projects") })
+		l := s.setting()
+		stop := run(s.world, l)
+		defer stop()
+		time.Sleep(50 * time.Hour)
+		synctest.Wait()
+		if c := s.card(r); !strings.Contains(c.Unread, "no right to projects") {
+			t.Fatalf("%+v", c)
+		}
+		if slices.ContainsFunc(s.over.lends, func(l string) bool { return l != "gh taras-gh" }) || len(s.over.lends) == 0 {
+			t.Errorf("lent %q", s.over.lends)
+		}
+		s.board.set(func(k *tracker) { k.readErr = nil })
+		// The module of that tracker says what the token lacks.
+		s.gh.set(func(y *youtrack) { delete(y.owners, "gho_taras") })
+		if _, err := l.AskTracker(s.ctx, s.project); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "does not take the token") {
+			t.Errorf("%v", err)
+		}
+		s.gh.set(func(y *youtrack) { y.owners["gho_taras"] = external.Asker{ID: "taras-gh", Login: "taras-gh"} })
+		if as, err := l.AskTracker(s.ctx, s.project); err != nil || as != "taras-gh" {
+			t.Errorf("%q %v", as, err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if s.at("BOOK-1", "Doing"); s.card(r).Unread != "" {
+			t.Errorf("%+v", s.card(r))
+		}
+	})
+}

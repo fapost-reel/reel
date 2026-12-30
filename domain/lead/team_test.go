@@ -31,6 +31,8 @@ type publisher struct {
 	docs   map[string]map[string]string
 	blobs  map[string]string
 	origin bool
+	// repository is the one origin names.
+	repository forge.Repository
 	// kept and pushed are the branches of the person's repository and of the forge.
 	kept, pushed map[string]string
 	pulls        map[string]forge.PullRequest
@@ -49,7 +51,7 @@ type publisher struct {
 }
 
 func newPublisher() *publisher {
-	return &publisher{files: map[string]string{}, origin: true, kept: map[string]string{}, pushed: map[string]string{},
+	return &publisher{files: map[string]string{}, origin: true, repository: forge.Repository{Host: "github.com", Owner: "acme", Name: "shop"}, kept: map[string]string{}, pushed: map[string]string{},
 		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, fails: map[string]error{},
 		docs: map[string]map[string]string{}, blobs: map[string]string{}}
 }
@@ -58,6 +60,15 @@ func (p *publisher) HasOrigin(context.Context, string) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.origin, nil
+}
+
+func (p *publisher) Repository(context.Context, string) (forge.Repository, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.origin {
+		return forge.Repository{}, errors.New("the project has no remote named origin")
+	}
+	return p.repository, nil
 }
 
 func (p *publisher) LocalDefault(context.Context, string) (string, string, error) {

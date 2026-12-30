@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -56,6 +57,11 @@ func serving(t *testing.T, projects ...*youtracktest.Project) *youtracktest.Serv
 	return s
 }
 
+// by is the tracker as the owner of the token asks it.
+func by(token string) external.TrackerAt {
+	return external.TrackerAt{Address: address, Token: []byte(token)}
+}
+
 // asks is a connector whose first request waits for nothing.
 func asks() external.Connector { return &Connector{HTTP: &httpapi.Board{}} }
 
@@ -70,15 +76,15 @@ func trackerError(t *testing.T, err error) *external.TrackerError {
 
 func TestAGuestIsNoOwnerOfTheToken(t *testing.T) {
 	s := serving(t)
-	if who, err := asks().Who(ctx, address, []byte(olena)); err != nil || who != (external.Asker{ID: "1-7", Login: "olena"}) {
+	if who, err := asks().Who(ctx, by(olena)); err != nil || who != (external.Asker{ID: "1-7", Login: "olena"}) {
 		t.Errorf("%+v %v", who, err)
 	}
 	unknown := []byte("perm:bm9ib2R5.aB3xyz0123456789")
-	if _, err := asks().Who(ctx, address, unknown); trackerError(t, err).Status != 401 || !strings.Contains(err.Error(), "does not take the token") {
+	if _, err := asks().Who(ctx, by(string(unknown))); trackerError(t, err).Status != 401 || !strings.Contains(err.Error(), "does not take the token") {
 		t.Errorf("a token nobody has: %v", err)
 	}
 	s.Guests = true
-	if who, err := asks().Who(ctx, address, unknown); err == nil || who != (external.Asker{}) || !strings.Contains(err.Error(), "as a guest") {
+	if who, err := asks().Who(ctx, by(string(unknown))); err == nil || who != (external.Asker{}) || !strings.Contains(err.Error(), "as a guest") {
 		t.Errorf("answered as a guest: %+v %v", who, err)
 	}
 	// The scopes of a token are the person's to give, so what it may not do is not found here.
@@ -94,17 +100,17 @@ func TestThePlacesAreFiftyAtATimeAndNoneIsArchived(t *testing.T) {
 	}
 	all[1].Archived = true
 	s := serving(t, all...)
-	places, more, err := asks().Places(ctx, address, []byte(taras), "")
+	places, more, err := asks().Places(ctx, by(taras), "")
 	if err != nil || !more || len(places) != 49 || places[0] != (external.TrackerPlace{ID: "0-0", Name: "Shelf 00", Short: "SH0"}) ||
 		slices.ContainsFunc(places, func(p external.TrackerPlace) bool { return p.Short == "SH1" }) {
 		t.Errorf("%d %v %v %+v", len(places), more, err, places[:min(2, len(places))])
 	}
 	// What a person types is a search and nothing else.
-	places, more, err = asks().Places(ctx, address, []byte(taras), "shelf 07")
+	places, more, err = asks().Places(ctx, by(taras), "shelf 07")
 	if err != nil || more || len(places) != 1 || places[0].Short != "SH7" {
 		t.Errorf("%+v %v %v", places, more, err)
 	}
-	if places, _, err = asks().Places(ctx, address, []byte(taras), "x&$top=1000#/../"); err != nil || len(places) != 0 {
+	if places, _, err = asks().Places(ctx, by(taras), "x&$top=1000#/../"); err != nil || len(places) != 0 {
 		t.Errorf("%+v %v", places, err)
 	}
 	if got := s.Got("GET /api/admin/projects?fields=id,name,shortName,archived&$top=51"); len(got) != 3 || strings.Count(got[2].URI, "$top") != 1 {
@@ -130,7 +136,7 @@ func TestTheColumnsAreThoseOfTheStateFieldWhateverItsName(t *testing.T) {
 			"Incomplete", "Obsolete", "Verified"}},
 	} {
 		serving(t, youtracktest.Made("0-1", "Bookshelf", "BOOK", template))
-		fields, err := asks().Fields(ctx, address, []byte(olena), "0-1")
+		fields, err := asks().Fields(ctx, by(olena), "0-1")
 		if err != nil || len(fields) != 1 || fields[0].Name != want.field || !slices.Equal(names(fields[0]), want.names) || len(fields[0].Unfit) != 0 {
 			t.Errorf("%q: %+v %v", template, fields, err)
 			continue
@@ -147,18 +153,18 @@ func TestTheColumnsAreThoseOfTheStateFieldWhateverItsName(t *testing.T) {
 		{Type: "StateProjectCustomField", Name: "[QA]", Values: []youtracktest.Value{{Name: "Open"}}},
 	}
 	serving(t, odd)
-	fields, err := asks().Fields(ctx, address, []byte(olena), "0-1")
+	fields, err := asks().Fields(ctx, by(olena), "0-1")
 	if err != nil || len(fields) != 3 || !slices.Equal(names(fields[0]), []string{"Перевірка"}) || len(fields[0].Unfit) != 3 || strings.ContainsRune(fields[0].Unfit[0], '\u202e') || len(fields[1].Columns) != 0 ||
 		len(fields[2].Columns) != 0 || len(fields[2].Unfit) != 1 {
 		t.Errorf("%+v %v", fields, err)
 	}
-	_, err = asks().Fields(ctx, address, []byte(taras), "0-1")
+	_, err = asks().Fields(ctx, by(taras), "0-1")
 	if trackerError(t, err).Status != 403 || !strings.Contains(err.Error(), "Read Project Full") || !strings.Contains(err.Error(), "by hand") {
 		t.Errorf("without the right: %v", err)
 	}
 	s := serving(t, odd)
 	for _, id := range []string{"", "../users/me", "0-1/customFields?x"} {
-		if _, err := asks().Fields(ctx, address, []byte(olena), id); err == nil || len(s.Got("")) != 0 {
+		if _, err := asks().Fields(ctx, by(olena), id); err == nil || len(s.Got("")) != 0 {
 			t.Errorf("%q is no id: %v, %+v", id, err, s.Got(""))
 		}
 	}
@@ -175,7 +181,7 @@ func boolInt(yes bool) int {
 func TestAProjectIsAskedForOnce(t *testing.T) {
 	draft := external.PlaceDraft{Name: "Книжкова полиця", Short: "BOOK", Template: "kanban", Leader: "1-7"}
 	s := serving(t)
-	made, err := asks().Create(ctx, address, []byte(olena), draft)
+	made, err := asks().Create(ctx, by(olena), draft)
 	if err != nil || made.ID == "" || made.Short != "BOOK" || made.By != "1-7" {
 		t.Fatalf("%+v %v", made, err)
 	}
@@ -183,20 +189,20 @@ func TestAProjectIsAskedForOnce(t *testing.T) {
 	if len(got) != 1 || got[0].Method != "POST" || !strings.HasPrefix(got[0].URI, "/api/admin/projects?template=kanban&") || got[0].Body != `{"leader":{"id":"1-7"},"name":"Книжкова полиця","shortName":"BOOK"}` {
 		t.Errorf("%+v", got)
 	}
-	if found, ok, err := asks().Find(ctx, address, []byte(taras), "BOOK"); err != nil || !ok || found != (external.TrackerPlace{ID: made.ID, Name: draft.Name, Short: "BOOK", By: "1-7"}) {
+	if found, ok, err := asks().Find(ctx, by(taras), external.PlaceDraft{Short: "BOOK"}); err != nil || !ok || found != (external.TrackerPlace{ID: made.ID, Name: draft.Name, Short: "BOOK", By: "1-7"}) {
 		t.Errorf("%+v %v %v", found, ok, err)
 	}
-	if _, ok, err := asks().Find(ctx, address, []byte(olena), "OTHER"); ok || err != nil {
+	if _, ok, err := asks().Find(ctx, by(olena), external.PlaceDraft{Short: "OTHER"}); ok || err != nil {
 		t.Errorf("one that is not there: %v %v", ok, err)
 	}
-	if _, err := asks().Create(ctx, address, []byte(olena), draft); trackerError(t, err).Status != 400 || !trackerError(t, err).Left {
+	if _, err := asks().Create(ctx, by(olena), draft); trackerError(t, err).Status != 400 || !trackerError(t, err).Left {
 		t.Errorf("an id that is taken: %v", err)
 	}
-	if _, err := asks().Create(ctx, address, []byte(taras), external.PlaceDraft{Name: "B", Short: "BB", Leader: "1-8"}); trackerError(t, err).Status != 403 {
+	if _, err := asks().Create(ctx, by(taras), external.PlaceDraft{Name: "B", Short: "BB", Leader: "1-8"}); trackerError(t, err).Status != 403 {
 		t.Errorf("without the right: %v", err)
 	}
 	// A project that is made without a template has no word of one.
-	if _, err := asks().Create(ctx, address, []byte(olena), external.PlaceDraft{Name: "B", Short: "B2", Leader: "1-7"}); err != nil || !strings.HasPrefix(s.Got("POST")[3].URI, "/api/admin/projects?fields=") {
+	if _, err := asks().Create(ctx, by(olena), external.PlaceDraft{Name: "B", Short: "B2", Leader: "1-7"}); err != nil || !strings.HasPrefix(s.Got("POST")[3].URI, "/api/admin/projects?fields=") {
 		t.Errorf("%v %+v", err, s.Got("POST"))
 	}
 	before := len(s.Got(""))
@@ -212,7 +218,7 @@ func TestAProjectIsAskedForOnce(t *testing.T) {
 		if err := asks().Check(d); err == nil {
 			t.Errorf("%s is taken", name)
 		}
-		if _, err := asks().Create(ctx, address, []byte(olena), d); err == nil {
+		if _, err := asks().Create(ctx, by(olena), d); err == nil {
 			t.Errorf("%s is asked for", name)
 		}
 	}
@@ -235,15 +241,18 @@ func TestNoErrorOfASetupIsTheTrackersAndNoneAsksTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := map[string]func(c external.Connector) error{
-		"who":    func(c external.Connector) error { _, err := c.Who(ctx, address, []byte(olena)); return err },
-		"places": func(c external.Connector) error { _, _, err := c.Places(ctx, address, []byte(olena), ""); return err },
-		"fields": func(c external.Connector) error { _, err := c.Fields(ctx, address, []byte(olena), "0-1"); return err },
+		"who":    func(c external.Connector) error { _, err := c.Who(ctx, by(olena)); return err },
+		"places": func(c external.Connector) error { _, _, err := c.Places(ctx, by(olena), ""); return err },
+		"fields": func(c external.Connector) error { _, err := c.Fields(ctx, by(olena), "0-1"); return err },
 		"create": func(c external.Connector) error {
-			_, err := c.Create(ctx, address, []byte(olena), external.PlaceDraft{Name: "B", Short: "BOOK", Leader: "1-7"})
+			_, err := c.Create(ctx, by(olena), external.PlaceDraft{Name: "B", Short: "BOOK", Leader: "1-7"})
 			return err
 		},
-		"find": func(c external.Connector) error { _, _, err := c.Find(ctx, address, []byte(olena), "BOOK"); return err },
-		"try":  func(c external.Connector) error { _, err := c.Try(ctx, section, []byte(olena), "BOOK-1"); return err },
+		"find": func(c external.Connector) error {
+			_, _, err := c.Find(ctx, by(olena), external.PlaceDraft{Short: "BOOK"})
+			return err
+		},
+		"try": func(c external.Connector) error { _, err := c.Try(ctx, by(olena), section, "BOOK-1"); return err },
 	}
 	for name, before := range map[string]func(http.ResponseWriter, *http.Request) bool{
 		"a refusal": word(400), "a fault": word(500), "a bad gateway": word(502), "the token given back": word(200), "another address": word(302),
@@ -274,7 +283,7 @@ func TestNoErrorOfASetupIsTheTrackersAndNoneAsksTwice(t *testing.T) {
 		}
 	}
 	// A host that is not there was asked for nothing.
-	_, err = asks().Create(ctx, "https://nowhere.example.com", []byte(olena), external.PlaceDraft{Name: "B", Short: "BOOK", Leader: "1-7"})
+	_, err = asks().Create(ctx, external.TrackerAt{Address: "https://nowhere.example.com", Token: []byte(olena)}, external.PlaceDraft{Name: "B", Short: "BOOK", Leader: "1-7"})
 	if trackerError(t, err).Left {
 		t.Errorf("%v", err)
 	}
@@ -292,6 +301,35 @@ func drafted() external.SectionDraft {
 		Moves: external.BoardMoves{Started: "Develop", Opened: "Review", Merged: "Done"}}
 }
 
+// What the page offers and checks is what the module takes.
+func TestTheWordsOfAProjectAreThoseItIsMadeBy(t *testing.T) {
+	c := &Connector{}
+	w := c.Words("", "")
+	for _, template := range w.Templates {
+		if err := c.Check(external.PlaceDraft{Name: "Bookshelf", Short: w.Short, Template: template.Value}); err != nil || template.Name == "" {
+			t.Errorf("%+v: %v", template, err)
+		}
+	}
+	form := regexp.MustCompile(w.ShortForm)
+	for _, short := range []string{w.Short, "book", "1A", "", strings.Repeat("B", 21), "B-1"} {
+		if err := c.Check(external.PlaceDraft{Name: "Bookshelf", Short: short}); form.MatchString(short) != (err == nil) {
+			t.Errorf("%q: %v", short, err)
+		}
+	}
+	if len(w.Templates) != 3 || w.ShortSays == "" {
+		t.Errorf("%+v", w)
+	}
+}
+
+// A short name is text in the pattern, whatever its signs mean there.
+func TestTheIssuesOfAnotherProjectAreNotThoseOfThisOne(t *testing.T) {
+	n := (&Connector{}).Numbers("A.B")
+	pattern := regexp.MustCompile("^(" + n.Pattern + ")$")
+	if n.Example != "A.B-1" || !pattern.MatchString("A.B-12") || pattern.MatchString("AXB-12") {
+		t.Errorf("%+v", n)
+	}
+}
+
 // AC-01: the section that is written moves a card of a YouTrack that takes no other type than its own.
 func TestTheSectionReadsAndMovesACard(t *testing.T) {
 	p := youtracktest.Made("0-1", "Bookshelf", "BOOK", "kanban")
@@ -301,24 +339,24 @@ func TestTheSectionReadsAndMovesACard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if column, err := asks().Try(ctx, setup, []byte(taras), "BOOK-1"); err != nil || column != "Backlog" {
+	if column, err := asks().Try(ctx, by(taras), setup, "BOOK-1"); err != nil || column != "Backlog" {
 		t.Errorf("%q %v", column, err)
 	}
-	move, err := setup.MoveRequest("BOOK-1", "Develop")
+	move, err := setup.MoveRequest("BOOK-1", "", "Develop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&httpapi.Board{}).Ask(ctx, address, setup.HTTP.Auth, move, []byte(olena)); err != nil {
+	if _, _, err := (&httpapi.Board{}).Ask(ctx, address, setup.HTTP.Auth, move, []byte(olena)); err != nil {
 		t.Errorf("%v: %+v", err, s.Got("POST"))
 	}
-	if column, err := asks().Try(ctx, setup, []byte(taras), "BOOK-1"); err != nil || column != "Develop" {
+	if column, err := asks().Try(ctx, by(taras), setup, "BOOK-1"); err != nil || column != "Develop" {
 		t.Errorf("after the move: %q %v", column, err)
 	}
-	if _, err := asks().Try(ctx, setup, []byte(taras), "BOOK-2"); trackerError(t, err).Status != 404 {
+	if _, err := asks().Try(ctx, by(taras), setup, "BOOK-2"); trackerError(t, err).Status != 404 {
 		t.Errorf("no such issue: %v", err)
 	}
 	s.Under(func(*youtracktest.Service) { p.Machine = true })
-	if _, err := asks().Try(ctx, setup, []byte(taras), "BOOK-1"); err == nil || !strings.Contains(err.Error(), "state machine") {
+	if _, err := asks().Try(ctx, by(taras), setup, "BOOK-1"); err == nil || !strings.Contains(err.Error(), "state machine") {
 		t.Errorf("a state machine: %v", err)
 	}
 	for _, field := range []string{"A]", "{issue}", "{column}"} {

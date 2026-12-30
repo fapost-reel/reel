@@ -218,11 +218,12 @@ func Channels(c *routing.Channels) {
 	c.PrivateRequest(Everything, open)
 }
 
-// setup are the steps that make the section of a board. They ask the forge, and the tracker up to four times, each within
+// setup are the steps that make the section of a board. They ask the forge, and the tracker up to five times, each within
 // a limit of its own.
 func (h Handlers) setup(r *routing.Router, at string) {
 	r.Get(at, h.Settings.StartBoard).Timeout(0)
 	r.Post(at+"/token", h.Settings.SaveSetupTracker).Timeout(0)
+	r.Get(at+"/account", h.Settings.BoardAccount).Timeout(0)
 	r.Get(at+"/places", h.Settings.BoardPlaces).Timeout(0)
 	r.Get(at+"/fields", h.Settings.BoardFields).Timeout(0)
 	r.Get(at+"/numbers", h.Settings.NumbersFit)

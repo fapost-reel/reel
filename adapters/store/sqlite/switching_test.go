@@ -163,6 +163,17 @@ func TestABuildFromBeforeTheRequestsRefusesTheRecords(t *testing.T) {
 	}
 }
 
+// A build that knows one tracker would take a project of GitHub for one of YouTrack, and offer the address of GitHub for
+// the token of the other.
+func TestABuildFromBeforeTheBoardOfGitHubRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0034_board_of_github" })
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}
+
 // A request for a review is read again, and that it was told is no work: with it counted, the way back would close
 // with the first message.
 func TestARequestForAReviewIsNoWorkToLose(t *testing.T) {

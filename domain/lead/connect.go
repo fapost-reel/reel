@@ -270,7 +270,7 @@ func (l *Leader) boardAdded(ctx context.Context, path string, b attach.Branch) (
 	if out.extends = file.Had; out.extends {
 		where = "at the end of " + process.ProjectPath
 	}
-	out.text = "\nIt adds the section board " + where + ". " + cardsOf(setup.HTTP.Address, setup.Columns) +
+	out.text = "\nIt adds the section board " + where + ". " + cardsOf(boardAt(setup), setup.Columns) +
 		"\nReel moves no card until a person allows it in the settings of the project.\n"
 	return out, nil
 }

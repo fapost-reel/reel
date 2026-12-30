@@ -324,7 +324,14 @@ func TestAPullRequestNamesTheBoardItsCommitAdds(t *testing.T) {
 		}
 		return string(after)
 	}
-	const names = "`" + tracked + "`. The columns, in their order: `Open`, `Doing`, `Review`, `Done`, `Ask @ops`."
+	const names = "<" + tracked + ">. The columns, in their order: `Open`, `Doing`, `Review`, `Done`, `Ask @ops`."
+	// The page of a board says whose cards they are, and the address of an API does not.
+	paged := declared
+	paged.HTTP = &external.BoardHTTP{Address: hubAddress, Page: "https://github.com/orgs/acme/projects/7", Auth: declared.HTTP.Auth, Who: declared.HTTP.Who}
+	onPage, _, err := sections{}.WithBoard(external.BoardFile{Outside: []string{"qa"}}, paged)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		before, after string
 		says          []string
@@ -332,6 +339,7 @@ func TestAPullRequestNamesTheBoardItsCommitAdds(t *testing.T) {
 	}{
 		"a new file":                    {after: with("schema: 1\n"), says: []string{names, "No file of the project is written over"}},
 		"at the end of the team's file": {before: processFile, after: with(processFile), says: []string{names, "at the end of", "No other file of the project is written over"}},
+		"a board with a page":           {after: string(onPage), says: []string{"are those of <https://github.com/orgs/acme/projects/7>."}},
 		"a board that was there":        {before: with(processFile), after: with(processFile), silent: true},
 		"no board":                      {before: processFile, after: processFile, silent: true},
 		"no process file":               {silent: true},
@@ -348,7 +356,7 @@ func TestAPullRequestNamesTheBoardItsCommitAdds(t *testing.T) {
 			w.must(err)
 			body := w.pub.opened[0].Body
 			for _, says := range c.says {
-				if (bare || says == names) && !strings.Contains(body, says) {
+				if (bare || says != "No file of the project is written over" && !strings.Contains(says, "No other file")) && !strings.Contains(body, says) {
 					t.Errorf("%s, bare %t, says no %q: %s", name, bare, says, body)
 				}
 			}

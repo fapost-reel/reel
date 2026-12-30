@@ -50,7 +50,10 @@ type BoardShown struct {
 	Policy string            `json:"policy"`
 	Moves  []boardMove       `json:"moves"`
 	Read   boardCall         `json:"read"`
-	Move   boardCall         `json:"move"`
+	// Item is where a reading says what the move takes in place of the issue, None the column of a card without a value.
+	Item string    `json:"item"`
+	None string    `json:"none"`
+	Move boardCall `json:"move"`
 }
 
 // boardMove is where an event of a run leads its card: "started", "opened" or "merged", or "waiting" or
@@ -123,7 +126,14 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 		if err := out.Show(read.Setup); err != nil {
 			return frame.Fail(err)
 		}
-		if out.HTTP != nil {
+		switch {
+		case out.HTTP == nil:
+		case out.HTTP.From != "":
+			// Whether the program gives its token is asked by the page on its own, as whose a saved one is.
+			if err := h.Boards.KeepsTrackers(); err != nil {
+				out.HTTP.Token.bot = bot{State: "unknown", Reason: sentence(err)}
+			}
+		default:
 			if out.HTTP.Token, err = h.tokenOf(r, id, out.HTTP.Address); err != nil {
 				return frame.Fail(err)
 			}

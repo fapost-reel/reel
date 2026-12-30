@@ -52,7 +52,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     events and the decision what to do with it. `nodes` says where a card belongs and writes, `lead` reads and moves
     on a loop of its own (adr-20261227-a-program-moves-the-card-and-never-twice,
     adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http,
-    adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text). And the team's channel: its description, the port `Channel` and what became of
+    adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
+    adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh). And the team's channel: its description, the port `Channel` and what became of
     each message out of its events; `nodes` says what is due and writes, `lead` asks, sends on a press and looks for what was lost
     (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes). And the requests for the person's own review: what a pull request asks of an account. `nodes`
     keeps them as events of the project, `lead` looks for them on the forge and in the channel on a loop of its own
@@ -106,7 +107,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/board/mcp` — the team's board, through the server of its tracker that a person allowed, in the sandbox and with no agent;
     `adapters/board/httpapi` — the same over the HTTP API of any tracker, by the requests the project wrote down, in Reel's own process and by `once` too;
     `adapters/board/youtrack` — the setup of a board there: what is read of a YouTrack, a project made in it and the section that `httpapi` works by. It asks
-    through `httpapi`, so both keep one distance, and moves no card;
+    through `httpapi`, so both keep one distance, and moves no card; `adapters/board/githubprojects` — the same for GitHub Projects. It also says with which sections the token
+    of `gh` may go, and `cmd/reel` gives `httpapi` both: that, and `adapters/forge/github`, which reads the token;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals on the page of
@@ -156,7 +158,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. The token of the nodes
   is saved by the person and only read. The tokens of the Telegram bot, of Slack and of trackers, one for each address, they type on the page, and Reel writes
-  them through the port `Keeper`.
+  them through the port `Keeper`. The token of `gh`, which the forge asks for and keeps nowhere, serves a board of GitHub Projects too.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
@@ -197,7 +199,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
 | forge | github (its API, the token from `gh`): pull requests, checks, reviews, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later the reviews of GitLab |
-| board | mcp: any tracker with a server of the Model Context Protocol on stdio; httpapi: any tracker that reads and moves a card by one request each, with a token of the person's. The setup on the page: youtrack |
+| board | mcp: any tracker with a server of the Model Context Protocol on stdio; httpapi: any tracker that reads and moves a card by one request each, with a token of the person's, typed or held by `gh`. The setup on the page: youtrack, githubprojects |
 | channel | telegram: messages to the person themself; slack: the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |
@@ -246,7 +248,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 3. **Attach.** `reel attach`, or the page "Connect project", reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
    removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
    merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project. On the page a project
-   that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted. A board of YouTrack can be set up there too, and goes with the same commit; its moves are allowed after the merge
+   that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted. A board of a tracker can be set up there too, and goes with the same commit; its moves are allowed after the merge
    (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
    Until the merge one press takes the connection back, there and here (adr-20261228-a-connection-is-taken-back-by-one-press).
 
