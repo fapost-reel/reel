@@ -91,6 +91,21 @@ func TestItemParts(t *testing.T) {
 	}
 }
 
+// An item with no title is shown as "-" but is named by no wave entry, "-" included, as in jig spec plan;
+// an id still finds it.
+func TestPlanEmptyTitleIsNotNamed(t *testing.T) {
+	p := ParseRoadmap([]byte("## Phase 1\n- [ ] \n## Waves\n1.  - \n")).Plan()
+	want := []string{"wave 1", "problem 1 unmatched -", "item 1 -1 false  plain -"}
+	if got := rows(p); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	p = ParseRoadmap([]byte("## Phase 1\n- [ ] `T-x` — \n## Waves\n1. T-x\n")).Plan()
+	want = []string{"wave 1", "item 1 1 false T-x filed -"}
+	if got := rows(p); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // Ported from Jig's spec-plan-cmd-waves: a wave opens when every wave before it has merged, and a
 // wave with an entry that names no item holds those after it.
 func TestPlanDecide(t *testing.T) {
