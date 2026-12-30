@@ -140,6 +140,12 @@ new class requires.
 ## Working rules
 
 - While Reel runs this project, file, order and start tasks through Reel's tools, not `jig`.
+- A task's id starts with its card in the tracker's `REEL` project: `REEL-34-tracker-task-ids`, so its
+  branch is `task/REEL-34-tracker-task-ids`. Create the card first, then file the task. A queued task
+  filed without a number keeps its id until it is taken into work; then file it again under its card's
+  number (the card's title ends with the old id) with the same description, priority, dependencies and
+  `Spec:` line, abandon the old one with the new id as the reason, and for a task of a spec point its
+  roadmap item at the new id. Never renumber the queue in bulk.
 - Code explains what; knowledge explains why. Put intent, constraints, trade-offs and
   rejected alternatives into `.ai/knowledge/`, not into task notes.
 - State here which natural language the project's **durable** artifacts are written in —
