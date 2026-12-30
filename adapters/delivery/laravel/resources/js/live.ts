@@ -22,7 +22,7 @@ export interface Source {
     /** The status the page answers with; rejects when nobody answers. */
     probe(): Promise<number>
     reconnect(): void
-    /** Loads the page anew. */
+    /** Loads the page anew, or leaves it while a person is typing there. */
     restart(): void
 }
 
@@ -107,6 +107,7 @@ export function follow(source: Source, page: Page): () => void {
         // It lets in again, but this page belongs to the start before: its keys are stale.
         if (state === 'restarted' || refused) {
             source.restart()
+            probeIn(again)
             return
         }
         // A request already on its way is waited for, not joined by another.

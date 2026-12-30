@@ -15,7 +15,7 @@ paths:
   - "internal/verifymap/**"
   - ".ai/profiles/interface/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # Continuous integration
 
@@ -33,8 +33,8 @@ reviewed_at: 2026-12-29
   refuses `jig task ship` without it; Codex, a terminal and Reel do not.
 - **In a run of Reel these tests do not run:** a sandbox does not start in another. Where the change is inside one of
   their packages, the checks name them as left to CI and the person asked before the merge runs `make mac`. A change that
-  reaches them through other packages is not named: `make next` and `make stable` run `make mac` on the build before it
-  may be switched to.
+  reaches them through other packages is not named: `make stable` runs `make mac` on the build before it
+  may be switched to, and `make next` does not.
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
 - **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the package
   of the change and the direct importers that have tests, without `cmd/*` and the packages of `MAC` in the `Makefile`; an

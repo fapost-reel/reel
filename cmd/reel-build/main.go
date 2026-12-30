@@ -1,7 +1,8 @@
 // Command reel-build places a build of Reel in a data directory, for "make next" and "make stable",
-// and in CI tags a release. It builds in a clone of its own, so that nothing uncommitted gets in:
-// origin's main for next, the newest release for stable. It checks the build and, as its last act,
-// puts the finished folder among the builds. A running Reel is not touched.
+// keeps a next built from origin's main running, for "make follow", and in CI tags a release. It
+// builds in a clone of its own, so that nothing uncommitted gets in: origin's main for next, the
+// newest release for stable. It checks a build for stable and, as its last act, puts the finished
+// folder among the builds. A Reel that runs is not touched, but for the next that "follow" started.
 package main
 
 import (
@@ -28,14 +29,19 @@ import (
 	"github.com/fapost-reel/reel/domain/builds"
 )
 
-const usage = "Usage: reel-build next|stable [--data DIR]\n       reel-build tag --checked SHA\n"
+const usage = "Usage: reel-build next|stable [--data DIR]\n" +
+	"       reel-build follow [--data DIR] [--beside DIR] [--port N] [--work DIR] [--no-open]\n" +
+	"       reel-build tag --checked SHA\n"
 
 // check is the name of the check on GitHub that a build waits for.
 const check = "checks"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// SIGHUP too: a build runs in a group of its own, which a terminal that closes does not reach.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
+	// The first signal ends the command cleanly, a second one ends the process.
+	context.AfterFunc(ctx, stop)
 	dir, err := os.Getwd()
 	if err == nil {
 		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout})
@@ -46,14 +52,27 @@ func main() {
 	}
 }
 
+// stopWait is how long what a program that was stopped started is waited for.
+var stopWait = 10 * time.Second
+
 // command runs a program in dir. Its standard output is returned, and both go to out where it is
-// given.
+// given. A program whose output goes there, a build or a test, runs in a group of processes of its
+// own: stopping it stops what it started too, npm and go among them, not make alone. One that
+// answers stays in the terminal's group, so that git and ssh may ask there.
 func command(ctx context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error) {
 	c := exec.CommandContext(ctx, name, args...)
 	c.Dir = dir
+	c.WaitDelay = stopWait
 	if out != nil {
 		c.Stdout, c.Stderr = out, out
-		return nil, c.Run()
+		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGTERM) }
+		err := c.Run()
+		if ctx.Err() != nil && c.Process != nil {
+			// What did not end by then.
+			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		}
+		return nil, err
 	}
 	said, err := c.Output()
 	var failed *exec.ExitError
@@ -80,6 +99,13 @@ func run(ctx context.Context, args []string, m maker) error {
 		}
 		return m.tag(ctx, *checked)
 	}
+	if len(args) > 0 && args[0] == "follow" {
+		f, err := newFollower(args[1:], m)
+		if err != nil {
+			return err
+		}
+		return f.follow(ctx)
+	}
 	if len(args) == 0 || args[0] != "next" && args[0] != "stable" {
 		return errors.New(usage)
 	}
@@ -103,7 +129,7 @@ func run(ctx context.Context, args []string, m maker) error {
 
 // place builds origin's main, or for stable the newest release, where it is not built yet, runs the
 // checks it has not passed yet and puts it among the builds. The first stable build becomes the
-// current one.
+// current one. Next is quick: it runs no tests of this Mac, which "make stable" does.
 func (m maker) place(ctx context.Context, folder local.Folder, stable bool) error {
 	work, err := os.MkdirTemp("", "reel-build")
 	if err != nil {
@@ -152,8 +178,11 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 		b = builds.Build{Commit: commit, At: at}
 	}
 	var staged string
+	if !there && !stable {
+		b.Mac = builds.Unknown
+	}
 	// The tests of this Mac want the page and the notification program built, as CI and a build have them.
-	if !there || b.Mac != builds.Passed {
+	if !there || stable && b.Mac != builds.Passed {
 		fmt.Fprintf(m.out, "Building %s\n", commit)
 		if _, err := m.run(ctx, clone, m.out, "make", "build"); err != nil {
 			return fmt.Errorf("%s cannot be built: %w", commit, err)
@@ -169,7 +198,7 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 			return err
 		}
 	}
-	if b.Mac != builds.Passed {
+	if stable && b.Mac != builds.Passed {
 		b.Mac = builds.Passed
 		if !m.tested(ctx, clone) {
 			b.Mac = builds.Failed
@@ -220,15 +249,21 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 			if other.GitHub == builds.Passed {
 				b.GitHub = builds.Passed
 			}
-			if other.Mac == builds.Passed {
-				b.Mac = builds.Passed
+			// Next tested nothing, so what stands is what counts.
+			if other.Mac == builds.Passed || !stable {
+				b.Mac = other.Mac
 			}
 		}
 		if err := describe(dir, b, rel); err != nil {
 			return err
 		}
 	}
-	for _, what := range builds.Missing(b) {
+	missed := builds.Missing(b)
+	if !stable && b.Mac != builds.Passed && b.Mac != builds.Failed {
+		// The last of them is that of the tests, which next never runs.
+		missed = append(missed[:len(missed)-1], "the tests on this Mac were not run: `make stable` runs them")
+	}
+	for _, what := range missed {
 		fmt.Fprintf(m.out, "%s: %s\n", commit, what)
 	}
 	if !stable {

@@ -80,6 +80,12 @@ func client(dir, name string) *http.Client {
 	return &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
 }
 
+// errUnknownCommand is the answer of a daemon that has no such command.
+var errUnknownCommand = errors.New("daemon: no such command:")
+
+// ErrNoStop says that the daemon does not know the follower's question.
+var ErrNoStop = errors.New("daemon: this Reel does not answer to stop")
+
 // Client gives commands to the daemon of a data directory.
 type Client struct {
 	dir  string
@@ -120,6 +126,10 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		return notRunning(c.dir, err)
 	}
 	defer res.Body.Close()
+	// No route answers so; a command says why it failed with another status.
+	if res.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w %s", errUnknownCommand, path)
+	}
 	if res.StatusCode >= http.StatusBadRequest {
 		text, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		var said failure
@@ -132,4 +142,14 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// StopIfIdle asks a followed Reel to stop: it names what is under way and goes on, or names nothing
+// and ends.
+func (c *Client) StopIfIdle(ctx context.Context) (underWay []string, err error) {
+	var out stopped
+	if err = c.post(ctx, stopPath, nil, &out); errors.Is(err, errUnknownCommand) {
+		err = ErrNoStop
+	}
+	return out.UnderWay, err
 }

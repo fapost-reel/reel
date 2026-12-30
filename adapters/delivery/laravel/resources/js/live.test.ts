@@ -164,10 +164,11 @@ describe('a connection that is lost', () => {
         await after(5000)
         expect(t.states.at(-1)).toBe('restarted')
         expect(t.source.restart).not.toHaveBeenCalled()
-        // The person ran `reel serve`: the old page is of another start and loads anew.
+        // The person ran `reel serve`: the old page is of another start and loads anew, or asks again
+        // where it waits for what the person is typing.
         t.source.probe.mockResolvedValue(200)
         await after(20_000)
-        expect(t.source.restart).toHaveBeenCalled()
+        expect(t.source.restart.mock.calls.length).toBeGreaterThan(1)
     })
 
     it('keeps trying by itself while nobody answers, though the socket gave up', async () => {

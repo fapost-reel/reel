@@ -372,14 +372,22 @@ func TestABuildOfNextBecomesTheRelease(t *testing.T) {
 	if !strings.Contains(o.said.String(), "stable takes only a release") {
 		t.Error(o.said.String())
 	}
+	// Next ran no tests, so stable builds and tests the commit, and keeps the program next runs.
+	program := filepath.Join(folder.Dir(one), "reel")
+	if err := os.WriteFile(program, []byte("next's program"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	o.ran = nil
-	if err := o.make(data, "stable"); err != nil || o.did("make build") {
+	if err := o.make(data, "stable"); err != nil || !o.did("make build") || !o.did("make mac") {
 		t.Fatal(err, o.ran)
+	}
+	if kept, err := os.ReadFile(program); err != nil || string(kept) != "next's program" {
+		t.Error("the program was replaced:", string(kept), err)
 	}
 	if err := o.make(data, "next"); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := folder.Read(one); err != nil || builds.Number(b) != "0.1.0" {
+	if b, err := folder.Read(one); err != nil || b.Mac != builds.Passed || builds.Number(b) != "0.1.0" {
 		t.Fatalf("%+v %v", b, err)
 	}
 	tip := o.commit("past the release", map[string]string{"new": "x"})
@@ -751,7 +759,8 @@ func TestTwoRunsOfOneCommit(t *testing.T) {
 	}
 	folder := local.Folder{Data: data}
 	b, err := folder.Read(one)
-	if _, missing := folder.Program(one); err != nil || missing != nil || builds.Number(b) != "0.1.0" {
+	// The next that ran meanwhile tested nothing, and takes nothing back.
+	if _, missing := folder.Program(one); err != nil || missing != nil || builds.Number(b) != "0.1.0" || b.Mac != builds.Passed {
 		t.Error(b, err, missing)
 	}
 	if entries, err := os.ReadDir(folder.Builds()); err != nil || len(entries) != 1 {

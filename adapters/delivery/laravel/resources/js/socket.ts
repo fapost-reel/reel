@@ -3,6 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { configureEcho, echo } from '@laravel/echo-vue'
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { follow, type Part, type Source, type State } from './live'
+import { loadAnew } from './typed'
 
 export function configureSocket() {
     configureEcho({
@@ -63,7 +64,7 @@ export function projectSource(project: string): Source {
             connector().connect()
             open()
         },
-        restart: () => location.reload(),
+        restart: loadAnew,
     }
 }
 
@@ -98,6 +99,11 @@ function request(only: string[], headers: Record<string, string>) {
         let answered = false
         let dropped = false
         let cancel: (() => void) | undefined
+        // Another build of Reel answers: this page is of the one before, and the library loads it anew
+        // only for a visit of the person's own.
+        const located = router.on('location', (event) => {
+            if (event.detail.versionChange) loadAnew()
+        })
         const failed = () => {
             resolve(false)
             // The page says itself what is wrong; no overlay.
@@ -121,6 +127,7 @@ function request(only: string[], headers: Record<string, string>) {
             onHttpException: failed,
             onNetworkError: failed,
             onFinish: () => {
+                located()
                 if (cancel) cancels.delete(cancel)
                 resolve(dropped ? 'dropped' : answered)
             },

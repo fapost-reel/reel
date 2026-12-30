@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 		speak(mode)
 		return
 	}
+	if mode := os.Getenv(followedVar); mode != "" {
+		os.Exit(follow(mode))
+	}
 	os.Exit(m.Run())
 }
 

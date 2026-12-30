@@ -75,6 +75,10 @@ func lockDir(dir string) (unlock func(), err error) {
 // Free returns ErrRunning while a daemon holds the data directory, also one that serves no more and
 // is still ending.
 func Free(dir string) error {
+	// Who holds a directory made the file first, and whoever asks writes nothing there.
+	if _, err := os.Stat(filepath.Join(dir, lockName)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	unlock, err := lockDir(dir)
 	if err != nil {
 		return err

@@ -164,6 +164,9 @@ func play(as string) int {
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
 	running = func() (string, error) { return os.Getenv(keptVar), nil }
+	if file := os.Getenv(busyVar); file != "" {
+		openDialog(file)
+	}
 	if at, err := time.Parse(time.RFC3339, os.Getenv(ownVar)); err == nil {
 		ownBuild = func() (buildinfo.Build, bool) { return buildinfo.Build{Commit: "ccccccc", At: at}, true }
 	}
