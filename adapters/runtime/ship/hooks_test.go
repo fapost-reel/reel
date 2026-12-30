@@ -196,8 +196,9 @@ func TestTheWaiversAreNamed(t *testing.T) {
 	sent := completed(t, res)
 	message := git(t, w.origin, "log", "-1", "--format=%B", sent.Commit)
 	body := w.forge.opened[0].Body
-	for name, text := range map[string]string{"the commit": message, "the body": body} {
-		if strings.Count(text, "Hook waivers:\n- hooks.ship a.sh: today it is fine, @\u200bsomeone") != 1 {
+	for name, c := range map[string][2]string{"the commit": {message, "Hook waivers:\n"}, "the body": {body, "**Hook waivers**\n"}} {
+		text := c[0]
+		if strings.Count(text, c[1]+"- hooks.ship a.sh: today it is fine, @\u200bsomeone") != 1 {
 			t.Errorf("%s:\n%s", name, text)
 		}
 	}

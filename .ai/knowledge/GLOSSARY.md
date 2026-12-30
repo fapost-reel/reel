@@ -265,11 +265,20 @@ a raise of the version, and work that Reel did not check itself, are asked about
 Informal synonyms: reach, git rights.
 Use in: API, documentation.
 
+## Wording
+
+The title and the text a person wrote for a run's pull request at the stop before ship, in place of Reel's own
+(`executors.Wording`; a decision `wording` of the run). It stands for the one text it was written over and is no yes.
+
+Informal synonyms: the edited text.
+Use in: source code, schema, documentation.
+
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
 its files, the input artifacts, for a verification the output of the project's checks and scripts and, when the last answer
-of the stage was refused, why, and the languages the person chose for this Mac. A consolidation is also told how the documents' paths describe the change.
+of the stage was refused, why, and the languages the person chose for this Mac; a stage that writes what is sent out is also told the titles of
+what was merged into the repository lately, where the person chose no language for documents. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.

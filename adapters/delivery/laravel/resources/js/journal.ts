@@ -163,6 +163,7 @@ const kinds: Record<string, Row> = {
     'decision.pause': decision(),
     'decision.agreement': decision(),
     'decision.send': decision(),
+    'decision.wording': decision(),
     'decision.waive': decision(),
     'decision.class': decision(),
     'decision.dismiss': decision(),

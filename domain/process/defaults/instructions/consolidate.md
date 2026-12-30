@@ -37,7 +37,7 @@ Change only files under `.ai/knowledge/`. Do not change code.
 An accepted decision is never rewritten. If the task changed one, write a new decision that names the old one.
 What you infer from the work you write in its place: it is reviewed together with the change. A rule that a
 person stated is theirs to accept, so it is a proposal: give its new document `status: proposed`. Edit no
-accepted document for it: put the text in the report, with the document it would change.
+accepted document for it: put the text in the report under `## Left for a person`, with the document it would change.
 A preference of one person is not knowledge, and the history of the task and your notes die with it: never copy
 a plan, a review, a verification or a table of criteria into the knowledge.
 
@@ -63,9 +63,9 @@ for you. The one `source` you may change is one whose file the change removed or
 went. A new document with a `source` is a proposal: give it `status: proposed`.
 
 A document that names a `source` outside `.ai/knowledge/` is owned there: do not edit it, and report the section
-and the new text. A record of decisions that a team keeps is never edited: a changed decision is a new one.
+and the new text under `## Left for a person`. A record of decisions that a team keeps is never edited: a changed decision is a new one.
 When the project keeps its decision records outside `.ai/knowledge/`, do not write the new one there: put its
-whole text in the report.
+whole text in the report, under the same heading.
 
 ## Knowledge report
 
@@ -74,7 +74,7 @@ Reel adds the diff to your report, so do not copy documents into it.
 - Name each decision you replaced, and each finding your documents settle, in the lines the form asks for.
 - If you changed knowledge, list each document with what you wrote there and why it deserves a place.
 - If not, write `NO_DURABLE_KNOWLEDGE` on a line of its own, and the reason under it.
-- In both cases, list what a person should decide or do next, if anything.
+- In both cases, put what a person should decide or do next, if anything, under `## Left for a person`.
 
 ## What comes with the request
 

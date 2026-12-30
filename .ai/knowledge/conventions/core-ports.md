@@ -393,6 +393,8 @@ attempt alone.
 - MUST give in `Since` what the copy holds now, fetching nothing and asking no forge; count and list from where the commit
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
+- MUST give in `Titles` what was merged into the branch up to the commit, newest first, from the checkout and the copy as
+  they are, fetching nothing and writing neither, with no key in a title.
 
 **Releases** (`domain/lead`)
 

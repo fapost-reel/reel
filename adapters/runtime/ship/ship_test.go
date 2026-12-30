@@ -590,13 +590,14 @@ func TestShipsWhatWasVerified(t *testing.T) {
 	if !slices.ContainsFunc(events, func(e executors.Event) bool { return e.Type == "titled" && e.Message == opened.Title }) {
 		t.Errorf("the title is not told: %v", events)
 	}
-	for _, part := range []string{"## What\n\nThe thing is there.", "## Changes\n\nDid the thing.", "## Verification\n\nThe tests pass.",
-		"## Knowledge\n\nNoted the rule.", "## Left out", "coverage.out", "\nReel run 01jrun0000abcdef12"} {
+	for _, part := range []string{"The thing is there.\n\n**Left out**", "coverage.out",
+		"**Knowledge.** .ai/knowledge/RULES.md, .ai/knowledge/gone.md, .ai/knowledge/new/doc.md", "\nReel run 01jrun0000abcdef12"} {
 		if !strings.Contains(opened.Body, part) {
 			t.Errorf("the body lacks %q:\n%s", part, opened.Body)
 		}
 	}
-	if strings.Contains(opened.Body, "not sent\n\n##") || strings.Contains(opened.Body, "result: passed") {
+	// No report of a stage is in it.
+	if strings.Contains(opened.Body, "Did the thing.") || strings.Contains(opened.Body, "The tests pass.") {
 		t.Errorf("body:\n%s", opened.Body)
 	}
 	if asked := slices.Compact(slices.Clone(w.forge.asked)); !slices.Equal(asked, []string{"ada"}) {
@@ -1146,7 +1147,7 @@ func TestTheLeftFindingsAreNamed(t *testing.T) {
 	}
 	deferred := "Deferred findings:\n- F1 P2 a.go:1 — ask @\u200bbob about #\u200b7 <\u200b!--\n- F2 P3 - — two ## Verification lines"
 	body := w.forge.opened[0].Body
-	want := "## Review\n\n" + deferred + "\n\nDismissed findings:\n- F3 P1 b.go — wrong: it cannot happen\n\n## Changes"
+	want := "**Deferred findings**\n- F1 P2 a.go:1 — ask @\u200bbob about #\u200b7 <\u200b!--\n- F2 P3 - — two ## Verification lines\n\n**Dismissed findings**\n- F3 P1 b.go — wrong: it cannot happen\n\nReel run"
 	if !strings.Contains(body, want) {
 		t.Errorf("the body:\n%q", body)
 	}
@@ -1161,7 +1162,7 @@ func TestNothingLeftNamesNothing(t *testing.T) {
 	w := newWorld(t)
 	result, _ := run(t, w.ship, w.simple())
 	message := git(t, w.origin, "log", "-1", "--format=%B", completed(t, result).Commit)
-	if all := message + w.forge.opened[0].Body; strings.Contains(all, "findings") || strings.Contains(all, "## Review") {
+	if all := message + w.forge.opened[0].Body; strings.Contains(all, "findings") || strings.Contains(all, "**") {
 		t.Errorf("%q", all)
 	}
 }

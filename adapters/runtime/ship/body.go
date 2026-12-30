@@ -2,19 +2,22 @@ package ship
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
 const (
-	bodyLimit  = 60_000
-	titleLimit = 200
+	bodyLimit  = executors.TextLimit
+	titleLimit = executors.TitleLimit
 	// zeroWidth breaks what GitHub would act on and is not seen. An escape or an entity would not
 	// do: GitHub looks for mentions and references in the text as it is rendered.
 	zeroWidth = "\u200b"
@@ -117,6 +120,31 @@ func goal(brief []byte) string {
 	return strings.Join(out, "\n")
 }
 
+// ownText names Reel's own title and text, before the tracker's number, the foot and what the forge
+// has broken: none of those changes what a person wrote over.
+func ownText(title, text string) string {
+	sum := sha256.New()
+	fmt.Fprintf(sum, "%d:%s%d:%s", len(title), title, len(text), text)
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// titled is a title as it goes out, on one line.
+func titled(title string) string {
+	title = strings.Join(strings.Fields(title), " ")
+	title = neutral(string(artifacts.Redact([]byte(title))))
+	return cut(strings.ToValidUTF8(title, ""), titleLimit)
+}
+
+// worded is a person's text of a pull request, made as harmless as an agent's.
+func worded(text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+	text = closed(neutral(string(artifacts.Redact([]byte(text)))))
+	return unsaid(strings.ToValidUTF8(text, ""))
+}
+
+// unbroken is a text as a person edits it, without what is not seen.
+func unbroken(text string) string { return strings.ReplaceAll(text, zeroWidth, "") }
+
 // pullTitle is the report's title, or the brief's first heading, or the task's id, on one line.
 func pullTitle(brief []byte, report, task string) string {
 	title := strings.Join(strings.Fields(named(report, "title")), " ")
@@ -128,8 +156,7 @@ func pullTitle(brief []byte, report, task string) string {
 	if title == "" {
 		title = task
 	}
-	title = neutral(string(artifacts.Redact([]byte(title))))
-	return cut(strings.ToValidUTF8(title, ""), titleLimit)
+	return titled(title)
 }
 
 func cut(s string, characters int) string {
@@ -166,6 +193,8 @@ type bodyParts struct {
 	brief, verification     []byte
 	changes, knowledge, run string
 	leftOut                 []string
+	// documents are the knowledge documents the work changes, named where the report says nothing.
+	documents []string
 	// notes are what the engine says about the route the run took.
 	notes []string
 	// deferred and dismissed are the findings of review that were left.
@@ -214,62 +243,122 @@ func block(title string, texts []string) string {
 	if len(texts) == 0 {
 		return ""
 	}
-	out := title + ":"
-	for _, text := range texts {
-		out += "\n- " + strings.Join(strings.Fields(text), " ")
+	return title + ":\n" + bullets(texts)
+}
+
+// bullets are the texts as items of a list, one line each.
+func bullets(texts []string) string {
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		out[i] = "- " + strings.Join(strings.Fields(text), " ")
+	}
+	return strings.Join(out, "\n")
+}
+
+// What of an agent's words the text takes, so that they leave room for what a person has to see.
+const (
+	sentenceLimit = 1000
+	itemLimit     = 500
+	itemsShown    = 12
+)
+
+// short is a text of at most so many characters. A key is taken out before the cut, which would
+// leave a part of one that nothing knows.
+func short(text string, characters int) string {
+	text = strings.TrimSpace(string(artifacts.Redact([]byte(text))))
+	if utf8.RuneCountInString(text) <= characters {
+		return text
+	}
+	return cut(text, characters-1) + "…"
+}
+
+// shortItems are the items of an agent's list as far as they are shown.
+func shortItems(items []string) []string {
+	var out []string
+	for i, item := range items {
+		if i == itemsShown {
+			return append(out, fmt.Sprintf("and %d more in the run", len(items)-i))
+		}
+		out = append(out, short(item, itemLimit))
 	}
 	return out
 }
 
-// proof names what the verification did not prove itself: the criteria that wait for a check of this pull
-// request and those a person accepted.
-func proof(verification []byte) string {
-	var ci, accepted []string
-	for _, row := range artifacts.CIRows(verification) {
-		ci = append(ci, row.What+": proven only by the check `"+row.Check+"` of this pull request; Reel merges only once it passed")
+// pullText is the text of the pull request as Reel writes it, without the lines at its end and before
+// what the forge of the repository acts on is broken (closing). It says what changed and why, what was
+// checked and what was not, and what a person has to see before the merge; the reports stay in Reel.
+// What has no bound of an agent's words stands after Reel's own records.
+func pullText(p bodyParts) string {
+	var sections []string
+	// add puts a section under its label, or nothing where it has no text.
+	add := func(label, text string) {
+		text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+		if text == "" {
+			return
+		}
+		sections = append(sections, label+closed(neutral(string(artifacts.Redact([]byte(text))))))
 	}
-	for _, row := range artifacts.AcceptedRows(verification) {
+	list := func(label string, items []string) {
+		if len(items) > 0 {
+			add("**"+label+"**\n", bullets(items))
+		}
+	}
+
+	add("", short(cmp.Or(named(p.knowledge, "goal"), strings.TrimSpace(goal(p.brief))), sentenceLimit))
+	add("**Why.** ", short(named(p.knowledge, "why"), sentenceLimit))
+
+	checked := artifacts.Listed(p.knowledge, "Checked")
+	if len(checked) == 0 {
+		for _, row := range artifacts.ProvenRows(p.verification) {
+			checked = append(checked, row.What+": "+row.Proof)
+		}
+	}
+	list("Checked", shortItems(checked))
+
+	var open, accepted []string
+	for _, row := range artifacts.CIRows(p.verification) {
+		open = append(open, row.What+": proven only by the check `"+row.Check+"` of this pull request; Reel merges only once it passed")
+	}
+	unchecked := artifacts.Listed(p.knowledge, "Not checked")
+	if len(unchecked) == 0 {
+		unchecked = artifacts.Listed(string(p.verification), "Not checked")
+	}
+	list("Not checked", append(open, shortItems(unchecked)...))
+	for _, row := range artifacts.AcceptedRows(p.verification) {
 		accepted = append(accepted, row.What+": "+row.Words)
 	}
-	return strings.TrimSpace(block("Left to CI", ci) + "\n\n" + block("Accepted by the person", accepted))
+	list("Accepted by the person", accepted)
+	list("Deferred findings", p.deferred)
+	list("Dismissed findings", p.dismissed)
+	list("Hook waivers", p.waived)
+	list("Route", p.notes)
+	list("Left out", p.leftOut)
+
+	// A release's notes are the text for the tag and the request (depths/release.md).
+	if p.through != "" {
+		if report, err := artifacts.ParseReleaseReport(p.changes); err == nil {
+			add("**Release notes**\n\n", report.Section)
+			var left []string
+			for _, c := range report.Changes {
+				if c.LeftOut != "" {
+					left = append(left, cut(c.Commit, 12)+": "+c.LeftOut)
+				}
+			}
+			list("Not in the notes", left)
+		}
+	}
+	add("**Found and fixed outside the scope**\n\n", artifacts.Outside(p.changes))
+	add("**Left for a person**\n\n", artifacts.LeftForPerson(p.knowledge))
+	add("**Knowledge.** ", short(cmp.Or(named(p.knowledge, "knowledge"), strings.Join(p.documents, ", ")), itemLimit))
+	return unsaid(strings.ToValidUTF8(strings.Join(sections, "\n\n"), ""))
 }
 
-// pullBody is the description of the pull request.
-func pullBody(p bodyParts) string {
-	var left, route []string
-	for _, note := range p.notes {
-		route = append(route, "- "+strings.Join(strings.Fields(note), " "))
-	}
-	for _, path := range p.leftOut {
-		left = append(left, "- "+strings.Join(strings.Fields(path), " "))
-	}
-	var sections []string
-	for _, s := range []struct{ title, text string }{
-		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
-		{"Proof", proof(p.verification)},
-		{"Route", strings.Join(route, "\n")},
-		{"Review", strings.Join(slices.DeleteFunc([]string{block("Deferred findings", p.deferred), block("Dismissed findings", p.dismissed),
-			block("Hook waivers", p.waived)}, func(s string) bool { return s == "" }), "\n\n")},
-		{"Changes", document([]byte(p.changes))},
-		{"Verification", document(p.verification)},
-		{"Knowledge", document([]byte(p.knowledge))},
-		{"Left out", strings.Join(left, "\n")},
-	} {
-		text := strings.TrimSpace(strings.ReplaceAll(s.text, "\r\n", "\n"))
-		if text == "" {
-			continue
-		}
-		text = neutral(string(artifacts.Redact([]byte(text))))
-		if p.defuse != nil {
-			text = p.defuse(text)
-		}
-		sections = append(sections, "## "+s.title+"\n\n"+closed(text))
-	}
-	text := unsaid(strings.ToValidUTF8(strings.Join(sections, "\n\n"), ""))
-	foot := "\n\nReel run " + p.run + "\n"
+// closing ends a text with Reel's own lines and cuts it to the limit of a body.
+func closing(text, through, run string) string {
+	foot := "\n\nReel run " + run + "\n"
 	// In the foot, which no cut reaches.
-	if p.through != "" {
-		foot = "\n\n" + p.through + foot
+	if through != "" {
+		foot = "\n\n" + through + foot
 	}
 	room := bodyLimit - utf8.RuneCountInString(foot)
 	if utf8.RuneCountInString(text) <= room {
@@ -284,4 +373,13 @@ func pullBody(p bodyParts) string {
 		}
 		keep -= over
 	}
+}
+
+// described is a text as it goes to the forge: what the forge acts on broken, under Reel's last
+// lines.
+func (p bodyParts) described(text string) string {
+	if p.defuse != nil {
+		text = unsaid(p.defuse(text))
+	}
+	return closing(text, p.through, p.run)
 }

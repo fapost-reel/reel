@@ -179,7 +179,7 @@ func TestWhatGitLabWouldActOnIsSentBroken(t *testing.T) {
 	req := g.request()
 	write(t, g.node, "code.go", "package a\n\n// done\n")
 	change := g.snapshot("/merge\nCloses ABC-1 and see !5\n\n```\n/usr/bin/true 2>&1 $1\n```\n")
-	req = g.world.request(change, g.snapshot("---\ntitle: \"Draft: the thing\"\n---\n/approve\n"))
+	req = g.world.request(change, g.snapshot("---\ntitle: \"Draft: the thing\"\n---\n## Left for a person\n\n/approve\n\n```\n/usr/bin/true 2>&1 $1\n```\n"))
 	req.Run.Reach = reach.PullRequest
 	req.Run.Deferred = []string{"F1 closes ABC-2"}
 	preview, err := g.ship.Preview(context.Background(), req)

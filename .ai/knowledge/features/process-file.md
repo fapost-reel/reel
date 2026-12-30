@@ -36,7 +36,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   the language of the brief. What is sent out, the reports of a change, a review, a verification and the knowledge, is
   in the project's language. The project names it in its
   knowledge, as this one does in `RULES.md`. A person may choose both languages for their Mac (`spoken_language`, `documents_language`); they are
-  told beside the instruction and never in it, so its digest stays, and the language the project names stands over the person's. Jig names it in `AGENTS.md`, which no stage
+  told beside the instruction and never in it, so its digest stays, and the language the project names stands over the person's.
+  Where the person chose none for documents, a stage that writes what is sent out is told the titles of what was merged
+  into the repository lately and writes in their language when the knowledge names none; without them, in the brief's. Jig names it in `AGENTS.md`, which no stage
   agent of Reel is given.
 - The texts are ported from Jig's skills: they keep how to think, check and write. The order of the stages, conditions,
   limits and the states of findings are the program's and stand in no text (convention-look-at-jig-first).

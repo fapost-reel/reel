@@ -84,8 +84,8 @@ func (e *Engine) SetSpokenLanguage(ctx context.Context, code string) error {
 	return e.setLanguage(ctx, code, "machine.spoken_language", func(m *Machine) *string { return &m.Spoken })
 }
 
-// SetDocumentsLanguage chooses the language of documents in projects that name none, "" for the
-// brief's. Only a person does.
+// SetDocumentsLanguage chooses the language of documents in projects that name none, "" for none:
+// then it is that of what was merged lately, and without that the brief's. Only a person does.
 func (e *Engine) SetDocumentsLanguage(ctx context.Context, code string) error {
 	return e.setLanguage(ctx, code, "machine.documents_language", func(m *Machine) *string { return &m.Documents })
 }

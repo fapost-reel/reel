@@ -141,7 +141,7 @@ func TestTheContractNamesBothLanguages(t *testing.T) {
 			"the check of a plan and the questions) in the language of the brief",
 		"The reports of a change, of a review, of a verification and of the knowledge are sent out",
 		"in the project's language, the one the project's knowledge names",
-		"If it names none, write those reports in the language of the brief",
+		"If it names none, what is said under `Languages` of the request holds, and without that the language of the brief",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the contract does not say %q", want)

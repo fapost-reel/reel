@@ -20,6 +20,8 @@ type mainBranch struct {
 	text string
 }
 
+func (m *mainBranch) Titles(context.Context, string, string) ([]string, error) { return nil, nil }
+
 func (m *mainBranch) Fetched(context.Context, string) (string, error) { return "", nil }
 
 func (m *mainBranch) Fresh(context.Context, string, string) (string, error) {

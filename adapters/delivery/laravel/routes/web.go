@@ -121,6 +121,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/runs/{run}/outcome", h.Runs.Outcome).Timeout(0)
 	r.Get("/projects/{project}/runs/{run}/changes", h.Runs.Changes).Timeout(0)
 	r.Post("/projects/{project}/runs/{run}/send", h.Runs.Send)
+	// The preview is made again, as it is asked for above.
+	r.Post("/projects/{project}/runs/{run}/wording", h.Runs.Wording)
 	// Run fetches the default branch first.
 	r.Post("/projects/{project}/runs/{run}/scripts/run", h.Runs.RunScript).Timeout(0)
 	r.Post("/projects/{project}/runs/{run}/scripts/leave", h.Runs.LeaveScript)

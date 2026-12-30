@@ -85,9 +85,9 @@ func TestAScriptOfTheProjectHoldsTheSending(t *testing.T) {
 		}
 		return r.Status == "completed"
 	})
-	const block = "Hook waivers:\n- hooks.ship check.sh: known"
-	if pulls := forge.pulls(); len(pulls) != 1 || strings.Count(pulls[0].Body, block) != 1 ||
-		strings.Count(gitOut(t, repo.bare, nil, "log", "-1", "--format=%B", "refs/heads/"+pulls[0].Head), block) != 1 {
+	const item = "\n- hooks.ship check.sh: known"
+	if pulls := forge.pulls(); len(pulls) != 1 || strings.Count(pulls[0].Body, "**Hook waivers**"+item) != 1 ||
+		strings.Count(gitOut(t, repo.bare, nil, "log", "-1", "--format=%B", "refs/heads/"+pulls[0].Head), "Hook waivers:"+item) != 1 {
 		t.Errorf("the waiver is not named: %+v", pulls)
 	}
 }

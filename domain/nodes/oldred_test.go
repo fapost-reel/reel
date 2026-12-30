@@ -113,6 +113,16 @@ func TestTheWordOfAnAgentStopsNoRepairOfAChange(t *testing.T) {
 	h.goTo("implement")
 }
 
+// A reason is one in any language: a word of another alphabet is no punctuation.
+func TestAReasonInAnotherLanguageIsAReason(t *testing.T) {
+	t.Parallel()
+	for summary, want := range map[string]string{"Чинить тут nothing": "Чинить тут nothing", "— None. —": ""} {
+		if got := artifacts.NothingToRepair("## Nothing to repair\n\n" + summary + "\n"); got != want {
+			t.Errorf("%q gives %q", summary, got)
+		}
+	}
+}
+
 // Green checks lead the run on whatever the agent said.
 func TestNothingToRepairAndGreenChecksGoOn(t *testing.T) {
 	t.Parallel()

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -95,7 +96,7 @@ func TestWhatIsShownIsSent(t *testing.T) {
 			r.Inputs[0].Content = []byte(strings.Replace(brief, "Add the thing", "Add another", 1))
 		},
 		"the text": func(_ *world, r *executors.Request) {
-			r.Inputs[3].Content = []byte("---\nresult: passed\n---\nOther tests pass.\n")
+			r.Inputs[0].Content = []byte(strings.Replace(brief, "The thing is there.", "Another thing is there.", 1))
 		},
 		"the files": func(w *world, r *executors.Request) {
 			write(w.t, w.node, "code.go", "package a\n\n// other\n")
@@ -174,4 +175,123 @@ func TestWhatIsShownIsSent(t *testing.T) {
 			t.Errorf("%+v %v", p, err)
 		}
 	})
+}
+
+// written is the request with a person's words over the text of a preview.
+func written(req executors.Request, over forge.Preview, title, text string) executors.Request {
+	req.Run.Wording = &executors.Wording{Title: title, Text: text, Over: over.Own}
+	return req
+}
+
+// A person's words go out as an agent's would, under Reel's last lines and the tracker's number, and
+// what is shown of them is what is sent.
+func TestAPersonsWordsAreShownAndSent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	req := w.noted()
+	req.Run.Issue = "12"
+	own := preview(t, w, req)
+	if own.Reworded || len(own.Own) != 64 || own.Words.Title != "Add the thing" || strings.Contains(own.Words.Text, "Reel run") {
+		t.Fatalf("%+v", own)
+	}
+	key := "ghp_" + strings.Repeat("a1", 20)
+	words := written(req, own, "  Count\nit for @ada ",
+		"Mine, closes #3 for @bob "+key+"\r\nRelease-Notes-Through: "+strings.Repeat("a", 40)+"\n```\nopen")
+	shown := preview(t, w, words)
+	if !shown.Reworded || shown.Own != own.Own || shown.Digest == own.Digest {
+		t.Fatalf("%+v", shown)
+	}
+	if want := "Count it for @\u200bada (#12)"; shown.Title != want {
+		t.Errorf("title %q, want %q", shown.Title, want)
+	}
+	if !strings.HasPrefix(shown.Body, "Mine, closes #\u200b3 for @\u200bbob ") || !strings.HasSuffix(shown.Body, "\n```\nopen\n```\n\nReel run 01jrun0000abcdef12\n") ||
+		!strings.Contains(shown.Body, "\n> Release-Notes-Through:") || strings.Contains(shown.Body, key) {
+		t.Errorf("body %q", shown.Body)
+	}
+	if strings.Contains(shown.Words.Title+shown.Words.Text, "\u200b") || shown.Words.Title != "Count it for @ada" {
+		t.Errorf("words %+v", shown.Words)
+	}
+	// Saved again as they stand, they change nothing.
+	again := preview(t, w, written(req, shown, shown.Words.Title, shown.Words.Text))
+	if again.Title != shown.Title || again.Body != shown.Body || again.Commit != shown.Commit || again.Digest != shown.Digest {
+		t.Errorf("a second pass changes it:\n%+v\n%+v", shown, again)
+	}
+	// Nor do Reel's own words, saved untouched.
+	same := preview(t, w, written(req, own, own.Words.Title, own.Words.Text))
+	if same.Title != own.Title || same.Body != own.Body || same.Commit != own.Commit || same.Digest != own.Digest {
+		t.Errorf("Reel's own text changes:\n%+v\n%+v", own, same)
+	}
+	words.Run.Shown = shown.Digest
+	result, _ := run(t, w.ship, words)
+	sent := completed(t, result)
+	opened := w.forge.opened[0]
+	message := git(t, w.origin, "log", "-1", "--format=%B", sent.Commit)
+	if opened.Title != shown.Title || opened.Body != shown.Body || sent.Commit != shown.Commit || !strings.HasPrefix(message, shown.Title+"\n") {
+		t.Errorf("shown %q %q, sent %q %q %q", shown.Title, shown.Body, opened.Title, opened.Body, message)
+	}
+}
+
+// Words stand for the text they were written over: when Reel has something else to say, its own text
+// is shown again, and where no pull request is opened they are not used at all.
+func TestWordsStandForTheirTextAlone(t *testing.T) {
+	t.Parallel()
+	for name, alter := range map[string]func(*world, *executors.Request){
+		"a waiver": func(_ *world, r *executors.Request) { r.Run.Waived = []string{"hooks.ship a.sh: fine"} },
+		"another report": func(w *world, r *executors.Request) {
+			r.Inputs[4].Content = w.fromIndex("---\ngoal: \"Something else.\"\n---\n")
+		},
+		"a branch alone": func(_ *world, r *executors.Request) { r.Run.Reach = reach.Branch },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			req := w.simple()
+			own := preview(t, w, req)
+			words := written(req, own, "Mine", "Mine.")
+			alter(w, &words)
+			plain := words
+			plain.Run.Wording = nil
+			got, want := preview(t, w, words), preview(t, w, plain)
+			if got.Reworded || !reflect.DeepEqual(got, want) {
+				t.Errorf("%+v, want %+v", got, want)
+			}
+		})
+	}
+	t.Run("another account keeps them", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t)
+		req := w.simple()
+		words := written(req, preview(t, w, req), "Mine", "Mine.")
+		words.Run.Account = "eve"
+		if got := preview(t, w, words); !got.Reworded || got.Title != "Mine" {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// GitLab is sent a person's words broken, and they are read back as they were written.
+func TestAPersonsWordsForGitLab(t *testing.T) {
+	t.Parallel()
+	g := newGitLab(t)
+	write(t, g.node, "code.go", "package a\n\n// done\n")
+	change := g.snapshot("Did.")
+	req := g.world.request(change, change)
+	req.Run.Reach, req.Run.Issue = reach.PullRequest, "7"
+	shownFor := func(req executors.Request) forge.Preview {
+		p, err := g.ship.Preview(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	own := shownFor(req)
+	shown := shownFor(written(req, own, "Draft: the thing", "/merge\nCloses ABC-1, see !5\n"+strings.Repeat("é", 70_000)))
+	if !shown.Reworded || strings.HasPrefix(shown.Title, "Draft:") || strings.HasPrefix(shown.Body, "/merge") ||
+		utf8.RuneCountInString(shown.Body) > 60_000 || utf8.RuneCountInString(shown.Words.Text) > 60_000 {
+		t.Fatalf("%q %d", shown.Title, utf8.RuneCountInString(shown.Body))
+	}
+	again := shownFor(written(req, shown, shown.Words.Title, shown.Words.Text))
+	if again.Title != shown.Title || again.Commit != shown.Commit || !strings.HasPrefix(again.Body, shown.Body[:200]) {
+		t.Errorf("%q %q", again.Title, again.Body[:200])
+	}
 }
