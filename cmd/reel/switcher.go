@@ -202,6 +202,11 @@ func (s *switcher) begin(ctx context.Context, commit string, back bool, copied s
 
 // inTheWay names what a switch would cut off.
 func inTheWay(in []nodes.Work) string {
+	return "Nothing was switched: under way are " + strings.Join(named(in), ", ") + "."
+}
+
+// named says each thing that is under way.
+func named(in []nodes.Work) []string {
 	var names []string
 	for _, w := range in {
 		name := string(w.Kind)
@@ -216,7 +221,7 @@ func inTheWay(in []nodes.Work) string {
 		}
 		names = append(names, name)
 	}
-	return "Nothing was switched: under way are " + strings.Join(names, ", ") + "."
+	return names
 }
 
 // end gives up the switch of that press, with why it came to nothing. One that was given up already

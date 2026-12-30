@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next stable mac tools
+.PHONY: build demo next follow stable mac tools
 
 build: tools
 	npm --prefix $(UI) ci
@@ -36,10 +36,10 @@ demo: build
 	sleep 1; kill -0 $$pid || exit 1; \
 	go run ./cmd/reel-demo --data "$$dir" --delay $(DELAY) && wait $$pid
 
-# A build made in a clone of its own, checked and put among the builds of the data folder. "next" takes
-# origin's main, which "reel serve --next" runs. "stable" takes the newest release: the first one is what
-# "reel serve" runs from then on, a later one is offered on This Mac. DATA names another data folder than
-# the usual one.
+# A build made in a clone of its own and put among the builds of the data folder. "next" takes origin's
+# main, which "reel serve --next" runs, and runs no tests. "stable" takes the newest release and checks
+# it: the first one is what "reel serve" runs from then on, a later one is offered on This Mac. DATA names
+# stable's data folder where it is not the usual one.
 DATA ?=
 
 next: tools
@@ -47,6 +47,12 @@ next: tools
 
 stable: tools
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
+
+# Keeps next running on origin's main: builds what it moved to and restarts next once nothing is under
+# way there. Ctrl+C stops both. To try it on temporary folders: DATA is next's data folder here, BESIDE
+# stable's, WORK where the builds go, NEXT_PORT the port.
+follow: tools
+	go run ./cmd/reel-build follow $(if $(DATA),--data "$(DATA)") $(if $(BESIDE),--beside "$(BESIDE)") $(if $(WORK),--work "$(WORK)") $(if $(NEXT_PORT),--port $(NEXT_PORT))
 
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
 # those Linux does not run (internal/verifymap holds the list). A pass is recorded, and

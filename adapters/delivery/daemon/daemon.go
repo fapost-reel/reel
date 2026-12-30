@@ -33,6 +33,11 @@ type Options struct {
 	// About answers the other line over the socket; nil does not know the question. It is asked only
 	// after Build returned.
 	About func(context.Context) (About, error)
+	// Token is that of the page, handed down by who started this daemon; empty, one is made.
+	Token string
+	// Stop answers the follower over the socket: what is under way, else nothing and the daemon ends.
+	// nil does not know the question. It is asked only after Build returned.
+	Stop func(context.Context) (underWay []string, err error)
 
 	now    func() time.Time // for tests
 	listen listener         // for tests
@@ -102,6 +107,9 @@ func Serve(ctx context.Context, o Options) (err error) {
 		}
 	}()
 	d := newDoor(origin, host, handler, o.now)
+	if o.Token != "" {
+		d.token = o.Token
+	}
 
 	commands, err := listenSocket(sock)
 	if err != nil {
@@ -124,7 +132,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
 	// The server would answer "OPTIONS *" itself, past the door.
 	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
-	control := &http.Server{Handler: commandsOf(d, o.About), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
+	control := &http.Server{Handler: commandsOf(d, o.About, o.Stop), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
 	served := len(web) + 1
 	servers := []*http.Server{control, page}
 	if toolsListener != nil {

@@ -19,6 +19,7 @@ paths:
   - VERSION
   - CHANGELOG.md
 summary: Stable takes only a release, a tag on main with its number in VERSION and notes for people, which a person makes; next goes on taking main, and a parent switches the builds as before.
+reviewed_at: 2026-12-30
 ---
 # Stable takes only a release; stable and next stay two lines, and a parent process switches the builds
 
@@ -52,6 +53,7 @@ What stays:
 
 - **Two lines, one program.** *Stable* carries the work, with the data folder and port as before. *Next* (`reel serve --next`) is for trying
   Reel itself: records of its own in `Reel Next`, port 4749, the newest build of the folder. In code the word is `line`; a channel carries messages.
+  *Under `make follow` next runs what its follower built: adr-20261230-a-follower-keeps-next-on-main.*
 - **Next cannot harm stable.** It sends no message and touches no bot token, keeps its checks closed, and takes no project that stable
   has: it asks over stable's socket when a project is added, when the autopilot is switched on and before each of its runs, and takes
   nothing while stable does not answer. Stable asks next only when it adds a project, and goes on without an answer.

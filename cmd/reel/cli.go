@@ -160,6 +160,17 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if err := keepApart(o); err != nil {
 		return err
 	}
+	// Under a follower exactly the given build runs, not the newest one, and a folder that another
+	// holds is a failure, not a Reel to open.
+	if follower, ok, err := local.FromFollower(); err != nil {
+		return err
+	} else if ok {
+		if o.line != daemon.Next {
+			return errors.New("only `reel serve --next` runs under `make follow`")
+		}
+		o.follower = follower
+		return serve(ctx, o, stdout, stderr)
+	}
 	// Next has no parent and no builds of its own.
 	if o.line == daemon.Next {
 		if err := runNewest(o, args, stdout); err != nil {
@@ -267,6 +278,8 @@ type options struct {
 	program string
 	// parent is the process that started this build, nil when none did.
 	parent *local.Parent
+	// follower is the "make follow" that runs this next, nil when none does.
+	follower *local.Follower
 }
 
 // version is what "reel version" says: the release's number where the folder of this program says

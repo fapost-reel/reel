@@ -26,6 +26,7 @@ var starters = map[string][]string{
 // settings there; or the repository is Reel's own; or it runs in the sandbox or a container; or it
 // is not git; or it is a tool of development.
 var programs = map[string]string{
+	"adapters/builds/local/followed.go RunFollowed":                   "not git: a build of Reel, started by its follower",
 	"adapters/builds/local/process.go Run":                            "not git: a build of Reel, started as a child",
 	"adapters/container/docker/docker.go Docker.call":                 "not git: docker",
 	"adapters/desktop/launchd/launchd.go Agent.call":                  "not git: launchctl",

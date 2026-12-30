@@ -81,14 +81,16 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
-  - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
-  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, its checks, and
-    the folder put in place last; `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`;
-  - `scripts/build-tools` — what `make build`, `next` and `stable` run first: it names all a build lacks. The versions asked are stated
+  - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock, the child processes and what a follower and its next say to
+    each other; no framework;
+  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, for stable its
+    checks, and the folder put in place last; `make follow`, the follower: it keeps a next of its own builds on origin's main
+    (adr-20261230-a-follower-keeps-next-on-main); `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`;
+  - `scripts/build-tools` — what `make build`, `next`, `follow` and `stable` run first: it names all a build lacks. The versions asked are stated
     in `go.mod` and the page's `package.json` alone;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;
-  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
-    away from, the socket of an agent's tools (and `reel mcp --socket` to a conversation's own), start and stop; no framework;
+  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, the other line what to keep
+    away from and a follower whether its next may stop, the socket of an agent's tools (and `reel mcp --socket` to a conversation's own), start and stop; no framework;
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
     agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), the draft of a specification's edits through the
     leader's `SpecDrafts` (draft, standing, send), and the one list and count of what waits for the

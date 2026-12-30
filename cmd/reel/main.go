@@ -47,7 +47,13 @@ var openRecords = sqlite.Open
 // startingGate is why nothing begins in a build its parent has not told to work.
 const startingGate = "Reel is starting this build. Try again in a moment."
 
+// stoppingGate is why nothing begins in a next that its follower stops.
+const stoppingGate = "Reel is restarting with a newer build. Try again in a moment."
+
 // serve runs the daemon until ctx ends. o.assets replaces the page built into the program.
+//
+// Run by a follower, it takes the follower's token, stops when asked and nothing is under way, and
+// ends with the follower.
 //
 // Started by a parent, it says "ready" once it has migrated, serves and was checked, and until the
 // parent answers "work" it touches nothing but the database: the page answers that Reel is starting,
@@ -64,7 +70,15 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		close(work)
 	} else {
 		go heed(ctx, cancel, o.parent, said)
-		// Once the parent is gone nobody reads what is written, and that is no reason to die half done.
+	}
+	if o.follower != nil {
+		go func() {
+			<-o.follower.Gone
+			endSoon(cancel)
+		}()
+	}
+	if o.parent != nil || o.follower != nil {
+		// Once the other end is gone nobody reads what is written, and that is no reason to die half done.
 		pipes := make(chan os.Signal, 1)
 		signal.Notify(pipes, syscall.SIGPIPE)
 		defer signal.Stop(pipes)
@@ -85,8 +99,16 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	defer opening.Wait()
 	// The tools of an agent stand beside the page, on a socket of their own, with the same actions.
 	var forTools http.Handler
+	// What a follower's question does; Build sets it before the socket listens.
+	var stopIfIdle func(context.Context) ([]string, error)
+	var token string
+	var stopping func(context.Context) ([]string, error)
+	if o.follower != nil {
+		token = o.follower.Token
+		stopping = func(ctx context.Context) ([]string, error) { return stopIfIdle(ctx) }
+	}
 	return daemon.Serve(ctx, daemon.Options{
-		Dir: o.data, Port: o.port, Log: log,
+		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping,
 		Tools: func() http.Handler { return forTools },
 		About: func(ctx context.Context) (daemon.About, error) { return about(ctx) },
 		// The database is opened here, where the daemon holds its lock.
@@ -106,6 +128,11 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
 				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Files: git.Source{Copies: copies(o.data)}, Now: time.Now,
+			}
+			// Made before the engine is copied: the question of a follower shuts it.
+			if o.follower != nil {
+				made.Way = &nodes.WorkGate{}
+				stopIfIdle = func(ctx context.Context) ([]string, error) { return stopWhenIdle(ctx, made, cancel) }
 			}
 			// Next asks stable whenever it takes a project up, stable asks next when it adds one.
 			made.MayAdd = keptByTheOther(o)
@@ -360,8 +387,30 @@ func heed(ctx context.Context, cancel context.CancelFunc, parent *local.Parent, 
 		case <-ctx.Done():
 		}
 	}
+	endSoon(cancel)
+}
+
+// endSoon ends this build once who started it is gone: by itself, or by force where that takes too
+// long.
+func endSoon(cancel context.CancelFunc) {
 	time.AfterFunc(stopGrace, func() { os.Exit(1) })
 	cancel()
+}
+
+// stopWhenIdle answers a follower: what is under way, with the gate left as it was, else the gate
+// stays shut and the daemon ends.
+func stopWhenIdle(ctx context.Context, engine *nodes.Engine, cancel context.CancelFunc) ([]string, error) {
+	// A follower that hangs up must not leave next shut and running.
+	in, err := engine.CloseIfIdle(context.WithoutCancel(ctx), stoppingGate)
+	if err != nil {
+		engine.Reopen()
+		return nil, err
+	}
+	if len(in) > 0 {
+		return named(in), nil
+	}
+	cancel()
+	return nil, nil
 }
 
 // underParent says that the build is ready and then does what the parent says until the daemon ends.

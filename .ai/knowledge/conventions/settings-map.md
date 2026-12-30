@@ -146,6 +146,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
+| `cmd/reel-build/follow.go`, `main.go` | The follower asks origin for `main` every 30 s and a busy next every 5 s; a commit that could not be built is tried again after 10 min; a build has 60 s to serve and 45 s to end, and one that ended by itself is started again where it ran for 1 min; one question may take 1 min, a clone 5 min; `buildTail` 20 lines of a failed build are shown; it builds with at most 4 processes of Go (`-p`), at niceness 10; `followedPort` 4749; `stopWait` 10 s for what a stopped command started |
 | `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge, or of the specifications, asks of the forge |
 | `handlers/knowledge/knowledge.go` | `filesShown` 200 files of one glob go to the page; `within` 2 min for a request over all |
 | `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |

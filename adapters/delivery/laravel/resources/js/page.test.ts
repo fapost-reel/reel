@@ -7,6 +7,7 @@ import type { State } from './live'
 import Artifact from './components/Artifact.vue'
 import NodeInputs from './components/NodeInputs.vue'
 import Project from './pages/Project.vue'
+import { newer } from './typed'
 import type { Node, NodeBrief, OwnChecks, Run, Stage, Sum, Waiting } from './types'
 
 const connection = vi.hoisted(() => ({ state: 'live' as string, chosen: vi.fn() }))
@@ -105,6 +106,15 @@ describe('the run page', () => {
     it('tells a page of an earlier start how to open again', () => {
         connection.state = 'restarted'
         expect(show().text()).toContain('Run reel serve to sign in again')
+    })
+
+    it('says why it does not load anew while a person types', () => {
+        connection.state = 'reconnecting'
+        newer.value = true
+        const page = show()
+        expect(page.text()).toContain('once what you typed is sent or cleared')
+        expect(page.text()).not.toContain('This is how things stood at')
+        newer.value = false
     })
 
     it('has a page for a project without runs', () => {

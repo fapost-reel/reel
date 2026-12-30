@@ -10,6 +10,8 @@ const fake = vi.hoisted(() => {
         subscriptions: [] as { name: string; client: number }[],
         left: [] as string[],
         reload: vi.fn(),
+        /** Who listens for an answer that sends the page elsewhere. */
+        located: [] as ((event: { detail: { versionChange: boolean } }) => void)[],
     }
     const channel = { listen: () => channel, subscribed: () => channel, error: () => channel }
     const connector = {
@@ -37,12 +39,20 @@ const fake = vi.hoisted(() => {
 })
 
 vi.mock('@laravel/echo-vue', () => ({ configureEcho: () => {}, echo: () => fake.echo }))
-vi.mock('@inertiajs/vue3', () => ({ router: { reload: fake.state.reload } }))
+vi.mock('@inertiajs/vue3', () => ({
+    router: {
+        reload: fake.state.reload,
+        on(_event: 'location', listener: (typeof fake.state.located)[number]) {
+            fake.state.located.push(listener)
+            return () => (fake.state.located = fake.state.located.filter((l) => l !== listener))
+        },
+    },
+}))
 
 const handlers: Handlers = { message() {}, subscribed() {}, status() {} }
 
 beforeEach(() => {
-    Object.assign(fake.state, { connection: 'connected', listeners: 0, clients: 1, subscriptions: [], left: [] })
+    Object.assign(fake.state, { connection: 'connected', listeners: 0, clients: 1, subscriptions: [], left: [], located: [] })
 })
 
 describe('reconnecting', () => {
@@ -80,6 +90,49 @@ describe('asking again', () => {
         const options = fake.state.reload.mock.lastCall![0]
         expect(options).toMatchObject({ only: ['run'], headers: { 'X-Reel-After': '7' }, replace: true })
         expect(options.preserveUrl).toBeFalsy()
+    })
+})
+
+// Another build of Reel answers with another version of the page, and the library leaves a request
+// in the background without an answer: the page would ask for ever.
+describe('an answer from another build', () => {
+    it('loads the page anew, and an answer that leads elsewhere does not', async () => {
+        const restart = vi.fn()
+        vi.stubGlobal('location', { reload: restart })
+        for (const versionChange of [false, true]) {
+            const answered = reload(['run'])
+            for (const listener of fake.state.located) listener({ detail: { versionChange } })
+            fake.state.reload.mock.lastCall![0].onFinish()
+            expect(await answered).toBe(false)
+            expect(restart).toHaveBeenCalledTimes(versionChange ? 1 : 0)
+            expect(fake.state.located).toEqual([])
+        }
+        vi.unstubAllGlobals()
+    })
+})
+
+// The build changes without the person asking for it, so what they are typing is not theirs to lose.
+describe('an answer from another build while a person types', () => {
+    it('loads the page anew only once what was typed is gone', async () => {
+        const restart = vi.fn()
+        vi.stubGlobal('location', { reload: restart })
+        const field = document.createElement('textarea')
+        document.body.append(field)
+        field.value = 'half a remark'
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        const ask = () => {
+            void reload(['run'])
+            for (const listener of fake.state.located) listener({ detail: { versionChange: true } })
+            fake.state.reload.mock.lastCall![0].onFinish()
+        }
+        ask()
+        projectSource('p1').restart()
+        expect(restart).not.toHaveBeenCalled()
+        field.value = ''
+        ask()
+        expect(restart).toHaveBeenCalledTimes(1)
+        field.remove()
+        vi.unstubAllGlobals()
     })
 })
 

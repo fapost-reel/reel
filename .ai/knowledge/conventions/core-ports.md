@@ -104,6 +104,14 @@ contract only grows and each side ignores what it does not know.
   the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
 
+**A follower and its next** (`adapters/builds/local/followed.go`, pinned by `followed_test.go`; adr-20261230-a-follower-keeps-next-on-main). It
+only grows too.
+
+- The follower sets `REEL_FOLLOWED`; descriptor 3 gives next one line, the token of the page, and its end says that the follower is gone. Next
+  MUST take the variable out of its environment and keep the descriptor from every program it starts, and MUST end when the stream does.
+- `POST /stop` on `reel.sock` answers `{"underWay": […]}`, empty where next ends (`adapters/delivery/daemon/stop_test.go`). The follower MUST NOT
+  take an error, or an answer it does not know, for a yes.
+
 **The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
 
 - MAY wait a moment for another program, and refuse where it cannot tell (`nodes.Elsewhere`, with what to do).

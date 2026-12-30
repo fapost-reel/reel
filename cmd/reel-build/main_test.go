@@ -69,8 +69,9 @@ func place(t *testing.T, w *world, data, kind string) error {
 	return run(context.Background(), []string{kind, "--data", data}, maker{repo: "/repo", run: w.run, out: io.Discard})
 }
 
-// Passed only where GitHub said so of exactly this commit and the tests of the Mac passed. What
-// could not be asked is unknown, and running again asks only what is missing.
+// Passed only where GitHub said so of exactly this commit; next runs no tests of the Mac, and what
+// "make stable" found of them stays. What could not be asked is unknown, and running again asks only
+// what is missing.
 func TestWhatABuildHasPassed(t *testing.T) {
 	data := t.TempDir()
 	folder := local.Folder{Data: data}
@@ -81,32 +82,46 @@ func TestWhatABuildHasPassed(t *testing.T) {
 		}
 		return b
 	}
-	w := &world{ghFail: errors.New("signed out")}
-	if err := place(t, w, data, "next"); err != nil {
-		t.Fatal(err)
-	}
-	// The list of the Mac's tests and their queue are the Makefile's of the commit that is built.
-	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Passed || !slices.Contains(w.ran, "make mac") {
-		t.Fatalf("%+v %q", b, w.ran)
-	}
-	for _, said := range []string{green("in_progress", ""), `{"check_runs":[]}`, strings.Replace(green("completed", "success"), sha, "2222", 1)} {
-		w = &world{github: said}
-		if err := place(t, w, data, "next"); err != nil {
+	var said bytes.Buffer
+	next := func(w *world) {
+		t.Helper()
+		said.Reset()
+		if err := run(context.Background(), []string{"next", "--data", data}, maker{repo: "/repo", run: w.run, out: &said}); err != nil {
 			t.Fatal(err)
 		}
-		if b := read(); b.GitHub != builds.Unknown {
-			t.Errorf("%s: %s", said, b.GitHub)
+		if slices.Contains(w.ran, "make mac") || slices.Contains(w.ran, "make -n") {
+			t.Errorf("next tested: %q", w.ran)
 		}
-		if slices.Contains(w.ran, "make build") || slices.Contains(w.ran, "make mac") {
+	}
+	w := &world{ghFail: errors.New("signed out")}
+	next(w)
+	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Unknown || !slices.Contains(w.ran, "make build") {
+		t.Fatalf("%+v %q", b, w.ran)
+	}
+	if !strings.Contains(said.String(), "were not run") || !strings.Contains(said.String(), "make stable") || strings.Contains(said.String(), "tests on this Mac is not known") {
+		t.Error(said.String())
+	}
+	for _, answer := range []string{green("in_progress", ""), `{"check_runs":[]}`, strings.Replace(green("completed", "success"), sha, "2222", 1)} {
+		w = &world{github: answer}
+		next(w)
+		if b := read(); b.GitHub != builds.Unknown {
+			t.Errorf("%s: %s", answer, b.GitHub)
+		}
+		if slices.Contains(w.ran, "make build") {
 			t.Errorf("done again: %q", w.ran)
 		}
 	}
-	w = &world{github: green("completed", "success")}
-	if err := place(t, w, data, "next"); err != nil {
-		t.Fatal(err)
-	}
-	if b := read(); len(builds.Missing(b)) != 0 {
-		t.Fatalf("%+v", b)
+	next(&world{github: green("completed", "success")})
+	for _, result := range []builds.Check{builds.Passed, builds.Failed} {
+		b := read()
+		b.Mac = result
+		if err := local.Describe(folder.Dir(sha), b); err != nil {
+			t.Fatal(err)
+		}
+		next(&world{})
+		if b := read(); b.Mac != result || b.GitHub != builds.Passed {
+			t.Errorf("%s: %+v", result, b)
+		}
 	}
 }
 

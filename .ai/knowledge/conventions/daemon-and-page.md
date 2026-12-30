@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-demo/**"
   - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-30
 ---
 # What the daemon, the live messages and a page promise
 
@@ -29,6 +29,8 @@ reviewed_at: 2026-12-29
   the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
   next then takes no project, and stable adds one as with no next. The checks of stable run closed while a next that runs does not
   say its ports.
+- `/stop` is no question of the other line but the follower's: only a next that runs under `make follow` MUST know it, and it MUST end only with
+  nothing under way, the gate shut before the look (adr-20261230-a-follower-keeps-next-on-main).
 - MUST NOT write anything into the other line's folder, or make it: it only dials the socket and reads its builds.
 
 **A build under a parent** (`cmd/reel`, convention-core-ports)
@@ -78,6 +80,9 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - MUST read all its data and its cursor in one `Store.Read`: an event is either in the data or after the cursor. What comes from files,
   such as Jig's queue, is read after it: a change in between is then on the page already, or told to it. Jig writes no event, so such a
   page reads the files again when its window gets the focus.
+- MUST ask in the background through `reload` of `socket.ts`, which loads the page anew when another build answers: the library leaves such an
+  answer without a word. A page MUST load itself anew by `loadAnew` of `typed.ts`, which waits for what a person is typing; only a press
+  of theirs loads it at once.
 - MUST ask again from its cursor whenever a subscription takes effect, and never show old data as fresh.
 - That reads more than one project MUST set `pause` in `live.ts`: every message of every project reaches it.
 - MUST send props of its own types, not records of `domain/`.
