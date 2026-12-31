@@ -69,6 +69,8 @@ export interface Read {
     run: ReleaseRun | null
     /** Reel's own merges are held; until is the zero time while the release is being prepared. */
     held: { until: string } | null
+    /** The last run of the planned release, where that one failed. */
+    failed: { id: string; reason: string } | null
 }
 
 export interface Line {
@@ -84,6 +86,8 @@ export interface ReleaseRun {
     stop: number
     status: string
     need: string
+    /** More of the need, "" where there is nothing more. */
+    reason: string
     stage: string
     base: string
     last: string
@@ -98,6 +102,8 @@ export interface ReleaseRun {
     tagRule: string
     tag: string
     document: string
+    /** What that document says raises the number. */
+    raises: string
     earlier: string
     request: string
     left: string
@@ -110,14 +116,23 @@ export interface ReleaseRun {
     unknown: boolean
 }
 
-/** What a project without rules shows of how it releases. */
-export interface Found {
-    error: string
-    number: string[]
-    notes: string[]
-    tag: string
-    hints: string[]
-    looked: string[]
+/** A line of the rules that the project shows in two ways, or none. */
+export interface Choice {
+    id: string
+    text: string
+    options: { value: string; label: string }[]
+    recommended: string
+}
+
+/** What a press that prepares a release would meet now. */
+export interface Start {
+    /** Why it would be refused, "" where it would not. */
+    why: string
+    /** The project's settings lift that. */
+    settings: boolean
+    /** The project has no document of its rules, and they were found in its files. */
+    found: boolean
+    choices: Choice[]
 }
 
 export const numberQuestion = 'release_number'

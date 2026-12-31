@@ -90,6 +90,39 @@ func (s Source) TopFiles(ctx context.Context, root, commit string) ([]string, er
 	return out, nil
 }
 
+// FilesIn are the regular files right in a folder of a commit (nodes.Files).
+func (s Source) FilesIn(ctx context.Context, root, commit, dir string) ([]string, error) {
+	parts, err := prefixes(dir)
+	if err != nil {
+		return nil, err
+	}
+	root, sha, err := s.Copies.holding(ctx, root, commit)
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range parts {
+		entries, err := list(ctx, root, sha, "--", ":(literal)"+part)
+		if err != nil || len(entries) == 0 {
+			return nil, err
+		}
+		if entries[0].mode != "040000" {
+			return nil, fmt.Errorf("%w: %s is not a folder", nodes.ErrRefused, part)
+		}
+	}
+	// With the slash git lists what the folder holds.
+	entries, err := list(ctx, root, sha, "--", ":(literal)"+dir+"/")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.regular() {
+			out = append(out, e.path)
+		}
+	}
+	return out, nil
+}
+
 // InTree is a file as it lies in a tree (nodes.Files).
 func (Source) InTree(_ context.Context, tree, name string) ([]byte, bool, error) {
 	parts, err := prefixes(name)

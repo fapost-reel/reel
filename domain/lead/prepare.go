@@ -22,19 +22,67 @@ type ReleaseAsk struct {
 	Prefix *string
 	// From is the commit a first release counts from, "" for all of the branch.
 	From string
-	// Rules and Raises are the person's answers where the project has no rules that can be read.
-	Rules  *release.Rules
-	Raises string
+	// Answers are the person's, by the id of the choice, to what the files leave open of how the
+	// project releases.
+	Answers map[string]string
 	// told is what the run whose notes are written again was told.
 	told *artifacts.ReleaseContent
+	// looking takes the recommended answer to what is open, for a look that starts nothing.
+	looking bool
 }
 
-// ErrReleaseRules says that the project has no rules of a release that can be read, so that the
-// person is asked for them.
-var ErrReleaseRules = errors.New("the rules of a release are asked")
+// ErrReleaseRules says that how the project releases is not known: a choice is open, or its document
+// cannot be followed.
+var ErrReleaseRules = errors.New("the rules of a release are not known")
 
-// ErrNoReleaseRules says beside it that nothing is wrong: the project has no document of them yet.
-var ErrNoReleaseRules = errors.New("the project has none yet")
+// liftable is a refusal that the project's settings lift.
+type liftable struct{ error }
+
+func (l liftable) Unwrap() error { return l.error }
+
+// ReleaseStart is what a press that prepares a release would meet now.
+type ReleaseStart struct {
+	// Why says why it would be refused, "" where it would not; Settings that the project's settings
+	// lift that.
+	Why      string
+	Settings bool
+	// Found says that the project has no document of its rules and that they were read from its files.
+	Found bool
+	// Choices are what a person chooses before the press.
+	Choices []ReleaseChoice
+}
+
+// ReleaseStart asks what PrepareRelease would refuse, and starts and writes nothing. With no plan it
+// asks all but what is of the plan's task. A press asks anew.
+func (l *Leader) ReleaseStart(ctx context.Context, project string, prefix *string) (ReleaseStart, error) {
+	var out ReleaseStart
+	if _, err := l.project(ctx, project); err != nil {
+		return out, err
+	}
+	ready, err := func() (releaseReady, error) {
+		p, err := l.releaseOpen(ctx, project)
+		if err != nil {
+			return releaseReady{}, err
+		}
+		_, _, found, err := l.planned(ctx, project)
+		if err != nil {
+			return releaseReady{}, err
+		}
+		var task string
+		if len(found.queued) > 0 {
+			if task, err = l.plannedRelease(ctx, project); err != nil {
+				return releaseReady{}, err
+			}
+		}
+		return l.releaseCheck(ctx, p, task, ReleaseAsk{Prefix: prefix, looking: true}, nil)
+	}()
+	out.Found, out.Choices = ready.at.document != "", ready.at.choices
+	if err != nil {
+		var lifted liftable
+		out.Why, out.Settings = err.Error(), errors.As(err, &lifted)
+	}
+	return out, nil
+}
 
 // releaseRules are the rules as a commit has them, checked against its files; found false says that
 // the commit has no document of them at all.
@@ -44,19 +92,19 @@ func (l *Leader) releaseRules(ctx context.Context, root, commit string) (rules r
 	}
 	text, found, err := l.Engine.Files.AtCommit(ctx, root, commit, artifacts.ReleaseRulesFile)
 	if err != nil {
-		return rules, true, fmt.Errorf("%s cannot be read: %w", artifacts.ReleaseRulesFile, err)
+		return rules, true, fmt.Errorf("it cannot be read: %w", err)
 	}
 	if !found {
-		return rules, false, fmt.Errorf("the default branch has no %s", artifacts.ReleaseRulesFile)
+		return rules, false, nil
 	}
 	if rules, err = release.ReadRules(text); err != nil {
-		return rules, true, fmt.Errorf("%s: %w", artifacts.ReleaseRulesFile, err)
+		return rules, true, err
 	}
 	return rules, true, l.releaseFiles(ctx, root, commit, rules)
 }
 
-// answeredRules are the rules a person answered for an earlier run of the task, as the newest of
-// them was told their text; "" where none was.
+// answeredRules are the rules the newest earlier run of the task was told to add, with their text; ""
+// where none was.
 func (l *Leader) answeredRules(ctx context.Context, project, task string) (release.Rules, string, error) {
 	var digests []string
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
@@ -109,8 +157,9 @@ type releasePoint struct {
 	since release.Since
 	known release.Described
 	rules release.Rules
-	// document is the text of rules the branch does not have yet.
+	// document is the text of rules the branch does not have yet, choices what is chosen of them.
 	document string
+	choices  []ReleaseChoice
 }
 
 // releaseAt reads the branch and the rules anew. The commits, the rules and the base of the run are
@@ -138,19 +187,30 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 	several := len(since.Prefixes) > 1
 	chosen := ask.Prefix != nil && slices.Contains(since.Prefixes, *ask.Prefix)
 	rules, found, broken := l.releaseRules(ctx, p.Path, tip)
-	// What the person answered before stands while the branch has no rules at all.
-	if !found && ask.Rules == nil {
-		if rules, out.document, err = l.answeredRules(ctx, p.ID, task); err != nil {
-			return out, err
-		}
-		if out.document != "" {
-			broken = l.releaseFiles(ctx, p.Path, tip, rules)
+	// What an earlier run of the release was told stands while the branch has no document, unless its
+	// files are gone.
+	var before *release.Rules
+	var told string
+	if !found {
+		if task != "" {
+			old, text, err := l.answeredRules(ctx, p.ID, task)
+			if err != nil {
+				return out, err
+			}
+			if text != "" && l.releaseFiles(ctx, p.Path, tip, old) == nil {
+				rules, before, told = old, &old, text
+			}
 		}
 	}
-	// What the person answered for the run being replaced stands over a document that cannot be read.
-	if broken != nil && ask.Rules == nil && ask.told != nil {
-		rules = release.Rules{Number: ask.told.Rules.Number, Notes: ask.told.Rules.Notes, Tag: ask.told.Rules.Tag}
-		out.document, broken = ask.told.Document, l.releaseFiles(ctx, p.Path, tip, rules)
+	// What the run being replaced was told stands over a document that cannot be followed.
+	if ask.told != nil && (broken != nil || !found && before == nil) {
+		old := release.Rules{Number: ask.told.Rules.Number, Notes: ask.told.Rules.Notes, Tag: ask.told.Rules.Tag}
+		switch err := l.releaseFiles(ctx, p.Path, tip, old); {
+		case !found && err == nil:
+			rules, before = old, &old
+		case found:
+			rules, out.document, broken = old, ask.told.Document, err
+		}
 	}
 	prefix, says := rules.Prefix()
 	switch {
@@ -168,21 +228,42 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 		return out, fmt.Errorf("%w: the tags have several prefixes: choose on the page whose release this is", nodes.ErrRefused)
 	}
 	if broken != nil {
-		if ask.Rules == nil {
-			if !found && out.document == "" {
-				return out, fmt.Errorf("%w: %w: %w: %w", nodes.ErrRefused, ErrReleaseRules, ErrNoReleaseRules, broken)
-			}
-			return out, fmt.Errorf("%w: %w: %w", nodes.ErrRefused, ErrReleaseRules, broken)
+		return out, fmt.Errorf("%w: %w: %s on the default branch cannot be followed: %w: fix it on the default branch", nodes.ErrRefused, ErrReleaseRules, artifacts.ReleaseRulesFile, broken)
+	}
+	if !found {
+		number := since.Tag.Number
+		// A tag of an earlier release says nothing of the number of this one: Reel's record does.
+		if since.Recorded && known.Number != "" && (since.Untagged || since.Tag.Name == "") {
+			number = known.Number
 		}
-		rules = *ask.Rules
-		text, err := release.WriteRules(rules, ask.Raises, l.Engine.Now().Format(time.DateOnly))
-		if err == nil {
-			err = l.releaseFiles(ctx, p.Path, tip, rules)
-		}
+		drafted, choices, err := l.findRules(ctx, p.Path, since, number)
 		if err != nil {
-			return out, fmt.Errorf("%w: %w: %w", nodes.ErrRefused, ErrReleaseRules, err)
+			return out, err
 		}
-		out.document = string(text)
+		drafted, open, err := chooseRules(drafted, choices, before, ask.Answers)
+		if err != nil {
+			return out, err
+		}
+		out.choices = choices
+		if open != nil && !ask.looking {
+			return out, fmt.Errorf("%w: %w: %s Choose it on the page Release.", nodes.ErrRefused, ErrReleaseRules, open.Text)
+		}
+		out.document = told
+		if told == "" || drafted != *before {
+			raises := raisedAsUsual
+			if since.Release != "" || since.Recorded || since.Tag.Name != "" {
+				raises = raisedAsBefore
+			}
+			text, err := release.WriteRules(drafted, raises, l.Engine.Now().Format(time.DateOnly))
+			if err == nil {
+				err = l.releaseFiles(ctx, p.Path, tip, drafted)
+			}
+			if err != nil {
+				return out, fmt.Errorf("%w: %w: %w", nodes.ErrRefused, ErrReleaseRules, err)
+			}
+			out.document = string(text)
+		}
+		rules = drafted
 	}
 	if rules.Number == "" && rules.Notes == "" {
 		return out, fmt.Errorf("%w: the number is in the tag only and no notes are kept, so a release would change nothing in the project: Reel cannot prepare it yet; keep a notes file, and it can", nodes.ErrRefused)
@@ -273,29 +354,13 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 	if nodes.ByAgent(ctx) {
 		return none, fmt.Errorf("%w: a release is prepared by a person, on its page", nodes.ErrRefused)
 	}
-	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
-		return none, err
-	}
-	// The sweep of a start removes a tree that has no run, and this one has none until its run is written.
-	if !l.swept.Load() {
-		return none, errStarting
-	}
-	p, err := l.project(ctx, project)
+	p, err := l.releaseOpen(ctx, project)
 	if err != nil {
-		return none, err
-	}
-	if p.Tampered != "" {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, workspace.ErrGitHeld)
-	}
-	if err := l.Engine.Drivable(ctx, p.Path); err != nil {
 		return none, err
 	}
 	// Held to the end: the plan is not changed under the run that is being made of it.
 	l.planning.Lock()
 	defer l.planning.Unlock()
-	if level, _ := reach.Effective(p.Reach, p.Reach); level == reach.Commit {
-		return none, fmt.Errorf("%w: at the level Commit Reel asks the forge nothing: choose the level Branch or a higher one", nodes.ErrRefused)
-	}
 	var task string
 	var old *replaced
 	if previous == "" {
@@ -309,61 +374,12 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 	if err != nil {
 		return none, err
 	}
-	if err := l.Engine.Tasks.Unstarted(p.Path, task); err != nil {
-		return none, err
-	}
-	at, err := l.releaseAt(ctx, p, task, ask)
+	ready, err := l.releaseCheck(ctx, p, task, ask, old)
 	if err != nil {
 		return none, err
 	}
-	if old != nil && at.since.Tip == old.run.BaseCommit {
-		return none, fmt.Errorf("%w: nothing more was merged since the notes were written", nodes.ErrRefused)
-	}
-	content, err := l.releaseContent(ctx, p, at, ask.From, old)
-	if err != nil {
-		return none, err
-	}
-	base := at.since.Tip
-	team, err := l.Engine.Team(ctx, project, base)
-	if errors.Is(err, settings.ErrInvalid) {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	} else if err != nil {
-		return none, err
-	}
-	proc, err := l.Engine.Process(ctx, project, base)
-	if err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	}
-	route := proc.Release
-	if old != nil {
-		route = proc.ReleaseAgain
-	}
-	if proc.ReleaseWhy != "" || len(route.Stages) == 0 {
-		return none, fmt.Errorf("%w: the default branch has no route for a release: %s", nodes.ErrRefused, proc.ReleaseWhy)
-	}
-	if err := route.Startable(); err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	}
-	chosen, err := l.Engine.PrepareRelease(ctx, project, task, base)
-	if err != nil {
-		return none, err
-	}
-	chosen = chosen.Replaces(previous)
-	// A release is sent, so what would stop that stops it now.
-	if err := team.Permits(p.Reach, "", ""); err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	}
-	to, _ := reach.Effective(p.Reach, p.Reach)
-	if err := l.Outbox.Ready(ctx, p.Path, p.Account, base, to); err != nil {
-		return none, fmt.Errorf("%w: the work could not be sent: %w", nodes.ErrRefused, err)
-	}
-	if err := l.baseAllows(ctx, p, team, p.Reach); err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	}
-	contained, programs, err := l.surroundings(ctx, p, base, team)
-	if err != nil {
-		return none, err
-	}
+	base, team, contained, programs, content := ready.at.since.Tip, ready.team, ready.contained, ready.programs, ready.content
+	chosen := ready.chosen.Replaces(previous)
 	tree, without, err := l.fixTree(ctx, p, team, base, contained, nil)
 	if err != nil {
 		return none, err
@@ -385,6 +401,103 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 		}
 	}
 	return run, nil
+}
+
+// releaseOpen is the project, where nothing refuses every release of it now.
+func (l *Leader) releaseOpen(ctx context.Context, project string) (nodes.Project, error) {
+	var none nodes.Project
+	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
+		return none, err
+	}
+	// The sweep of a start removes a tree that has no run, and this one has none until its run is written.
+	if !l.swept.Load() {
+		return none, errStarting
+	}
+	p, err := l.project(ctx, project)
+	if err != nil {
+		return none, err
+	}
+	if p.Tampered != "" {
+		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, workspace.ErrGitHeld)
+	}
+	if err := l.Engine.Drivable(ctx, p.Path); err != nil {
+		return none, err
+	}
+	if level, _ := reach.Effective(p.Reach, p.Reach); level == reach.Commit {
+		return none, liftable{fmt.Errorf("%w: at the level Commit Reel asks the forge nothing: choose the level Branch or a higher one", nodes.ErrRefused)}
+	}
+	return p, nil
+}
+
+// releaseReady is what a release that nothing refuses is begun with.
+type releaseReady struct {
+	at        releasePoint
+	content   []byte
+	team      settings.Team
+	chosen    nodes.Prepared
+	contained bool
+	programs  string
+}
+
+// releaseCheck asks all that a release has to pass before anything is made for it, and writes
+// nothing. The page and the press share it, so that the page says what the press would refuse. task
+// is "" where no release is planned yet.
+func (l *Leader) releaseCheck(ctx context.Context, p nodes.Project, task string, ask ReleaseAsk, old *replaced) (out releaseReady, err error) {
+	if task != "" {
+		if err := l.Engine.Tasks.Unstarted(p.Path, task); err != nil {
+			return out, err
+		}
+	}
+	if out.at, err = l.releaseAt(ctx, p, task, ask); err != nil {
+		return out, err
+	}
+	if old != nil && out.at.since.Tip == old.run.BaseCommit {
+		return out, fmt.Errorf("%w: nothing more was merged since the notes were written", nodes.ErrRefused)
+	}
+	if out.content, err = l.releaseContent(ctx, p, out.at, ask.From, old); err != nil {
+		return out, err
+	}
+	base := out.at.since.Tip
+	out.team, err = l.Engine.Team(ctx, p.ID, base)
+	if errors.Is(err, settings.ErrInvalid) {
+		return out, liftable{fmt.Errorf("%w: %w", nodes.ErrRefused, err)}
+	} else if err != nil {
+		return out, err
+	}
+	proc, err := l.Engine.Process(ctx, p.ID, base)
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	route := proc.Release
+	if old != nil {
+		route = proc.ReleaseAgain
+	}
+	if proc.ReleaseWhy != "" || len(route.Stages) == 0 {
+		return out, fmt.Errorf("%w: the default branch has no route for a release: %s", nodes.ErrRefused, proc.ReleaseWhy)
+	}
+	if err := route.Startable(); err != nil {
+		return out, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	if task != "" {
+		if out.chosen, err = l.Engine.PrepareRelease(ctx, p.ID, task, base); err != nil {
+			return out, err
+		}
+	}
+	// A release is sent, so what would stop that stops it now.
+	if err := out.team.Permits(p.Reach, "", ""); err != nil {
+		return out, liftable{fmt.Errorf("%w: %w", nodes.ErrRefused, err)}
+	}
+	to, _ := reach.Effective(p.Reach, p.Reach)
+	if err := l.Outbox.Ready(ctx, p.Path, p.Account, base, to); err != nil {
+		return out, liftable{fmt.Errorf("%w: the work could not be sent: %w", nodes.ErrRefused, err)}
+	}
+	if err := l.baseAllows(ctx, p, out.team, p.Reach); err != nil {
+		return out, liftable{fmt.Errorf("%w: %w", nodes.ErrRefused, err)}
+	}
+	if out.contained, out.programs, err = l.surroundings(ctx, p, base, out.team); errors.Is(err, nodes.ErrRefused) {
+		return out, liftable{err}
+	}
+	return out, err
 }
 
 // plannedRelease is the task of the release the queue plans, when nothing keeps it from being
@@ -409,7 +522,7 @@ func (l *Leader) plannedRelease(ctx context.Context, project string) (string, er
 			return "", fmt.Errorf("%w: the release waits for %s, which is not merged: take it out or wait", nodes.ErrRefused, w.On)
 		}
 	}
-	last, err := l.releaseRun(ctx, project, plan.ID)
+	last, _, err := l.releaseRun(ctx, project, plan.ID)
 	if err != nil {
 		return "", err
 	}

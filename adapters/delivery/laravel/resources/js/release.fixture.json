@@ -84,6 +84,7 @@
   },
   "why": "",
   "run": null,
+  "failed": null,
   "held": null,
   "recorded": false
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +43,34 @@ func TestAFileIsReadWithoutFollowingAnything(t *testing.T) {
 			if got, found, err := read(name); err == nil {
 				t.Errorf("%s %q is not refused: %d bytes, found %v", where, name, len(got), found)
 			}
+		}
+	}
+}
+
+// The files of a folder of a commit: its own regular files, none where there is no folder, and
+// nothing through a link.
+func TestTheFilesOfAFolderOfACommit(t *testing.T) {
+	t.Parallel()
+	r, _ := newRepo(t, map[string]string{"VERSION": "0.1.0\n", ".github/workflows/ci.yml": "on: push\n", ".github/workflows/old/x.yml": "", ".github/dependabot.yml": ""})
+	for link, to := range map[string]string{".github/workflows/linked.yml": "ci.yml", "through": ".github"} {
+		if err := os.Symlink(to, filepath.Join(r.root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := r.commit()
+	ctx := context.Background()
+	got, err := Source{}.FilesIn(ctx, r.root, commit, ".github/workflows")
+	if err != nil || !slices.Equal(got, []string{".github/workflows/ci.yml"}) {
+		t.Errorf("%q %v", got, err)
+	}
+	for _, dir := range []string{"none", ".github/none", "none/workflows"} {
+		if got, err := (Source{}).FilesIn(ctx, r.root, commit, dir); err != nil || len(got) != 0 {
+			t.Errorf("%s: %q %v", dir, got, err)
+		}
+	}
+	for _, dir := range []string{"through", "through/workflows", "VERSION", "..", ""} {
+		if got, err := (Source{}).FilesIn(ctx, r.root, commit, dir); err == nil {
+			t.Errorf("%q is not refused: %q", dir, got)
 		}
 	}
 }

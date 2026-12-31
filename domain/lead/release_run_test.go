@@ -1,14 +1,11 @@
 package lead_test
 
 import (
-	"errors"
-	"slices"
 	"testing"
 	"testing/synctest"
 
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // The page reads of the run what a person decides by: the number, the notes, and whether they may
@@ -42,32 +39,29 @@ func TestTheRunOfAReleaseIsRead(t *testing.T) {
 	})
 }
 
-// What a project shows of how it releases: only what is there, and nothing where nothing is.
-func TestWhatAProjectShowsOfItsReleases(t *testing.T) {
+// A run that failed is named while its task is still the plan: the page would else say nothing of it.
+func TestAFailedRunOfAReleaseIsNamed(t *testing.T) {
 	p := newPreparing(t)
-	p.origin.since.Tag.Number, p.origin.since.Tag.Prefix = "1.0.0", "v"
-	p.files = releaseBase{"VERSION": "1.0.0\n", "CHANGELOG.md": "## 1.0.0\n", "README.md": "Version 11.0.0\n", "go.lock": "1.0.0",
-		"CONTRIBUTING.md": "# Contributing\nA release is tagged with make release.\nBe kind.\n"}
-	got, err := p.leading().ReleaseFound(p.ctx, p.project, nil)
+	run, err := p.prepare(lead.ReleaseAsk{})
 	p.must(err)
-	if !slices.Equal(got.Number, []string{"VERSION"}) || !slices.Equal(got.Notes, []string{"CHANGELOG.md"}) || got.Prefix != "v" || !got.Tagged ||
-		!slices.Equal(got.Hints, []string{"A release is tagged with make release."}) || !slices.Equal(got.Looked, []string{"CONTRIBUTING.md", "README.md", "VERSION"}) {
-		t.Errorf("%+v", got)
-	}
-	p.files = releaseBase{}
-	p.origin.since.Tag.Number, p.origin.since.Tag.Name = "", ""
-	got, err = p.leading().ReleaseFound(p.ctx, p.project, nil)
+	p.must(p.store.Write(p.ctx, func(tx nodes.Tx) error {
+		r, err := tx.Run(run.ID)
+		if err != nil {
+			return err
+		}
+		r.Status, r.Reason = nodes.RunFailed, "no attempt is left"
+		return tx.UpdateRun(r)
+	}))
+	l := p.leading()
+	got, err := l.ReadRelease(p.ctx, p.project, nil, nil)
 	p.must(err)
-	if len(got.Number)+len(got.Notes)+len(got.Hints)+len(got.Looked) != 0 || got.Tagged {
-		t.Errorf("%+v", got)
+	if got.Run != nil || got.Failed == nil || *got.Failed != (lead.ReleaseFailed{ID: run.ID, Reason: "no attempt is left"}) {
+		t.Fatalf("%+v %+v", got.Run, got.Failed)
 	}
-}
-
-// At the level Commit the forge is asked nothing, for the look at the project neither.
-func TestTheLookAtAProjectAsksNothingAtTheLevelCommit(t *testing.T) {
-	p := newPreparing(t)
-	p.reach(reach.Commit)
-	if _, err := p.leading().ReleaseFound(p.ctx, p.project, nil); !errors.Is(err, nodes.ErrRefused) || p.origin.asked != 0 {
-		t.Errorf("%v, asked %d", err, p.origin.asked)
+	p.must(l.DropRelease(p.ctx, p.project, run.Task, got.Revision))
+	got, err = l.ReadRelease(p.ctx, p.project, nil, nil)
+	p.must(err)
+	if got.Failed != nil {
+		t.Errorf("of a dropped release: %+v", got.Failed)
 	}
 }

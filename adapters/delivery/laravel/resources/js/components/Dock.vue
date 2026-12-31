@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes, moment } from '../format'
 import { asked, saidBy } from '../status'
+import { stopSentences } from '../stops'
 import type { DocumentKind, Finding, Proposal, Question, Said, Talk, Waiting } from '../types'
 import CancelAsk from './CancelAsk.vue'
 import GateAsk from './GateAsk.vue'
@@ -39,26 +40,19 @@ const settings = computed(() => (props.address ?? '').replace(/\/runs\/.*$/, '/s
 const sentence = computed(() => {
     const stage = props.waiting.stage || 'this stage'
     const sentences: Record<string, string> = {
-        question: 'A question was asked at ' + stage + '.',
-        circling: stage + ' has asked questions for the third time.',
+        ...stopSentences(stage, { reReview: props.waiting.reReview, unproven: !!(unproven.value.length || props.waiting.lowered) }),
         class: unjudged.value
             ? props.waiting.raised ? 'The agent judges this task ' + props.waiting.raised + '.' : ''
             : stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
-        review: props.waiting.reReview ? 'A review found a P0 or a P1, and two repairs did not settle it.' : 'A review found a P0 or a P1.',
-        attempts: 'No attempt is left at ' + stage + '.',
         unknown: props.waiting.cancel
             ? 'You asked to cancel this run, and nobody knows how its last attempt ended.'
             : 'Nobody knows how the last attempt of ' + stage + ' ended.',
-        access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
         gate: !props.waiting.gate
             ? ''
             : props.waiting.gate.documents.length > 1
               ? 'Read the specification, the alternatives and the design, then approve all three or send them back.'
               : 'Read the design, then approve it or send it back.',
         send: 'Look at what goes out before it is sent.',
-        verification: unproven.value.length || props.waiting.lowered ? 'The work could not be proven here.' : 'The verification did not pass.',
-        hooks: 'A script of the project refused at ' + stage + '.',
-        discussed: 'The run waits for what comes of a conversation about ' + stage + '.',
         stopped: asked(props.stopped) + ' stopped ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.

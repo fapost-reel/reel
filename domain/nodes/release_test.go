@@ -160,6 +160,9 @@ func (f releaseTree) InTree(_ context.Context, tree, name string) ([]byte, bool,
 }
 
 func (releaseTree) TopFiles(context.Context, string, string) ([]string, error) { return nil, nil }
+func (releaseTree) FilesIn(context.Context, string, string, string) ([]string, error) {
+	return nil, nil
+}
 
 func (f releaseTree) AtCommit(_ context.Context, root, commit, name string) ([]byte, bool, error) {
 	if root != "/work/app" || commit != "abc" {

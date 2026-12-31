@@ -35,7 +35,7 @@ paths:
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # What the core's ports promise
 
@@ -513,7 +513,7 @@ attempt alone.
 **Files** (`domain/nodes`), a file of a project for a check that nothing of a run may talk round
 
 - MUST follow no link at any part of a name, refuse a name that leaves the root and what is no regular file, and refuse a file over
-  `MaxCheckedFile` rather than cut it; read `AtCommit` and `TopFiles` from the person's repository or Reel's copy, never from the git of
+  `MaxCheckedFile` rather than cut it; read `AtCommit`, `TopFiles` and `FilesIn` from the person's repository or Reel's copy, never from the git of
   a run's tree; and keep "not there" apart from "could not be read".
 - MUST NOT write anything or run what the project names.
 

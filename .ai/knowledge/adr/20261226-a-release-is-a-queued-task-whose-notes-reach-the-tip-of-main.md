@@ -19,6 +19,7 @@ paths:
   - domain/artifacts/release.go
   - adapters/runtime/ship/releases.go
   - adapters/runtime/ship/ship.go
+  - domain/lead/release_rules.go
 summary: "A release is Jig's queued task release-notes-<date> on Reel's own route: a person gives the number and one yes, Reel holds its other merges, and nothing is sent or merged once the default branch moved past the notes."
 ---
 # A release is a queued task whose notes reach the tip of the default branch
@@ -46,9 +47,18 @@ mode takes its recommendation. Reel accepts no number that is not later than the
 pinned to Reel's own route (`Process.Release`): a project's process file cannot take out the question, a reader or the check, and a
 class a stage names counts for nothing.
 
-**The project says how it releases** in `convention-releases` (`Number:`, `Notes:`, `Tag:`, and prose on what raises which part),
-asked once and sent with the first release after its whole text was shown. The run's agent puts the file there and Reel refuses any
-other text than its own. Reel knows no file by name beyond what that document says; what it finds in the project only fills the form.
+**The project says how it releases** in `convention-releases` (`Number:`, `Notes:`, `Tag:`, and prose on what raises which part).
+Where the default branch has no such document, Reel finds the rules itself and a person writes nothing: the files at the top that hold
+the last number (with no release yet, `VERSION` and the manifests that declare a version), but for those that list the versions of
+dependencies, the files named like a changelog, and the
+form of the last tag with whether a line of the CI files sets one. What these show in two ways, or not at all (several files, one that only mentions the number, a CI that
+both sets a tag and runs on one, a CI file that cannot be read, no tag yet), is chosen among ready answers before the release begins,
+and nothing is guessed. What raises which part is "as in the earlier releases", or the usual rule for a first one. The person
+confirms the rules beside the number, and the document goes out with the release after its whole text was shown. The run's agent puts
+the file there and Reel refuses any other text than its own. A document an earlier run of the release was told stands while the branch
+has none and nothing else is chosen. A document the branch has and Reel cannot follow refuses the release, names what to fix, and is
+not written over; only notes written again go on with the text their run was told. The owner's word, 2026-12-28 and 2026-12-31: a form that asked for files and a tag's form was not something to
+fill in by hand.
 
 **Reel checks the notes itself**: every commit is told or left out with a reason, the section stands word for word in the
 project's file, and the number stands where the project keeps it.
@@ -97,6 +107,7 @@ It replaces, for a release alone:
 - Letting the autopilot merge while the notes are written — rejected: at several merges an hour the notes are never current.
 - A path without a pull request for a project whose number is in the tag only and which keeps no notes — left for later: such a release is
   refused with the reason, for it would change no file.
+- A form that asks the person for the files and the tag — replaced (owner, 2026-12-31): Reel reads the files and asks only for a choice.
 - A tag set by Reel — rejected: a tag that is sent cannot be taken back, and projects tag in different ways.
 
 ## Consequences

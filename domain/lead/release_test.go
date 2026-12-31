@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -547,6 +548,16 @@ func (f releaseBase) TopFiles(context.Context, string, string) (out []string, er
 	return out, nil
 }
 
+func (f releaseBase) FilesIn(_ context.Context, _, _, dir string) (out []string, err error) {
+	for name := range f {
+		if path.Dir(name) == dir {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func (f releaseBase) AtCommit(_ context.Context, _, commit, name string) ([]byte, bool, error) {
 	text, ok := f[name]
 	switch {
@@ -736,33 +747,18 @@ func TestAnAgentPreparesNoRelease(t *testing.T) {
 	}
 }
 
-// Rules that are not there or cannot be read are asked, never guessed; the answers become the text
-// the run adds, and a first release may count from a commit of the line.
-func TestTheRulesOfAReleaseAreAsked(t *testing.T) {
-	for name, text := range map[string]string{"none": "", "half": "Number: VERSION\n", "a link": "unreadable"} {
-		t.Run(name, func(t *testing.T) {
-			p := newPreparing(t)
-			p.origin.since.Release, p.origin.since.Tag = "", releasing.Tag{}
-			if text == "" {
-				delete(p.files, artifacts.ReleaseRulesFile)
-			} else {
-				p.files[artifacts.ReleaseRulesFile] = text
-			}
-			if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, lead.ErrReleaseRules) || !errors.Is(err, nodes.ErrRefused) || len(p.runs()) != 0 {
-				t.Fatalf("%v", err)
-			}
-			rules := releasing.Rules{Number: "VERSION", Tag: "vX.Y.Z by CI"}
-			run, err := p.prepare(lead.ReleaseAsk{Rules: &rules, Raises: "A fix raises the last part.", From: strings.Repeat("d", 40)})
-			p.must(err)
-			got := p.told(run.ID)
-			if got.Rules != (artifacts.ReleaseRules{Number: "VERSION", Tag: "vX.Y.Z by CI"}) || !strings.Contains(got.Document, "A fix raises the last part.") ||
-				len(got.Changes) != 1 || got.Last != (artifacts.ReleaseLast{}) {
-				t.Errorf("%+v", got)
-			}
-		})
+// A project whose release would change no file cannot be prepared, and a first release may count
+// from a commit of the line.
+func TestAFirstReleaseAndOneThatWouldChangeNothing(t *testing.T) {
+	p := newPreparing(t)
+	p.origin.since.Release, p.origin.since.Tag = "", releasing.Tag{}
+	run, err := p.prepare(lead.ReleaseAsk{From: strings.Repeat("d", 40)})
+	p.must(err)
+	if got := p.told(run.ID); len(got.Changes) != 1 || got.Last != (artifacts.ReleaseLast{}) || got.Document != "" {
+		t.Errorf("%+v", got)
 	}
 	// Nothing in the project would change, so there is nothing to send.
-	p := newPreparing(t)
+	p = newPreparing(t)
 	p.files[artifacts.ReleaseRulesFile] = "Number: only in the tag\nNotes: none\nTag: vX.Y.Z by a person\n"
 	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "notes file") || len(p.runs()) != 0 {
 		t.Errorf("%v", err)
@@ -803,28 +799,6 @@ func TestTheRulesPickTheTagsOfARelease(t *testing.T) {
 				t.Errorf("%v %+v", err, run)
 			}
 		})
-	}
-}
-
-// The answers on the rules are not asked a second time: Reel has them in what the run before was
-// told. Rules on the branch that cannot be read are asked again all the same.
-func TestTheRulesOfAReleaseAreAskedOnce(t *testing.T) {
-	p := newPreparing(t)
-	delete(p.files, artifacts.ReleaseRulesFile)
-	rules := releasing.Rules{Number: "VERSION", Tag: "vX.Y.Z by CI"}
-	run, err := p.prepare(lead.ReleaseAsk{Rules: &rules, Raises: "A fix raises the last part."})
-	p.must(err)
-	first := p.told(run.ID)
-	p.must(p.leading().Engine.Cancel(p.ctx, run.ID, "not now"))
-	again, err := p.prepare(lead.ReleaseAsk{})
-	p.must(err)
-	if got := p.told(again.ID); got.Document != first.Document || got.Rules != first.Rules {
-		t.Errorf("%+v", got)
-	}
-	p.must(p.leading().Engine.Cancel(p.ctx, again.ID, "not now"))
-	p.files[artifacts.ReleaseRulesFile] = "Number: VERSION\n"
-	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, lead.ErrReleaseRules) {
-		t.Errorf("%v", err)
 	}
 }
 

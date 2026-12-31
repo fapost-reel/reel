@@ -3,11 +3,7 @@ package lead
 import (
 	"context"
 	"errors"
-	"fmt"
-	"path"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -42,11 +38,14 @@ type ReleaseRun struct {
 	Unknown bool
 }
 
+// ReleaseFailed is a run of a release that failed, with why.
+type ReleaseFailed struct{ ID, Reason string }
+
 // releaseRun is the newest run of a release of the project that still says something: nil where the
-// last one was cancelled, or there was none.
-func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*ReleaseRun, error) {
-	var out *ReleaseRun
-	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+// last one was cancelled or failed, or there was none. One that failed and whose task is still the plan
+// is named apart.
+func (l *Leader) releaseRun(ctx context.Context, project, planned string) (out *ReleaseRun, failed *ReleaseFailed, err error) {
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		runs, err := tx.Runs(nodes.RunFilter{Project: project})
 		if err != nil {
 			return err
@@ -56,6 +55,9 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 			if r.Release && r.Status != nodes.RunSuperseded && (last.ID == "" || !r.CreatedAt.Before(last.CreatedAt)) {
 				last = r
 			}
+		}
+		if last.Status == nodes.RunFailed && last.Task == planned {
+			failed = &ReleaseFailed{last.ID, last.Reason}
 		}
 		if last.ID == "" || last.Status == nodes.RunCancelled || last.Status == nodes.RunFailed {
 			return nil
@@ -151,84 +153,7 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 		out = view
 		return nil
 	})
-	return out, err
-}
-
-// Found is what a project without rules of a release shows of how it releases, to fill the form
-// with. What is not found is left empty, never guessed.
-type Found struct {
-	// Number are the files at the top that hold the last release's number, Notes those named like a
-	// changelog, Prefix that of the last tag, with Tagged saying that there is one.
-	Number, Notes []string
-	Prefix        string
-	Tagged        bool
-	// Hints are the lines of CONTRIBUTING.md that speak of a release, Looked the files looked at.
-	Hints, Looked []string
-}
-
-// lookedAt is how many files at the top are read for the number, and hinted how many lines are shown.
-const (
-	lookedAt = 80
-	hinted   = 12
-)
-
-var (
-	changelogName = regexp.MustCompile(`(?i)^(change[-_ ]?log|changes|history|news|releases?|release[-_ ]?notes)(\.[a-z]+)?$`)
-	releaseWord   = regexp.MustCompile(`(?i)\breleas`)
-)
-
-// ReleaseFound looks at the default branch for what the rules of a release would name.
-func (l *Leader) ReleaseFound(ctx context.Context, project string, prefix *string) (Found, error) {
-	var out Found
-	p, err := l.project(ctx, project)
-	if err != nil {
-		return out, err
-	}
-	if level, _ := reach.Effective(p.Reach, p.Reach); level == reach.Commit {
-		return out, fmt.Errorf("%w: at the level Commit Reel asks the forge nothing: choose the level Branch or a higher one", nodes.ErrRefused)
-	}
-	known, err := l.described(ctx, project)
-	if err != nil {
-		return out, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, forgeWithin)
-	defer cancel()
-	since, err := l.Releases.SinceRelease(ctx, p.Path, p.Account, prefix, known)
-	if err != nil {
-		return out, err
-	}
-	if since.Tag.Name != "" {
-		out.Prefix, out.Tagged = since.Tag.Prefix, true
-	}
-	names, err := l.Engine.Files.TopFiles(ctx, p.Path, since.Tip)
-	if err != nil {
-		return out, err
-	}
-	slices.Sort(names)
-	read := func(name string) (string, bool) {
-		// One that cannot be read, a large one among them, offers nothing.
-		b, found, err := l.Engine.Files.AtCommit(ctx, p.Path, since.Tip, name)
-		return string(b), found && err == nil
-	}
-	for _, name := range names {
-		switch {
-		case changelogName.MatchString(name):
-			out.Notes = append(out.Notes, name)
-		case since.Tag.Number != "" && len(out.Looked) < lookedAt && !strings.EqualFold(path.Ext(name), ".lock"):
-			out.Looked = append(out.Looked, name)
-			if text, ok := read(name); ok && artifacts.StandsIn(text, since.Tag.Number) {
-				out.Number = append(out.Number, name)
-			}
-		}
-	}
-	if text, ok := read("CONTRIBUTING.md"); ok {
-		for _, line := range strings.Split(text, "\n") {
-			if line = strings.TrimSpace(line); releaseWord.MatchString(line) && len(out.Hints) < hinted {
-				out.Hints = append(out.Hints, line)
-			}
-		}
-	}
-	return out, nil
+	return out, failed, err
 }
 
 // ReleaseHeld says until when Reel holds back its own merges for the release of the project.

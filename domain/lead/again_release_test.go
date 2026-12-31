@@ -178,8 +178,7 @@ func TestAddingKeepsTheRulesTheBranchDoesNotHave(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, r, tip, first := sendingRelease(t, nil, writtenAgain, func(p *preparing) {
 			delete(p.files, artifacts.ReleaseRulesFile)
-			p.ask.Rules = &releasing.Rules{Number: "VERSION", Notes: "CHANGES.txt", Tag: "vX.Y.Z by a person"}
-			p.ask.Raises = "a feature raises the middle part"
+			p.files["CHANGES.txt"] = ""
 		})
 		first()
 		l := p.leading()
@@ -363,14 +362,13 @@ func TestAddingAfterAnyEndThatLeftTheRequestOpen(t *testing.T) {
 	}
 }
 
-// What the person answered stands for the notes written again, also where the branch now has a
+// What the first run was told stands for the notes written again, also where the branch now has a
 // document of rules that cannot be read.
-func TestAddingOverAnUnreadableDocumentUsesWhatWasAnswered(t *testing.T) {
+func TestAddingOverAnUnreadableDocumentUsesWhatWasTold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, r, tip, first := sendingRelease(t, nil, writtenAgain, func(p *preparing) {
 			delete(p.files, artifacts.ReleaseRulesFile)
-			p.ask.Rules = &releasing.Rules{Number: "VERSION", Notes: "CHANGES.txt", Tag: "vX.Y.Z by a person"}
-			p.ask.Raises = "a feature raises the middle part"
+			p.files["CHANGES.txt"] = ""
 		})
 		first()
 		p.files[artifacts.ReleaseRulesFile] = "somebody's words\n"

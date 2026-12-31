@@ -4,14 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
 import answered from './release.fixture.json?raw'
 import underWay from './release-run.fixture.json?raw'
-import type { Read, ReleaseRun, Task } from './release'
+import type { Choice, Read, ReleaseRun, Start, Task } from './release'
 import Release from './pages/Release.vue'
 import Rail from './components/Rail.vue'
 import type { Forge } from './types'
 
-const server = vi.hoisted(() => ({ ask: vi.fn(), connection: undefined as unknown as Ref<string> }))
+// What a press would meet is asked apart from the readings, which a test counts.
+const server = vi.hoisted(() => ({ ask: vi.fn(), start: vi.fn(), connection: undefined as unknown as Ref<string> }))
 vi.mock('./socket', () => ({ frameProps: ['now'], useLive: () => server.connection }))
-vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: server.ask }))
+vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: (path: string) => (path.includes('/release/start') ? server.start(path) : server.ask(path)) }))
 vi.mock('@inertiajs/vue3', async (original) => ({ ...(await original<typeof import('@inertiajs/vue3')>()), router: { post: vi.fn() } }))
 enableAutoUnmount(afterEach)
 
@@ -28,8 +29,11 @@ async function answered_(refusal = '') {
 // The handler's own answer: a Go test holds the file to it.
 const fixture = () => JSON.parse(answered) as Read
 let answer: Read
+let starting: Start
 beforeEach(() => {
     answer = fixture()
+    starting = { why: '', settings: false, found: false, choices: [] }
+    server.start.mockReset().mockImplementation(async () => structuredClone(starting))
     server.connection = ref('live')
     server.ask.mockReset().mockImplementation(async () => structuredClone(answer))
     vi.mocked(router.post).mockReset()
@@ -123,7 +127,7 @@ describe('the release page', () => {
         expect(section(page, 'Already in').find('h2').text()).toBe('Already in, since the last release 2')
     })
 
-    it('picks no release among tags of several prefixes until the person says which', async () => {
+    it('answers no release among tags of several prefixes until the person says which', async () => {
         const all = fixture()
         answer = { ...answer, tag: null, released: '', prefixes: ['', 'web-'], changes: [], plan: null }
         const page = await show()
@@ -203,6 +207,125 @@ describe('the release page', () => {
     const blue = (page: Page) => page.findAll('button.primary').map((b) => b.text())
     const bar = (page: Page) => page.find('.rel-bar p').text()
     const base = '/projects/p/release'
+    const inBar = (page: Page) => page.find('.rel-bar').text().replace(/\s+/g, ' ')
+    const held = (why: string, more: Partial<Start> = {}): Start => ({ why, settings: false, found: false, choices: [], ...more })
+    const go = (page: Page) => button(page, 'Go to the number')
+    /** An answer of the start that comes when the test says so. */
+    function late() {
+        let come!: (got: Start) => void
+        server.start.mockImplementationOnce(() => new Promise<Start>((resolve) => (come = resolve)))
+        return (got: Start) => come(got)
+    }
+    /** The person comes back to the window some minutes later: the branch is read in full. */
+    async function back(after: number) {
+        vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000 + after * 60_000)
+        window.dispatchEvent(new Event('focus'))
+        await flushPromises()
+    }
+
+    describe('before a release starts', () => {
+        beforeEach(() => {
+            answer.plan!.waits = []
+        })
+        afterEach(() => vi.restoreAllMocks())
+
+        it('says what holds it in place of the step, with a way to check again', async () => {
+            starting = held('The project asks for Node 24.', { settings: true })
+            const page = await show()
+            expect(inBar(page)).toContain('The release cannot start yet. The project asks for Node 24. Settings')
+            expect(page.find('.rel-bar a').attributes('href')).toBe('/projects/p/settings')
+            expect(go(page)).toBeUndefined()
+            expect(acts(page).slice(0, 2)).toEqual(['Check again', 'Drop the plan'])
+            expect(blue(page)).toEqual(['Check again'])
+            starting = held('')
+            await button(page, 'Check again').trigger('click')
+            await flushPromises()
+            expect(inBar(page)).not.toContain('cannot start')
+            expect(go(page).attributes('disabled')).toBeUndefined()
+        })
+
+        it('holds the button until the first answer, and not when Reel does not answer', async () => {
+            const first = late()
+            const page = await show()
+            expect(go(page).attributes('disabled')).toBeDefined()
+            expect(inBar(page)).toContain('Checking what the start needs.')
+            first(held(''))
+            await flushPromises()
+            expect(go(page).attributes('disabled')).toBeUndefined()
+            expect(inBar(page)).not.toContain('Checking')
+
+            server.start.mockRejectedValue(new Error('gone'))
+            const silent = await show()
+            expect(go(silent).attributes('disabled')).toBeUndefined()
+            expect(inBar(silent)).not.toContain('Checking')
+        })
+
+        it('takes no answer to an earlier question, to close the step or to open it', async () => {
+            const old = late()
+            const page = await show()
+            await back(1)
+            expect(go(page).attributes('disabled')).toBeUndefined()
+            old(held('No longer so.'))
+            await flushPromises()
+            expect(inBar(page)).not.toContain('No longer so.')
+
+            const older = late()
+            await back(2)
+            starting = held('It holds now.')
+            await back(3)
+            older(held(''))
+            await flushPromises()
+            expect(inBar(page)).toContain('It holds now.')
+            expect(go(page)).toBeUndefined()
+        })
+
+        it('asks once the last wait is over, though only the tasks were read', async () => {
+            answer = fixture()
+            const page = await show()
+            expect(server.start).not.toHaveBeenCalled()
+            answer.plan!.waits = []
+            await page.setProps({ now: '2026-12-25T09:06:00Z' })
+            await flushPromises()
+            expect(server.start).toHaveBeenCalledTimes(1)
+            expect(go(page).attributes('disabled')).toBeUndefined()
+        })
+
+        it('offers what is unclear as ready answers, and sends the chosen', async () => {
+            const choice: Choice = { id: 'number', text: 'Which file holds the number of the release?', recommended: 'VERSION', options: [{ value: 'VERSION', label: 'VERSION' }, { value: 'package.json', label: 'package.json' }] }
+            starting = held('', { choices: [choice], found: true })
+            const page = await show()
+            expect(inBar(page)).toContain('Which file holds the number of the release?')
+            expect(inBar(page)).toContain('you see it beside the number')
+            const options = () => page.findAll('.rel-bar .option')
+            expect(options().map((o) => [o.text(), o.attributes('aria-pressed')])).toEqual([['VERSION', 'true'], ['package.json', 'false']])
+            expect(page.find('.rel-bar input').exists()).toBe(false)
+            await go(page).trigger('click')
+            expect(posted().at(-1)).toEqual([base + '/prepare', { prefix: null, from: '', answers: { number: 'VERSION' } }])
+            await answered_('The level moved.')
+            await options()[1]!.trigger('click')
+            // A new answer keeps what was picked where it is still offered.
+            await back(1)
+            await go(page).trigger('click')
+            expect(posted().at(-1)).toEqual([base + '/prepare', { prefix: null, from: '', answers: { number: 'package.json' } }])
+        })
+
+        it('says the server’s reason also where the branch was not read', async () => {
+            answer = { ...answer, commit: '', why: 'Reel asks the forge nothing.', changes: [] }
+            starting = held('At the level Commit Reel asks the forge nothing.', { settings: true })
+            const page = await show()
+            expect(inBar(page)).toContain('At the level Commit Reel asks the forge nothing. Settings')
+            expect(inBar(page)).not.toContain('The main branch was not read, so nothing can be prepared.')
+        })
+
+        it('names a run of the release that failed, with its reason and a way to it', async () => {
+            answer.failed = { id: 'run-0', reason: 'No attempt is left.' }
+            const page = await show()
+            const failure = page.findAll('.banner').find((b) => b.text().includes('No attempt is left.'))!
+            expect(failure.text()).toContain('The last run of this release failed.')
+            expect(failure.find('a').attributes('href')).toBe('/projects/p/runs/run-0')
+        })
+    })
+
 
     it('plans a release where the branch was not read', async () => {
         answer = { ...answer, commit: '', released: '', tag: null, why: 'At the level Commit Reel asks the forge nothing.', changes: [], plan: null, next: 'release-notes-2026-12-30' }
@@ -240,7 +363,7 @@ describe('the release page', () => {
         await button(page, 'Go to the number').trigger('click')
         expect(posted()).toEqual([[base + '/plan', { tasks: [] }]])
         await answered_()
-        expect(posted()[1]).toEqual([base + '/prepare', { prefix: null, from: '', raises: '', rules: null }])
+        expect(posted()[1]).toEqual([base + '/prepare', { prefix: null, from: '', answers: {} }])
         await answered_('The level moved.')
         expect(page.find('.rel-bar [role="alert"]').text()).toBe('The level moved.')
 
@@ -323,7 +446,7 @@ describe('the release page', () => {
             answer.plan!.waits = []
             const page = await show()
             await button(page, 'Go to the number').trigger('click')
-            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: '', raises: '', rules: null }]])
+            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: '', answers: {} }]])
             await answered_('Nothing was merged since the last release.')
             expect(page.find('.rel-bar [role="alert"]').text()).toBe('Nothing was merged since the last release.')
 
@@ -332,26 +455,6 @@ describe('the release page', () => {
             await flushPromises()
             expect(button(page, 'Go to the number').attributes('disabled')).toBeDefined()
             expect(page.find('.rel-bar').text()).toContain('The main branch was not read, so nothing can be prepared.')
-        })
-
-        it('asks for the rules with what was found, and only with that', async () => {
-            answer = fixture()
-            answer.plan!.waits = []
-            const found = { error: '', number: ['VERSION'], notes: [], tag: 'vX.Y.Z', hints: ['Tag with make release.'], looked: ['README.md', 'VERSION'] }
-            server.ask.mockImplementation(async (path: string) => structuredClone(path.includes('/release/found') ? found : answer))
-            const page = await show()
-            await button(page, 'Go to the number').trigger('click')
-            vi.mocked(router.post).mock.lastCall![2]!.onError!({ rules: 'There are no rules.' })
-            vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
-            await flushPromises()
-            const field = (name: string) => page.find<HTMLInputElement>(`[aria-label="${name}"]`).element.value
-            expect([field('The file of the number'), field('The file of the notes'), field('The form of the tag'), field('Who makes the tag')]).toEqual(['VERSION', '', 'vX.Y.Z', ''])
-            expect(page.text()).toContain('Looked at: README.md, VERSION.')
-            expect(page.text()).toContain('Tag with make release.')
-            await page.find('[aria-label="Who makes the tag"]').setValue('a person')
-            await page.find('[aria-label="What raises which part of the number"]').setValue('A feature raises the middle one.')
-            await button(page, 'Go to the number').trigger('click')
-            expect(posted().at(-1)).toEqual([base + '/prepare', { prefix: null, from: '', raises: 'A feature raises the middle one.', rules: { number: 'VERSION', notes: '', tag: 'vX.Y.Z by a person' } }])
         })
 
         it('asks the number on the page and answers the run', async () => {
@@ -366,6 +469,50 @@ describe('the release page', () => {
             expect(posted()).toEqual([[run_ + '/answer', { node: 'n', stop: 3, answers: [{ id: 'release_number', choice: '0.3.0' }] }]])
             await answered_('The run has moved on.')
             expect(dock(page).find('[role="alert"]').text()).toBe('The run has moved on.')
+        })
+
+        it('says why a run stopped, and leads to its page', async () => {
+            under({ need: 'attempts', stage: 'analyze', reason: 'An input is of no known kind.', number: '', section: '', lines: [] })
+            const page = await show()
+            expect(dock(page).text()).toContain('The run stopped: no attempt is left at analyze.')
+            expect(dock(page).text()).toContain('An input is of no known kind.')
+            expect(acts(page)).toEqual(['Cancel the run'])
+            const open = dock(page).find('a.btn.primary')
+            expect([open.text(), open.attributes('href')]).toEqual(['Open the run', run_])
+
+            under({ need: 'question', stage: 'analyze', reason: '', number: '', section: '', lines: [], questions: [{ id: 'notes', text: 'Which notes?', options: ['a'], steps: [''], recommended: 'a', reason: '' }] })
+            const questioned = await show()
+            expect(dock(questioned).text()).toContain('The run stopped: a question was asked at analyze.')
+            expect(dock(questioned).text()).toContain('Which notes?')
+
+            // The server capitalises a reason.
+            under({ need: 'attempts', stage: 'analyze', reason: 'Going in circles: the same again.', number: '', section: '', lines: [] })
+            const circling = dock(await show()).text()
+            expect(circling).toContain('The run waits for you.')
+            expect(circling).not.toContain('no attempt is left')
+
+            for (const [need, says] of [['unknown', 'The run stopped: nobody knows how the last attempt of analyze ended.'], ['stopped', 'The run stopped: analyze was stopped.'], ['paused', 'The run is paused.']]) {
+                under({ need, stage: 'analyze', reason: '', number: '', section: '', lines: [] })
+                expect(dock(await show()).text()).toContain(says)
+            }
+
+            under({ need: 'class', stage: 'analyze', reason: '', number: '', section: '', lines: [] })
+            expect(dock(await show()).text()).toContain('The run waits for you.')
+        })
+
+        it('shows the rules that were found beside the number, and there alone', async () => {
+            const document = '# How this project releases'
+            under({ need: 'question', stage: 'analyze', number: '', section: '', lines: [], document, raises: 'As in the earlier releases.', questions: [{ id: 'release_number', text: 'Which?', options: ['0.2.0'], steps: ['minor'], recommended: '0.2.0', reason: '' }] })
+            const page = await show()
+            expect(dock(page).text()).toContain('How this project releases')
+            expect(dock(page).find('.rel-rules').text()).toContain('As in the earlier releases.')
+            expect(dock(page).find('.rel-rules').text()).toContain('vX.Y.Z by a person')
+            expect(page.find('.rel-document').exists()).toBe(false)
+
+            under({ document })
+            const written = await show()
+            expect(written.find('.rel-document').exists()).toBe(true)
+            expect(dock(written).find('.rel-rules').exists()).toBe(false)
         })
 
         it('shows the notes to read and sends them with the digest of what was shown', async () => {
@@ -505,7 +652,7 @@ describe('the release page', () => {
             expect(blue(page)).toEqual(['Prepare it anew'])
             expect(page.find('.rel-dock').exists()).toBe(false)
             await button(page, 'Prepare it anew').trigger('click')
-            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: '', raises: '', rules: null }]])
+            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: '', answers: {} }]])
             await answered_('The level moved.')
             expect(page.find('.rel-bar [role="alert"]').text()).toBe('The level moved.')
             await button(page, 'Drop the plan').trigger('click')
@@ -596,26 +743,6 @@ describe('the release page', () => {
             expect(page.text()).not.toContain('It is out once it is tagged')
             expect(about(page)).toContain('and not tagged yet.')
             expect(about(page)).not.toContain('the last tag is')
-        })
-
-        it('asks the rules in plain words when there is no document, and in red when one is wrong', async () => {
-            answer = fixture()
-            answer.plan!.waits = []
-            const none = { error: '', number: [], notes: [], tag: '', hints: [], looked: [] }
-            server.ask.mockImplementation(async (path: string) => structuredClone(path.includes('/release/found') ? none : answer))
-            const page = await show()
-            const refuse = async (errors: Record<string, string>) => {
-                await button(page, 'Go to the number').trigger('click')
-                vi.mocked(router.post).mock.lastCall![2]!.onError!(errors)
-                vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
-                await flushPromises()
-            }
-            await refuse({ rulesFirst: 'Reel asks this once.' })
-            expect(page.find('.rel-form').text()).toContain('Reel asks this once.')
-            expect(page.find('.rel-form .rel-refused').exists()).toBe(false)
-            expect(page.find('.rel-bar').text()).not.toContain('Nothing was done.')
-            await refuse({ rules: 'The line "Tag:" says nothing.' })
-            expect(page.find('.rel-form .rel-refused').text()).toBe('The line "Tag:" says nothing.')
         })
 
         it('asks for the tag of a release that is merged, with the text to copy', async () => {
