@@ -27,13 +27,16 @@ What a trial showed (`REEL-47-read-again-keeps-columns`, T1, build 0.3.0+4e117a8
 - after a new verification the run stopped with the reason of the one before, "there is nothing to repair" (`domain/nodes/rounds.go`);
 - packages that were not installed and a Node that was not allowed were found after two rounds of paid work;
 - the stage that keeps the knowledge took globs of planned code out of four decisions the task did not touch, as its instruction says (`domain/process/defaults/instructions/consolidate.md`), and before sending these files could be neither left out nor sent back;
-- nobody was asked for a review; CI went red on a test the change does not reach, and Reel said nothing of it to the person or to the agent.
+- nobody was asked for a review; CI went red on a test the change does not reach, and Reel said nothing of it to the person or to the agent;
+- Reel saw that the person had merged the pull request, a commit of theirs on top included, but left the task open without a word, since it closes only the tasks of its autopilot (`domain/nodes/close.go`).
+
+The person merged it without a review, so of the round after a pull request the trial showed only the red CI and the merge.
 
 ## Stress test
 
 - Hidden assumptions — "this holds only if …": a round can start only if the branch on the forge still holds the commit Reel sent. After a rebase by somebody else it is the person's again.
 - The main trade-off: less is asked, so more is sent under the person's name without a yes for each time. The agreement at the start says what, and two rounds in a row are the limit.
-- The weakest point: whether a red check has to do with the change is a judgement. A wrong "no" runs a check once more for nothing; a wrong "yes" has an agent mend somebody else's test.
+- The weakest point: the way of a remark back into work was never seen on a live review. After it, whether a red check has to do with the change is a judgement. A wrong "no" runs a check once more for nothing; a wrong "yes" has an agent mend somebody else's test.
 - Failure modes — cause, what breaks, the signal that shows it:
   - a remark asks for something outside the task → the agent widens the change → files outside the task are marked, and the round waits for the person instead of being sent;
   - text of a stranger reads as an order → the agent follows it → only people who may write to the repository are read, as a quotation, in the same sandbox as before;
@@ -45,7 +48,7 @@ What a trial showed (`REEL-47-read-again-keeps-columns`, T1, build 0.3.0+4e117a8
 ## Scope and non-goals
 
 - In scope: the way of one task from its brief to the merge: its stops, the agreement at the start, the round after the pull request, a page of the task and one call for an agent.
-- Not doing: which model, instruction or route a stage works with (cards REEL-38 and REEL-46). Closing the task after a merge, which is built (adr-20261225-a-merge-counts-whoever-made-it). Merging where the level of the project does not allow it.
+- Not doing: which model, instruction or route a stage works with (cards REEL-38 and REEL-46). Merging where the level of the project does not allow it.
 
 ## Decisions
 
@@ -58,6 +61,7 @@ All agreed on 2026-12-31.
 - **An answer to a colleague goes out under the person's name, so only after their yes**, one press for a round.
 - **A red CI is sorted out first.** Where what failed has nothing to do with the change, Reel runs that check once more and says so; an agent is sent only to what the change broke — rejected: a round for every red, because the trial's own red was a test of another package.
 - **A pull request made outside Reel is led only once a person takes it by a press** — rejected: taking all of them, because nobody agreed to it.
+- **The merge closes the task of a run started by hand too**, by the yes of the agreement (2026-12-31, after the trial) — rejected: leaving it to the person, because Reel has no press for it and does not say that it waits. It changes adr-20261224-reel-runs-the-projects-checks-itself, which closes only the tasks of autopilot runs. Of a small fix, which has no such agreement, adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes stands.
 - **Before sending, the change itself is seen**, files outside the task are marked, they can be left out, and the work can go back to the agent — rejected: names of files alone, as today.
 - **The stage that keeps the knowledge leaves alone the `paths` of documents the task did not touch** — rejected: removing every glob that matches nothing, because a decision about planned code then reaches nobody when that code is begun.
 - **No epic**: the pull requests go into main one by one, since every phase is useful by itself.

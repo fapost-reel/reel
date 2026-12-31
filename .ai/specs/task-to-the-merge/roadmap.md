@@ -6,7 +6,7 @@ Destination: a task taken into Reel gets to the merge, and the person is called 
 
 Goal: what Reel says at a stop is true and can be acted on. Done when: a run with a red check, a refusal of the sandbox and a missing program stops once, names the red check, and the person gets on by a button or a command the page gave.
 
-- [ ] Red stays red — a check that failed by itself is never left to CI because of a refusal beside it, and the reason of a stop is always that of the last verification
+- [ ] `REEL-48-red-stays-red` — Red stays red — a check that failed by itself is never left to CI because of a refusal beside it, and the reason of a stop is always that of the last verification
 - [ ] Look before it is sent — the change itself on the page, files outside the task marked and left out by a press, and a way back to the agent
 - [ ] Knowledge stays in the task — the stage that keeps the knowledge changes no `paths` of a document the task did not touch
 - [ ] Every stop names its way out — the whole reason, the command or the button, and the checks run again without an agent where only the Mac has changed
@@ -26,6 +26,7 @@ Goal: a pull request that needs more work gets it. Done when: on GitHub a collea
 - [ ] Remarks open a round — the agent gets the words of people who may write, fixes what it agrees with in the same branch and drafts answers for the rest (after: The agreement — it allows two rounds without a new yes)
 - [ ] A red CI or a conflict opens a round — shown at every level, sorted out first, and run once more where the change has nothing to do with it (after: Remarks open a round — it is the same round)
 - [ ] Take a pull request — one made outside Reel is led after a press (after: Remarks open a round — what is taken goes through it)
+- [ ] The merge closes the task — for a run started by hand too, as an autopilot's is closed today, and where a task stays open the page says why (after: The agreement — the yes to it is given there)
 - [ ] fog: rounds on GitLab — Reel reads no reviews there yet, and what its approvals and discussions say of a round is not known
 
 ## Phase 4 — One page and one call
@@ -39,7 +40,7 @@ Goal: whose turn it is can be seen in one place, by a person and by an agent. Do
 
 1. Red stays red; Look before it is sent; Knowledge stays in the task; Every stop names its way out; What this Mac lacks
 2. The agreement
-3. Reel asks for the review; Remarks open a round
+3. Reel asks for the review; Remarks open a round; The merge closes the task
 4. A red CI or a conflict opens a round; Take a pull request; The page of a task
 5. The call that waits
 
