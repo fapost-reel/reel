@@ -735,7 +735,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		run = Run{
 			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: class,
-			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil, Release: told != nil, Previous: previous, CreatedAt: c.now,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil && !own.breakage, OwnTree: own != nil && own.breakage, Release: told != nil, Previous: previous, CreatedAt: c.now,
 		}
 		if previous != "" {
 			// A run is not replaced under a conversation or a draft that waits.

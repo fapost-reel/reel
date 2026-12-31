@@ -25,6 +25,9 @@ type Machine interface {
 	// StartNew creates a task and starts a manual run of it. An error after the task was made is
 	// nodes.ErrTaskSaved.
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
+	// StartBreakage creates the task of a breakage and starts a run of it in a tree of its own, taking
+	// hold around making the task and the run. An error after the task was made is nodes.ErrTaskSaved.
+	StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error)
 	// StartFix is of the agent's small_fix (acts.Machine).
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
 	// ContinueOnFresh continues a run on the newest commit of the default branch (acts.Machine).

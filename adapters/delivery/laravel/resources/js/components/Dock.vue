@@ -31,9 +31,18 @@ const freshFirst = computed(() => ({ '': '', offered: '',
     old: 'These checks are red without your change too. Sending it back will not mend them. Once the default branch is mended, continue on it.',
     author: 'The author found nothing to repair. If the fault is elsewhere, mend it on the default branch, then continue on it.',
 })[fresh.value])
+/** The task the run waits for, as the verification is what holds it. */
+const mending = computed(() => (props.waiting.need === 'verification' ? (props.waiting.breakage ?? null) : null))
 /** The one button that leads on from here. */
-const first = computed(() => (freshFirst.value ? 'fresh' : unproven.value.length || props.waiting.lowered ? 'repeat' : 'rework'))
+const first = computed(() => (freshFirst.value || (fresh.value && mending.value?.merged && !mending.value.earlier) ? 'fresh' : unproven.value.length || props.waiting.lowered ? 'repeat' : 'rework'))
 const pressed = ref('')
+// Offered again while nobody works on the task: its run ended, or it waits in a queue nobody takes from.
+const filing = computed(() => {
+    const task = mending.value
+    if (!fresh.value || (task && !task.earlier && (task.merged || task.open))) return ''
+    return (props.address ?? '').replace(/\/runs\/([^/]*)$/, '/tasks/new?breakage=$1')
+})
+const runAt = (run: string) => (props.address ?? '').replace(/[^/]*$/, run)
 const settings = computed(() => (props.address ?? '').replace(/\/runs\/.*$/, '/settings'))
 
 // One sentence for each need of the domain.
@@ -334,13 +343,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     </div>
                 </li>
             </ul>
-            <p v-if="freshFirst">{{ freshFirst }}</p>
+            <p v-if="mending?.merged">{{ mending.task }} is merged<template v-if="first === 'fresh'">: continue on fresh main</template>.</p>
+            <template v-else>
+                <p v-if="freshFirst">{{ freshFirst }}</p>
+                <p v-if="mending">Waits for <Link v-if="mending.run" :href="runAt(mending.run)">{{ mending.task }}</Link><template v-else>{{ mending.task }}</template>.</p>
+            </template>
             <p v-if="busy && pressed === 'fresh'" class="c2" role="status">Preparing a tree on the fresh default branch</p>
             <div class="actions">
-                <button v-if="freshFirst" type="button" class="btn primary" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
+                <button v-if="first === 'fresh'" type="button" class="btn primary" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
                 <button type="button" class="btn" :class="{ primary: first === 'rework' }" :disabled="busy" @click="send('rework')">Send back to implement</button>
-                <button v-if="fresh && !freshFirst" type="button" class="btn" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
+                <button v-if="fresh && first !== 'fresh'" type="button" class="btn" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
                 <button type="button" class="btn" :class="{ primary: first === 'repeat' }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <Link v-if="filing" class="btn" :href="filing">{{ mending ? 'File another task' : 'File a task for this breakage' }}</Link>
                 <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>

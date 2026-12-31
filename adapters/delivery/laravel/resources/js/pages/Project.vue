@@ -171,7 +171,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', reread))
 const connection = useLive({
     project: props.project.id,
     run: () => props.run?.id ?? '',
-    request: (part) => (part === 'run' ? runRequest() : { only: frameProps }),
+    // The task a run waits for moves in runs of its own, whose messages ask for the frame alone.
+    request: (part) => (part === 'run' ? runRequest() : { only: [...frameProps, ...(props.waiting?.breakage ? ['waiting'] : [])] }),
 })
 
 // Bars grow only while the page hears from Reel.
