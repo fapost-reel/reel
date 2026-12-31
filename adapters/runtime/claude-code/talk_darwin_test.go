@@ -63,6 +63,8 @@ func TestTheCLITalks(t *testing.T) {
 
 	const instruction, typed = "You are the lighthouse of this conversation.", "Нужен маяк у причала"
 	const brief = `{"title":"A lighthouse","goal":"Boats find the pier."}`
+	// Wider than a narrow window has room for.
+	const branch = "pier-branch-with-a-very-long-name-that-goes-on-past-the-window-edge"
 	attempt := "dialog-" + rand.Text()
 	holds := func(where string) {
 		_ = filepath.WalkDir(l.data, func(path string, d fs.DirEntry, err error) error {
@@ -100,7 +102,7 @@ func TestTheCLITalks(t *testing.T) {
 	talk := l.talk(executors.Talk{
 		Attempt: attempt, Executor: l.run.request.Executor, Tree: tree,
 		Instruction: []byte(instruction), Files: []executors.File{{Name: "1-opening.md", Content: []byte("Title: a lighthouse\n")}},
-		Result: "brief.json",
+		Result: "brief.json", Project: filepath.Join(l.run.runtime.home, "lighthouse"), Branch: branch,
 	})
 
 	one := talk.next("the start")
@@ -118,6 +120,34 @@ func TestTheCLITalks(t *testing.T) {
 		t.Errorf("the agent's command did not run: %q", seen)
 	} else if strings.Contains(seen, l.token[13:]) {
 		t.Error("the agent's command sees the token")
+	}
+
+	// The CLI draws the status line under its field. It may move the cursor between words, so one is
+	// looked for at a time.
+	shows := func(at int, word string) {
+		for deadline := time.Now().Add(patience); !strings.Contains(talk.said.since(at), word); time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Errorf("no %q on the screen: %q", word, talk.said.since(at))
+				return
+			}
+		}
+	}
+	for _, word := range []string{"~/lighthouse", "Context:", branch} {
+		shows(0, word)
+	}
+	// In a narrow window the CLI runs the command again and says how wide the window is: the share
+	// shows whole where the bar made room. A row that is still too long is cut, not carried over.
+	if !t.Failed() {
+		time.Sleep(time.Second)
+		at := talk.said.length()
+		if err := talk.Resize(50, 30); err != nil {
+			t.Fatal(err)
+		}
+		shows(at, "(0%)")
+		shows(at, "pier-branch-with-")
+		if strings.Contains(talk.said.since(at), "window-edge") {
+			t.Errorf("an overlong row is carried over: %q", talk.said.since(at))
+		}
 	}
 
 	// The window is wider now: the CLI draws its lines as wide.
@@ -381,6 +411,29 @@ func TestATalkGoesOn(t *testing.T) {
 	anew, err := third.Memory()
 	if err != nil || head(anew) == head(memory) || !bytes.Contains(anew, []byte(three)) {
 		t.Errorf("the memory of the new session is %d bytes, %q, %v", len(anew), head(anew), err)
+	}
+}
+
+// The command of the status line runs where the CLI runs it, in the sandbox of the conversation with
+// its environment, and needs no program a Mac may lack.
+func TestTheStatusLineRunsInTheSandboxOfAConversation(t *testing.T) {
+	l := statusLineOf(t, "~/Projects/app", "main")
+	limits := l.box.limits[0]
+	// The sandbox finds its processes by the name, which every conversation of the tests shares.
+	limits.Attempt = "dialog-" + rand.Text()
+	write(t, filepath.Join(limits.State, "input.json"), ownerSample)
+	box := seatbelt.New()
+	defer func() { _ = box.Stop(context.Background(), limits.Attempt) }()
+	out, err := box.Run(context.Background(), limits, workspace.Command{
+		Path: "/bin/sh", Args: []string{"-c", "{ " + l.command + "; } < '" + filepath.Join(limits.State, "input.json") + "'"},
+		Env: append(slices.Clone(l.box.command.Env), "COLUMNS=120"),
+	})
+	want := "~/Projects/app | Context: [██░░░░░░░░] 210k/1.0M (21%) | ID: 53711eb2\nOpus 5.5 | Thinking: medium | Cost: $0.42 | ⎇ main\n"
+	if got := colour.ReplaceAllString(string(out), ""); err != nil || got != want {
+		t.Errorf("in the sandbox it shows %q, %v", got, err)
+	}
+	if kept, err := os.ReadFile(filepath.Join(limits.State, "status.json")); err != nil || string(kept) != ownerSample {
+		t.Errorf("kept %q, %v", kept, err)
 	}
 }
 

@@ -213,6 +213,16 @@ func Head(ctx context.Context, root string) (string, error) {
 	return string(bytes.TrimSpace(out)), err
 }
 
+// Branch is the branch a checkout stands on, "" where it stands on a commit of none.
+func Branch(ctx context.Context, root string) (string, error) {
+	out, err := git(ctx, root, nil, "symbolic-ref", "--quiet", "HEAD")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", nil
+	}
+	return strings.TrimPrefix(strings.TrimSuffix(string(out), "\n"), "refs/heads/"), err
+}
+
 // resolve refuses what is not the full hash of a commit the repository has.
 func resolve(ctx context.Context, root, commit string) (string, error) {
 	if !fullHash.MatchString(commit) {

@@ -187,6 +187,8 @@ only grows too.
 - MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project; the one
   addition is a project conversation's own tools socket (`Talk.Reel`), and nothing of the data folder with it.
 - MUST, with `ReadOnly`, leave out every tool of the agent's that writes files.
+- MUST show the person `Talk.Project` and `Talk.Branch` cleaned of what drives a terminal, and give the agent neither as an
+  instruction.
 - MUST, in `Conversation.Paste`, lay the image only in the conversation's own state directory and give its absolute path;
   refuse what is not an image by its content, what is larger than `PasteLimit` and a conversation that is over, and write nothing then.
 - MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the

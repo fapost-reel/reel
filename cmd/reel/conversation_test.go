@@ -111,6 +111,10 @@ func TestAConversationLeadsAProjectThroughItsSocket(t *testing.T) {
 	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
 		t.Errorf("a stale socket stays: %v", err)
 	}
+	// The person is shown where the project stands, beside the terminal.
+	if talk.Project != repo.path || talk.Branch != "main" {
+		t.Errorf("told the project %q and the branch %q, want %q on main", talk.Project, talk.Branch, repo.path)
+	}
 	socket := talk.Reel.Socket
 	info, err := os.Lstat(socket)
 	if err != nil || info.Mode()&fs.ModeSocket == 0 || info.Mode().Perm() != 0o600 || len(socket) >= len(syscall.RawSockaddrUnix{}.Path) {

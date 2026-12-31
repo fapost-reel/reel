@@ -788,6 +788,61 @@ func TestAStageThatChangedNothingYetIsSaidSo(t *testing.T) {
 	})
 }
 
+// keptElsewhere is a copy of the default branch that has every base commit.
+type keptElsewhere struct{ *bases }
+
+func (keptElsewhere) Holding(context.Context, string, string) (string, error) {
+	return "/kept/app", nil
+}
+
+// What the person sees beside the terminal is where their project stands, not the copy the agent
+// works in or the repository that copy was made from; a branch that cannot be read stops nothing.
+func TestATalkIsToldWhereTheProjectStands(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		d.unasked()
+		var unread atomic.Bool
+		l.Branch = func(_ context.Context, root string) (string, error) {
+			if unread.Load() {
+				return "half", errors.New("git does not answer")
+			}
+			if root != "/work/app" {
+				return "of " + root, nil
+			}
+			return "trunk", nil
+		}
+		l.Bases = keptElsewhere{&bases{}}
+		release := d.gate("analyze")
+		r := d.manual("a")
+		defer run(d.world, l)()
+		defer release()
+		settle()
+
+		check := func(about, branch string) {
+			t.Helper()
+			talk := d.heard()
+			if talk.Project != "/work/app" || talk.Branch != branch || talk.Tree == talk.Project {
+				t.Errorf("%s is told the project %q, the branch %q and the tree %q", about, talk.Project, talk.Branch, talk.Tree)
+			}
+		}
+		c, name := d.discuss(l, r.ID, "analyze")
+		check("a talk about a step", "trunk")
+		d.must(l.EndTalk(d.ctx, r.ID, name))
+		d.must(c.Close(d.ctx))
+
+		about, err := d.talk(l)
+		d.must(err)
+		check("a talk about a new task", "trunk")
+		d.must(about.Close(d.ctx))
+
+		unread.Store(true)
+		about, err = d.talk(l)
+		d.must(err)
+		check("a talk whose branch cannot be read", "")
+		d.must(about.Close(d.ctx))
+	})
+}
+
 // What a person accepted on the page is told to a conversation about the step, as an agreement is.
 func TestAConversationKnowsWhatWasAccepted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

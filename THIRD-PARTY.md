@@ -19,7 +19,7 @@ Reel is under the [MIT licence](LICENSE). These parts are other people's work, u
 | Go's own library and runtime | BSD-3-Clause |
 | go.laravel.com, github.com/creack/pty | MIT |
 | github.com/coder/websocket | ISC |
-| golang.org/x/sys, golang.org/x/term | BSD-3-Clause |
+| golang.org/x/sys, golang.org/x/term, golang.org/x/text | BSD-3-Clause |
 | go.yaml.in/yaml/v4 | Apache-2.0 and MIT, with a NOTICE |
 | vue, @inertiajs/vue3, laravel-echo, @laravel/echo-vue, pusher-js, @xterm/xterm, @xterm/addon-fit | MIT |
 | @fontsource-variable/roboto-condensed, @fontsource-variable/roboto-mono (the fonts) | OFL-1.1 |
