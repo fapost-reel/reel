@@ -28,13 +28,13 @@ reviewed_at: 2026-12-31
   the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
-- **A change is shipped only after `make mac` passed on it, on a Mac**, or passed before an edit of test files alone
-  that `scripts/mac-passed tests` then passed on (convention-checks-on-this-mac). CI does not check this: a green Linux run says
+- **A change that needs tests of a Mac is shipped only after `make mac` passed on it, on a Mac**, or passed before an edit of
+  test files alone that `scripts/mac-passed tests` then passed on (convention-checks-on-this-mac). CI does not check this: a green Linux run says
   nothing about the sandbox. The pull request says so and names the macOS version. Claude Code has a hook that
   refuses `jig task ship` without it; Codex, a terminal and Reel do not.
 - **In a run of Reel these tests do not run:** a sandbox does not start in another. Where the change is inside one of
   their packages, the checks name them as left to CI and the person asked before the merge runs `make mac`. A change that
-  reaches them through other packages is not named: `make stable` runs `make mac` on the build before it
+  reaches them through other packages is not named: `make stable` runs `make mac ALL=1` on the build before it
   may be switched to, and `make next` does not.
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
 - **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the

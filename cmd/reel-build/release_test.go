@@ -378,8 +378,12 @@ func TestABuildOfNextBecomesTheRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.ran = nil
-	if err := o.make(data, "stable"); err != nil || !o.did("make build") || !o.did("make mac") {
+	if err := o.make(data, "stable"); err != nil || !o.did("make build") {
 		t.Fatal(err, o.ran)
+	}
+	// A release's clone differs from origin's main in nothing: without ALL=1 no test would run.
+	if !slices.Contains(o.ran, "make -n mac ALL=1") || !slices.Contains(o.ran, "make mac ALL=1") {
+		t.Fatal("not the whole list:", o.ran)
 	}
 	if kept, err := os.ReadFile(program); err != nil || string(kept) != "next's program" {
 		t.Error("the program was replaced:", string(kept), err)

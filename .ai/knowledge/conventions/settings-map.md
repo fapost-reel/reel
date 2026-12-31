@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # Settings map: every setting has a row
 
@@ -142,6 +142,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10 |
+| `scripts/mac-passed` | All calls of `make` and `go list` that choose the tests of a Mac have 40 s together, and the look at the changed files ends 10 s later: the hook has 60 s, and one that runs over them lets the ship through |
 | `adapters/desktop/launchd` | A failed start at login is made again no sooner than 30 s after the last one, and a Reel is given 60 s to end; Reel gives up after 5 starts in 15 minutes, or 20 in 24 hours, that did not end well; `launchctl` is waited for 5 s; the log of these starts is up to 1 MB and the one before it |
 | `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
@@ -288,7 +289,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release that is offered and the 3 newest stay (`kept`) |
 | `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
-| `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`, which `make stable` and the tag of a release wait for; the tests of this Mac are `make mac`, and every 30 s it says what they are at (`sayEvery`) |
+| `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`, which `make stable` and the tag of a release wait for; the tests of this Mac are `make mac ALL=1`, the whole list since a release's clone differs from `origin/main` in nothing, and every 30 s it says what they are at (`sayEvery`) |
 | `adapters/store/sqlite/backup.go` | `keptCopies` 5 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
 | `resources/js/pages/Machine.vue` | What a stop would cut off is asked for every 3 s, beside the live refresh |
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |

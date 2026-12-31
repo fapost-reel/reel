@@ -1,12 +1,15 @@
 #!/bin/bash
-# Usage: scripts/mac-passed hash | record <hash> | check | tests
+# Usage: scripts/mac-passed hash | record <hash> | check | run | tests
 #
-# Keeps which code `make mac` passed on. record takes the hash read before the tests. check exits 0
-# where this code passed, or differs from origin's main in documents alone, 1 where it did not, and 2
-# where it cannot tell. Where only test files changed since a pass, check says so, and tests runs those
-# alone and keeps the code they passed on; CI runs the rest. A test file is a *_test.go outside testdata/
-# or a *.test.ts of the interface; a helper of tests is code. The record is of this checkout. Documents
-# are the *.md at the top and those of the agents' folders: others are test data or are built into the program.
+# Keeps which code `make mac` passed on, and says what a change needs of a Mac. run runs, of the
+# packages of MAC in the Makefile, what the change against origin's main reaches: the tests Linux does not
+# run, and whole packages where code of macOS changed. record takes the hash read before the tests. check
+# exits 0 where this code passed, needs no test of a Mac, or differs from origin's main in documents alone, 1
+# where it did not, and 2 where it cannot tell. Where only test files changed since a pass, check says so,
+# and tests runs those alone and keeps the code they passed on; CI runs the rest. A test file is a *_test.go
+# outside testdata/ or a *.test.ts of the interface; a helper of tests is code. The record is of this checkout.
+# Documents are the *.md at the top and those of the agents' folders: others are test data or are built into
+# the program. What cannot be told needs all of MAC but the packages CI tests whole.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
 gitdir=$(git rev-parse --absolute-git-dir) || exit 2
@@ -18,6 +21,99 @@ trap 'rm -rf "$scratch"' EXIT
 export GIT_INDEX_FILE="$scratch/index"
 
 interface=adapters/delivery/laravel
+
+# The hook has 60 s, and one that runs over them lets the ship through: all calls of make and go of a
+# decision have 40 s together. A test may only make it shorter.
+limit=40
+case ${REEL_MAC_LIMIT:-} in [1-9] | [1-3][0-9]) limit=$REEL_MAC_LIMIT ;; esac
+deadline=$((SECONDS + limit))
+
+# within runs a command in a process group of its own and kills all of it at the deadline. macOS has no timeout.
+within() {
+	local left=$((deadline - SECONDS))
+	[ "$left" -ge 1 ] || return 124
+	env -u GIT_INDEX_FILE -u MAKEFLAGS -u MFLAGS -u MAKELEVEL /usr/bin/perl -e '
+		my $seconds = shift;
+		defined(my $child = fork) or exit 125;
+		if (!$child) { setpgrp; exec @ARGV; exit 127 }
+		$SIG{ALRM} = sub { kill "KILL", -$child; exit 124 };
+		alarm $seconds;
+		waitpid $child, 0;
+		exit($? & 127 ? 125 : $? >> 8)' "$left" "$@"
+}
+
+# has says whether the word $2 is one of the words $1.
+has() {
+	case " $1 " in *" $2 "*) return 0 ;; esac
+	return 1
+}
+
+# folder prints ./a/b/ of the lists as a/b.
+folder() {
+	local d=${1#./}
+	printf '%s\n' "${d%/}"
+}
+
+# lists reads the four lists of the Makefile.
+lists() {
+	local said
+	said=$(within make -s --no-print-directory mac-lists) || return
+	{
+		IFS= read -r mac
+		IFS= read -r by_ci
+		IFS= read -r mac_tests
+		IFS= read -r mac_reads
+	} <<<"$said"
+	[ -n "$mac" ]
+}
+
+# folders sets here and linux to the folders of the module as this Mac and as CI build them, a line each:
+# the import path, how many files are built, and those that are not.
+folders() {
+	local format='{{.ImportPath}} {{len .GoFiles}} {{len .CgoFiles}}{{range .IgnoredGoFiles}} {{.}}{{end}}' paths
+	module=$(awk '$1 == "module" { print $2; exit }' go.mod)
+	here=$(within go list -find -f "$format" ./... 2>/dev/null) || return
+	paths=$(printf '%s\n' "$here" | cut -d' ' -f1)
+	linux=$(within env GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go list -e -find -f "$format" $paths 2>/dev/null)
+}
+
+# ignored prints the files of the folder $2 that are not built, by the listing $1.
+ignored() {
+	printf '%s\n' "$1" | awk -v want="$module/$2" '$1 == want { for (i = 4; i <= NF; i++) print $i }'
+}
+
+# builds_on_linux says whether CI builds any code of the folder $1.
+builds_on_linux() {
+	printf '%s\n' "$linux" | awk -v want="$module/$1" '$1 == want && $2 + $3 > 0 { found = 1 } END { exit !found }'
+}
+
+# tests_of prints the names of the tests of the given files.
+tests_of() {
+	local file
+	for file; do
+		[ ! -f "$file" ] || sed -nE 's/^func ((Test|Example|Fuzz)[^([]*)[([].*/\1/p' "$file" | grep -vx TestMain
+	done
+}
+
+# mac_names prints the tests of the package $1 that only a Mac runs.
+mac_names() {
+	local d file entry built
+	d=$(folder "$1")
+	built=$(ignored "$here" "$d" | tr '\n' ' ')
+	ignored "$linux" "$d" | grep '_test\.go$' | while IFS= read -r file; do
+		has "$built" "$file" || tests_of "$d/$file"
+	done
+	for entry in $mac_tests; do
+		[ "${entry%%:*}" != "$1" ] || printf '%s\n' "${entry##*:}"
+	done
+}
+
+# pattern prints the names, a line each, as what go test takes after -run: nothing where there is none.
+pattern() {
+	local joined
+	joined=$(printf '%s\n' "$1" | sed '/^$/d' | LC_ALL=C sort -u | paste -sd'|' -)
+	[ -n "$joined" ] && printf '^(%s)$\n' "$joined" || printf '^$\n'
+}
 
 # listing prints the files in the scratch index, documents left out.
 listing() {
@@ -51,12 +147,149 @@ part() {
 	}'
 }
 
+# differ prints the paths of the lines that one of two listings has alone.
+differ() {
+	printf '%s\n%s\n' "$1" "$2" | sed '/^$/d' | LC_ALL=C sort | LC_ALL=C uniq -u | cut -f2 | LC_ALL=C sort -u
+}
+
+# from_main sets base to where the branch left origin's main and main to the listing there.
+from_main() {
+	base=$(git merge-base HEAD origin/main 2>/dev/null) && git read-tree "$base" && main=$(listing)
+}
+
+# reach prints, of the changed paths $1, "unknown <path>" for one that says nothing of what it reaches and
+# "reached <folder>" for each package of MAC whose tests one reaches: by the package folders above it,
+# among that package and what it and its tests import ($2). A test file reaches its own package alone, and
+# a file of the page nothing: the program takes it only as it is built.
+reach() {
+	{
+		printf '%s\n' "$here" | sed 's/^/P /'
+		printf '%s\n' "$2" | sed 's/^/D /'
+		printf '%s\n' "$1" | sed '/^$/d; s/^/C /'
+	} | LC_ALL=C awk -v module="$module" -v interface="$interface" '
+	function folder(p) { sub(/ .*/, "", p); if (p == module) return "."; return substr(p, length(module) + 2) }
+	$1 == "P" { pkg[folder($2)] = 1; next }
+	$1 == "D" {
+		# "x", "x.test" and "x [x.test]" are the package and what its tests are built of
+		name = $2; first = 3
+		if ($3 ~ /^\[/) first = 4
+		sub(/\.test$/, "", name); sub(/_test$/, "", name); name = folder(name)
+		tested[name] = 1; reads[name, name] = 1
+		for (i = first; i <= NF; i++) if ($i !~ /^\[/ && index($i, module "/") == 1) reads[name, folder($i)] = 1
+		next
+	}
+	{
+		file = substr($0, 3)
+		if (file ~ /^"/) { print "unknown " file; next }
+		if (index(file, interface "/resources/js/") == 1 || index(file, interface "/resources/css/") == 1) if (file !~ /\.go$/) next
+		data = file ~ /(^|\/)testdata\//
+		found = 0; at = file; own = 1
+		while (match(at, /\/[^\/]*$/)) {
+			at = substr(at, 1, RSTART - 1)
+			if (own && !data && file ~ /\.go$/ && !(at in pkg)) break
+			own = 0
+			if (!(at in pkg)) continue
+			found = 1
+			alone = !data && file ~ /_test\.go$/
+			for (t in tested) if ((t SUBSEP at) in reads && (!alone || t == at)) hit[t] = 1
+			if (alone) break
+		}
+		if (!found) print "unknown " file
+	}
+	END { for (t in hit) print "reached " t }'
+}
+
+# of_macos says whether the file $1, before or after the change, is code of macOS in part.
+of_macos() {
+	case $1 in *_darwin.go | *_darwin_arm64.go | *_darwin_amd64.go) return 0 ;; esac
+	{
+		git show "$base:$1"
+		cat "$1"
+	} 2>/dev/null | grep -qE '^//go:build.*darwin|GOOS'
+}
+
+# decide sets what $code needs of a Mac against origin's main: whole, the packages to run whole, named,
+# those of which the tests of names run, ci, what is reached and left to CI, unreached, and unknown, why
+# all is needed. It fails where not even the lists can be read.
+decide() {
+	whole='' named='' names='' ci='' unreached='' unknown='' hit='' darwin='' listed=1
+	local changed='' said imports file p d entry test read found blind=''
+	deadline=$((SECONDS + limit))
+	lists || {
+		unknown='make cannot list the packages of the Makefile'
+		return 1
+	}
+	# blind: what the change reaches cannot be told, so code of macOS makes every package run whole.
+	if ! folders; then
+		listed='' blind=1
+		unknown='go list cannot name the packages'
+	fi
+	if ! from_main; then
+		unknown='there is no origin/main to compare with'
+	else
+		changed=$(differ "$main" "$code")
+		if [ -n "$listed" ]; then
+			if imports=$(within go list -test -f '{{.ImportPath}}{{range .Deps}} {{.}}{{end}}' $mac 2>/dev/null); then
+				said=$(reach "$changed" "$imports")
+				hit=$(printf '%s\n' "$said" | sed -n 's/^reached //p' | tr '\n' ' ')
+				file=$(printf '%s\n' "$said" | sed -n 's/^unknown //p' | head -1)
+				[ -z "$file" ] || unknown="$file is in no package"
+			else
+				blind=1
+				unknown='go list cannot say what the packages import'
+			fi
+		fi
+		while IFS= read -r file; do
+			case $file in *_test.go | \"*) continue ;; *.go) ;; *) continue ;; esac
+			# Without the listing of CI's build each package is taken for one that it builds.
+			# What is not looked into 10 s after the deadline is taken for code of macOS.
+			if [ $SECONDS -ge $((deadline + 10)) ] || { { [ -z "$listed" ] || builds_on_linux "$(dirname "$file")"; } && of_macos "$file"; }; then
+				darwin=1
+				break
+			fi
+		done <<<"$changed"
+	fi
+
+	for p in $mac; do
+		d=$(folder "$p")
+		if [ -n "$darwin" ] && { [ -n "$blind" ] || has "$hit" "$d"; }; then
+			whole+=" $p"
+		elif has "$by_ci" "$p" && { [ -z "$listed" ] || [ -z "$(mac_names "$p")" ]; }; then
+			{ [ -z "$unknown" ] && ! has "$hit" "$d"; } || ci+=" $p"
+		elif [ -n "$unknown" ] || has "$hit" "$d"; then
+			found=''
+			[ -z "$listed" ] || found=$(mac_names "$p")
+			# Without a name go test would pass with nothing run.
+			if [ -n "$found" ]; then
+				named+=" $p"
+				names+=$found$'\n'
+			else
+				whole+=" $p"
+			fi
+		else
+			unreached+=" $p"
+		fi
+	done
+	for entry in $mac_reads; do
+		IFS=: read -r p test read <<<"$entry"
+		if ! has "$whole $named" "$p" && has "$hit" "$(folder "$read")"; then
+			named+=" $p"
+			names+=$test$'\n'
+		fi
+	done
+	said=''
+	for p in $unreached; do
+		has "$named" "$p" || said+=" $p"
+	done
+	unreached=$said
+}
+
 # tests_changed sets changed to the test files in which $code differs from the record. It fails where
 # there is no record or anything else differs.
 tests_changed() {
 	was=$(cat "$record" 2>/dev/null) || return 1
 	[ "$(part 0 "$was")" = "$(part 0 "$code")" ] || return 1
-	changed=$({ part 1 "$was" && part 1 "$code"; } | LC_ALL=C sort | LC_ALL=C uniq -u | cut -f2 | LC_ALL=C sort -u)
+	changed=$(differ "$(part 1 "$was")" "$(part 1 "$code")")
 	[ -n "$changed" ]
 }
 
@@ -81,18 +314,33 @@ record)
 	;;
 check)
 	code=$(now) || exit 2
+	# Before any go list, which the hook has no time to wait for twice.
 	[ "$(cat "$record" 2>/dev/null)" = "$code" ] && exit 0
-	if base=$(git merge-base HEAD origin/main 2>/dev/null); then
-		git read-tree "$base" || exit 2
-		main=$(listing) || exit 2
+	if from_main; then
 		[ "$main" = "$code" ] && exit 0
 	fi
+	decide && [ -z "$whole$named" ] && exit 0
 	if tests_changed; then
 		printf 'mac-passed: only tests changed since the heavy tests passed: run scripts/mac-passed tests\n%s\n' "$changed" >&2
 	else
 		echo "mac-passed: the heavy tests have not passed on this code: run make mac" >&2
+		[ -z "$whole$named" ] || echo "needed:$whole$named" >&2
+		[ -z "$unknown" ] || echo "all of the Mac is needed: $unknown" >&2
 	fi
 	exit 1
+	;;
+run)
+	code=$(now) || exit 2
+	decide || unrecorded "$unknown"
+	[ -z "$unknown" ] || echo "mac-passed: all of the Mac is needed: $unknown"
+	[ -z "$whole" ] || echo "mac-passed: whole:$whole"
+	[ -z "$named" ] || echo "mac-passed: the tests of the Mac:$named"
+	[ -z "$ci" ] || echo "mac-passed: left to CI:$ci"
+	[ -z "$unreached" ] || echo "mac-passed: not reached:$unreached"
+	[ -n "$whole$named" ] || echo "mac-passed: the change reaches no test that only a Mac runs: nothing to run"
+	# env -u: a test that runs git must not reach the scratch index.
+	[ -z "$whole" ] || env -u GIT_INDEX_FILE scripts/in-turn go test $whole || exit 1
+	[ -z "$named" ] || env -u GIT_INDEX_FILE scripts/in-turn go test -run "$(pattern "$names")" $named || exit 1
 	;;
 tests)
 	code=$(now) || exit 2
@@ -101,8 +349,12 @@ tests)
 		exit 0
 	fi
 	tests_changed || unrecorded "more than tests changed since the heavy tests passed, or they never passed here: run make mac"
-	# A whole package, since its test files hold helpers of each other.
-	packages='' pages=''
+	# A whole package, since its test files hold helpers of each other. Of a heavy one only the tests of
+	# the changed files and those of the Mac, so that it does not cost more than make mac.
+	packages='' heavy='' names='' pages=''
+	lists || mac=''
+	# Without the names of the tests of the Mac a heavy package runs whole.
+	folders || mac=''
 	for file in $changed; do
 		case $file in
 		*_test.go)
@@ -116,7 +368,12 @@ tests)
 			elif ! ls "$folder"/*.go >/dev/null 2>&1; then
 				continue
 			fi
-			packages+=$folder$'\n'
+			if has "$mac" "$folder/"; then
+				heavy+=$folder$'\n'
+				names+=$(tests_of "$file")$'\n'
+			else
+				packages+=$folder$'\n'
+			fi
 			;;
 		*)
 			[ ! -f "$file" ] || pages+=" ${file#"$interface"/}"
@@ -124,12 +381,17 @@ tests)
 		esac
 	done
 	packages=$(printf '%s' "$packages" | LC_ALL=C sort -u)
+	heavy=$(printf '%s' "$heavy" | LC_ALL=C sort -u)
+	for folder in $heavy; do
+		names+=$(mac_names "$folder/")$'\n'
+	done
 	# Without it npm would fetch a vitest of its own.
 	[ -z "$pages" ] || [ -x "$interface/node_modules/.bin/vitest" ] ||
 		unrecorded "vitest is not installed here: run npm --prefix $interface ci"
 	failed="the changed tests did not pass, so nothing is recorded: fix them and run scripts/mac-passed tests again"
 	# env -u: a test that runs git must not reach the scratch index.
 	[ -z "$packages" ] || env -u GIT_INDEX_FILE scripts/in-turn go test $packages || unrecorded "$failed"
+	[ -z "$heavy" ] || env -u GIT_INDEX_FILE scripts/in-turn go test -run "$(pattern "$names")" $heavy || unrecorded "$failed"
 	[ -z "$pages" ] || env -u GIT_INDEX_FILE scripts/in-turn npm --prefix "$interface" exec -- \
 		vitest run --passWithNoTests=false --root "$interface" $pages || unrecorded "$failed"
 	after=$(now) || exit 2
@@ -137,7 +399,7 @@ tests)
 	keep "$code" || exit 2
 	;;
 *)
-	echo "usage: scripts/mac-passed hash | record <hash> | check | tests" >&2
+	echo "usage: scripts/mac-passed hash | record <hash> | check | run | tests" >&2
 	exit 2
 	;;
 esac

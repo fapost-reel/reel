@@ -1,10 +1,14 @@
 // Package verifymap holds .ai/verify/go.map to the packages of the tree: the map says which packages a
 // narrowed `jig verify` tests, so a rule that falls behind would test too little, or too much. It also
-// holds the Makefile's list of the heavy tests to the tree, and CI and the checks to what a narrowed
+// holds the Makefile's lists of the heavy tests to the tree, and CI and the checks to what a narrowed
 // run leaves to CI.
 package verifymap
 
 import (
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -43,20 +48,31 @@ var held = []struct {
 	{".github/workflows/checks.yml", ".github/workflows/**", []string{"./cmd/reel-build/", "./" + self + "/"}},
 }
 
-// macTests are the folders of `make mac`: the heavy tests and those Linux does not run.
-func macTests(t *testing.T) []string {
+// makeList is the words of a list of the Makefile.
+func makeList(t *testing.T, name string) []string {
 	t.Helper()
 	makefile, err := os.ReadFile(filepath.Join(root, "Makefile"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := regexp.MustCompile(`(?m)^override MAC := ((?:.*\\\n)*.*)$`).FindSubmatch(makefile)
+	list := regexp.MustCompile(`(?m)^override ` + name + ` := ((?:.*\\\n)*.*)$`).FindSubmatch(makefile)
 	if list == nil {
-		t.Fatal("the Makefile has no list MAC")
+		t.Fatal("the Makefile has no list " + name)
 	}
+	return strings.Fields(strings.ReplaceAll(string(list[1]), "\\\n", " "))
+}
+
+// folder is a package of a list of the Makefile as this test names it.
+func folder(word string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(word, "./"), "/")
+}
+
+// macTests are the folders of `make mac`: the heavy tests and those Linux does not run.
+func macTests(t *testing.T) []string {
+	t.Helper()
 	var out []string
-	for _, word := range strings.Fields(strings.ReplaceAll(string(list[1]), "\\\n", " ")) {
-		out = append(out, strings.TrimSuffix(strings.TrimPrefix(word, "./"), "/"))
+	for _, word := range makeList(t, "MAC") {
+		out = append(out, folder(word))
 	}
 	return out
 }
@@ -250,5 +266,233 @@ func TestTheMacTestsMissNoPackage(t *testing.T) {
 	}
 	if found == 0 {
 		t.Fatal("no test is of macOS alone")
+	}
+}
+
+// built says whether a build for the system takes the file, the same answer on either system.
+func built(t *testing.T, system, file string) bool {
+	t.Helper()
+	as := build.Default
+	as.GOOS, as.GOARCH, as.CgoEnabled = system, "amd64", true
+	ok, err := as.MatchFile(filepath.Join(root, path.Dir(file)), path.Base(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func parsed(t *testing.T, file string) *ast.File {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, file), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+var testName = regexp.MustCompile(`^(Test|Example|Fuzz)`)
+
+// testsIn are the tests of a file.
+func testsIn(f *ast.File) []string {
+	var out []string
+	for _, d := range f.Decls {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && testName.MatchString(fn.Name.Name) && fn.Name.Name != "TestMain" {
+			out = append(out, fn.Name.Name)
+		}
+	}
+	return out
+}
+
+// `make mac` leaves to CI what BY_CI names, and of the other packages runs the tests Linux does not.
+func TestTheListsOfTheMacHold(t *testing.T) {
+	all, heavy := packages(t), macTests(t)
+	// onMac are the tests of a package that only a Mac runs, tests all that it declares.
+	onMac, tests := map[string][]string{}, map[string][]string{}
+	for dir, p := range all {
+		for _, file := range p.files {
+			if !strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			names := testsIn(parsed(t, file))
+			tests[dir] = append(tests[dir], names...)
+			if built(t, "darwin", file) && !built(t, "linux", file) {
+				onMac[dir] = append(onMac[dir], names...)
+			}
+		}
+	}
+	listed := func(entry, dir, name string) {
+		if !slices.Contains(heavy, dir) || !slices.Contains(tests[dir], name) {
+			t.Errorf("%s of the Makefile: ./%s/ of MAC has no test %s, so -run would find nothing", entry, dir, name)
+		}
+	}
+	for _, entry := range makeList(t, "MAC_TESTS") {
+		pkg, name, _ := strings.Cut(entry, ":")
+		listed(entry, folder(pkg), name)
+		onMac[folder(pkg)] = append(onMac[folder(pkg)], name)
+	}
+	for _, entry := range makeList(t, "MAC_READS") {
+		words := strings.Split(entry, ":")
+		if len(words) != 3 || !slices.Contains(heavy, folder(words[2])) {
+			t.Errorf("MAC_READS of the Makefile: %s is not package:test:package of MAC", entry)
+			continue
+		}
+		listed(entry, folder(words[0]), words[1])
+	}
+	var byCI []string
+	for _, word := range makeList(t, "BY_CI") {
+		dir := folder(word)
+		byCI = append(byCI, dir)
+		if !slices.Contains(heavy, dir) {
+			t.Errorf("BY_CI names %s, which MAC does not", word)
+		}
+		if len(onMac[dir]) != 0 {
+			t.Errorf("BY_CI names %s, whose tests %s CI does not run", word, onMac[dir])
+		}
+	}
+	for _, dir := range heavy {
+		if !slices.Contains(byCI, dir) && len(onMac[dir]) == 0 {
+			t.Errorf("./%s/ has no test for the Mac: add it to BY_CI, or its test to MAC_TESTS", dir)
+		}
+	}
+}
+
+// otherWays are the places of the tests Linux builds that skip a test or ask which system it is. A test
+// that Linux skips, or takes another way, in a package of MAC has to stand in MAC_TESTS, or neither CI nor
+// `make mac` runs it as a Mac does. CI is Ubuntu with git 2.54 or later, node 24, no root and /usr/bin/git.
+var otherWays = []struct {
+	file, function string
+	places         int
+	onLinux        bool // Linux skips it, or takes another way
+	why            string
+}{
+	{"cmd/reel/connect_test.go", "TestRealJigReadsAProjectConnectedWithoutIt", 1, true, "no Jig installed"},
+	{"adapters/runtime/claude-code/checks_test.go", "TestAPackageRefusedOnTheHomeIsNotAFault", 1, true, "the home of macOS"},
+	{"adapters/runtime/claude-code/evidence_test.go", "TestCpFailsOnAFileThatIsGone", 1, true, "another flag of cp"},
+	{"adapters/desktop/launchd/launchd_test.go", "TestThePlistIsOneLaunchdReads", 1, true, "no plutil"},
+	{"adapters/desktop/macos/notice_test.go", "TestTheProgramOpensOnlyThisMachine", 3, true, "no swiftc"},
+	{"adapters/delivery/daemon/loopback_test.go", "foreign", 1, false, "CI's machine is taken to have ::1"},
+	{"adapters/forge/forgetest/forgetest.go", "Run", 1, false, "by the forge, not the system"},
+	{"adapters/project/git/connect_test.go", "TestAConnectionIsCommittedWithoutTheFoldersHook", 1, false, "CI's git is new enough"},
+	{"adapters/project/git/jig_test.go", "runJig", 1, false, "CI has node"},
+	{"adapters/runtime/ship/reach_test.go", "hostile", 1, false, "Linux has /usr/bin/git"},
+	{"adapters/tasks/jig/unreadable_test.go", "TestAStateWithNoRightToReadSaysSo", 1, false, "CI is not root"},
+	{"domain/attach/begin_test.go", "TestTheKitIsJigsOwn", 1, true, "needs Jig's own installation: a short check on a Mac runs it"},
+	{"internal/foldergit/foldergit_test.go", "TestAHookNamedInTheSettingsDoesNotRun", 2, false, "CI's git is new enough"},
+	{"internal/foldergit/foldergit_test.go", "TestOrdinaryFoldersAreReadAsGitReadsThem", 1, false, "CI's git has reftable"},
+	{"internal/verifymap/ci_test.go", "TestCIRunsWhatANarrowedCheckLeaves", 1, false, "CI has node"},
+	{"internal/verifymap/map_test.go", "built", 1, false, "asks for both systems"},
+}
+
+func TestWhatLinuxSkipsIsAccountedFor(t *testing.T) {
+	heavy, sweep := macTests(t), makeList(t, "MAC_TESTS")
+	type place struct{ file, function string }
+	found := map[place]int{}
+	for _, p := range packages(t) {
+		for _, file := range p.files {
+			if !built(t, "linux", file) {
+				continue
+			}
+			f := parsed(t, file)
+			// A helper of tests skips through the testing package.
+			if !strings.HasSuffix(file, "_test.go") && !slices.ContainsFunc(f.Imports, func(i *ast.ImportSpec) bool { return i.Path.Value == `"testing"` }) {
+				continue
+			}
+			for _, d := range f.Decls {
+				name := "-"
+				if fn, ok := d.(*ast.FuncDecl); ok {
+					name = fn.Name.Name
+				}
+				ast.Inspect(d, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						if s, ok := call.Fun.(*ast.SelectorExpr); ok && slices.Contains([]string{"Skip", "Skipf", "SkipNow"}, s.Sel.Name) {
+							found[place{file, name}]++
+						}
+					}
+					if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == "GOOS" {
+						found[place{file, name}]++
+					}
+					return true
+				})
+			}
+		}
+	}
+	for _, o := range otherWays {
+		at := place{o.file, o.function}
+		if found[at] != o.places {
+			t.Errorf("%s of %s has %d places that skip or ask for the system, not %d (%s): see otherWays", o.function, o.file, found[at], o.places, o.why)
+		}
+		delete(found, at)
+		dir := path.Dir(o.file)
+		if o.onLinux && slices.Contains(heavy, dir) && !slices.Contains(sweep, "./"+dir+"/:"+o.function) {
+			t.Errorf("Linux does not run %s as a Mac does: add ./%s/:%s to MAC_TESTS in the Makefile", o.function, dir, o.function)
+		}
+	}
+	for at, n := range found {
+		t.Errorf("%s of %s skips or asks for the system in %d places: say in otherWays whether Linux still runs it", at.function, at.file, n)
+	}
+}
+
+// A test reads more than it imports: `make mac` knows of it from MAC_READS, and of the page not at all.
+func TestWhatTheTestsOfTheMacReadIsKnown(t *testing.T) {
+	all, heavy, reads := packages(t), macTests(t), makeList(t, "MAC_READS")
+	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := string(regexp.MustCompile(`(?m)^module (\S+)$`).FindSubmatch(gomod)[1])
+	builds := 0
+	for dir, p := range all {
+		for _, file := range p.files {
+			if !strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			f := parsed(t, file)
+			ast.Inspect(f, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				var words []string
+				for _, arg := range call.Args {
+					if lit, ok := arg.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						word, err := strconv.Unquote(lit.Value)
+						if err != nil {
+							t.Fatal(err)
+						}
+						words = append(words, word)
+					}
+				}
+				if len(words) < 3 || words[0] != "go" || words[1] != "build" {
+					return true
+				}
+				for _, word := range words[2:] {
+					read, ok := strings.CutPrefix(word, module+"/")
+					if !ok || read == dir {
+						continue
+					}
+					builds++
+					if !slices.ContainsFunc(reads, func(entry string) bool {
+						w := strings.Split(entry, ":")
+						return len(w) == 3 && folder(w[0]) == dir && folder(w[2]) == read && slices.Contains(testsIn(f), w[1])
+					}) {
+						t.Errorf("%s builds %s: name its test in MAC_READS in the Makefile", file, read)
+					}
+				}
+				return true
+			})
+			// internal/turn writes a page of its own for its fixtures.
+			if dir != "internal/turn" && slices.Contains(heavy, dir) && built(t, "darwin", file) && !built(t, "linux", file) {
+				content, err := os.ReadFile(filepath.Join(root, file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(content), "resources/js") {
+					t.Errorf("%s reads the page's files, which a change of them does not run", file)
+				}
+			}
+		}
+	}
+	if builds == 0 {
+		t.Error("no test builds another package: the guard looks for what is not written that way")
 	}
 }

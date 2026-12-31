@@ -141,23 +141,16 @@ func TestTheCommandRunsInCIAndInASandbox(t *testing.T) {
 	}
 }
 
-// fakeGo stands for go. "list" names, of a folder, the test files that it would build: none that begins with _
-// or has a build constraint. Any other call is logged, runs "during" where that stands beside it, and fails
-// where "broken" does. None may see the scratch index of scripts/mac-passed.
+// fakeGo stands for go. "list" goes to the real one; it hangs where "hang" stands beside it, and fails
+// for the imports of packages where "nodeps" does. Any other call is logged, runs "during" where that stands
+// beside it, and fails where "broken" does. None may see the scratch index of scripts/mac-passed.
 const fakeGo = `#!/bin/sh
 [ -z "${GIT_INDEX_FILE+set}" ] || { echo "GIT_INDEX_FILE is set" >&2; exit 1; }
 if [ "$1" = list ]; then
-	for folder; do :; done
-	found=
-	for file in "$folder"/*.go; do
-		[ -f "$file" ] || continue
-		case "${file##*/}" in _*) continue ;; esac
-		if grep -q '^//go:build' "$file"; then continue; fi
-		found=1
-		case "$file" in *_test.go) echo "${file##*/}" ;; esac
-	done
-	[ -n "$found" ] || { echo "no Go files" >&2; exit 1; }
-	exit 0
+	if [ -e "TOOLS/hang" ]; then sleep 30; fi
+	if [ -e "TOOLS/nodeps" ] && [ "$2" = -test ]; then echo "go list broke" >&2; exit 1; fi
+	REAL "$@"
+	exit
 fi
 echo "go $*" >>"TOOLS/log"
 [ ! -x "TOOLS/during" ] || "TOOLS/during"
@@ -175,7 +168,11 @@ echo "npm $*" >>"TOOLS/log"
 func checkout(t *testing.T) (dir, tools string, env []string, git func(...string) string) {
 	t.Helper()
 	dir, tools = t.TempDir(), t.TempDir()
-	write(t, tools, "go", strings.ReplaceAll(fakeGo, "TOOLS", tools))
+	real, err := realGo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, tools, "go", strings.ReplaceAll(strings.ReplaceAll(fakeGo, "TOOLS", tools), "REAL", real))
 	write(t, tools, "npm", strings.ReplaceAll(fakeNpm, "TOOLS", tools))
 	env = world(t.TempDir(), "PATH="+tools+":"+os.Getenv("PATH"))
 	for _, file := range []string{"Makefile", "scripts/in-turn", "scripts/mac-passed", ".claude/hooks/before-command.sh"} {
@@ -183,7 +180,13 @@ func checkout(t *testing.T) (dir, tools string, env []string, git func(...string
 		if err != nil {
 			t.Fatal(err)
 		}
+		if file == "Makefile" {
+			content = []byte(withTinyLists(string(content)))
+		}
 		write(t, dir, file, string(content))
+	}
+	for file, content := range tiny {
+		write(t, dir, file, content)
 	}
 	write(t, dir, "code.go", "package p\n")
 	write(t, dir, "README.md", "read me\n")
@@ -415,6 +418,9 @@ func withTests(t *testing.T) shipped {
 	git("add", "-A")
 	git("commit", "-qm", "tests")
 	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	// Ahead of it by a change that reaches the list: else an edit of a light test needs nothing.
+	write(t, dir, "dep/dep.go", "package dep\n")
+	git("commit", "-qam", "ahead")
 	return shipped{dir, tools, env, git}
 }
 

@@ -30,11 +30,26 @@ reviewed_at: 2026-12-31
 - The heavy tests are `MAC` in the `Makefile`. Do not run them while working, but for the package you edit.
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
+- `make mac` runs, of `MAC`, the packages the change against `origin/main` reaches, and of those only what CI cannot
+  check: the tests Linux does not build, plus `MAC_TESTS` (tests Linux skips or takes another way). `BY_CI` are the
+  packages whose every test CI runs. `MAC_READS` names a test that reads a package it does not import.
+- A changed file belongs to the package of its folder or of one above it, and reaches every package of `MAC` that
+  imports that one, by its code or its tests. A test file reaches only its own package; a page of the interface, nothing.
+- A change of code of macOS (a `*_darwin.go` file, a `darwin` build line or `GOOS`, before or after the change) in a
+  package Linux also builds runs everything it reaches whole, `BY_CI` included.
+- What cannot be told needs the Mac tests of all of `MAC` outside `BY_CI`: a file in no package (scripts, the `Makefile`,
+  `go.mod`, the settings of the checks), no `origin/main`, or a listing that fails or takes over 40 s.
+  Where the packages themselves cannot be listed, those of `MAC` outside `BY_CI` run whole, and all of `MAC` where code
+  of macOS changed too.
+- `scripts/mac-passed run` says what it runs, what is left to CI and why. Where nothing is needed, ship without `make mac`.
+- `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that.
 - Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
-  in place of it: it runs the changed tests, the whole package of each Go file, and records the code they passed on.
+  in place of it: it runs the changed tests and records the code they passed on. Of a package outside `MAC` it runs the
+  whole package of each Go file, of one in `MAC` the tests of the changed files and its tests for the Mac.
   Code, scripts, the `Makefile`, the settings of the checks, test data and helpers of tests (`internal/prepared`,
   `nodestest`) still ask for `make mac`. The refusal names which of the two to run.
-- A new package with tests that Linux skips, or with slow ones (about 20 s on a free Mac), goes into `MAC`.
+- A new package with tests that Linux skips, or with slow ones (about 20 s on a free Mac), goes into `MAC`; one whose
+  every test CI runs also into `BY_CI`. A new skip in a test Linux builds gets a row in `internal/verifymap/map_test.go`.
 - A test that starts processes stays cheap. Take a repository from `internal/prepared` (`builtWorld`, `builtRepository`,
   `noted`): built once per package run, copied per test, shared by none. One built to be copied calls `prepared.Quiet`
   right after `init` or `clone`: git's background maintenance changes files under the copy. A check of a Go module takes the build cache of
@@ -69,6 +84,14 @@ One line fixed in one test ran all of `make mac` again, and waited for the turn 
 edit of a couple (2026-12-30), so the changed tests are enough after a pass. The price, accepted by the owner,
 2026-12-30: a break in tests that Linux skips, and that were not among the changed ones, is found only by the next
 `make mac`.
+
+Until 2026-12-30 `make mac` ran all of `MAC` whole for every change, though CI runs most of those tests on each pull
+request. `cmd/reel` has 132 tests of which Linux skips 20; whole it ran over 600 s beside other sessions, the 19 that
+Linux does not build in 153 s (2026-12-30). The owner decided to run what the change reaches and CI cannot check. The
+price: a break in a heavy test that Linux also has is found by CI, not before the ship. The ordinary tests of
+`cmd/reel` no longer meet, on any Mac or in CI with the Mac's wiring, an edit of a package that only the Mac build has,
+until `make stable`, which runs `make mac ALL=1`. After a pass, the other tests of a heavy package that use a changed
+helper are left to CI.
 
 The same code was tested up to four times: by its author after each edit, by `jig verify`, by `make mac` and by CI. A
 change in `domain/notices` ran 7 packages in 3 min 05 s, `domain/lead` alone 155 s. So `jig verify` here leaves the
