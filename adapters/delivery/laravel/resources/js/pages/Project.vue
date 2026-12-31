@@ -309,6 +309,13 @@ function loadOlder() {
                         <Link :href="'/projects/' + project.id + '/runs/' + run.next">Open the next run</Link>
                     </span>
                 </p>
+                <p v-if="run.continues" class="banner quiet">
+                    <Icon name="pending" />
+                    <span class="banner-text">
+                        This run continues an earlier one on a newer commit, with the same change.
+                        <Link :href="'/projects/' + project.id + '/runs/' + run.continues">Open the earlier run</Link>
+                    </span>
+                </p>
                 <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
                 <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
                 <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->

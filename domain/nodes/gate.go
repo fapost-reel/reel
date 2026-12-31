@@ -62,10 +62,19 @@ func GateOf(tx Tx, run string) (g Gate, err error) {
 	if err != nil {
 		return g, err
 	}
-	var spec, laid artifacts.Envelope
-	list, err := c.Nodes(run)
+	// What a continued run was said yes to and showed at its gate, the one that continues it has.
+	runs, err := continued(tx, r)
 	if err != nil {
 		return g, err
+	}
+	var spec, laid artifacts.Envelope
+	var list []Node
+	for _, of := range runs {
+		made, err := c.Nodes(of.ID)
+		if err != nil {
+			return g, err
+		}
+		list = append(list, made...)
 	}
 	for _, n := range list {
 		if n.Output == "" {
@@ -98,28 +107,35 @@ func GateOf(tx Tx, run string) (g Gate, err error) {
 		g.Specification, g.Alternatives = spec, laid
 	}
 	if g.Design.ID != "" && g.Report == "" {
-		events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{planUnchecked}})
-		if err != nil {
-			return g, err
-		}
-		for _, ev := range events {
-			g.Unread = ev.Reason
+		for _, of := range runs {
+			events, err := tx.RunEvents(EventFilter{Run: of.ID, Types: []string{planUnchecked}})
+			if err != nil {
+				return g, err
+			}
+			for _, ev := range events {
+				g.Unread = ev.Reason
+			}
 		}
 		if g.Unread == "" {
 			g.Unread = "no stage of the route was given it to check"
 		}
 	}
-	said, err := tx.Decisions(run)
-	for _, d := range said {
-		if d.Kind != gateDecision {
-			continue
+	for _, of := range runs {
+		said, err := tx.Decisions(of.ID)
+		if err != nil {
+			return g, err
 		}
-		g.Last = d
-		if d.Choice == gateAnswered {
-			g.Answered = decided(d)
+		for _, d := range said {
+			if d.Kind != gateDecision {
+				continue
+			}
+			g.Last = d
+			if d.Choice == gateAnswered {
+				g.Answered = decided(d)
+			}
 		}
 	}
-	return g, err
+	return g, nil
 }
 
 // decided is the digest of the text a decision at the gate was made on; what was said follows it.

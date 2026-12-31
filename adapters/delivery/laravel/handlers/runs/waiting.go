@@ -48,6 +48,9 @@ type Waiting struct {
 	// Lowered says that the run waits at its verification because the level was lowered below the pull
 	// request a criterion waits for.
 	Lowered bool `json:"lowered"`
+	// Fresh says whether the run may be continued on a newer commit of the default branch, and why that
+	// comes first; "" where it may not.
+	Fresh string `json:"fresh"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -58,6 +61,7 @@ type Waiting struct {
 	class                process.Class
 	depth                process.Depth
 	gate                 nodes.Gate
+	run                  nodes.Run
 	// refused is the digest of the document that names the scripts, waived those set aside already.
 	refused string
 	waived  []nodes.Waiver
@@ -110,7 +114,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		if err != nil {
 			return nil, err
 		}
-		w.refused = out.Digest
+		w.refused, w.run = out.Digest, run
 		if w.waived, err = nodes.Waivers(tx, run); err != nil {
 			return w, err
 		}

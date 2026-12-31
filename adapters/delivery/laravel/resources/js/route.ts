@@ -95,8 +95,8 @@ export function rows(stages: Stage[], now: number): { scale: Scale | null; rows:
             const whole = timed(on, parts, now)
             out.push({
                 key: node.id, stage: stage.name, node: node.id, said: execution(node.status),
-                note: roundOf(stage, i),
-                tokens: tokens(node.sums), ...whole, words: whole.words || 'has not run',
+                note: node.carried ? 'from the run before' : roundOf(stage, i),
+                tokens: tokens(node.sums), ...whole, words: whole.words || (node.carried ? 'done in the run before' : 'has not run'),
             })
             if (node.attempts.length <= 1) continue
             for (const attempt of node.attempts) {

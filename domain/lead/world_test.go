@@ -287,6 +287,12 @@ type trees struct {
 	placed []string
 	// creating runs while a tree is made.
 	creating func()
+	// patches are what was put into trees, putErr what putting fails with, putting runs while it does.
+	patches []string
+	putErr  error
+	putting func()
+	// was is the commit the last patch was said to be made from.
+	was string
 	// carried are the paths each tree was asked to carry, carriedFrom the folder to take them from.
 	carried     [][]string
 	carriedFrom []string
@@ -335,6 +341,16 @@ func (t *trees) Fill(ctx context.Context, tree workspace.Tree, project string, d
 		t.filling(ctx)
 	}
 	return t.left, errors.Join(ctx.Err(), t.fillErr)
+}
+
+func (t *trees) Put(_ context.Context, _ workspace.Tree, was string, patch []byte) (string, error) {
+	if t.putting != nil {
+		t.putting()
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.patches, t.was = append(t.patches, string(patch)), was
+	return strings.Repeat("3", 40), t.putErr
 }
 
 func (t *trees) made() []string {
@@ -761,6 +777,11 @@ type world struct {
 	containers workspace.Containers
 	// programs is what the sandbox finds of the programs of the Mac, nil for none asked.
 	programs workspace.Programs
+	// parted is how the base of a run and the commit to continue on have parted, partErr how asking fails.
+	parted  forge.Apart
+	partErr error
+	// checkedOut is the commit of the checkout, head unless a test says otherwise.
+	checkedOut string
 	// closed is a leader of the line that stands beside the one that carries the work.
 	closed bool
 }
@@ -776,7 +797,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w := &world{
 		t: t, ctx: context.Background(), store: &nodestest.Memory{}, content: &contents{}, tasks: &nodestest.Tasks{},
-		source: source, agent: &agent{tree: "as-it-was"}, box: &box{}, trees: &trees{},
+		source: source, agent: &agent{tree: "as-it-was"}, box: &box{}, trees: &trees{}, parted: forge.Apart{New: 1},
 		outbox: &outbox{digest: strings.Repeat("a", 64), state: forge.State{Head: strings.Repeat("0", 40)}},
 	}
 	p, err := w.engine(w.store).AddProject(w.ctx, root)
@@ -808,11 +829,15 @@ func (w *world) leader(store nodes.Store) *lead.Leader {
 	return &lead.Leader{
 		Engine:   w.engine(store),
 		Runtimes: map[string]executors.Runtime{"claude-code": w.agent, executors.Reel: w.agent},
-		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox, Containers: w.containers, Programs: w.programs, ChecksClosed: w.closed,
-		Head: func(context.Context, string) (string, error) { return head, nil },
+		Sandbox:  w.box, Trees: w.trees, Parting: w, Outbox: w.outbox, Containers: w.containers, Programs: w.programs, ChecksClosed: w.closed,
+		Head: func(context.Context, string) (string, error) { return cmp.Or(w.checkedOut, head), nil },
 		Base: func(context.Context, string) (string, error) { return base, nil },
 		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),
 	}
+}
+
+func (w *world) Apart(context.Context, string, string, string) (forge.Apart, error) {
+	return w.parted, w.partErr
 }
 
 // daemon runs a leader over the store until the returned function stops it.

@@ -73,10 +73,10 @@ describe('a pause', () => {
         expect(sent()).toEqual([['/projects/p/runs/r1/resume', {}]])
     })
 
-    it('of a small fix does not hold the project folder', () => {
-        const waits: Partial<Run> = { status: 'waiting', need: 'paused', pause: { by: 'you', at, why: '', honoured: true } }
+    it('of a run in a tree of its own does not hold the project folder', () => {
+        const waits: Partial<Run> = { inCheckout: true, status: 'waiting', need: 'paused', pause: { by: 'you', at, why: '', honoured: true } }
         expect(show(waits, { need: 'paused' }).text()).toContain('The project folder stays taken by it.')
-        const fix = show({ ...waits, fix: true }, { need: 'paused' }).text()
+        const fix = show({ ...waits, inCheckout: false }, { need: 'paused' }).text()
         expect(fix).not.toContain('stays taken')
         expect(fix).toContain('Your project folder is free.')
     })

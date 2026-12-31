@@ -159,6 +159,10 @@ func (p plainTrees) Changes(_ context.Context, repo string) (paths []string, err
 
 func (p plainTrees) Remove(context.Context, workspace.Tree) error { return nil }
 
+func (p plainTrees) Put(context.Context, workspace.Tree, string, []byte) (string, error) {
+	return "", errors.New("the chain continues no run")
+}
+
 // wholeChain takes a task from the page's "Run" to a pull request with the given sandbox and
 // trees, a fake agent and a fake forge.
 func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, workspace.Trees)) {

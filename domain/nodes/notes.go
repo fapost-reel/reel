@@ -127,13 +127,17 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 				notes = append(notes, "The independent review ran on the model of the implementation: "+strings.Join(same, ", ")+".")
 			}
 		}
-		// A run that replaced another works in a tree like its, so the last word on one stands.
+		// A run that replaced another in its tree has the last word said of that tree. One with a tree of
+		// its own, continued on a newer commit or preparing a release anew, has what was said of it alone.
 		past, err := chain(tx, r)
 		if err != nil {
 			return err
 		}
 		var without []string
 		for _, x := range past {
+			if x.Tree != r.Tree {
+				continue
+			}
 			events, err := tx.RunEvents(EventFilter{Run: x.ID, Types: []string{leftOut}})
 			if err != nil {
 				return err
@@ -176,12 +180,16 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 	return notes, err
 }
 
-// reviewedOnTheModel are the stages of the run whose readers ran on the runtime and the model that wrote the
-// change last: a T4 is meant to be read by another. The models are those that answered, since a typed
-// name and a short one may lead to one; the names asked for count where either is not known. Each stage
-// once, in the order it first read.
+// reviewedOnTheModel are the stages of the run, and of those it continues, whose readers ran on the
+// runtime and the model that wrote the change last: a T4 is meant to be read by another. The models are
+// those that answered, since a typed name and a short one may lead to one; the names asked for count
+// where either is not known. Each stage once, in the order it first read.
 func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 	steps, err := (&change{Tx: tx}).history(&r)
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownRuns(tx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +204,7 @@ func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 		return nil, err
 	}
 	for _, s := range steps {
-		if s.Run != r.ID || s.made.Kind != artifacts.Review || s.Executor.Runtime != author.Executor.Runtime || slices.Contains(stages, s.Stage) {
+		if !own[s.Run] || s.made.Kind != artifacts.Review || s.Executor.Runtime != author.Executor.Runtime || slices.Contains(stages, s.Stage) {
 			continue
 		}
 		read, err := modelOf(tx, s.ID)
@@ -214,13 +222,23 @@ func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 	return stages, nil
 }
 
-// modelOf is the model that answered the completed attempt of a node, "" where none is known.
+// modelOf is the model that answered the completed attempt of a node, "" where none is known. A node
+// carried into a run that continues another has no attempt: the one it was carried from answers.
 func modelOf(tx Tx, node string) (string, error) {
-	attempts, err := tx.Attempts(node)
-	for _, a := range attempts {
-		if a.Status == AttemptCompleted {
-			return a.Model, err
+	for {
+		attempts, err := tx.Attempts(node)
+		if err != nil {
+			return "", err
 		}
+		for _, a := range attempts {
+			if a.Status == AttemptCompleted {
+				return a.Model, nil
+			}
+		}
+		n, err := tx.Node(node)
+		if err != nil || len(attempts) > 0 || n.Status != NodeCompleted || n.From == "" {
+			return "", err
+		}
+		node = n.From
 	}
-	return "", err
 }

@@ -113,6 +113,8 @@ type Leader struct {
 	Runtimes map[string]executors.Runtime
 	Sandbox  workspace.Sandbox
 	Trees    workspace.Trees
+	// Parting compares the base of a run with the commit it would continue on.
+	Parting Parting
 	// Containers finds the container a project lives in, nil where no check runs in one.
 	Containers workspace.Containers
 	// Programs finds the versions of programs a stage would find, nil where none is asked for.

@@ -29,6 +29,8 @@ type Run struct {
 	// followed; "" when there is none.
 	Next     string `json:"next"`
 	Previous string `json:"previous"`
+	// Continues is the run whose work this one continues on a newer commit, "" when there is none.
+	Continues string `json:"continues"`
 	// Lowered says from what class the work came down, null when it did not.
 	Lowered    *Lowered `json:"lowered"`
 	BaseCommit string   `json:"baseCommit"`
@@ -222,6 +224,8 @@ type NodeBrief struct {
 	Waits       []Span         `json:"waits"`
 	Sums        []Sum          `json:"sums"`
 	MaxAttempts int            `json:"maxAttempts"`
+	// Carried says that no agent worked here: the change was taken as it was from the run before.
+	Carried bool `json:"carried"`
 }
 
 // Given is an artifact a node was the first to receive.
@@ -481,19 +485,22 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	// A record that cannot be read starts nothing, so the route's own is shown.
 	chosen, unread := nodes.ModelsOf(project.Models)
 	l.Stages = []Stage{}
-	taken := frame.Taken(run, l.nodes)
-	var earlier map[artifacts.Kind]executors.Executor
-	if taken > 0 {
+	taken, err := frame.Taken(tx, run, l.nodes)
+	if err != nil {
+		return l, err
+	}
+	var earlier map[string]executors.Executor
+	if len(taken) > 0 {
 		if earlier, err = ranBefore(tx, run); err != nil {
 			return l, err
 		}
 	}
-	for i, stage := range acts.Stages(run.Route, l.nodes) {
+	for _, stage := range acts.Stages(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
-			Nodes: []NodeBrief{}, Before: i < taken,
+			Nodes: []NodeBrief{}, Before: taken[stage.Name],
 		}
-		if e, ok := earlier[stage.Output]; ok && s.Before {
+		if e, ok := earlier[wroteBy(stage.Output, stage.Name)]; ok && s.Before {
 			s.Executor = Executor(e)
 		}
 		if unread == nil && !s.Before && !run.Status.Finished() {
@@ -508,17 +515,19 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			}
 			// A node that has not begun, as after "Repeat", will begin on what is chosen now: the
 			// panel of the node is told it too.
-			if len(l.attempts[n.ID]) == 0 && unread == nil && !run.Status.Finished() {
+			carried := l.Continues != "" && j == 0
+			if len(l.attempts[n.ID]) == 0 && !carried && unread == nil && !run.Status.Finished() {
 				n.Executor = chosen.Executor(stage.Name, stage.Executor)
 				l.nodes[j].Executor = n.Executor
 			}
-			if len(l.attempts[n.ID]) > 0 || !run.Status.Finished() {
+			if len(l.attempts[n.ID]) > 0 || carried || !run.Status.Finished() {
 				s.Executor = Executor(n.Executor)
 			}
 			brief := NodeBrief{
 				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),
 				Given: append([]Given{}, given[n.ID]...), Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
 				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
+				Carried: carried,
 			}
 			if n.Output != "" {
 				out, err := tx.Artifact(n.Output)
@@ -541,9 +550,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 }
 
 // ranBefore is, by kind of artifact, the executor of the node that wrote the last one in the runs this
-// one replaced. A result is taken over by its kind, and a stage of another name may have written it.
-func ranBefore(tx nodes.Tx, run nodes.Run) (map[artifacts.Kind]executors.Executor, error) {
-	out := map[artifacts.Kind]executors.Executor{}
+// one replaced (wroteBy).
+func ranBefore(tx nodes.Tx, run nodes.Run) (map[string]executors.Executor, error) {
+	out := map[string]executors.Executor{}
 	for id := run.Previous; id != ""; {
 		previous, err := tx.Run(id)
 		if err != nil {
@@ -561,13 +570,23 @@ func ranBefore(tx nodes.Tx, run nodes.Run) (map[artifacts.Kind]executors.Executo
 			if err != nil {
 				return nil, err
 			}
-			if _, ok := out[a.Kind]; !ok {
-				out[a.Kind] = n.Executor
+			by := wroteBy(a.Kind, n.Stage)
+			if _, ok := out[by]; !ok {
+				out[by] = n.Executor
 			}
 		}
 		id = previous.Previous
 	}
 	return out, nil
+}
+
+// wroteBy names what a stage left for a run that takes it over. A result is taken over by its kind, and a
+// stage of another name may have written it; but each review is of its own stage.
+func wroteBy(kind artifacts.Kind, stage string) string {
+	if kind == artifacts.Review {
+		return string(kind) + " " + stage
+	}
+	return string(kind)
 }
 
 // givenOf is, by node, the artifacts no node of the run wrote, each at the first node that received it.
@@ -652,6 +671,11 @@ func (l *loaded) loadJudged(tx nodes.Tx, run nodes.Run) error {
 		}
 		if previous.Class == "" {
 			l.Previous = previous.ID
+		}
+		if on, err := nodes.ContinuedOnFresh(tx, previous.ID); err != nil {
+			return err
+		} else if on {
+			l.Continues = previous.ID
 		}
 	}
 	if run.Status == nodes.RunSuperseded {

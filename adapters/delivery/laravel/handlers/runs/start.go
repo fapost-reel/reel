@@ -27,6 +27,8 @@ type Machine interface {
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
 	// StartFix is of the agent's small_fix (acts.Machine).
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
+	// ContinueOnFresh continues a run on the newest commit of the default branch (acts.Machine).
+	ContinueOnFresh(ctx context.Context, run string, hold func() func()) (nodes.Run, error)
 	// Head is the commit the main checkout at root stands on.
 	Head(ctx context.Context, root string) (string, error)
 	// Accounts are the logins known on this machine for the forge of the origin of the checkout at

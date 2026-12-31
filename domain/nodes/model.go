@@ -275,13 +275,16 @@ type Run struct {
 	// Release is the preparation of a release: a manual run in a tree of Reel's own, whose stages are
 	// told so.
 	Release bool
+	// OwnTree is a run that continues another on a newer commit: it works in a tree of Reel's own,
+	// whatever its mode.
+	OwnTree bool
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time
 }
 
 // InCheckout reports whether the run works in the person's checkout. Who decides for it is its Mode.
-func (r Run) InCheckout() bool { return r.Mode == Manual && !r.Fix && !r.Release }
+func (r Run) InCheckout() bool { return r.Mode == Manual && !r.Fix && !r.Release && !r.OwnTree }
 
 // Node is one logical run of a stage. Its inputs and parameters are written once.
 type Node struct {

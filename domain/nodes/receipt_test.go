@@ -524,3 +524,68 @@ func TestAStatusSetInJigIsNotPutBack(t *testing.T) {
 		t.Errorf("%q %+v", f.ledger(), written[len(written)-1])
 	}
 }
+
+// onBase are the receipts that were written for the commit.
+func (f mirror) onBase(commit string) (out []jigformat.Receipt) {
+	for _, r := range *f.signed {
+		if r.BaseCommit == commit {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// A receipt of a continued run pins the tree and the documents of the new base, and says nothing
+// until a reader has read by documents that are others there.
+func TestTheReceiptOfAContinuedRun(t *testing.T) {
+	const doc = ".ai/knowledge/RULES.md "
+	for name, c := range map[string]struct {
+		after string
+		// want is the hash of the rules in the receipt on the new base.
+		want string
+	}{
+		"the same documents":          {after: "1", want: "1"},
+		"other documents, read again": {after: "2", want: "2"},
+	} {
+		h, f := mirrored(t, nodes.Off)
+		h.stuck(nodes.Off)
+		h.rulesAt("1", c.after)
+		h.continued()
+		if c.after != "1" {
+			h.goTo("re-review")
+			if got := f.onBase(newBase); len(got) != 0 {
+				t.Fatalf("%s: signed before it was read: %+v", name, got)
+			}
+			h.send(clean())
+		}
+		h.goTo("verify")
+		got := f.onBase(newBase)
+		if len(got) == 0 {
+			t.Fatalf("%s: no receipt on the new base", name)
+		}
+		last := got[len(got)-1]
+		if last.Tree != newTree || last.Head != newBase || !slices.Contains(last.ContextDocs, doc+c.want) {
+			t.Errorf("%s: %+v", name, last)
+		}
+	}
+}
+
+// A continuation reads anew where the documents differ, so they are alike when it is made. What binds
+// the change may still come to differ before a receipt is written again, as with a domain the task takes:
+// none is written then.
+func TestNoReceiptForDocumentsTheReadersOfAContinuedRunDidNotSee(t *testing.T) {
+	h, f := mirrored(t, nodes.Off)
+	h.stuck(nodes.Off)
+	h.rulesAt("1", "1")
+	h.continued()
+	signed := len(f.onBase(newBase))
+	h.rulesAt("1", "2")
+	h.must(h.engine.Recover(h.ctx, func(nodes.Run, nodes.Attempt) nodes.Proof { return nodes.Proof{} }))
+	if got := f.onBase(newBase); len(got) != signed {
+		t.Errorf("signed for readers who did not see these documents: %+v", got[signed:])
+	}
+	said := h.journaled("task.review_not_written")
+	if len(said) == 0 || !strings.Contains(said[len(said)-1].Reason, "documents that bind") {
+		t.Errorf("%+v", said)
+	}
+}

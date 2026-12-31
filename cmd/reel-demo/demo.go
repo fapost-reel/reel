@@ -108,6 +108,8 @@ stages:
 		func() error { return d.agreedWhileRunning() },
 		func() error { return d.brokenOff(shop) },
 		func() error { return d.suspended(notes) },
+		func() error { return d.redElsewhere(bookshelf) },
+		func() error { return d.continuedOnFresh(bookshelf) },
 		func() error { return d.classAsked(bookshelf) },
 		func() error { return d.classJudged(bookshelf) },
 		func() error { return d.classWithoutRoute(bookshelf) },

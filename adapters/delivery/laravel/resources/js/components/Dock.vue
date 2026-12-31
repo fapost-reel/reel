@@ -24,6 +24,15 @@ const others = computed(() => (props.waiting.classes ?? []).filter((c) => c !== 
 
 // What a verification could not prove here: no fault, so another verification comes first.
 const unproven = computed(() => (props.waiting.need === 'verification' ? (props.waiting.unproven ?? []) : []))
+/** Whether to continue on a newer commit stands before a repair, and why. */
+const fresh = computed(() => (props.waiting.need === 'verification' ? (props.waiting.fresh ?? '') : ''))
+const freshFirst = computed(() => ({ '': '', offered: '',
+    old: 'These checks are red without your change too. Sending it back will not mend them. Once the default branch is mended, continue on it.',
+    author: 'The author found nothing to repair. If the fault is elsewhere, mend it on the default branch, then continue on it.',
+})[fresh.value])
+/** The one button that leads on from here. */
+const first = computed(() => (freshFirst.value ? 'fresh' : unproven.value.length || props.waiting.lowered ? 'repeat' : 'rework'))
+const pressed = ref('')
 const settings = computed(() => (props.address ?? '').replace(/\/runs\/.*$/, '/settings'))
 
 // One sentence for each need of the domain.
@@ -115,7 +124,9 @@ const complete = computed(() => props.waiting.questions.every((q) => answerTo(q)
 const standing = computed(() => props.waiting.node + ' ' + props.waiting.stop)
 
 function send(path: string, data: Record<string, unknown> = {}) {
-    if (!props.busy) emit('act', path, { node: props.waiting.node, stop: props.waiting.stop, ...data })
+    if (props.busy) return
+    pressed.value = path
+    emit('act', path, { node: props.waiting.node, stop: props.waiting.stop, ...data })
 }
 
 function dismiss(finding: string) {
@@ -329,9 +340,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     </div>
                 </li>
             </ul>
+            <p v-if="freshFirst">{{ freshFirst }}</p>
+            <p v-if="busy && pressed === 'fresh'" class="c2" role="status">Preparing a tree on the fresh default branch</p>
             <div class="actions">
-                <button type="button" class="btn" :class="{ primary: !unproven.length && !waiting.lowered }" :disabled="busy" @click="send('rework')">Send back to implement</button>
-                <button type="button" class="btn" :class="{ primary: unproven.length || waiting.lowered }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <button v-if="freshFirst" type="button" class="btn primary" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
+                <button type="button" class="btn" :class="{ primary: first === 'rework' }" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button v-if="fresh && !freshFirst" type="button" class="btn" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
+                <button type="button" class="btn" :class="{ primary: first === 'repeat' }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
                 <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>

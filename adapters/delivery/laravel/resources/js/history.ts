@@ -44,6 +44,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'rework':
         case 'repair':
             return 'sent the change back'
+        case 'fresh_base':
+            return 'continued the run on a newer commit'
         case 'cancel':
             return 'cancelled the run'
         case 'close':
@@ -116,6 +118,7 @@ export function why(entry: Intervention, talk = false): string {
         if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()
         return entry.kind === 'proposal.replaced' ? '' : entry.reason
     }
+    if (entry.kind === 'fresh_base') return entry.reason.slice(0, 7)
     if (entry.reason) return entry.reason
     if (entry.for) return 'for ' + entry.for.slice(0, 7)
     // Only a pause has Reel hold a merge by itself.

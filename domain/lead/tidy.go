@@ -30,7 +30,8 @@ func (l *Leader) tidy(ctx context.Context, id string) {
 		l.log().Error("an ended run cannot be read", "run", id, "error", err)
 	case run.InCheckout():
 		l.checkout(ctx, run.Project)
-	case run.Status == nodes.RunCompleted:
+	// A run that another replaced may have left its tree behind, see unused.
+	case run.Status == nodes.RunCompleted || run.Status == nodes.RunSuperseded:
 		l.removeTrees(ctx, false)
 	}
 }
@@ -143,7 +144,7 @@ func (l *Leader) sweepDialogs(ctx context.Context) {
 }
 
 // unused reports whether nothing needs a tree. Runs come oldest first, and a run that was replaced
-// shares its tree with the one that replaced it.
+// for another class shares its tree with the one that replaced it.
 func (l *Leader) unused(tree workspace.Tree, runs []nodes.Run, orphans bool) bool {
 	var last nodes.RunStatus
 	for _, r := range runs {
@@ -154,12 +155,18 @@ func (l *Leader) unused(tree workspace.Tree, runs []nodes.Run, orphans bool) boo
 			return false
 		}
 		last = r.Status
-		// The run that writes the notes again has a tree of its own, and nothing of this one is used.
-		if r.Release && r.Status == nodes.RunSuperseded {
+		// A run that writes the notes again, or continues on a newer commit, has a tree of its own, and
+		// nothing of this one is used.
+		if r.Status == nodes.RunSuperseded && movedOn(r, runs) {
 			last = nodes.RunCompleted
 		}
 	}
 	return last == nodes.RunCompleted || last == "" && orphans
+}
+
+// movedOn reports whether the run that replaced r works in another tree.
+func movedOn(r nodes.Run, runs []nodes.Run) bool {
+	return slices.ContainsFunc(runs, func(x nodes.Run) bool { return x.Previous == r.ID && !samePath(x.Tree, r.Tree) })
 }
 
 // samePath compares two names of a directory, by their real paths too: a tree is removed on the
@@ -179,7 +186,7 @@ func samePath(a, b string) bool {
 func (l *Leader) checkout(ctx context.Context, project string) {
 	var run nodes.Run
 	var root string
-	var settled bool
+	var settled, continued bool
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		p, err := tx.Project(project)
 		if err != nil {
@@ -199,14 +206,19 @@ func (l *Leader) checkout(ctx context.Context, project string) {
 			return nil
 		}
 		said, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutRestored, nodes.CheckoutLeft}, Limit: 1})
-		settled = len(said) > 0
+		if settled = len(said) > 0; err != nil {
+			return err
+		}
+		continued, err = nodes.ContinuedOnFresh(tx, run.ID)
 		return err
 	})
 	if err != nil {
 		l.log().Error("the last manual run cannot be read", "project", project, "error", err)
 		return
 	}
-	if run.ID == "" || settled || !run.Status.Finished() || run.Status == nodes.RunSuperseded {
+	// A run replaced for another class goes on over the same files. One continued on a newer commit
+	// took them to a tree of its own.
+	if run.ID == "" || settled || !run.Status.Finished() || run.Status == nodes.RunSuperseded && !continued {
 		return
 	}
 	restored, reason, err := l.settle(ctx, run, root)
@@ -219,8 +231,8 @@ func (l *Leader) checkout(ctx context.Context, project string) {
 	}
 }
 
-// settle takes back what a run that sent its work wrote into the checkout, and says how the
-// checkout is left.
+// settle takes back what a run that sent its work, or that was continued elsewhere, wrote into the
+// checkout, and says how the checkout is left.
 func (l *Leader) settle(ctx context.Context, run nodes.Run, root string) (restored bool, reason string, err error) {
 	paths, err := l.Trees.Changes(ctx, root)
 	if err != nil {
@@ -230,15 +242,22 @@ func (l *Leader) settle(ctx context.Context, run nodes.Run, root string) (restor
 		return true, "the checkout has no changes", nil
 	}
 	left := func(why string) (bool, string, error) { return false, why + ": " + named(paths), nil }
-	if run.Status != nodes.RunCompleted {
+	var patch []byte
+	var sent artifacts.PullRequestContent
+	var shipped bool
+	switch run.Status {
+	case nodes.RunCompleted:
+		if patch, sent, shipped, err = l.sent(ctx, run); err == nil && !shipped {
+			return left("the run sent nothing, so what it changed stays")
+		}
+	// Only one continued on a newer commit is settled.
+	case nodes.RunSuperseded:
+		patch, err = l.carried(ctx, run)
+	default:
 		return left("the run is " + string(run.Status) + ", so what it changed stays")
 	}
-	patch, sent, shipped, err := l.sent(ctx, run)
-	switch {
-	case err != nil:
+	if err != nil {
 		return false, "", err
-	case !shipped:
-		return left("the run sent nothing, so what it changed stays")
 	}
 	// On another commit the patch may be part of the history by now, and taking it out would undo it.
 	head, err := l.Head(ctx, root)
@@ -252,6 +271,8 @@ func (l *Leader) settle(ctx context.Context, run nodes.Run, root string) (restor
 	// Where the work is now, which how far the run went decides.
 	var where string
 	switch {
+	case !shipped:
+		where = "the run that continues it has them in a tree of its own"
 	case sent.Local:
 		where = "they are in the local branch " + sent.Branch
 	case sent.Number == 0:
@@ -271,6 +292,36 @@ func (l *Leader) settle(ctx context.Context, run nodes.Run, root string) (restor
 		return false, "Reel took its changes back, " + where + "; these new files were not sent and stay: " + named(unsent), nil
 	}
 	return true, "Reel took its changes back, " + where, nil
+}
+
+// carried is the patch of the last change of a run, which the run that continues it took along.
+func (l *Leader) carried(ctx context.Context, run nodes.Run) ([]byte, error) {
+	var change artifacts.Envelope
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		list, err := tx.Nodes(run.ID)
+		for _, n := range list {
+			if n.Output == "" {
+				continue
+			}
+			a, err := tx.Artifact(n.Output)
+			if err != nil {
+				return err
+			}
+			if a.Kind == artifacts.Change {
+				change = a
+			}
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	content, err := l.Engine.Content.Get(ctx, change.Digest)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := artifacts.ParseChange(content)
+	return []byte(parsed.Patch), err
 }
 
 // sent is the patch of what a run sent: that of consolidation, which holds the change too, or of

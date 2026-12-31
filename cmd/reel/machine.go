@@ -131,7 +131,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Board: m.board, Tracker: m.tracker, BoardSetup: m.boardSetup, BoardSource: git.Source{Copies: copies(data)},
 		Channel: m.channel, ChannelSource: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
-		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
+		Head: git.Head, Base: git.Base, Bases: shipping, Parting: shipping, Log: log,
 		Branch:   git.Branch,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
@@ -161,6 +161,10 @@ func (s *starter) StartFix(ctx context.Context, project string, task nodes.NewTa
 		err = fmt.Errorf("%w: the person chooses the account on the page, then try again: %w", nodes.ErrRefused, err)
 	}
 	return run, err
+}
+
+func (s *starter) ContinueOnFresh(ctx context.Context, run string, hold func() func()) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.ContinueOnFresh(ctx, run, hold) })
 }
 
 func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error) {

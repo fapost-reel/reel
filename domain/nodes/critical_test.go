@@ -637,3 +637,32 @@ func TestAT4IsReadyOnlyWithTheYesToItsTexts(t *testing.T) {
 		}
 	}
 }
+
+// The readers of a continued run are those of the run it continues, and the request says of them
+// what it would have said there.
+func TestTheNotesOfAContinuedRunNameTheModelOfItsReaders(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	h.critical(nodes.Free)
+	// Two names of one model, which only what answered tells: the carried change has no attempt of its own.
+	for stage, model := range map[string]string{"implement": "claude-opus-5-6", "review-behaviour": "opus", "review-standards": "opus"} {
+		h.must(h.engine.SetStageModel(h.ctx, h.project, stage, executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: model}))
+	}
+	h.documents()
+	h.done("findings: 0")
+	h.goTo("implement")
+	for _, res := range []executors.Result{changing(1, ""), clean(), clean()} {
+		res.Model = "claude-opus-5-6"
+		h.send(res)
+	}
+	h.send(redElsewhere())
+	h.continued()
+	h.onward()
+	h.done("")
+	h.done("")
+	notes, err := h.engine.Notes(h.ctx, h.last().ID)
+	h.must(err)
+	want := "The independent review ran on the model of the implementation: review-behaviour, review-standards."
+	if !slices.Contains(notes, want) {
+		t.Errorf("%q", notes)
+	}
+}
