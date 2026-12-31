@@ -4,9 +4,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // A stage that began is labelled with the model it runs on, one still to come with what it would
@@ -85,5 +87,33 @@ func TestTheRunPageNamesTheModelOfAStageDoneBefore(t *testing.T) {
 	e.Get("/projects/"+e.Project.ID+"/runs/"+next.ID).Prop(e, "run", &run)
 	if len(run.Stages) == 0 || run.Stages[0].Name != "analyze" || !run.Stages[0].Before || run.Stages[0].Executor.Model != "opus" {
 		t.Errorf("after the raise: %+v", run.Stages)
+	}
+}
+
+func TestTheRunPageNamesTheModelOfAStageAnotherOneDidBefore(t *testing.T) {
+	e := reeltest.New(t)
+	e.Engine.Source = &processtest.Source{Proc: processtest.Critical()}
+	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "a", Title: "A change", Goal: "It changes.", Class: process.T4}))
+	r, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	e.Serve(e.Deps())
+	opus := executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "opus"}
+	e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, "specify", opus))
+	done(e, r.ID, "")
+	// The specification of a T4 is what "analyze" writes on the route of a T2.
+	done(e, r.ID, "class: T2\nclass_reason: one file")
+	e.Must(e.Engine.ConfirmClass(e.Ctx, r.ID, true))
+	lowered := allRuns(e)
+	next := lowered[slices.IndexFunc(lowered, func(x nodes.Run) bool { return x.Previous == r.ID })]
+	var run struct {
+		Stages []struct {
+			Name     string
+			Before   bool
+			Executor struct{ Model string }
+		}
+	}
+	e.Get("/projects/"+e.Project.ID+"/runs/"+next.ID).Prop(e, "run", &run)
+	if len(run.Stages) == 0 || run.Stages[0].Name != "analyze" || !run.Stages[0].Before || run.Stages[0].Executor.Model != "opus" {
+		t.Errorf("after the lowering: %+v", run.Stages)
 	}
 }

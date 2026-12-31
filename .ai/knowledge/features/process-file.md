@@ -9,7 +9,7 @@ paths:
   - "adapters/project/**"
   - domain/lead/language.go
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # The process file and the stage instructions
 

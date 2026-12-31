@@ -482,7 +482,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	chosen, unread := nodes.ModelsOf(project.Models)
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
-	var earlier map[string]executors.Executor
+	var earlier map[artifacts.Kind]executors.Executor
 	if taken > 0 {
 		if earlier, err = ranBefore(tx, run); err != nil {
 			return l, err
@@ -493,7 +493,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
 			Nodes: []NodeBrief{}, Before: i < taken,
 		}
-		if e, ok := earlier[stage.Name]; ok && s.Before {
+		if e, ok := earlier[stage.Output]; ok && s.Before {
 			s.Executor = Executor(e)
 		}
 		if unread == nil && !s.Before && !run.Status.Finished() {
@@ -540,10 +540,10 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	return l, nil
 }
 
-// ranBefore is, by stage, the executor of the last node that began in the runs this one replaced: what
-// a stage taken as done from them ran on.
-func ranBefore(tx nodes.Tx, run nodes.Run) (map[string]executors.Executor, error) {
-	out := map[string]executors.Executor{}
+// ranBefore is, by kind of artifact, the executor of the node that wrote the last one in the runs this
+// one replaced. A result is taken over by its kind, and a stage of another name may have written it.
+func ranBefore(tx nodes.Tx, run nodes.Run) (map[artifacts.Kind]executors.Executor, error) {
+	out := map[artifacts.Kind]executors.Executor{}
 	for id := run.Previous; id != ""; {
 		previous, err := tx.Run(id)
 		if err != nil {
@@ -554,15 +554,15 @@ func ranBefore(tx nodes.Tx, run nodes.Run) (map[string]executors.Executor, error
 			return nil, err
 		}
 		for _, n := range slices.Backward(made) {
-			if _, ok := out[n.Stage]; ok {
+			if n.Output == "" {
 				continue
 			}
-			attempts, err := tx.Attempts(n.ID)
+			a, err := tx.Artifact(n.Output)
 			if err != nil {
 				return nil, err
 			}
-			if len(attempts) > 0 {
-				out[n.Stage] = n.Executor
+			if _, ok := out[a.Kind]; !ok {
+				out[a.Kind] = n.Executor
 			}
 		}
 		id = previous.Previous

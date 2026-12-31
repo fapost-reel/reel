@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/reading.ts
   - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-31
 ---
 # The New task page
 
