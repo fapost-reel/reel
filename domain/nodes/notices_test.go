@@ -924,3 +924,58 @@ func TestAQuestionAboutACardIsTold(t *testing.T) {
 		t.Errorf("turned off: %q", got)
 	}
 }
+
+// A board that answers is not called silent. Each card without a place is told for itself, and once for the project what
+// is so for every card. The reason names columns, so it stays on the page.
+func TestACardWhosePlaceIsUnclearIsToldAsThat(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	b.listen()
+	b.allow()
+	b.begin("FP-1-a")
+	b.begin("FP-2-a")
+	b.selected()
+	b.heard(nodes.ChannelTelegram)
+	unclear := func(issue, why string, board bool) {
+		b.Helper()
+		b.must(b.engine.CardUnclear(b.ctx, b.look(issue, ""), why, board))
+	}
+	told := func(issue string) string {
+		return "⏸ app · " + issue + "-a\nThe team's board answers, but Reel cannot tell from it where the card of " + issue + " is. The page of the run says why"
+	}
+	heard := func(says string, want ...string) {
+		b.Helper()
+		if got := b.heard(nodes.ChannelMac); !slices.Equal(got, want) {
+			b.Errorf("%s: %q", says, got)
+		}
+	}
+	unclear("FP-1", "it is in Doing and Review", false)
+	unclear("FP-2", "it is in Doing and Review", false)
+	want := []string{told("FP-1"), told("FP-2")}
+	if got := b.heard(nodes.ChannelTelegram); !slices.Equal(got, want) {
+		t.Errorf("to Telegram: %q", got)
+	}
+	heard("two cards", want...)
+	unclear("FP-1", "the board has no column Review", true)
+	heard("another reason")
+
+	b.read("FP-1", "In Progress")
+	b.read("FP-2", "In Progress")
+	unclear("FP-1", "the board has no column Review", true)
+	unclear("FP-2", "the board has no column Review", true)
+	heard("the board has lost a column", told("FP-1"))
+	// FP-2 was told of nowhere by then, so what is wrong with it alone is no other reason for the same.
+	for range 2 {
+		unclear("FP-2", "it is in Doing and Review", false)
+	}
+	heard("the column is back, and one card stands in two", told("FP-2"))
+
+	// None of these counts as the silence of the board, which is another matter.
+	b.must(b.engine.CardUnread(b.ctx, b.look("FP-2", ""), "no answer"))
+	heard("a silent board", "⏸ app · FP-2-a\nThe team's board has not been read for a day, the card of FP-2 on it")
+
+	// One that was put right before its turn is not told.
+	b.read("FP-1", "In Progress")
+	unclear("FP-1", "it is in Doing and Review", false)
+	b.read("FP-1", "In Progress")
+	heard("over")
+}

@@ -40,14 +40,21 @@ export interface TrackerWords {
     /** What a new project can be made by, and what each brings. */
     templates: { value: string; name: string }[]
     templated: string
-    /** Ends "a new project Bookshelf", with {host} for that of the address. */
+    /** What a card stands in there, as project or board, and what is said where the list of them is empty. */
+    noun: string
+    none: string
+    /** Ends "a new project Bookshelf", with {host} for that of the address, "" where Reel makes none. */
     where: string
+    /** Where a person makes one or changes its columns, "" where the page has no such address. */
+    site: string
     /** How issues get their cards, "" where each has one. */
     issues: string
     /** Why no column can be chosen where a project has no fit field. */
     fieldless: string
-    /** The tracker tells which columns end an issue. */
-    closing: boolean
+    /** What the columns are, with {field} for the name of the field. */
+    columns: string
+    /** What a move does besides moving the card, "" for nothing. */
+    effect: string
 }
 
 /** A project of the tracker that Reel made, or asked for and does not know the end of. */

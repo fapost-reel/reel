@@ -3,6 +3,7 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -118,11 +119,15 @@ func (c *talking) Column(ctx context.Context, issue string) (string, error) {
 	if reading != nil {
 		reading()
 	}
+	c.b.mu.Lock()
+	defer c.b.mu.Unlock()
+	// What came in is looked into, however late it is then.
+	if errors.As(c.b.readErr, new(external.Unclear)) {
+		return "", c.b.readErr
+	}
 	if ctx.Err() != nil {
 		return "", errors.New("the board's server did not answer in time")
 	}
-	c.b.mu.Lock()
-	defer c.b.mu.Unlock()
 	if c.over || c.b.readErr != nil {
 		return "", cmpErr(c.b.readErr, errors.New("the board's server ended before it answered"))
 	}
@@ -1034,6 +1039,93 @@ func TestASavedTokenIsUsedAtOnce(t *testing.T) {
 		if b.at("FP-1", "Review"); b.card(r).Unread != "" {
 			t.Errorf("%+v", b.card(r))
 		}
+	})
+}
+
+// AC-11, AC-13: what a person has to put right on the board is said at once, of the one card it is about. A board that does
+// not answer is still given its day.
+func TestACardWhosePlaceIsUnclearIsSaidAtOnce(t *testing.T) {
+	const twice = "the card stands in several columns of the board at once: leave it one of them"
+	unclear := fmt.Errorf("%s: %w", tracked, external.Unclear{Why: twice})
+	told := func(b boarded, r nodes.Run) int { return len(b.events(r.ID, external.CardUnread)) }
+	t.Run("before a move", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBoarded(t)
+			first := b.opened("FP-1-a")
+			b.board.set(func(k *tracker) { k.readErr = errors.New("the board's server did not answer in time") })
+			b.served(20 * time.Hour)
+			if told(b, first) != 0 {
+				t.Errorf("a silent board is told after 20 hours: %q", b.card(first).Unread)
+			}
+			b.board.set(func(k *tracker) { k.readErr = unclear })
+			b.served(time.Hour)
+			if c := b.card(first); !strings.Contains(c.Unread, twice) || !c.Unclear || told(b, first) != 1 || b.board.asked("move") != 0 {
+				t.Errorf("%+v, said %d times, %v", c, told(b, first), b.board.calls)
+			}
+			// It answered, so the day of a silence begins anew.
+			b.board.set(func(k *tracker) { k.readErr = errors.New("the board's server did not answer in time") })
+			b.served(20 * time.Hour)
+			if told(b, first) != 1 {
+				t.Errorf("the silence before the answer was counted on: %q", b.card(first).Unread)
+			}
+			b.served(20 * time.Hour)
+			if c := b.card(first); told(b, first) != 2 || c.Unclear || !strings.Contains(c.Unread, "in time") {
+				t.Errorf("a day of silence after it: %+v, said %d times", c, told(b, first))
+			}
+			// What is so for every card of the board is written as that.
+			b.board.set(func(k *tracker) { k.readErr = external.Unclear{Why: "the board has no column", Board: true} })
+			b.served(time.Hour)
+			said := b.events(first.ID, external.CardUnread)
+			if r, err := external.ReadCard(said[len(said)-1]); err != nil || len(said) != 3 || !r.Unclear || !r.Board || r.Same {
+				t.Errorf("%+v %v, said %d times", r, err, len(said))
+			}
+			b.board.set(func(k *tracker) { k.readErr = nil })
+			b.served(time.Hour)
+			if b.at("FP-1", "Review"); b.card(first).Unread != "" {
+				t.Errorf("%+v", b.card(first))
+			}
+		})
+	})
+	t.Run("after a move", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBoarded(t)
+			r := b.opened("FP-1-a")
+			b.board.set(func(k *tracker) {
+				k.moving = func(string, string) bool { k.readErr = unclear; return true }
+			})
+			b.served(3 * time.Minute)
+			if c := b.card(r); !strings.Contains(c.Unread, twice) || told(b, r) != 1 || b.board.asked("move") != 1 {
+				t.Errorf("%q, said %d times, %v", c.Unread, told(b, r), b.board.calls)
+			}
+			b.board.set(func(k *tracker) { k.readErr = nil })
+			b.served(time.Hour)
+			if c := b.card(r); c.Unread != "" || c.Ask != nil || !c.ByReel || b.board.asked("move") != 1 {
+				t.Errorf("once a person put it right: %+v, %v", c, b.board.calls)
+			}
+		})
+	})
+	t.Run("the time runs out behind it", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBoarded(t)
+			first, second := b.opened("FP-1-a"), b.opened("FP-2-a")
+			n := 0
+			b.board.set(func(k *tracker) {
+				k.readErr = unclear
+				k.reading = func() {
+					switch n++; n {
+					case 1:
+						// Longer than a look may take.
+						time.Sleep(4 * time.Minute)
+					case 2:
+						k.set(func(k *tracker) { k.readErr = nil })
+					}
+				}
+			})
+			b.served(10 * time.Minute)
+			if one, two := told(b, first), told(b, second); one+two != 1 {
+				t.Errorf("a card that was not read is told of another: %d %d", one, two)
+			}
+		})
 	})
 }
 

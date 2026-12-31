@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -498,7 +499,7 @@ func card(item, column string) http.HandlerFunc {
 
 // program lends the token to the account of the project, and takes what takes says.
 func program(asked *[]string, takes func(external.Setup) error) map[string]Program {
-	return map[string]Program{"gh": {Takes: takes, Token: func(_ context.Context, account string) ([]byte, error) {
+	return map[string]Program{"gh": {Takes: takes, Token: func(_ context.Context, _, account string) ([]byte, error) {
 		*asked = append(*asked, account)
 		return []byte(token), nil
 	}}}
@@ -541,6 +542,161 @@ func TestAMoveGoesToTheCardThatWasReadLast(t *testing.T) {
 	moves("8", "")
 	reads(card("I_80", "Open"), "8", "Open")
 	moves("8", "I_80")
+}
+
+// byList is a board that is moved from one of its columns to another, with the token of a program that does not say
+// whose it is.
+func byList(d *external.DeclaredBoard) {
+	d.HTTP.Auth.From = "glab"
+	d.IDs = map[string]string{"Open": "41", "Done": "42"}
+	d.Read.Column, d.Read.ColumnID = "lists[count=1].title", "lists[count=1].id"
+	d.Move.Post, d.Move.Body = "/move", map[string]any{"iid": "{issue}", "from": "{from_id}", "to": "{column_id}"}
+}
+
+// in is the answer about a card of that board that stands in those of its columns; 46 is none of the section.
+func in(columns ...string) http.HandlerFunc {
+	lists := []string{}
+	for _, id := range []string{"41", "46", "42"} {
+		n := 0
+		if slices.Contains(columns, id) {
+			n = 1
+		}
+		lists = append(lists, fmt.Sprintf(`{"id":"gid://tracker/List/%s","title":"List %s","count":%d}`, id, id, n))
+	}
+	return said(200, `{"lists":[`+strings.Join(lists, ",")+`]}`)
+}
+
+// AC-09, AC-11: a move leaves the column the card was read in last, one that the section does not have among them, and
+// none where that reading failed.
+func TestAMoveNamesTheColumnTheCardWasReadIn(t *testing.T) {
+	b, s, _ := opened(t)
+	b.Programs = map[string]Program{"glab": {Takes: taken, Token: func(context.Context, string, string) ([]byte, error) { return []byte(token), nil }}}
+	cards := talk(t, b, declared(byList))
+	for _, c := range []struct {
+		name         string
+		give         http.HandlerFunc
+		read, moved  string
+		column, from string
+	}{
+		{"in a column", in("41"), "7", "7", "Open", "41"},
+		{"in one the section has not", in("46"), "7", "7", "List 46", "46"},
+		{"in two at once", in("41", "46"), "7", "7", "", ""},
+		{"in none", in(), "7", "7", "", ""},
+		{"in its last", in("42"), "7", "7", "Done", "42"},
+		{"not read", said(500, ""), "7", "7", "", ""},
+		{"of another issue", in("41"), "7", "8", "Open", ""},
+	} {
+		s.answers(c.give)
+		if got, err := cards.Column(ctx, c.read); got != c.column || (err == nil) != (c.column != "") {
+			t.Errorf("%s: %q %v", c.name, got, err)
+		}
+		before := len(s.all())
+		s.answers(said(200, `{}`))
+		err := cards.Move(ctx, c.moved, "Done")
+		got := s.all()[before:]
+		if c.from == "" && (err == nil || len(got) != 0) || c.from != "" && (err != nil || len(got) != 1 || got[0].body != `{"from":"`+c.from+`","iid":"`+c.moved+`","to":"42"}`) {
+			t.Errorf("%s: %v %+v", c.name, err, got)
+		}
+	}
+}
+
+// AC-02, AC-16: whose the token of such a program is the tracker says, in the turn of the cards and before anything else.
+func TestTheTokenOfAProgramIsProvenInItsTurn(t *testing.T) {
+	start := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	const elsewhere = "https://example.com/tracker"
+	var asked []string
+	whose := func(account string) (*Board, *service, func(http.HandlerFunc), external.Cards) {
+		b, s, _ := opened(t)
+		b.Programs = map[string]Program{"glab": {Takes: taken,
+			Token: func(_ context.Context, address, account string) ([]byte, error) {
+				asked = append(asked, address+" "+account)
+				return []byte(token), nil
+			},
+			Whose: func(ctx context.Context, b *Board, address string, token []byte) (string, error) {
+				var user struct{ Username string }
+				_, err := b.Read(ctx, address, external.BoardAuth{From: "glab", Header: "Authorization", Prefix: "Bearer "}, external.Request{Method: "GET", URL: address + "/user"}, token, &user)
+				return user.Username, err
+			}}}
+		setup := declared(func(d *external.DeclaredBoard) { byList(d); d.HTTP.Address = elsewhere })
+		setup.Account = account
+		asked = nil
+		return b, s, func(user http.HandlerFunc) {
+			s.answers(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/tracker/user" {
+					user(w, r)
+					return
+				}
+				in("41")(w, r)
+			})
+		}, talk(t, b, setup)
+	}
+	uris := func(s *service) (out []string) {
+		for _, a := range s.all() {
+			out = append(out, a.uri)
+		}
+		return out
+	}
+
+	b, s, user, cards := whose("Ada")
+	b.pace = 200 * time.Millisecond
+	user(said(200, `{"username":"ada"}`))
+	began := time.Now()
+	for _, issue := range []string{"7", "7", "8"} {
+		if _, err := cards.Column(ctx, issue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := uris(s); !slices.Equal(got, []string{"/tracker/user", "/tracker/issues/7", "/tracker/issues/7", "/tracker/user", "/tracker/issues/8"}) || !slices.Equal(asked, []string{elsewhere + " Ada", elsewhere + " Ada"}) {
+		t.Errorf("once for each card, before it is read: %v %v", got, asked)
+	}
+	if took := time.Since(began); took < 5*b.pace {
+		t.Errorf("five requests in %s", took)
+	}
+
+	b, s, user, cards = whose("ada")
+	user(said(200, `{"username":"taras"}`))
+	for name, err := range map[string]error{"a card": func() error { _, err := cards.Column(ctx, "7"); return err }(), "a setup": func() error { _, err := b.Lend(ctx, "glab", elsewhere, "ada"); return err }()} {
+		if err == nil || !strings.Contains(err.Error(), "ada") || !strings.Contains(err.Error(), "glab") || strings.Contains(err.Error(), token) {
+			t.Errorf("%s with the token of another: %v", name, err)
+		}
+	}
+	if got := uris(s); !slices.Equal(got, []string{"/tracker/user", "/tracker/user"}) {
+		t.Errorf("the token of another went on: %v", got)
+	}
+	if err := cards.Move(ctx, "7", "Done"); err == nil {
+		t.Error("a card was moved with it")
+	}
+	for name, give := range map[string]http.HandlerFunc{"a refusal": said(401, `{"message":"TRACKERS WORD"}`), "a page": said(200, "<b>TRACKERS WORD</b>"), "no name": said(200, `{"name":"TRACKERS WORD"}`)} {
+		user(give)
+		if _, err := cards.Column(ctx, "7"); err == nil || strings.Contains(err.Error(), "TRACKERS") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// A project without an account goes by the one login the program holds.
+	_, s, user, cards = whose("")
+	user(said(200, `{"username":"taras"}`))
+	if _, err := cards.Column(ctx, "7"); err != nil || len(s.all()) != 1 {
+		t.Errorf("%v %v", err, uris(s))
+	}
+
+	b, s, user, cards = whose("ada")
+	now, clock := start, time.Now()
+	b.now = func() time.Time { return now.Add(time.Since(clock)) }
+	user(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Retry-After", "90"); w.WriteHeader(429) })
+	for _, issue := range []string{"7", "8"} {
+		if _, err := cards.Column(ctx, issue); err == nil || !strings.Contains(err.Error(), "asked too often") {
+			t.Errorf("%s: %v", issue, err)
+		}
+	}
+	user(said(200, `{"username":"ada"}`))
+	if n := len(s.all()); n != 1 {
+		t.Errorf("%d requests in the rest", n)
+	}
+	now = start.Add(95 * time.Second)
+	if column, err := cards.Column(ctx, "8"); err != nil || column != "Open" {
+		t.Errorf("after the rest: %q %v", column, err)
+	}
 }
 
 // AC-10: an answer that holds an error is none, whatever else stands in it: taken for a card without a value, it would
@@ -665,7 +821,7 @@ func TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken(t *testing.T) {
 	if len(asked) != 2 || asked[0] != "octocat" || s.all()[0].header.Get("Authorization") != "Bearer "+token {
 		t.Errorf("one token for one card: %v", asked)
 	}
-	if got, err := b.Lend(ctx, "gh", "octocat"); err != nil || string(got) != token {
+	if got, err := b.Lend(ctx, "gh", address, "octocat"); err != nil || string(got) != token {
 		t.Errorf("%s %v", got, err)
 	}
 	asked, s.got = nil, nil
@@ -682,7 +838,7 @@ func TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken(t *testing.T) {
 			t.Errorf("%s: the token went to ask whose it is", name)
 		}
 	}
-	if _, err := b.Lend(ctx, "glab", ""); err == nil || len(asked) != 0 || len(s.all()) != 0 {
+	if _, err := b.Lend(ctx, "glab", address, ""); err == nil || len(asked) != 0 || len(s.all()) != 0 {
 		t.Errorf("%v %v %+v", err, asked, s.all())
 	}
 	if err := b.Takes(declared(nil)); err != nil {

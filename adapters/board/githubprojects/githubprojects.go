@@ -17,6 +17,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 const (
@@ -45,14 +46,16 @@ var (
 	number     = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 )
 
-func (*Connector) Words(owner, repository string) external.TrackerWords {
+func (*Connector) Words(r forge.Repository) external.TrackerWords {
 	return external.TrackerWords{
 		Kind: Kind, Title: "GitHub Projects", Name: "GitHub", Host: "github.com", Address: address, Program: Program,
-		Where: fmt.Sprintf("of %s, linked to %s/%s", owner, owner, repository),
+		Noun: "project", None: "There is no open project that this account may change.",
+		Where: fmt.Sprintf("of %s, linked to %s/%s", r.Owner, r.Owner, r.Name),
 		// The page counts them, so none is an empty list.
 		Templates: []external.PlaceTemplate{},
 		Issues:    "turn on Auto-add in the project's workflows, or add them yourself",
 		Fieldless: "the project has no field with a single choice",
+		Columns:   "The values of {field} in the order your cards go through them. GitHub does not say which of these end an issue.",
 	}
 }
 
@@ -279,11 +282,11 @@ func (c *Connector) Try(ctx context.Context, at external.TrackerAt, what externa
 	if _, err := c.ask(ctx, at, request, &answer); err != nil {
 		return "", err
 	}
-	_, column, err := what.Card(answer)
+	card, err := what.Card(answer)
 	if err != nil {
 		return "", httpapi.Unusable("GitHub shows no card of the issue: " + err.Error())
 	}
-	return external.Shown(column), nil
+	return external.Shown(card.Column), nil
 }
 
 // forms are the sections that a release of Reel has written, the newest last. One that was released never changes: a

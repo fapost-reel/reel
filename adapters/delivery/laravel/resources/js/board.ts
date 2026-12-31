@@ -1,3 +1,4 @@
+import { moment } from './format'
 import type { Bot } from './settings'
 
 /** The card of a run's issue on the team's board, as Reel's records have it. */
@@ -14,9 +15,10 @@ export interface Card {
     moving: string
     order: string
     ask: CardAsk | null
-    /** Why the board is not read, recorded at unreadAt after a day of it. */
+    /** Why the board is not read, recorded at unreadAt after a day of it: at once where it answers and gives the card no place, which unclear says. */
     unread: string
     unreadAt: string | null
+    unclear: boolean
 }
 
 export interface CardAsk {
@@ -50,6 +52,10 @@ export interface Board {
     item: string
     /** The column of a card that has none in the tracker, "" where that is no card. */
     none: string
+    /** Where a reading has the id a column is known by, "" where it goes by its name. */
+    columnId: string
+    /** What a move does besides moving the card, "" for nothing Reel knows of. */
+    effect: string
 }
 
 export interface BoardMove {
@@ -100,6 +106,12 @@ export const asks = (ask: CardAsk) => reasons[ask.why]?.(ask) ?? `The card is in
 /** Where a move of the card that is not over leads, "" for none. */
 export const goes = ({ moving, order }: Card) =>
     moving ? `A move to ${moving} is under way.` : order ? `Reel moves it to ${order} once the board answers.` : ''
+
+/** Why it is not known where the card is now. */
+export const unread = (c: Card) =>
+    c.unclear
+        ? `Since ${moment(c.unreadAt!)} Reel cannot tell from the board where the card is: ${c.unread}`
+        : `By ${moment(c.unreadAt!)} the board had not been read for a day: ${c.unread}`
 
 /** What each policy does with a card that is not where an event leads. */
 export const policies: Record<string, string> = {

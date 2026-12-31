@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/youtrack/youtracktest"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 const (
@@ -304,7 +305,7 @@ func drafted() external.SectionDraft {
 // What the page offers and checks is what the module takes.
 func TestTheWordsOfAProjectAreThoseItIsMadeBy(t *testing.T) {
 	c := &Connector{}
-	w := c.Words("", "")
+	w := c.Words(forge.Repository{})
 	for _, template := range w.Templates {
 		if err := c.Check(external.PlaceDraft{Name: "Bookshelf", Short: w.Short, Template: template.Value}); err != nil || template.Name == "" {
 			t.Errorf("%+v: %v", template, err)
@@ -316,7 +317,7 @@ func TestTheWordsOfAProjectAreThoseItIsMadeBy(t *testing.T) {
 			t.Errorf("%q: %v", short, err)
 		}
 	}
-	if len(w.Templates) != 3 || w.ShortSays == "" {
+	if len(w.Templates) != 3 || w.ShortSays == "" || !strings.HasSuffix(w.Columns, "{field} in the order your cards go through them, at first without those that close an issue.") {
 		t.Errorf("%+v", w)
 	}
 }
@@ -342,7 +343,7 @@ func TestTheSectionReadsAndMovesACard(t *testing.T) {
 	if column, err := asks().Try(ctx, by(taras), setup, "BOOK-1"); err != nil || column != "Backlog" {
 		t.Errorf("%q %v", column, err)
 	}
-	move, err := setup.MoveRequest("BOOK-1", "", "Develop")
+	move, err := setup.MoveRequest("BOOK-1", external.Standing{}, "Develop")
 	if err != nil {
 		t.Fatal(err)
 	}

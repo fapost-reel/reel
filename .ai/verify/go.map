@@ -12,6 +12,9 @@
 # The first rule that matches wins, so a deeper folder stands first.
 adapters/board/githubprojects/githubprojectstest/**  ./adapters/board/githubprojects/githubprojectstest/ ./internal/verifymap/
 adapters/board/githubprojects/**  ./adapters/board/githubprojects/ ./internal/verifymap/
+adapters/board/gitlabboards/gitlabboardstest/**  ./adapters/board/gitlabboards/gitlabboardstest/ ./internal/verifymap/
+adapters/board/gitlabboards/**  ./adapters/board/gitlabboards/ ./internal/verifymap/
+adapters/board/graphqltest/**  ./adapters/board/graphqltest/ ./internal/verifymap/
 adapters/board/httpapi/**  ./adapters/board/httpapi/ ./internal/verifymap/
 adapters/board/mcp/**  ./adapters/board/mcp/ ./internal/verifymap/
 adapters/board/youtrack/youtracktest/**  ./adapters/board/youtrack/youtracktest/ ./internal/verifymap/

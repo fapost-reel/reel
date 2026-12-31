@@ -1,19 +1,14 @@
-package githubprojectstest
+// Package graphqltest is the little of GraphQL that the trackers of the tests need: a request is read, held to an excerpt
+// of the public schema as the tracker would hold it, and answered with what it asks for and nothing else.
+package graphqltest
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 )
-
-// The little of GraphQL that a request of Reel needs: it is read, held to the schema as GitHub would hold it, and
-// answered with what it asks for and nothing else.
-
-//go:embed schema.graphql
-var excerpt string
 
 type (
 	argument struct {
@@ -25,7 +20,8 @@ type (
 		kind string
 		args []argument
 	}
-	schema struct {
+	// Schema is what an excerpt says of the types.
+	Schema struct {
 		// fields are those of a type, an interface or an input; members the types an interface or a union stands for.
 		fields  map[string]map[string]declared
 		members map[string][]string
@@ -40,8 +36,10 @@ type (
 	}
 	variable string
 	name     string
-	document struct {
-		root      string
+	// Document is a request that the schema takes. Root is Query or Mutation.
+	Document struct {
+		Root      string
+		schema    Schema
 		variables map[string]string
 		of        []selection
 		fragments map[string]selection
@@ -101,8 +99,9 @@ func (r *reader) kind() string {
 	return out
 }
 
-var github = func() schema {
-	s := schema{map[string]map[string]declared{}, map[string][]string{}, map[string]bool{}, map[string][]string{}}
+// Read takes an excerpt of a schema: its types, interfaces, unions, inputs and enums. A default stands there as one word.
+func Read(excerpt string) Schema {
+	s := Schema{map[string]map[string]declared{}, map[string][]string{}, map[string]bool{}, map[string][]string{}}
 	for r := read(excerpt); r.peek() != ""; {
 		what, of := r.next(), r.next()
 		switch what {
@@ -146,7 +145,7 @@ var github = func() schema {
 		}
 	}
 	return s
-}()
+}
 
 func (r *reader) value() any {
 	switch t := r.next(); {
@@ -154,6 +153,12 @@ func (r *reader) value() any {
 		return variable(r.next())
 	case t == "{":
 		return r.values("}")
+	case t == "[":
+		list := []any{}
+		for !r.took("]") {
+			list = append(list, r.value())
+		}
+		return list
 	case t[0] == '"' || t[0] == '-' || t[0] >= '0' && t[0] <= '9' || t == "true" || t == "false":
 		var v any
 		_ = json.Unmarshal([]byte(t), &v)
@@ -199,14 +204,14 @@ func (r *reader) selections() (out []selection) {
 	return out
 }
 
-// parse reads a request and holds it to the schema. What is wrong with it is an error, as at GitHub.
-func parse(query string, variables map[string]any) (d document, err error) {
+// Parse reads a request and holds it to the schema. What is wrong with it is an error.
+func (s Schema) Parse(query string, variables map[string]any) (d Document, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("%v", p)
 		}
 	}()
-	d = document{variables: map[string]string{}, fragments: map[string]selection{}}
+	d = Document{schema: s, variables: map[string]string{}, fragments: map[string]selection{}}
 	for r := read(query); r.peek() != ""; {
 		if r.took("fragment") {
 			of := r.next()
@@ -214,7 +219,7 @@ func parse(query string, variables map[string]any) (d document, err error) {
 			d.fragments[of] = selection{on: r.next(), of: r.selections()}
 			continue
 		}
-		d.root = map[string]string{"query": "Query", "mutation": "Mutation"}[r.next()]
+		d.Root = map[string]string{"query": "Query", "mutation": "Mutation"}[r.next()]
 		if r.took("(") {
 			for !r.took(")") {
 				r.must("$")
@@ -237,31 +242,31 @@ func parse(query string, variables map[string]any) (d document, err error) {
 			panic("nobody declared $" + v)
 		}
 	}
-	d.hold(d.root, d.of)
+	d.hold(d.Root, d.of)
 	return d, nil
 }
 
 func bare(kind string) string { return strings.Trim(kind, "[]!") }
 
 // hold panics where the selections are not those of the kind.
-func (d document) hold(kind string, of []selection) {
+func (d Document) hold(kind string, of []selection) {
 	for _, s := range of {
 		if s.name == "..." {
 			s = d.fragments[s.on]
 		}
 		if s.on != "" {
-			if !slices.ContainsFunc(github.members[s.on], func(m string) bool { return slices.Contains(github.members[kind], m) }) {
+			if !slices.ContainsFunc(d.schema.members[s.on], func(m string) bool { return slices.Contains(d.schema.members[kind], m) }) {
 				panic("no " + kind + " is a " + s.on)
 			}
 			d.hold(s.on, s.of)
 			continue
 		}
-		f, there := github.fields[kind][s.name]
+		f, there := d.schema.fields[kind][s.name]
 		if !there {
 			panic(kind + " has no field " + s.name)
 		}
 		d.given(kind+"."+s.name, f.args, s.args)
-		if inner := bare(f.kind); (github.members[inner] != nil) != (len(s.of) > 0) {
+		if inner := bare(f.kind); (d.schema.members[inner] != nil) != (len(s.of) > 0) {
 			panic(kind + "." + s.name + " has fields to choose, or has none")
 		} else {
 			d.hold(inner, s.of)
@@ -270,103 +275,124 @@ func (d document) hold(kind string, of []selection) {
 }
 
 // given panics where the values are not those of the arguments.
-func (d document) given(at string, args []argument, values map[string]any) {
+func (d Document) given(at string, args []argument, values map[string]any) {
 	for v := range values {
 		if !slices.ContainsFunc(args, func(a argument) bool { return a.name == v }) {
 			panic(at + " takes no " + v)
 		}
 	}
 	for _, a := range args {
-		v, there := values[a.name]
-		if !there && a.free {
-			continue
-		}
-		kind := strings.TrimSuffix(a.kind, "!")
-		switch v := v.(type) {
-		case variable:
-			if is := d.variables[string(v)]; is != kind && is != kind+"!" || is == kind && !a.free {
-				panic(fmt.Sprintf("%s: %s is %s and not $%s", at, a.name, a.kind, v))
-			}
-		case map[string]any:
-			if !github.inputs[kind] {
-				panic(at + ": " + a.name + " is no object")
-			}
-			var fields []argument
-			for f, of := range github.fields[kind] {
-				fields = append(fields, argument{f, of.kind, !strings.HasSuffix(of.kind, "!")})
-			}
-			d.given(at+"."+a.name, fields, v)
-		case name:
-			if !slices.Contains(github.enums[kind], string(v)) {
-				panic(at + ": " + kind + " has no " + string(v))
-			}
-		case float64, bool:
-			if (kind == "Int") != (fmt.Sprintf("%T", v) == "float64") || kind != "Int" && kind != "Boolean" {
-				panic(at + ": " + a.name + " is " + a.kind)
-			}
-		case string:
-			if kind != "String" && kind != "ID" && kind != "URI" {
-				panic(at + ": " + a.name + " is " + a.kind)
-			}
-		default:
-			panic(at + " needs " + a.name)
+		if v, there := values[a.name]; there || !a.free {
+			d.fits(at, a, v)
 		}
 	}
 }
 
-// filled are the values with the variables put in.
-func filled(values map[string]any, variables map[string]any) map[string]any {
-	out := map[string]any{}
-	for key, v := range values {
-		switch v := v.(type) {
-		case variable:
-			out[key] = variables[string(v)]
-		case map[string]any:
-			out[key] = filled(v, variables)
-		case name:
-			out[key] = string(v)
-		default:
-			out[key] = v
+// fits panics where a value is not one of the argument.
+func (d Document) fits(at string, a argument, v any) {
+	kind := strings.TrimSuffix(a.kind, "!")
+	switch v := v.(type) {
+	case variable:
+		if is := d.variables[string(v)]; is != kind && is != kind+"!" || is == kind && !a.free {
+			panic(fmt.Sprintf("%s: %s is %s and not $%s", at, a.name, a.kind, v))
 		}
+	case []any:
+		if !strings.HasPrefix(kind, "[") {
+			panic(at + ": " + a.name + " is no list")
+		}
+		for _, one := range v {
+			d.fits(at, argument{name: a.name, kind: strings.TrimSuffix(kind[1:], "]")}, one)
+		}
+	case map[string]any:
+		if !d.schema.inputs[kind] {
+			panic(at + ": " + a.name + " is no object")
+		}
+		var fields []argument
+		for f, of := range d.schema.fields[kind] {
+			fields = append(fields, argument{f, of.kind, !strings.HasSuffix(of.kind, "!")})
+		}
+		d.given(at+"."+a.name, fields, v)
+	case name:
+		if !slices.Contains(d.schema.enums[kind], string(v)) {
+			panic(at + ": " + kind + " has no " + string(v))
+		}
+	case float64, bool:
+		if (kind == "Int") != (fmt.Sprintf("%T", v) == "float64") || kind != "Int" && kind != "Boolean" {
+			panic(at + ": " + a.name + " is " + a.kind)
+		}
+	case string:
+		if kind != "String" && kind != "ID" && kind != "URI" {
+			panic(at + ": " + a.name + " is " + a.kind)
+		}
+	default:
+		panic(at + " needs " + a.name)
 	}
-	return out
 }
 
-// object is a value of a type: what its fields hold, or how that is found from the arguments.
-type object struct {
-	kind   string
-	fields map[string]any
+// filled is a value with the variables put in.
+func filled(v any, variables map[string]any) any {
+	switch v := v.(type) {
+	case variable:
+		return variables[string(v)]
+	case name:
+		return string(v)
+	case map[string]any:
+		out := map[string]any{}
+		for key, one := range v {
+			out[key] = filled(one, variables)
+		}
+		return out
+	case []any:
+		out := []any{}
+		for _, one := range v {
+			out = append(out, filled(one, variables))
+		}
+		return out
+	}
+	return v
+}
+
+// Object is a value of a type: what its fields hold, or how that is found from the arguments.
+type Object struct {
+	Kind   string
+	Fields map[string]any
+}
+
+// Answer is what the request asks of its root.
+func (d Document) Answer(root Object, variables map[string]any) any {
+	return d.answer(d.of, root, variables)
 }
 
 // answer is what the selections ask of a value.
-func (d document) answer(of []selection, from any, variables map[string]any) any {
+func (d Document) answer(of []selection, from any, variables map[string]any) any {
 	switch from := from.(type) {
-	case []object:
+	case []Object:
 		out := []any{}
 		for _, one := range from {
 			out = append(out, d.answer(of, one, variables))
 		}
 		return out
-	case object:
+	case Object:
 		out := map[string]any{}
 		for _, s := range of {
 			if s.name == "..." {
 				s = d.fragments[s.on]
 			}
 			if s.on != "" {
-				if slices.Contains(github.members[s.on], from.kind) {
+				if slices.Contains(d.schema.members[s.on], from.Kind) {
 					for key, v := range d.answer(s.of, from, variables).(map[string]any) {
 						out[key] = v
 					}
 				}
 				continue
 			}
-			v, there := from.fields[s.name]
+			v, there := from.Fields[s.name]
 			if !there {
-				panic("the test GitHub holds no " + from.kind + "." + s.name)
+				panic("the test server holds no " + from.Kind + "." + s.name)
 			}
 			if find, is := v.(func(map[string]any) any); is {
-				v = find(filled(s.args, variables))
+				args, _ := filled(s.args, variables).(map[string]any)
+				v = find(args)
 			}
 			out[s.name] = d.answer(s.of, v, variables)
 		}

@@ -17,11 +17,18 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/board/githubprojects"
 	"github.com/fapost-reel/reel/adapters/board/githubprojects/githubprojectstest"
+	"github.com/fapost-reel/reel/adapters/board/gitlabboards"
+	"github.com/fapost-reel/reel/adapters/board/gitlabboards/gitlabboardstest"
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/adapters/board/youtrack"
 	"github.com/fapost-reel/reel/adapters/board/youtrack/youtracktest"
+	forges "github.com/fapost-reel/reel/adapters/forge"
+	"github.com/fapost-reel/reel/adapters/forge/github"
+	"github.com/fapost-reel/reel/adapters/forge/gitlab"
+	"github.com/fapost-reel/reel/adapters/forge/gitlab/gitlabtest"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/secrets"
 )
 
@@ -100,10 +107,10 @@ func boardOf(t *testing.T, v *visitor, at string) boardOnPage {
 }
 
 // followed starts the run of an issue's task and takes it as far as the pull request: the card goes along, and the page
-// says so.
-func followed(t *testing.T, v *visitor, at, issue string, is func(column string) bool) {
+// says so. It is where the run is shown.
+func followed(t *testing.T, v *visitor, at, issue string, is func(column string) bool) (runAt string) {
 	t.Helper()
-	runAt := v.post(at, at+"/runs", map[string]string{"task": issue + "-word"}).url
+	runAt = v.post(at, at+"/runs", map[string]string{"task": issue + "-word"}).url
 	comes(t, "the card does not move at the start", func() bool { return is("In Progress") })
 	v.seeAndSend(runAt)
 	comes(t, "the card does not move with the pull request", func() bool { return is("In Review") })
@@ -114,6 +121,7 @@ func followed(t *testing.T, v *visitor, at, issue string, is func(column string)
 		must(t, json.Unmarshal(v.get(runAt).Props["run"], &run))
 		return run.Card != nil && run.Card.Issue == issue && run.Card.Column == "In Review"
 	})
+	return runAt
 }
 
 // The board of the default branch reaches the page, a yes there reaches the loop, and the card follows the
@@ -184,11 +192,11 @@ const (
 `
 )
 
-// onExample are the trackers of the tests at https://example.com and the GitHub at its own address, by the token each
-// takes.
+// onExample are the trackers of the tests at https://example.com, the GitHub at its own address and the GitLab of
+// gitlab.example, by the token each takes.
 var onExample sync.Map
 
-// It leads those two addresses to a server of the tests, over TLS as it really is. It is set once, before any test
+// It leads those addresses to a server of the tests, over TLS as it really is. It is set once, before any test
 // runs, for every client of this program shares the transport.
 func init() {
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +213,7 @@ func init() {
 	// The certificate of a test server is of this name alone.
 	shared.TLSClientConfig.ServerName = "example.com"
 	shared.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address == "example.com:443" || address == "api.github.com:443" {
+		if address == "example.com:443" || address == "api.github.com:443" || address == "gitlab.example:443" {
 			address = front.Listener.Addr().String()
 		}
 		return real(ctx, network, address)
@@ -498,7 +506,7 @@ func TestABoardOfGitHubIsSetUpFromThePage(t *testing.T) {
 	repo.numbers(t, "[0-9]+")
 	keys, forge := &chained{}, &fakeForge{address: repo.bare}
 	trackers := &httpapi.Board{Keys: keys, Programs: map[string]httpapi.Program{githubprojects.Program: {
-		Token: func(context.Context, string) ([]byte, error) { return []byte(token), nil }, Takes: githubprojects.Takes,
+		Token: func(context.Context, string, string) ([]byte, error) { return []byte(token), nil }, Takes: githubprojects.Takes,
 	}}}
 	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
 	machines(t, data, func(string) *machine {
@@ -570,4 +578,155 @@ func TestABoardOfGitHubIsSetUpFromThePage(t *testing.T) {
 		t.Errorf("%d projects were asked for, %d moves", len(made), len(moved))
 	}
 	keys.kept.Range(func(name, _ any) bool { t.Errorf("%v is kept", name); return true })
+}
+
+// landing is a GitLab whose checks pass at once and whose merge moves the default branch: the stand-in runs none, and
+// leaves the branch where it was.
+type landing struct {
+	forge.Forge
+	server *gitlabtest.Server
+	bare   string
+	t      *testing.T
+}
+
+func (f landing) Open(ctx context.Context, r forge.Repository, account string, p forge.NewPullRequest) (forge.PullRequest, error) {
+	opened, err := f.Forge.Open(ctx, r, account, p)
+	if err == nil {
+		f.server.Lock()
+		defer f.server.Unlock()
+		m := f.server.Merges[len(f.server.Merges)-1]
+		f.server.AddPipeline(gitlabtest.Pipeline{SHA: m.SHA, Ref: m.Source, Source: "push", Status: "success", Jobs: []gitlabtest.Job{{Status: "success"}}})
+	}
+	return opened, err
+}
+
+func (f landing) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	err := f.Forge.MergeUnchecked(ctx, r, account, number, commit)
+	if err == nil {
+		gitOut(f.t, f.bare, nil, "update-ref", "refs/heads/main", commit)
+	}
+	return err
+}
+
+// AC-01, AC-07, AC-14: a person whose glab has the scope api goes from a board of their project to a card that is in
+// Closed once the work is merged. The adapter of the forge and the program are the real ones, so the tracker is offered
+// for the server of origin, and its token is the one glab holds there.
+func TestABoardOfGitLabIsSetUpFromThePage(t *testing.T) {
+	t.Parallel()
+	const issue = "12"
+	if gitlabboards.Kind != gitlab.Kind {
+		t.Fatal("the module does not know the repositories of the forge")
+	}
+	service := &gitlabboardstest.Service{Site: "https://gitlab.example", Path: "g/s/p", Open: "Відкриті", Issues: map[string]*gitlabboardstest.Issue{issue: {Labels: []string{"bug"}}},
+		Users: map[string]gitlabboardstest.User{gitlabtest.Token: {Login: "ada", Scopes: []string{"api", "write_repository"}}}}
+	onExample.Store(gitlabtest.Token, http.HandlerFunc(service.ServeHTTP))
+	data := sandbox(t)
+	repo := newRepository(t)
+	server := gitlabtest.New(t, "gitlab.example", "g/s/p")
+	server.Repositories = t.TempDir()
+	there := filepath.Join(server.Repositories, "g", "s", "p.git")
+	gitOut(t, server.Repositories, nil, "clone", "-q", "--bare", repo.bare, there)
+	gitOut(t, repo.path, nil, "remote", "set-url", "origin", "https://gitlab.example/g/s/p.git")
+	repo.bare = there
+	repo.numbers(t, "[0-9]+")
+	glab := gitlabtest.NewGlab(t, "gitlab.example", "ada")
+	keys, gl := &chained{}, &gitlab.Forge{BaseURL: server.URL, Glab: glab.Program, SSH: "/nonexistent/ssh"}
+	trackers := &httpapi.Board{Keys: keys, Programs: map[string]httpapi.Program{gitlabboards.Program: {Token: gl.BoardToken, Whose: gitlabboards.Whose, Takes: gitlabboards.Takes}}}
+	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
+	machines(t, data, func(string) *machine {
+		return &machine{
+			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
+			forge:   landing{forges.Forges{GitHub: &github.Forge{GH: "/nonexistent/gh", SSH: "/nonexistent/ssh"}, GitLab: gl}, server, there, t},
+			tracker: trackers, boardSetup: []external.Connector{&youtrack.Connector{HTTP: trackers}, &githubprojects.Connector{HTTP: trackers}, &gitlabboards.Connector{HTTP: trackers}}, secrets: keys, keeper: keys,
+			// Each look at a merge request starts glab three times.
+			poll: 20 * time.Millisecond, mergePoll: 200 * time.Millisecond, watchPoll: 20 * time.Millisecond, mergeNoChecks: 200 * time.Millisecond,
+		}
+	})
+	daemon := start(t, data, "--no-open")
+	v := visit(t, data)
+	at := addProject(t, v, repo, issue+"-word")
+
+	var begun struct {
+		Reason   string
+		Trackers []struct{ Kind, Address, Site, Where string }
+	}
+	if v.step(at, "", nil, &begun); begun.Reason != "" || len(begun.Trackers) != 2 || begun.Trackers[1].Kind != "gitlab" || begun.Trackers[1].Address != "https://gitlab.example" ||
+		begun.Trackers[1].Site != "https://gitlab.example/g/s/p/-/boards" || begun.Trackers[1].Where != "" {
+		t.Fatalf("%+v", begun)
+	}
+	var account struct{ As string }
+	if v.step(at, "/account?kind=gitlab", nil, &account); account.As != "ada" {
+		t.Errorf("as %q", account.As)
+	}
+	address := begun.Trackers[1].Address
+	var places struct {
+		Places []struct{ ID, Name, Page string }
+	}
+	listed := func() {
+		t.Helper()
+		v.step(at, "/places?"+url.Values{"kind": {"gitlab"}, "address": {address}}.Encode(), nil, &places)
+	}
+	if listed(); len(places.Places) != 0 {
+		t.Fatalf("%+v", places)
+	}
+	// The person makes the board in GitLab, and reads the list again.
+	service.Under(func(s *gitlabboardstest.Service) {
+		s.Boards = []*gitlabboardstest.Board{gitlabboardstest.Made(3, "Development", "In Progress", "In Review")}
+	})
+	if listed(); len(places.Places) != 1 {
+		t.Fatalf("%+v", places)
+	}
+	board := places.Places[0]
+	var read struct {
+		Fields []struct {
+			ID      string
+			Columns []struct {
+				ID, Name string
+				Resolved bool
+			}
+		}
+	}
+	v.step(at, "/fields?"+url.Values{"kind": {"gitlab"}, "address": {address}, "place": {board.ID}}.Encode(), nil, &read)
+	if len(read.Fields) != 1 {
+		t.Fatalf("%+v", read)
+	}
+	names, ids := []string{}, map[string]string{}
+	for _, c := range read.Fields[0].Columns {
+		if names, ids[c.Name] = append(names, c.Name), c.ID; c.Resolved {
+			t.Errorf("the page begins without %s", c.Name)
+		}
+	}
+	text := merges(t, v, repo, at, "gitlab", "Open", map[string]any{
+		"address": address, "place": board.ID, "page": board.Page, "field": read.Fields[0].ID, "columns": names, "ids": ids, "policy": "forward", "issue": issue,
+		"moves": []map[string]string{{"event": "started", "column": "In Progress"}, {"event": "opened", "column": "In Review"}, {"event": "merged", "column": "Closed"}},
+	})
+	server.Lock()
+	sent := server.Merges
+	server.Unlock()
+	if len(sent) != 1 || !strings.Contains(sent[0].Description, board.Page) {
+		t.Errorf("the merge request does not say whose cards move: %+v", sent)
+	}
+	is := func(want string) (is bool) {
+		service.Under(func(s *gitlabboardstest.Service) {
+			card := s.Issues[issue]
+			is = card.Closed == (want == "Closed") && slices.Contains(card.Labels, "bug") && (want == "Closed" || slices.Contains(card.Labels, want)) && len(card.Labels) <= 2
+		})
+		return is
+	}
+	runAt := followed(t, v, at, issue, is)
+	_, run := v.until(runAt, "a question about the merge", func(r shownRun) bool {
+		if r.Asked == nil && r.Merge != nil {
+			t.Fatalf("the merge was left: %+v", *r.Merge)
+		}
+		return r.Asked != nil
+	})
+	v.post(runAt, runAt+"/merge", map[string]any{"commit": run.Asked.Commit, "merge": true})
+	comes(t, "the card does not move with the merge", func() bool { return is("Closed") })
+	if moved := service.Got("issueMoveList"); len(moved) != 3 {
+		t.Errorf("%d moves", len(moved))
+	}
+	keys.kept.Range(func(name, _ any) bool { t.Errorf("%v is kept", name); return true })
+	if said := text + daemon.out.String() + daemon.errs.String() + glab.Seen(); strings.Contains(said, gitlabtest.Token) {
+		t.Error("the token is in the file, or was printed")
+	}
 }

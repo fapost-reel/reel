@@ -28,7 +28,7 @@ const (
 	CardFailed   = "card.failed"
 	CardAsks     = "card.asks"
 	CardAnswered = "card.answered"
-	// CardUnread says that the board was not read for a day.
+	// CardUnread says that the board was not read for a day, or that it answered and gave the card no place (Unclear).
 	CardUnread = "card.unread"
 	// CardEvents begins each.
 	CardEvents = "card."
@@ -71,6 +71,9 @@ type CardRecord struct {
 	// saw it.
 	Same    bool `json:"same,omitempty"`
 	Dropped bool `json:"dropped,omitempty"`
+	// Unclear says of a board that is not read that it answered: Why is an Unclear then, and Board its own.
+	Unclear bool `json:"unclear,omitempty"`
+	Board   bool `json:"board,omitempty"`
 }
 
 // counted is a word by which a service counts and names nothing: a number, a date or an address with its port; groups of
@@ -212,9 +215,12 @@ type Card struct {
 	// answer does, and so does a card that stands where it was to go, where the newest event wants it, or,
 	// after a move forward, further on.
 	loose *Asked
-	// Unread is why the board is not read, since UnreadAt; "" when it is.
+	// Unread is why the board is not read, since UnreadAt; "" when it is. Unclear says that it answers and gives the
+	// card no place, and Board that this is so for each of its cards.
 	Unread   string
 	UnreadAt time.Time
+	Unclear  bool
+	Board    bool
 }
 
 // acted are events by their numbers, and by column the last of those that led there. By its number an event
@@ -257,14 +263,14 @@ func CardOf(events []journal.Event, since int64) (Card, error) {
 		}
 		one := &Asked{Seq: e.Seq, Why: r.Why, Column: r.Column, To: r.To, For: r.For, Back: r.Back, At: e.RecordedAt}
 		if e.Type == CardUnread {
-			if c.Unread == "" {
+			if c.Unread == "" || c.Unclear != r.Unclear {
 				c.UnreadAt = e.RecordedAt
 			}
-			c.Unread = r.Why
+			c.Unread, c.Unclear, c.Board = r.Why, r.Unclear, r.Board
 			continue
 		}
 		if e.Type != CardAnswered {
-			c.Unread, c.UnreadAt = "", time.Time{}
+			c.Unread, c.UnreadAt, c.Unclear, c.Board = "", time.Time{}, false, false
 		}
 		if r.Dropped {
 			c.Order = nil

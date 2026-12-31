@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { computed, onMounted, ref } from 'vue'
 import { ask } from '../actions'
-import { asks, goes, type Board } from '../board'
+import { asks, goes, unread, type Board } from '../board'
 import { useForge } from '../forge'
 import { moment } from '../format'
 import type { BoardCard, Reviews } from '../types'
@@ -67,7 +67,7 @@ onMounted(async () => {
                             <span class="board-name"><Link :href="address + '/runs/' + card.run">{{ card.task }}</Link><CopyId :id="card.task" /></span>
                             <p v-if="card.at || card.byReel" class="c2">{{ [card.at && moment(card.at), card.byReel && 'moved by Reel'].filter(Boolean).join(' · ') }}</p>
                             <p v-if="card.idle" class="c2">Nothing has led the card since you allowed the board, so Reel does not read it</p>
-                            <p v-if="card.unread" class="c2">By {{ moment(card.unreadAt!) }} the board had not been read for a day: {{ card.unread }}</p>
+                            <p v-if="card.unread" class="c2">{{ unread(card) }}</p>
                             <p v-if="goes(card)" class="c2">{{ goes(card) }}</p>
                             <p v-if="card.ask" class="board-ask"><Icon name="waiting" class="tone-wait" /><span>{{ asks(card.ask) }} <Link :href="address + '/runs/' + card.run">Answer</Link></span></p>
                         </li>

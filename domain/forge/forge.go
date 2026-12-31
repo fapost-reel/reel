@@ -19,8 +19,8 @@ var (
 // Repository is a repository on a forge. Owner may hold slashes, where the forge nests groups.
 type Repository struct {
 	Host, Owner, Name string
-	// Kind tells the forge's adapters apart. The one that read the address sets it, and nothing else
-	// looks into it.
+	// Kind tells the forge's adapters apart. The one that read the address sets it. Besides them only
+	// the module of a tracker that lives on a forge looks into it, to know whose the host is.
 	Kind string
 }
 

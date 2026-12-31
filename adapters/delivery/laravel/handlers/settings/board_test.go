@@ -174,7 +174,9 @@ type asking struct {
 	lends string
 }
 
-func (a *asking) Lend(context.Context, string, string) ([]byte, error) { return []byte(a.lends), nil }
+func (a *asking) Lend(context.Context, string, string, string) ([]byte, error) {
+	return []byte(a.lends), nil
+}
 
 func (*asking) Takes(external.Setup) error { return nil }
 
@@ -224,6 +226,18 @@ func lentOver(t *testing.T) external.Setup {
 	return built(t, d)
 }
 
+// closes is what a move does in the tracker of glab, as its module says it.
+const closes = "A card led to Done closes its issue."
+
+// listedOver is a board whose columns are known by ids that a reading gives, and whose token glab holds.
+func listedOver(t *testing.T) external.Setup {
+	d := overHTTP(t, true).DeclaredBoard
+	d.HTTP.Auth.From = "glab"
+	d.Read.ColumnID = "r2[r3=r4].r10"
+	d.Move.Body["m8"] = "{from_id}"
+	return built(t, d)
+}
+
 // values are all the texts, numbers and yes or no in a value, and the names in those of its maps that are the
 // project's own.
 func values(v any) (out []string) {
@@ -249,7 +263,8 @@ func tracking(t *testing.T, setup external.Setup) (p *page, branch *boardBranch,
 	keys, service = &locker{all: map[secrets.Name][]byte{}}, &asking{}
 	d := p.Deps()
 	d.Tokens = keys
-	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Tracker: service, Keys: keys, Keeper: keys}
+	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Tracker: service, Keys: keys, Keeper: keys,
+		BoardSetup: []external.Connector{&connector{asking: service, program: "gh"}, &connector{asking: service, program: "glab", effect: closes}}}
 	d.Boards, d.Messages = leader, leader
 	p.Serve(d)
 	p.CookiesFit()
@@ -267,9 +282,10 @@ func (p *page) answer(path string, out any) (text string) {
 	return string(body)
 }
 
-// AC-09: every value the digest covers is in what the person is shown, whatever the project wrote.
+// AC-09: every value the digest covers is in what the person is shown, whatever the project wrote, and so is what a move
+// does besides moving the card.
 func TestABoardOverHTTPIsShownWhole(t *testing.T) {
-	for _, setup := range []external.Setup{overHTTP(t, false), overHTTP(t, true), lentOver(t)} {
+	for _, setup := range []external.Setup{overHTTP(t, false), overHTTP(t, true), lentOver(t), listedOver(t)} {
 		p, _, _, _ := tracking(t, setup)
 		var shown any
 		p.answer("/projects/"+p.Project.ID+"/settings/board", &shown)
@@ -280,10 +296,13 @@ func TestABoardOverHTTPIsShownWhole(t *testing.T) {
 			p.Must(json.Unmarshal(text, &out))
 			return out
 		}
+		if said := strings.Contains(seen, closes); said != (setup.HTTP.Auth.From == "glab") {
+			t.Errorf("the token of %q: what a move does is said: %v", setup.HTTP.Auth.From, said)
+		}
 		// The keys of the section itself are said in Reel's words.
 		var want []string
 		for _, v := range []any{setup.HTTP.Address, setup.HTTP.Auth.Header, strings.TrimSpace(setup.HTTP.Auth.Prefix), setup.HTTP.Who.Name, "POST " + setup.HTTP.Who.Post, setup.HTTP.Who.Body,
-			setup.HTTP.Page, setup.HTTP.Auth.From, setup.Read.Item, setup.Read.None,
+			setup.HTTP.Page, setup.HTTP.Auth.From, setup.Read.Item, setup.Read.None, setup.Read.ColumnID,
 			"GET " + setup.Read.Get, setup.Read.Column, "PATCH " + setup.Move.Patch, setup.Move.Body, setup.Columns, setup.IDs, setup.Policy, setup.Moves.Started, setup.Moves.Merged} {
 			want = append(want, values(plain(v))...)
 		}

@@ -233,7 +233,8 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 	look := func(issue string) nodes.CardLook {
 		return nodes.CardLook{Project: p.ID, Issue: issue, Setup: setup, Files: files}
 	}
-	// took ends the turn of a card, and says after a day of failures that it is not read.
+	// took ends the turn of a card, and says after a day of failures that it is not read: at once where the board answered
+	// and only a person can put right what it said.
 	took := func(c nodes.IssueCard, err error) {
 		if ctx.Err() != nil {
 			return
@@ -244,9 +245,15 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 		}
 		log.Debug("a card cannot be read", "error", err)
 		live, why := context.WithoutCancel(ctx), string(artifacts.Redact([]byte(err.Error())))
-		long, err := l.Engine.Silent(live, cardSilence(p, c.Issue), readPatience)
-		if long {
-			err = l.Engine.CardUnread(live, look(c.Issue), why)
+		if place := (external.Unclear{}); errors.As(err, &place) {
+			if err = l.Engine.Heard(live, cardSilence(p, c.Issue)); err == nil {
+				err = l.Engine.CardUnclear(live, look(c.Issue), why, place.Board)
+			}
+		} else {
+			var long bool
+			if long, err = l.Engine.Silent(live, cardSilence(p, c.Issue), readPatience); long {
+				err = l.Engine.CardUnread(live, look(c.Issue), why)
+			}
 		}
 		if err != nil && !errors.Is(err, nodes.ErrRefused) {
 			log.Error("whether a card is read could not be written", "error", err)
@@ -313,7 +320,7 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 			break
 		}
 		took(c, err)
-		read, last = read || err == nil, err
+		read, last = read || err == nil || unclear(err), err
 	}
 	if err := talk.Close(context.WithoutCancel(ctx)); err != nil {
 		log.Warn("the board's server may still run", "error", err)
@@ -321,6 +328,9 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 	}
 	return true
 }
+
+// unclear says that the board answered and gave the card no one place.
+func unclear(err error) bool { return errors.As(err, new(external.Unclear)) }
 
 // cardSilence names the count of the failures to read a card. Another yes begins another.
 func cardSilence(p nodes.Project, issue string) string {

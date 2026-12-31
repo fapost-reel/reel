@@ -9,7 +9,7 @@ paths:
   - "adapters/project/**"
   - domain/lead/language.go
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # The process file and the stage instructions
 
@@ -86,7 +86,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   given before would be asked for again.
   Four fields say what a tracker as GitHub needs (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh): `http.auth.from` names the program that holds the token, `http.page` where a
   person opens the board, `read.item` where the id of the card stands in the answer, which the move takes as `{item}`, and `read.none` the column of a card that is on the board without
-  one. `read.none` needs `read.item`, which tells such a card from no card. A place in the answer may choose an element by a key inside it: `nodes[project.id=…]`.
+  one. `read.none` needs `read.item`, which tells such a card from no card. A place in the answer may choose an element by a key inside it: `nodes[project.id=…]`, also by a number, `nodes[issuesCount=1]`.
+  A fifth says what GitLab needs (adr-20261231-a-board-of-gitlab-moves-between-its-lists-with-the-token-of-glab): `read.column_id`, only beside `ids`, where the id of the column stands. The column is then known by that id and not by its name, and a
+  move may name the one the card was read in, `{from_id}`. Where it stands the whole list is looked at: two elements that fit, one that does not say, or an id of `ids` that is not there leave the card unread. Without it the first element that fits is taken, as before.
 - Reel changes a file that is there in one case alone (connecting a project adds one where there is none): a person sets a board up on the page, in the settings of a project
   (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text) or while they connect its folder
   (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit). The section is added after the last line and nothing before it is touched, comments and order included.

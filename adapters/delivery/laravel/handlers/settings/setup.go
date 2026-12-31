@@ -64,6 +64,9 @@ type trackerWords struct {
 	Example   string                   `json:"example"`
 	Program   string                   `json:"program"`
 	Rights    string                   `json:"rights"`
+	Noun      string                   `json:"noun"`
+	None      string                   `json:"none"`
+	Site      string                   `json:"site"`
 	Short     string                   `json:"short"`
 	ShortForm string                   `json:"shortForm"`
 	ShortSays string                   `json:"shortSays"`
@@ -72,7 +75,8 @@ type trackerWords struct {
 	Where     string                   `json:"where"`
 	Issues    string                   `json:"issues"`
 	Fieldless string                   `json:"fieldless"`
-	Closing   bool                     `json:"closing"`
+	Columns   string                   `json:"columns"`
+	Effect    string                   `json:"effect"`
 }
 
 // PlaceShown is a project of the tracker that Reel made or asked for, as the page takes it. Named is what a person knows
@@ -409,7 +413,7 @@ func (h *Handler) PreviewBoard(r *web.Request) *web.Response {
 			return err
 		}
 		shown := &sectionPreview{Old: got.Old, New: got.New, Created: got.Created, Digest: got.Digest, Level: got.Level, Board: BoardShown{Found: true}}
-		if err := shown.Board.Show(got.Setup); err != nil {
+		if err := shown.Board.Show(got.Setup, h.Boards); err != nil {
 			return err
 		}
 		out.Preview = shown

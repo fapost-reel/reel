@@ -412,13 +412,25 @@ func (e *Engine) CardRead(ctx context.Context, look CardLook) (to string, err er
 
 // CardUnread records why the board was not read for long, once until it is or the reason is another.
 func (e *Engine) CardUnread(ctx context.Context, look CardLook, why string) error {
+	return e.unread(ctx, look, external.CardRecord{Why: why})
+}
+
+// CardUnclear records in the same way that the board answered and gave the card no place, board that this is so for every
+// card of it.
+func (e *Engine) CardUnclear(ctx context.Context, look CardLook, why string, board bool) error {
+	return e.unread(ctx, look, external.CardRecord{Why: why, Unclear: true, Board: board})
+}
+
+func (e *Engine) unread(ctx context.Context, look CardLook, r external.CardRecord) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		card, found, err := c.theCard(look)
-		again := found && card.Card.Unread != ""
-		if err != nil || !found || again && external.SameWhy(card.Card.Unread, why) {
+		// What is wrong with this card alone is not the same as what was so for the whole board: that may have been told
+		// of another card.
+		r.Same = found && card.Card.Unread != "" && card.Card.Unclear == r.Unclear && (r.Board || !card.Card.Board)
+		if err != nil || !found || r.Same && external.SameWhy(card.Card.Unread, r.Why) {
 			return err
 		}
-		return c.cardEvent(card, external.CardUnread, external.CardRecord{Why: why, Same: again})
+		return c.cardEvent(card, external.CardUnread, r)
 	})
 }
 

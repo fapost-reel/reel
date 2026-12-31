@@ -1,6 +1,10 @@
 package external
 
-import "context"
+import (
+	"context"
+
+	"github.com/fapost-reel/reel/domain/forge"
+)
 
 // Asker is the account of a tracker that a token belongs to.
 type Asker struct {
@@ -23,12 +27,17 @@ type TrackerWords struct {
 	Name  string
 	// Host is the forge whose repositories have their cards there, "" for a tracker of any.
 	Host string
-	// Address is the one there is, "" where a person types their own, such as Example.
+	// Address is the one there is for the repository, "" where a person types their own, such as Example.
 	Address string
 	Example string
 	// Program holds the token, "" for one a person types. Rights are those the token needs.
 	Program string
 	Rights  string
+	// Noun is what a place is called there, such as project, and None is said where there is none to choose from.
+	Noun string
+	None string
+	// Site is where a person makes a place and its columns themselves, "" where the page sends nobody.
+	Site string
 	// Short is an example of the short id of a place, "" where it has none. The number of an issue there is that id, a
 	// hyphen and digits. ShortForm is the regular expression one to be made has to match, as the page and Go both read it,
 	// and ShortSays the same in words.
@@ -38,14 +47,17 @@ type TrackerWords struct {
 	// Templates are what a new place can be made by, none where there is no choice, and Templated what each brings.
 	Templates []PlaceTemplate
 	Templated string
-	// Where ends "a new project Bookshelf": where it is to be and whose. {host} stands for the one of the address.
+	// Where ends "a new project Bookshelf": where it is to be and whose. {host} stands for the one of the address. It is
+	// "" where Reel makes no place, and Check refuses every draft then.
 	Where string
 	// Issues says how the issues get their cards, "" where each has one.
 	Issues string
 	// Fieldless says why no column can be chosen where a place has no fit field.
 	Fieldless string
-	// Closing says that the tracker tells which columns end an issue.
-	Closing bool
+	// Columns says what the columns are and in which order, with {field} for the name of the field.
+	Columns string
+	// Effect is what a move does there besides moving the card, "" for nothing. It is said before every yes.
+	Effect string
 }
 
 // PlaceTemplate is one of them: what the tracker knows it by, and what a person does.
@@ -57,7 +69,7 @@ type PlaceTemplate struct {
 // Numbers are how the issues of a place are counted: one of them, and the text of task.issue_pattern that knows each.
 type Numbers struct{ Example, Pattern string }
 
-// TrackerPlace is where the cards of a board stand in a tracker: a project of YouTrack or of GitHub. Short is what the
+// TrackerPlace is where the cards of a board stand in a tracker: a project of YouTrack or of GitHub, a board of GitLab. Short is what the
 // numbers of its issues begin with, "" where they are numbers alone, Page where a person opens it, and By the id of the
 // account that made it, "" where the tracker does not say.
 type TrackerPlace struct {
@@ -77,7 +89,8 @@ type StateField struct {
 	Unfit []string
 }
 
-// StateColumn is one value of it, in the tracker's order. Resolved says that an issue there counts as done.
+// StateColumn is one value of it, in the tracker's order. Resolved says that an issue there counts as done and may be no
+// step of the way, so the page begins without the column. A tracker with one column for the end does not say it of that.
 type StateColumn struct {
 	ID, Name string
 	Resolved bool
@@ -131,13 +144,13 @@ func (e *TrackerError) Error() string { return e.Why }
 // Connector knows one kind of tracker well enough to describe its board for a person: it lists the places, reads the
 // columns of one, makes a place, and writes the section. It moves no card and keeps no token.
 //
-// Each method that takes a TrackerAt makes one request, once, or fails before it; Create may read once before the one
-// that makes. The token goes to the given address alone. Every text it returns is fit to be shown, no error holds a word
+// Each method that takes a TrackerAt makes one request, once, or fails before it; Who may make one more for the rights of
+// the token, and Create may read once before the one that makes. The token goes to the given address alone. Every text it returns is fit to be shown, no error holds a word
 // of the tracker or the token, and a request that failed is a TrackerError. It never deletes, never changes a column, and
 // never repeats Create.
 type Connector interface {
-	// Words are those of this kind, for the repository of a project.
-	Words(owner, repository string) TrackerWords
+	// Words are those of this kind, for the repository of a project. An empty one gives those that hold for any.
+	Words(repository forge.Repository) TrackerWords
 	// Numbers are those of the place with that short id, "" for one without.
 	Numbers(short string) Numbers
 	// Who is whose the token is. A tracker that answers as to a guest did not take it. A right that the token is known to
@@ -147,7 +160,7 @@ type Connector interface {
 	Places(ctx context.Context, at TrackerAt, search string) (places []TrackerPlace, more bool, err error)
 	// Fields are the state fields of the place with that ID. There may be none.
 	Fields(ctx context.Context, at TrackerAt, place string) ([]StateField, error)
-	// Check says what of a draft Create would not ask for.
+	// Check says what of a draft Create would not ask for: of every one where Reel makes no place there.
 	Check(draft PlaceDraft) error
 	// Create makes a place. An error whose Left is false says that nothing was asked for.
 	Create(ctx context.Context, at TrackerAt, draft PlaceDraft) (TrackerPlace, error)

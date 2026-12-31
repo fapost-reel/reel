@@ -147,7 +147,14 @@ func TestADescriptionOverHTTPKeepsItsDigestAndItsText(t *testing.T) {
 	if s, err = external.BuildBoard(d, []string{"qa"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.MoveRequest("FP-1", "I_1", "Done"); err != nil || !strings.Contains(string(got.Body), `mutation{move(id:\"FP-1\"){item}}`) {
+	if got, err := s.MoveRequest("FP-1", external.Standing{Item: "I_1"}, "Done"); err != nil || !strings.Contains(string(got.Body), `mutation{move(id:\"FP-1\"){item}}`) {
+		t.Errorf("%s %v", got.Body, err)
+	}
+	d.Move.Body["query"] = `mutation{move(id:"{issue}",at:"{from_id}"){id}}`
+	if s, err = external.BuildBoard(d, []string{"qa"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.MoveRequest("FP-1", external.Standing{From: "43"}, "Done"); err != nil || !strings.Contains(string(got.Body), `at:\"{from_id}\"`) {
 		t.Errorf("%s %v", got.Body, err)
 	}
 	// A key with a dot is found as it was, before anything inside.
@@ -241,6 +248,15 @@ func TestARequestThatCannotBeTrustedIsRefusedWithWhatToDo(t *testing.T) {
 		"a page in the clear":         {func(d *external.DeclaredBoard) { d.HTTP.Page = "http://github.com/orgs/acme/projects/3" }, "http.page"},
 		"a page that is a script":     {func(d *external.DeclaredBoard) { d.HTTP.Page = "javascript:alert(1)" }, "http.page"},
 		"a page behind a login":       {func(d *external.DeclaredBoard) { d.HTTP.Page = "https://github.com@evil.example/orgs" }, "http.page"},
+		"a column's id for a server":  {func(d *external.DeclaredBoard) { *d = declared(); d.Read.ColumnID = "nodes[n=1].id" }, "read.column_id"},
+		"a column's id without ids":   {func(d *external.DeclaredBoard) { d.Read.ColumnID = "nodes[n=1].id" }, "ids"},
+		"a column's id of no choice":  {func(d *external.DeclaredBoard) { byList(d); d.Read.ColumnID = "nodes.id" }, "[key=value]"},
+		"a broken place of its id":    {func(d *external.DeclaredBoard) { byList(d); d.Read.ColumnID = "nodes[n" }, "read.column_id"},
+		"a column left, not read":     {func(d *external.DeclaredBoard) { d.Move.Body["from"] = "{from_id}" }, "read.column_id"},
+		"a column left, in the path":  {func(d *external.DeclaredBoard) { d.Move.Post += "/{from_id}" }, "{from_id}"},
+		"a column left in a reading":  {func(d *external.DeclaredBoard) { byList(d); d.Read.Get += "&f={from_id}" }, "{from_id}"},
+		"one left without quotes":     {func(d *external.DeclaredBoard) { byList(d); d.Move.Body["from"] = map[string]any{"from_id": nil} }, `"{from_id}" in quotes`},
+		"a page at port 0":            {func(d *external.DeclaredBoard) { d.HTTP.Page = "https://gitlab.example.com:0/acme" }, "http.page"},
 		"a page with a hidden order":  {func(d *external.DeclaredBoard) { d.HTTP.Page = "https://github.com/\u202eacme" }, "http.page"},
 	} {
 		d := overHTTP()
@@ -282,6 +298,7 @@ func TestTheDigestCoversTheRequests(t *testing.T) {
 		"the program": func(d *external.DeclaredBoard) { d.HTTP.Auth.From = "gh" },
 		"the item":    func(d *external.DeclaredBoard) { byItem(d) },
 		"no value":    func(d *external.DeclaredBoard) { byItem(d); d.Read.None = "Open" },
+		"the id read": func(d *external.DeclaredBoard) { d.Read.ColumnID = "nodes[n=1].id" },
 	} {
 		if build(change) == allowed {
 			t.Errorf("%s does not change the digest", name)
@@ -334,18 +351,143 @@ func TestACardWithoutAValueIsToldFromNoCard(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.answer), &answer); err != nil {
 			t.Fatal(err)
 		}
-		item, column, err := s.Card(answer)
-		if item != c.item || column != c.column || (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
-			t.Errorf("%s: %q %q %v", name, item, column, err)
+		at, err := s.Card(answer)
+		if at != (external.Standing{Item: c.item, Column: c.column}) || (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %+v %v", name, at, err)
 		}
-		if _, _, err := strict.Card(answer); c.column == "Open" && err == nil {
+		if _, err := strict.Card(answer); c.column == "Open" && err == nil {
 			t.Errorf("%s: read as a column that the section does not name", name)
 		}
 	}
-	got, err := s.MoveRequest("7", `I_1"},{"x":"`, "QA")
+	got, err := s.MoveRequest("7", external.Standing{Item: `I_1"},{"x":"`}, "QA")
 	var body map[string]any
 	if err != nil || json.Unmarshal(got.Body, &body) != nil || body["itemId"] != `I_1"},{"x":"` || len(body) != 2 {
 		t.Errorf("%s %v", got.Body, err)
+	}
+}
+
+// byList is a board that says of each of its columns whether the card is in it, as one of GitLab does.
+func byList(d *external.DeclaredBoard) {
+	d.HTTP.Page = "https://gitlab.example.com:8443/acme/web/-/boards/12"
+	d.IDs = map[string]string{"Open": "41", "In Progress": "43", "In Review": "44", "QA": "gid://gitlab/List/45", "Done": "42"}
+	d.Read.Column, d.Read.ColumnID = "lists.nodes[issuesCount=1].title", "lists.nodes[issuesCount=1].id"
+	d.Move = external.Call{Post: "/api/graphql", Body: map[string]any{"iid": "{issue}", "from": "{from_id}", "to": "{column_id}"}}
+}
+
+func listed(t *testing.T) external.Setup {
+	t.Helper()
+	d := overHTTP()
+	byList(&d)
+	s, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// lists are the columns of that board in an answer, each as "id title count".
+func lists(t *testing.T, columns ...string) any {
+	t.Helper()
+	nodes := []any{}
+	for _, column := range columns {
+		parts := strings.Split(column, " ")
+		node := map[string]any{"id": "gid://gitlab/List/" + parts[0], "title": parts[1]}
+		if err := json.Unmarshal([]byte(`{"issuesCount":`+parts[2]+`}`), &node); err != nil {
+			t.Fatal(err)
+		}
+		nodes = append(nodes, node)
+	}
+	return map[string]any{"lists": map[string]any{"nodes": nodes}}
+}
+
+// AC-10: neither a new name nor another language makes a column another one, and a new column of an old name is not it.
+func TestAColumnIsKnownByItsIdWhateverItIsCalled(t *testing.T) {
+	t.Parallel()
+	s := listed(t)
+	for name, c := range map[string]struct {
+		answer             any
+		from, column, says string
+	}{
+		"as it was":               {lists(t, "41 Open 0", "43 Doing 1", "44 Review 0", "45 QA 0", "42 Closed 0"), "43", "In Progress", ""},
+		"in another language":     {lists(t, "41 Відкриті 1", "43 Doing 0", "44 Review 0", "45 QA 0", "42 Closed 0"), "41", "Open", ""},
+		"by its whole id":         {lists(t, "41 Open 0", "43 Doing 0", "44 Review 0", "45 Tests 1", "42 Closed 0"), "45", "QA", ""},
+		"one the section has not": {lists(t, "41 Open 0", "43 Doing 0", "44 Review 0", "45 QA 0", "46 Frozen 1", "42 Closed 0"), "46", "Frozen", ""},
+		"another of an old name":  {lists(t, "41 Open 0", "43 Doing 0", "44 Review 0", "45 Tests 0", "46 QA 1", "42 Closed 0"), "", "", "another column called QA"},
+	} {
+		at, err := s.Card(c.answer)
+		if at != (external.Standing{From: c.from, Column: c.column}) || (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %+v %v", name, at, err)
+		}
+	}
+	got, err := s.MoveRequest("7", external.Standing{From: "46", Column: "Frozen"}, "QA")
+	if err != nil || string(got.Body) != `{"from":"46","iid":"7","to":"gid://gitlab/List/45"}` {
+		t.Errorf("%s %v", got.Body, err)
+	}
+	bad := lists(t, "41 Open 0", "43 Doing 0", "44 Review 0", "45 QA 0", "42 Closed 0", "46 x 1").(map[string]any)
+	bad["lists"].(map[string]any)["nodes"].([]any)[5].(map[string]any)["id"] = "Pay <b>now</b>"
+	if at, err := s.Card(bad); err == nil || strings.Contains(err.Error(), "Pay") {
+		t.Errorf("a title for its id: %+v %v", at, err)
+	}
+}
+
+// AC-11, AC-12
+func TestACardInSeveralColumnsIsNotRead(t *testing.T) {
+	t.Parallel()
+	s := listed(t)
+	var unclear external.Unclear
+	if at, err := s.Card(lists(t, "41 Open 0", "43 Doing 1", "44 Review 1", "45 QA 0", "42 Closed 0")); !errors.As(err, &unclear) || unclear.Board || !strings.Contains(err.Error(), "several columns") || at != (external.Standing{}) {
+		t.Errorf("%+v %v", at, err)
+	}
+	if at, err := s.Card(lists(t, "41 Open 0", "43 Doing 0", "44 Review 0", "45 QA 0", "42 Closed 0")); err == nil || errors.As(err, &unclear) || !strings.Contains(err.Error(), "no card on this board") || at != (external.Standing{}) {
+		t.Errorf("%+v %v", at, err)
+	}
+	// Where no id is read, the first is taken, as it was.
+	d := overHTTP()
+	d.Read.Column = "nodes[id=1].title"
+	first, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, err := first.Card(map[string]any{"nodes": []any{map[string]any{"id": "1", "title": "QA"}, map[string]any{"id": "1", "title": "Done"}}}); err != nil || at.Column != "QA" {
+		t.Errorf("%+v %v", at, err)
+	}
+}
+
+// AC-13: the card may stand in one that is there, and be led to the one that is not.
+func TestABoardWithoutAColumnOfTheSectionIsNotRead(t *testing.T) {
+	t.Parallel()
+	s := listed(t)
+	var unclear external.Unclear
+	for name, answer := range map[string]any{
+		"where it is led": lists(t, "41 Open 0", "43 Doing 1", "45 QA 0", "42 Closed 0"),
+		"replaced":        lists(t, "41 Open 0", "43 Doing 0", "47 In_Review 1", "45 QA 0", "42 Closed 0"),
+	} {
+		if at, err := s.Card(answer); !errors.As(err, &unclear) || !unclear.Board || !strings.Contains(err.Error(), "no column In Review under the id") || at != (external.Standing{}) {
+			t.Errorf("%s: %+v %v", name, at, err)
+		}
+	}
+	for name, answer := range map[string]any{
+		"no lists": map[string]any{"lists": map[string]any{"nodes": nil}}, "no board": map[string]any{"lists": nil}, "nothing": nil,
+		"a list without an id": map[string]any{"lists": map[string]any{"nodes": []any{map[string]any{"title": "Open", "issuesCount": 1.0}}}},
+	} {
+		if at, err := s.Card(answer); err == nil || errors.As(err, &unclear) || at != (external.Standing{}) {
+			t.Errorf("%s: an answer that is not whole says that a column is gone: %+v %v", name, at, err)
+		}
+	}
+}
+
+// AC-18: what was not counted is no zero, in whichever column.
+func TestAListThatWasNotCountedLeavesTheCardUnread(t *testing.T) {
+	t.Parallel()
+	s := listed(t)
+	var unclear external.Unclear
+	for _, answer := range []any{
+		lists(t, "41 Open 0", "43 Doing 1", "44 Review null", "45 QA 0", "42 Closed 0"),
+		lists(t, "41 Open 0", "43 Doing 0", "44 Review null", "45 QA 0", "42 Closed 0"),
+	} {
+		if at, err := s.Card(answer); err == nil || errors.As(err, &unclear) || strings.Contains(err.Error(), "no card") || at != (external.Standing{}) {
+			t.Errorf("%+v %v", at, err)
+		}
 	}
 }
 
@@ -360,7 +502,7 @@ func TestARequestHoldsTheIssueAndTheColumnAsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.MoveRequest("FP/1", "", d.Columns[1])
+	got, err := s.MoveRequest("FP/1", external.Standing{}, d.Columns[1])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,6 +615,11 @@ func TestTheColumnIsFoundWhereTheProjectSays(t *testing.T) {
 		if _, err := external.ParsePlace(place); err == nil {
 			t.Errorf("%q is taken", place)
 		}
+	}
+	if p, err := external.ParsePlace("[n=2].state"); err != nil {
+		t.Error(err)
+	} else if got, err := p.In([]any{map[string]any{"n": 12.0}, map[string]any{"n": 2.0, "state": "QA"}}); err != nil || got != "QA" {
+		t.Errorf("a number: %q, %v", got, err)
 	}
 	if p, err := external.ParsePlace("[id=2].state"); err != nil {
 		t.Error(err)

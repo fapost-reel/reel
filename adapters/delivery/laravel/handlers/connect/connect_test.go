@@ -112,6 +112,8 @@ type boards struct {
 
 func (b *boards) KeepsTrackers() error { return b.none }
 
+func (b *boards) BoardEffect(what external.Setup) string { return "closes by " + what.Digest }
+
 func (b *boards) ChosenTracker(_ context.Context, at lead.BoardAt, d external.SectionDraft, short string) (attach.Tracker, error) {
 	b.at = append(b.at, at)
 	if d.Field == "" {
@@ -163,8 +165,8 @@ type answer struct {
 			Old, New string
 			Created  bool
 			Board    struct {
-				Digest  string
-				Columns []string
+				Digest, Effect string
+				Columns        []string
 			}
 		}
 	}
@@ -544,7 +546,7 @@ func TestABoardIsShownAndConnectedAsItWasChosen(t *testing.T) {
 		t.Fatalf("%+v", seen)
 	}
 	board := seen.Plan.Board
-	if board.Old != "schema: 1\n" || !strings.HasPrefix(board.New, board.Old) || board.Created || board.Board.Digest == "" || fmt.Sprint(board.Board.Columns) != "[Open <b>Done</b>]" {
+	if board.Old != "schema: 1\n" || !strings.HasPrefix(board.New, board.Old) || board.Created || board.Board.Digest == "" || board.Board.Effect != "closes by "+board.Board.Digest || fmt.Sprint(board.Board.Columns) != "[Open <b>Done</b>]" {
 		t.Errorf("%+v", board)
 	}
 	for _, f := range seen.Plan.Changed {

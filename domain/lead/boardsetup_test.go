@@ -129,7 +129,7 @@ func (y *youtrack) set(change func(*youtrack)) {
 	change(y)
 }
 
-func (y *youtrack) Words(string, string) external.TrackerWords {
+func (y *youtrack) Words(forge.Repository) external.TrackerWords {
 	return external.TrackerWords{Kind: "youtrack", Title: "YouTrack", Name: "YouTrack", Example: "https://team.example.com", Short: "BOOK"}
 }
 
@@ -233,8 +233,8 @@ type hub struct{ *youtrack }
 
 const hubAddress = "https://api.github.com"
 
-func (h hub) Words(owner, repository string) external.TrackerWords {
-	return external.TrackerWords{Kind: "github", Title: "GitHub Projects", Name: "GitHub", Host: "github.com", Address: hubAddress, Program: "gh", Where: "of " + owner + ", linked to " + owner + "/" + repository}
+func (h hub) Words(r forge.Repository) external.TrackerWords {
+	return external.TrackerWords{Kind: "github", Title: "GitHub Projects", Name: "GitHub", Host: "github.com", Address: hubAddress, Program: "gh", Where: "of " + r.Owner + ", linked to " + r.Owner + "/" + r.Name}
 }
 
 func (h hub) Numbers(string) external.Numbers {
@@ -296,12 +296,33 @@ func (h hub) Section(d external.SectionDraft) (external.DeclaredBoard, error) {
 	return out, nil
 }
 
+// lab is a tracker like GitLab: each server of it has an address of its own, glab holds its token, and nobody but a
+// person makes a place there.
+type lab struct{ hub }
+
+func (lab) Words(r forge.Repository) external.TrackerWords {
+	host := "gitlab.com"
+	if r.Kind == "gitlab" {
+		host = r.Host
+	}
+	return external.TrackerWords{Kind: "gitlab", Title: "GitLab boards", Name: "GitLab", Host: host, Address: "https://" + host, Program: "glab"}
+}
+
+func (lab) Check(external.PlaceDraft) error { return errors.New("a person makes the board in GitLab") }
+
+func (h lab) Section(d external.SectionDraft) (external.DeclaredBoard, error) {
+	out, err := h.hub.Section(d)
+	out.HTTP.Auth.From = "glab"
+	return out, err
+}
+
 // settingUp is a world with no board, whose person has a tracker and is signed in to a forge.
 type settingUp struct {
 	boarded
 	pub *publisher
 	yt  *youtrack
 	gh  hub
+	gl  lab
 }
 
 const (
@@ -319,7 +340,9 @@ func newSettingUp(t *testing.T) settingUp {
 	s := settingUp{b, newPublisher(), &youtrack{places: map[string]external.TrackerPlace{}, during: map[string]func(){},
 		owners: map[string]external.Asker{tokenOlena: {ID: "1-7", Login: "olena"}, tokenTaras: {ID: "1-8", Login: "taras"}}},
 		hub{&youtrack{places: map[string]external.TrackerPlace{}, during: map[string]func(){},
-			owners: map[string]external.Asker{"gho_olena": {ID: "olena-gh", Login: "olena-gh"}, "gho_taras": {ID: "taras-gh", Login: "taras-gh"}}}}}
+			owners: map[string]external.Asker{"gho_olena": {ID: "olena-gh", Login: "olena-gh"}, "gho_taras": {ID: "taras-gh", Login: "taras-gh"}}}},
+		lab{hub{&youtrack{places: map[string]external.TrackerPlace{}, during: map[string]func(){},
+			owners: map[string]external.Asker{"gho_olena": {ID: "7", Login: "olena"}}}}}}
 	s.pub.files[base] = teamFile
 	s.pub.docs[base] = map[string]string{process.ProjectPath: processFile}
 	s.pub.merge = s.outbox.merge
@@ -328,7 +351,7 @@ func newSettingUp(t *testing.T) settingUp {
 
 func (s settingUp) setting() *lead.Leader {
 	l := s.boarding()
-	l.Publisher, l.BoardSource, l.BoardSetup = s.pub, sections{s.pub}, []external.Connector{s.yt, s.gh}
+	l.Publisher, l.BoardSource, l.BoardSetup = s.pub, sections{s.pub}, []external.Connector{s.yt, s.gh, s.gl}
 	l.Outbox = headOfTheChange{s.outbox, nil}
 	return l
 }
@@ -384,6 +407,8 @@ func (s settingUp) placeAt(folder string) (place nodes.TrackerPlace) {
 func (s settingUp) in() lead.BoardAt { return lead.BoardAt{Project: s.project, Kind: "youtrack"} }
 
 func (s settingUp) onHub() lead.BoardAt { return lead.BoardAt{Project: s.project, Kind: "github"} }
+
+func (s settingUp) onLab() lead.BoardAt { return lead.BoardAt{Project: s.project, Kind: "gitlab"} }
 
 // lands puts a text of the process file on the default branch.
 func (s settingUp) lands(text string) {
@@ -1212,12 +1237,20 @@ func onHub() external.SectionDraft {
 // AC-01: a tracker is offered where the repository of the project can have its cards there, and each step goes to the
 // one that was chosen.
 func TestATrackerIsOfferedForItsOwnForgeAlone(t *testing.T) {
+	onGitLab := func(host string) func(settingUp) {
+		return func(s settingUp) {
+			s.pub.repository = forge.Repository{Host: host, Owner: "acme/web", Name: "shop", Kind: "gitlab"}
+		}
+	}
 	for name, c := range map[string]struct {
 		change func(s settingUp)
 		kinds  []string
 	}{
 		"on github.com":             {func(settingUp) {}, []string{"youtrack", "github"}},
-		"on another forge":          {func(s settingUp) { s.pub.repository.Host = "gitlab.com" }, []string{"youtrack"}},
+		"on another forge":          {func(s settingUp) { s.pub.repository.Host = "codeberg.org" }, []string{"youtrack"}},
+		"on gitlab.com":             {onGitLab("gitlab.com"), []string{"youtrack", "gitlab"}},
+		"on a GitLab of a company":  {onGitLab("git.acme.com:8443"), []string{"youtrack", "gitlab"}},
+		"on a GitLab of no domain":  {onGitLab("gitlab"), []string{"youtrack"}},
 		"on a GitHub of a company":  {func(s settingUp) { s.pub.repository.Host = "github.acme.com" }, []string{"youtrack"}},
 		"with an origin of no host": {func(s settingUp) { s.pub.repository = forge.Repository{} }, []string{"youtrack"}},
 	} {
@@ -1235,11 +1268,21 @@ func TestATrackerIsOfferedForItsOwnForgeAlone(t *testing.T) {
 		if !slices.Equal(kinds, c.kinds) {
 			t.Errorf("%s: %q", name, kinds)
 		}
-		_, _, places := s.setting().BoardPlaces(s.ctx, s.onHub(), "", "")
-		_, sent := s.setting().PreviewBoard(s.ctx, s.onHub(), onHub())
-		for what, err := range map[string]error{"places": places, "preview": sent} {
-			if offered := len(c.kinds) == 2; offered != (err == nil) || !offered && (!errors.Is(err, nodes.ErrRefused) || len(s.gh.calls) != 0 || len(s.over.lends) != 0) {
-				t.Errorf("%s, %s: %v, %q", name, what, err, s.gh.calls)
+		for kind, asked := range map[string]*youtrack{"github": s.gh.youtrack, "gitlab": s.gl.youtrack} {
+			at := lead.BoardAt{Project: s.project, Kind: kind}
+			s.over.lends = nil
+			_, _, places := s.setting().BoardPlaces(s.ctx, at, "https://elsewhere.example.com", "")
+			shown, sent := s.setting().PreviewBoard(s.ctx, at, onHub())
+			offered := slices.Contains(c.kinds, kind)
+			for what, err := range map[string]error{"places": places, "preview": sent} {
+				if offered != (err == nil) || !offered && (!errors.Is(err, nodes.ErrRefused) || len(asked.calls) != 0 || len(s.over.lends) != 0) {
+					t.Errorf("%s, %s of %s: %v, %q", name, what, kind, err, asked.calls)
+				}
+			}
+			// Each server of GitLab is asked at its own address, its port with it.
+			if own := "https://" + s.pub.repository.Host; sent == nil && kind == "gitlab" &&
+				(shown.Setup.HTTP.Address != own || !slices.Equal(asked.calls, []string{"places " + own + " olena"}) || !slices.Equal(s.over.lends, []string{"glab " + own + " octocat"})) {
+				t.Errorf("%s: %q, %q, %q", name, shown.Setup.HTTP.Address, asked.calls, s.over.lends)
 			}
 		}
 	}
@@ -1254,6 +1297,18 @@ func TestATrackerIsOfferedForItsOwnForgeAlone(t *testing.T) {
 			if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "choose a tracker") || len(s.yt.calls)+len(s.gh.calls) != 0 {
 				t.Errorf("%q, %s: %v", kind, what, err)
 			}
+		}
+	}
+}
+
+// AC-04: where only a person makes a place nothing is recorded and nothing asked for, whatever an old page sends.
+func TestNoPlaceIsMadeWhereTheTrackerMakesNone(t *testing.T) {
+	s := newSettingUp(t)
+	s.pub.repository = forge.Repository{Host: "gitlab.com", Owner: "acme/web", Name: "shop", Kind: "gitlab"}
+	for _, draft := range []external.PlaceDraft{{Name: "Shelf"}, bookshelf(), {}} {
+		end, err := s.setting().CreatePlace(s.ctx, s.onLab(), "https://gitlab.com", draft)
+		if !errors.Is(err, nodes.ErrRefused) || end.State != "" || s.place().State != "" || len(s.gl.calls)+len(s.over.lends) != 0 {
+			t.Errorf("%+v: %v, %+v, %q", draft, err, s.place(), s.gl.calls)
 		}
 	}
 }

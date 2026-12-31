@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -52,16 +53,16 @@ type BoardAt struct {
 // asking is a tracker as the steps of a setup ask it: its module, and the repository where it keeps its places by one.
 type asking struct {
 	external.Connector
-	at                BoardAt
-	words             external.TrackerWords
-	owner, repository string
+	at         BoardAt
+	words      external.TrackerWords
+	repository forge.Repository
 }
 
 // of is the tracker for a repository.
-func (l *Leader) of(at BoardAt, kind, owner, repository string) (asking, error) {
+func (l *Leader) of(at BoardAt, kind string, repository forge.Repository) (asking, error) {
 	for _, c := range l.BoardSetup {
-		if words := c.Words(owner, repository); words.Kind == kind {
-			return asking{c, at, words, owner, repository}, nil
+		if words := c.Words(repository); words.Kind == kind {
+			return asking{c, at, words, repository}, nil
 		}
 	}
 	return asking{}, fmt.Errorf("%w: choose a tracker of the list", nodes.ErrRefused)
@@ -72,7 +73,7 @@ func (l *Leader) chosen(ctx context.Context, at BoardAt) (asking, error) {
 	if err := l.setsUp(); err != nil {
 		return asking{}, err
 	}
-	a, err := l.of(at, at.Kind, "", "")
+	a, err := l.of(at, at.Kind, forge.Repository{})
 	if err != nil || a.words.Host == "" {
 		return a, err
 	}
@@ -84,15 +85,22 @@ func (l *Leader) chosen(ctx context.Context, at BoardAt) (asking, error) {
 	if err != nil {
 		return a, err
 	}
+	// A forge of many servers has its own words for each.
+	if a, err = l.of(at, at.Kind, r); err != nil {
+		return a, err
+	}
 	if r.Host != a.words.Host {
 		return a, fmt.Errorf("%w: %s holds the cards of repositories on %s, and this one is on %s", nodes.ErrRefused, a.words.Title, a.words.Host, r.Host)
 	}
-	return l.of(at, at.Kind, r.Owner, r.Name)
+	if err := tracker.CheckAddress(a.words.Address); err != nil {
+		return a, refusedBy(err)
+	}
+	return a, nil
 }
 
 // section describes the board a person chose. What the page does not say, or says of another repository, is put right.
 func (a asking) section(draft external.SectionDraft) (external.DeclaredBoard, error) {
-	draft.Address, draft.Owner, draft.Repository = cmp.Or(a.words.Address, draft.Address), a.owner, a.repository
+	draft.Address, draft.Owner, draft.Repository = cmp.Or(a.words.Address, draft.Address), a.repository.Owner, a.repository.Name
 	board, err := a.Section(draft)
 	if err != nil {
 		return board, refusedBy(err)
@@ -131,7 +139,7 @@ func (l *Leader) token(ctx context.Context, a asking, address string) ([]byte, e
 		}
 		account = p.Account
 	}
-	token, err := l.Tracker.Lend(ctx, a.words.Program, account)
+	token, err := l.Tracker.Lend(ctx, a.words.Program, address, account)
 	if err != nil {
 		return nil, refusedBy(err)
 	}
@@ -207,7 +215,7 @@ func (l *Leader) withSection(ctx context.Context, at BoardAt, with attach.Tracke
 
 // sample is a section to try a file with before anything is chosen.
 func (a asking) sample() (external.DeclaredBoard, error) {
-	return a.section(a.Sample(a.owner, a.repository))
+	return a.section(a.Sample(a.repository.Owner, a.repository.Name))
 }
 
 // sampled is attachable with a sample of a section, for the id a place has or is to have.
@@ -296,7 +304,7 @@ func (l *Leader) withTracker(ctx context.Context, a asking, address string, use 
 		return err
 	}
 	defer clear(token)
-	err = use(external.TrackerAt{Address: address, Owner: a.owner, Repository: a.repository, Token: token})
+	err = use(external.TrackerAt{Address: address, Owner: a.repository.Owner, Repository: a.repository.Name, Token: token})
 	if e := (*external.TrackerError)(nil); errors.As(err, &e) {
 		return refusedBy(err)
 	}
@@ -388,7 +396,7 @@ func (l *Leader) NumbersFit(ctx context.Context, at BoardAt, short string) (stri
 	line, place := "task.issue_pattern: "+numbers.Pattern, short
 	if short == "" {
 		// Unquoted, YAML reads a list there.
-		line, place = "task.issue_pattern: '"+numbers.Pattern+"'", a.owner+"/"+a.repository
+		line, place = "task.issue_pattern: '"+numbers.Pattern+"'", a.repository.Owner+"/"+a.repository.Name
 	}
 	var says string
 	switch issue := numbers.Example; {
@@ -452,7 +460,7 @@ func (l *Leader) StartBoard(ctx context.Context, at BoardAt) (BoardStart, error)
 		return BoardStart{}, err
 	}
 	// The file takes the section of one tracker as it takes that of another.
-	at.Kind = cmp.Or(at.Kind, l.BoardSetup[0].Words("", "").Kind)
+	at.Kind = cmp.Or(at.Kind, l.BoardSetup[0].Words(forge.Repository{}).Kind)
 	a, err := l.chosen(ctx, at)
 	if err != nil {
 		return BoardStart{}, err
@@ -482,7 +490,7 @@ func (l *Leader) StartBoard(ctx context.Context, at BoardAt) (BoardStart, error)
 		}
 	}
 	for _, c := range l.BoardSetup {
-		at.Kind = c.Words("", "").Kind
+		at.Kind = c.Words(forge.Repository{}).Kind
 		// One that is for another forge, or for an origin nobody can read, is not offered.
 		if a, err := l.chosen(ctx, at); err == nil {
 			start.Trackers = append(start.Trackers, a.words)
@@ -747,7 +755,7 @@ func (l *Leader) CreatePlace(ctx context.Context, at BoardAt, address string, dr
 		if err != nil {
 			return err
 		}
-		asked := nodes.TrackerPlace{Kind: a.words.Kind, Owner: a.owner, Repository: a.repository, Address: to.Address, Name: draft.Name, Short: draft.Short, Template: draft.Template,
+		asked := nodes.TrackerPlace{Kind: a.words.Kind, Owner: a.repository.Owner, Repository: a.repository.Name, Address: to.Address, Name: draft.Name, Short: draft.Short, Template: draft.Template,
 			By: as.ID, Login: as.Login}
 		if _, taken, err := a.Find(ctx, to, draft); err != nil {
 			return err
@@ -799,7 +807,7 @@ func (l *Leader) SettlePlace(ctx context.Context, at BoardAt, named string, word
 	if place.State != nodes.PlaceAsked || place.Named() != named {
 		return end, fmt.Errorf("%w: %s is not what is asked for any more; read the page again", nodes.ErrRefused, named)
 	}
-	a, err := l.of(at, place.Kind, place.Owner, place.Repository)
+	a, err := l.of(at, place.Kind, forge.Repository{Owner: place.Owner, Name: place.Repository})
 	if err != nil {
 		return end, err
 	}

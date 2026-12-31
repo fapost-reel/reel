@@ -14,6 +14,7 @@ type card struct {
 	Issue, Column, Instead, Moving, Order, Unread string
 	ByReel, Left                                  bool
 	At, UnreadAt                                  *string
+	Unclear                                       bool
 	Ask                                           *struct {
 		Seq             int64
 		Why, Column, To string
@@ -86,8 +87,12 @@ func TestARunShowsTheCardOfItsIssue(t *testing.T) {
 		t.Errorf("let be: %+v", c)
 	}
 	say(external.CardUnread, external.CardRecord{Why: "the server's program is not found"})
-	if c := read(r.ID); c.Unread == "" || c.UnreadAt == nil {
+	if c := read(r.ID); c.Unread == "" || c.UnreadAt == nil || c.Unclear {
 		t.Errorf("not read for a day: %+v", c)
+	}
+	say(external.CardUnread, external.CardRecord{Why: "it is in two columns", Unclear: true})
+	if c := read(r.ID); c.Unread != "it is in two columns" || c.UnreadAt == nil || !c.Unclear {
+		t.Errorf("without a place: %+v", c)
 	}
 	say(external.CardAsks, external.CardRecord{Column: "<b>Odd</b>", To: "Done", For: 7, Why: external.AskUnknown})
 	c := read(r.ID)

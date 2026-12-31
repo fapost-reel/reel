@@ -483,7 +483,8 @@ const youtrack: TrackerWords = {
     kind: 'youtrack', title: 'YouTrack', name: 'YouTrack', address: '', example: 'https://team.youtrack.cloud', program: '',
     rights: 'It needs the scope YouTrack, and YouTrack Administration to create a project.', short: 'BOOK', shortForm: '^[A-Z][A-Z0-9]{0,19}$', shortSays: 'Capital letters.',
     templates: [{ value: 'scrum', name: 'Scrum' }, { value: 'kanban', name: 'Kanban' }, { value: '', name: 'None' }], templated: 'YouTrack makes the columns by it.',
-    where: 'at {host}, led by you', issues: '', fieldless: 'the issues of this project have no state', closing: true,
+    where: 'at {host}, led by you', issues: '', fieldless: 'the issues of this project have no state',
+    noun: 'project', none: 'Your token sees no project.', site: '', columns: 'The values of {field} in the order your cards go through them, at first without those that close an issue.', effect: '',
 }
 const start = (over: Partial<SetupStart> = {}): SetupStart => ({
     reason: '', byHand: false, stages: [], level: 'pull_request', place: null, accounts: [], service: '', trackers: [youtrack],
@@ -494,7 +495,7 @@ const board: NonNullable<Plan['board']> = {
     board: {
         found: true, problem: '', digest: 'd9', allowed: false, allowedAt: null, command: [], hosts: [], reads: [], ids: null, columns: ['Open', '<b>Done</b>'], policy: 'forward',
         http: { address: cloud, page: '', from: '', header: 'Authorization: Bearer <your token>', who: { tool: '', request: 'GET /me', arguments: '', column: 'login' }, token: { state: 'unknown', saved: null, reason: '', as: '', others: [] } },
-        moves: [{ event: 'merged', stage: '', column: '<b>Done</b>' }], read: { tool: '', request: 'GET /i', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /i', arguments: '{}', column: '' }, item: '', none: '',
+        moves: [{ event: 'merged', stage: '', column: '<b>Done</b>' }], read: { tool: '', request: 'GET /i', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /i', arguments: '{}', column: '' }, item: '', none: '', columnId: '', effect: '',
     },
 }
 const made: SetupPlace = { state: 'made', kind: 'youtrack', named: 'BOOK', page: '', owner: '', address: cloud, id: '0-7', name: 'Bookshelf', short: 'BOOK', login: 'olena' }
@@ -570,7 +571,7 @@ describe('a tracker', () => {
     })
 
     it('of GitHub goes with its kind, its project and the ids of its columns', async () => {
-        const github: TrackerWords = { ...youtrack, kind: 'github', title: 'GitHub Projects', name: 'GitHub', address: 'https://api.github.com', program: 'gh', short: '', templates: [], where: 'of acme', closing: false }
+        const github: TrackerWords = { ...youtrack, kind: 'github', title: 'GitHub Projects', name: 'GitHub', address: 'https://api.github.com', program: 'gh', short: '', templates: [], where: 'of acme' }
         const page = await settingUp(look('plan', { plan: { ...plan, questions: [] } }), [start({ trackers: [youtrack, github], kept: [] })])
         const at = 'https://github.com/orgs/acme/projects/3'
         answers['/connect/board/account'] = [{ as: 'octocat', error: '' }]

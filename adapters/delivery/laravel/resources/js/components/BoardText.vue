@@ -59,9 +59,11 @@ const requests = computed(() => {
             <dd>{{ m.column }}</dd>
         </template>
     </dl>
+    <p v-if="board.effect">{{ board.effect }}</p>
     <template v-for="r in requests" :key="r.says">
         <p class="c2">{{ r.says }}<template v-if="r.from">{{ ' ' }}<code>{{ r.from }}</code></template>:</p>
         <pre class="script-text"><code>{{ r.sent }}</code></pre>
+        <p v-if="r.reads && board.columnId" class="c2">A column is known by its id at <code>{{ board.columnId }}</code>, whatever it is called there now.</p>
         <p v-if="r.reads && board.item" class="c2">
             <template v-if="board.none">A card with no value there counts as {{ board.none }}. </template>The card that a move names is at <code>{{ board.item }}</code>.
         </p>

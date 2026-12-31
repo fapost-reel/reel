@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Where the cards stand: a project of the tracker from its list, or a new one, which one press makes there for good. */
+/** Where the cards stand: a project or a board of the tracker from its list, or a new one, which one press makes there for good. */
 import { computed, ref, watch } from 'vue'
 import { ask, tell } from '../actions'
 import { called, useStep, type ListedPlace, type PlaceEnd, type SetupPlace, type TrackerWords } from '../boardSetup'
@@ -21,6 +21,11 @@ const props = defineProps<{
     creates: boolean
 }>()
 const chosen = defineModel<ListedPlace | null>({ required: true })
+/** The person changed something in the tracker, so what was read of the chosen one is old. */
+const emit = defineEmits<{ again: [] }>()
+
+const noun = computed(() => props.words.noun)
+const Noun = computed(() => noun.value.charAt(0).toUpperCase() + noun.value.slice(1))
 
 const place = computed(() => props.made)
 const open = computed(() => place.value?.state === 'asked')
@@ -40,6 +45,7 @@ async function load() {
     searched.value = !!search
 }
 void load()
+const again = () => (emit('again'), load())
 watch(() => place.value?.id, (made) => made && void load())
 
 const options = computed(() => {
@@ -92,34 +98,36 @@ async function make() {
 
 <!-- The names are the tracker's: interpolated only, never markup. -->
 <template>
-    <SettingRow :name="'Project in ' + words.name" field="board-place" :refusal="list.failed.value">
+    <SettingRow :name="Noun + ' in ' + words.name" field="board-place" :refusal="list.failed.value">
         <p v-if="creating && !open">A new one.</p>
         <template v-else>
-            <p v-if="list.busy.value && !places.length" class="c2" role="status">Reading the projects</p>
+            <p v-if="list.busy.value && !places.length" class="c2" role="status">Reading the {{ noun }}s</p>
             <template v-else>
                 <Dropdown
                     v-if="options.length"
                     id="board-place"
                     :model-value="chosen?.id ?? ''"
                     :options="options"
-                    placeholder="Choose a project"
-                    search="Find a project"
+                    :placeholder="'Choose a ' + noun"
+                    :search="'Find a ' + noun"
                     @update:model-value="choose"
                 />
-                <p v-else-if="!list.failed.value" class="c2">{{ searched ? 'No project of this name.' : words.program ? 'There is no open project that this account may change.' : 'Your token sees no project.' }}</p>
+                <p v-else-if="!list.failed.value" class="c2">{{ searched ? `No ${noun} of this name.` : words.none }}</p>
                 <form v-if="more || searched" class="line" @submit.prevent="load">
-                    <input v-model="sought" type="search" class="field" placeholder="A part of its name" :aria-label="'Search all projects of ' + words.name" autocomplete="off" />
+                    <input v-model="sought" type="search" class="field" placeholder="A part of its name" :aria-label="`Search all ${noun}s of ${words.name}`" autocomplete="off" />
                     <button type="submit" class="btn" :disabled="list.busy.value">Search</button>
                 </form>
             </template>
             <span class="line">
-                <button v-if="creates && !open" type="button" class="btn" @click="(creating = true), (chosen = null)">Create a project</button>
+                <button v-if="creates && !open" type="button" class="btn" @click="(creating = true), (chosen = null)">Create a {{ noun }}</button>
+                <a v-if="words.site" class="btn" :href="words.site" target="_blank" rel="noopener">Open the {{ noun }}s in {{ words.name }}</a>
                 <button v-if="list.failed.value" type="button" class="btn" @click="load">Try again</button>
+                <button v-else-if="words.site" type="button" class="btn" :disabled="list.busy.value" @click="again">Read again</button>
             </span>
         </template>
         <template #means>
             Where the cards of this repository stand.
-            <span v-if="more && !creating">Not all projects are listed: search for the others.</span>
+            <span v-if="more && !creating">Not all {{ noun }}s are listed: search for the others.</span>
             <span v-if="chosen && words.issues && !creating"> Reel adds no issues to it: {{ words.issues }}.</span>
             <p v-if="says && !creating" class="banner unsure" role="alert"><Icon name="unknown" class="tone-unknown" /><span class="banner-text">{{ says }}</span></p>
         </template>
@@ -146,14 +154,14 @@ async function make() {
         <tr>
             <td colspan="3">
                 <p v-if="named">
-                    {{ words.name }} will have a new project {{ called({ name: name.trim(), short }) }} {{ words.where.replace('{host}', host) }}, and others there may see it.
+                    {{ words.name }} will have a new {{ noun }} {{ called({ name: name.trim(), short }) }} {{ words.where.replace('{host}', host) }}, and others there may see it.
                     <template v-if="words.issues">Reel removes nothing in {{ words.name }}. It adds no issues either: {{ words.issues }}.</template>
                     <template v-else>Reel removes nothing in {{ words.name }}: it stays there also when you take the connection back or disconnect the project.</template>
                 </p>
                 <p v-if="making.busy.value" class="c2" role="status">Asking {{ words.name }}. This may take a minute, and goes on when you leave the page.</p>
                 <p v-if="making.failed.value" class="tone-fail" role="alert">{{ making.failed.value }}</p>
                 <div class="set-actions">
-                    <button type="button" class="btn primary" :disabled="!named || making.busy.value" @click="make">Create the project in {{ words.name }}</button>
+                    <button type="button" class="btn primary" :disabled="!named || making.busy.value" @click="make">Create the {{ noun }} in {{ words.name }}</button>
                     <button type="button" class="btn" :disabled="making.busy.value" @click="creating = false">Back to the list</button>
                 </div>
             </td>

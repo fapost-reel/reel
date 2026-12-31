@@ -16,7 +16,7 @@ Goal: the tracker is asked about when a project is connected, and the other thre
 - [x] `connect-with-tracker` — Tracker in Connect project — the same setup as a step of "Connect project", its section in the commit of the connection; what was created is remembered when the connection is given up (after: YouTrack setup — it is that setup, opened in another place)
 - [ ] `clickup-setup` — ClickUp setup — the tree down to a list, creation of a space, folder or list, "Read again" for the columns, the wait after 429 (after: YouTrack setup — the second module behind the same port)
 - [x] `github-projects-setup` — GitHub Projects setup — pick or create, with the token of `gh`; the section learns ids of columns and the item of an issue (after: YouTrack setup — a module behind the same port)
-- [ ] `gitlab-board-setup` — GitLab board setup — pick or create, with the token of `glab`; the section learns columns that are labels (after: YouTrack setup — a module behind the same port)
+- [x] `REEL-44-gitlab-board-setup` — GitLab board setup — pick, with the token of `glab`; the section learns to know a column by its id and to name the one a card is moved from (after: YouTrack setup — a module behind the same port)
 - [ ] fog: Issue over the API — reading an issue into the New task form; which of the four trackers says enough about comments and who may see them is not known
 
 ## Waves
