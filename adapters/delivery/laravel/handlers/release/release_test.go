@@ -32,16 +32,18 @@ type leader struct {
 	// did are the writes that came, refuse what they are answered with.
 	did    []string
 	refuse error
-	found  lead.Found
+	start  lead.ReleaseStart
+	// asked is the prefix the start was last looked at for.
+	asked *string
 }
 
 func (l *leader) PrepareRelease(_ context.Context, _ string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error) {
-	said := "prepare " + ask.From + " " + ask.Raises
+	said := "prepare " + ask.From
 	if ask.Prefix != nil {
 		said += " prefix " + *ask.Prefix
 	}
-	if ask.Rules != nil {
-		said += " rules " + ask.Rules.Number + "|" + ask.Rules.Notes + "|" + ask.Rules.Tag
+	if len(ask.Answers) != 0 {
+		said += fmt.Sprintf(" answers %v", ask.Answers)
 	}
 	// Starts are held off only while the run is written, which the leader says by calling it.
 	if hold == nil {
@@ -60,8 +62,9 @@ func (l *leader) AddToNotes(_ context.Context, _, run string, hold func() func()
 	return nodes.Run{}, l.refuse
 }
 
-func (l *leader) ReleaseFound(_ context.Context, _ string, prefix *string) (lead.Found, error) {
-	return l.found, l.refuse
+func (l *leader) ReleaseStart(_ context.Context, _ string, prefix *string) (lead.ReleaseStart, error) {
+	l.asked = prefix
+	return l.start, l.refuse
 }
 
 func (l *leader) PlanRelease(_ context.Context, _ string, chosen []string) error {
@@ -300,10 +303,10 @@ func TestTheRunIsWhatThePageReads(t *testing.T) {
 	}
 }
 
-// Prepare, Add and the look at the project reach the leader, and a refusal comes back in its place.
+// Prepare, Add and the look at the start reach the leader, and a refusal comes back in its place.
 func TestThePressesThatBeginARun(t *testing.T) {
-	l := &leader{read: []lead.Release{given()}, found: lead.Found{Number: []string{"VERSION"}, Notes: []string{"CHANGELOG.md"}, Prefix: "v", Tagged: true,
-		Hints: []string{"Tag a release with make release."}, Looked: []string{"README.md", "VERSION"}}}
+	l := &leader{read: []lead.Release{given()}, start: lead.ReleaseStart{Why: "refused: the work could not be sent: no token", Settings: true,
+		Choices: []lead.ReleaseChoice{{ID: "number", Text: "Which file holds the number of the release?", Options: []lead.ReleaseOption{{Value: "VERSION", Label: "VERSION"}}, Recommended: "VERSION"}}}}
 	e, _ := served(t, l)
 	at := "/projects/" + e.Project.ID + "/release"
 	send := func(path, body string) map[string]string {
@@ -317,14 +320,14 @@ func TestThePressesThatBeginARun(t *testing.T) {
 	}
 	for _, c := range [][2]string{
 		{"/prepare", `{}`},
-		{"/prepare", `{"prefix":"v","from":"abc","raises":"a feature","rules":{"number":"VERSION","notes":"","tag":"vX.Y.Z by a person"}}`},
+		{"/prepare", `{"prefix":"v","from":"abc","answers":{"number":"VERSION"}}`},
 		{"/add", `{"run":"run-1"}`},
 	} {
 		if errs := send(c[0], c[1]); len(errs) != 0 {
 			t.Errorf("%s: %v", c[0], errs)
 		}
 	}
-	want := []string{"prepare  ", "prepare abc a feature prefix v rules VERSION||vX.Y.Z by a person", "add run-1"}
+	want := []string{"prepare ", "prepare abc prefix v answers map[number:VERSION]", "add run-1"}
 	if !slices.Equal(l.did, want) {
 		t.Errorf("%q, want %q", l.did, want)
 	}
@@ -334,21 +337,11 @@ func TestThePressesThatBeginARun(t *testing.T) {
 			t.Errorf("%s: %v", path, errs)
 		}
 	}
-	// Rules that are missing open their form, not the foot of the page.
-	l.refuse = fmt.Errorf("%w: %w: no document", nodes.ErrRefused, lead.ErrReleaseRules)
-	if errs := send("/prepare", `{}`); errs["rules"] == "" || errs["action"] != "" {
-		t.Errorf("%v", errs)
-	}
 	if page := e.PostWithoutToken(at+"/prepare", `{}`); page.Status != 403 {
 		t.Errorf("without the token: %d", page.Status)
 	}
 	if page := e.Post(at, "/projects/nope/release/add", `{}`); page.Status != 404 {
 		t.Errorf("an unknown project: %d", page.Status)
-	}
-	// A project with no document yet is not told off for it.
-	l.refuse = fmt.Errorf("%w: %w: %w: no document", nodes.ErrRefused, lead.ErrReleaseRules, lead.ErrNoReleaseRules)
-	if errs := send("/prepare", `{}`); errs["rulesFirst"] != "Reel asks this once. The answers go into .ai/knowledge/conventions/releases.md with this release." || errs["rules"] != "" {
-		t.Errorf("%v", errs)
 	}
 	l.refuse = nil
 	// The request of an earlier run that was not merged is the one to close.
@@ -358,12 +351,44 @@ func TestThePressesThatBeginARun(t *testing.T) {
 	if got := read(e, at+"/read"); got["run"].(map[string]any)["earlier"] != "https://example.invalid/pull/141" {
 		t.Errorf("%v", got["run"])
 	}
-	got := read(e, at+"/found")
-	if got["tag"] != "vX.Y.Z" || fmt.Sprint(got["number"], got["notes"], got["hints"], got["looked"]) != "[VERSION] [CHANGELOG.md] [Tag a release with make release.] [README.md VERSION]" {
+	got := read(e, at+"/start")
+	choices, _ := json.Marshal(got["choices"])
+	if got["why"] != "The work could not be sent: no token." || got["settings"] != true ||
+		string(choices) != `[{"id":"number","options":[{"label":"VERSION","value":"VERSION"}],"recommended":"VERSION","text":"Which file holds the number of the release?"}]` {
 		t.Errorf("%v", got)
 	}
-	l.refuse = errors.New("no network")
-	if got := read(e, at+"/found"); got["error"] != "No network." && got["error"] != "no network" {
+}
+
+// A run that stopped or failed comes with its reason, the rules it adds with what raises the number,
+// and the look at the start is asked for the prefix the page chose.
+func TestWhyARunStandsIsTold(t *testing.T) {
+	document, err := release.WriteRules(release.Rules{Number: "VERSION", Tag: "vX.Y.Z by a person"}, "A break raises the first part.", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped := func(reason string) lead.Release {
+		out := given()
+		out.Run = &lead.ReleaseRun{Run: nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedAttempts, Reason: reason},
+			Told: artifacts.ReleaseContent{Document: string(document)}}
+		return out
+	}
+	failed := given()
+	failed.Failed = &lead.ReleaseFailed{ID: "run-0", Reason: "no attempt is left"}
+	l := &leader{read: []lead.Release{stopped("an input is of no known kind"), stopped(string(nodes.NeedAttempts)), failed}}
+	e, at := served(t, l)
+	run := func() map[string]any { return read(e, at)["run"].(map[string]any) }
+	if got := run(); got["reason"] != "An input is of no known kind." || got["raises"] != "A break raises the first part." {
+		t.Errorf("%v %v", got["reason"], got["raises"])
+	}
+	// The need given as the reason says nothing more.
+	if got := run(); got["reason"] != "" {
+		t.Errorf("%v", got["reason"])
+	}
+	if got := read(e, at)["failed"]; !reflect.DeepEqual(got, map[string]any{"id": "run-0", "reason": "No attempt is left."}) {
 		t.Errorf("%v", got)
+	}
+	read(e, strings.TrimSuffix(at, "/read")+"/start?prefix=web-")
+	if l.asked == nil || *l.asked != "web-" {
+		t.Errorf("%v", l.asked)
 	}
 }

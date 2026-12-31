@@ -52,6 +52,8 @@ type Release struct {
 	// Run is the run that prepares the release or has sent it, Held the hold on Reel's own merges.
 	Run  *ReleaseRun
 	Held *ReleaseHeld
+	// Failed is the last run of the planned release, where that one failed.
+	Failed *ReleaseFailed
 }
 
 // ReleaseChange is one commit of the branch since the last release, with the task it was made for,
@@ -157,7 +159,7 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 		}
 	}
 	var err error
-	if out.Run, err = l.releaseRun(ctx, p.ID, planned); err != nil {
+	if out.Run, out.Failed, err = l.releaseRun(ctx, p.ID, planned); err != nil {
 		return out, err
 	}
 	until, held, err := l.HeldMerges(ctx, p.ID)

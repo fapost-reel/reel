@@ -142,8 +142,18 @@ Number: %s
 Notes: %s
 Tag: %s
 
-## What raises which part of the number
+%s
 
 %s
-`, paths.String(), day, number, notes, tag, raises), nil
+`, paths.String(), day, number, notes, tag, raisesHead, raises), nil
+}
+
+// raisesHead stands over the words on what raises the number in a document of rules.
+const raisesHead = "## What raises which part of the number"
+
+// Raises is what a document of rules says raises which part of the number, "" where it says nothing.
+func Raises(document []byte) string {
+	_, said, _ := strings.Cut(string(document), raisesHead+"\n")
+	said, _, _ = strings.Cut(said, "\n## ")
+	return strings.TrimSpace(said)
 }

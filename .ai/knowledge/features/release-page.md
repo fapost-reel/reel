@@ -13,8 +13,11 @@ paths:
   - domain/lead/release_run.go
   - adapters/delivery/laravel/resources/js/components/ReleaseSteps.vue
   - adapters/delivery/laravel/resources/js/components/ReleaseWay.vue
+  - domain/lead/release_rules.go
+  - domain/lead/prepare.go
+  - adapters/delivery/laravel/resources/js/components/ReleaseChoices.vue
 summary: "What the release page shows and promises: what is merged since the last release as the forge has it now, the plan in the queue, the number, the notes and the one yes, with every press asking anew."
-reviewed_at: 2026-12-27
+reviewed_at: 2027-01-01
 ---
 # The release page
 
@@ -53,8 +56,14 @@ they came to and those ahead what they wait for. As one long page of lists it to
 - "Take out" ends only the wait. "Drop the plan" takes the task out of the queue and gives it up in Jig; if the second half fails,
   the page keeps showing the task with that one button.
 - Every press asks anew what it relies on. What the page showed is never the ground of a start or a merge.
-- The rules' document `convention-releases` has the lines `Number:`, `Notes:` and `Tag:`, each once and whole. Half-read rules are
-  asked again and never guessed. They are written through Reel's own text, shown before the yes.
+- Where no run is under way and a press could start one, the page asks what that press would refuse and says it in place of the step,
+  with "Check again". One check in `domain/lead` serves both and writes nothing, so the two lists cannot drift. The button waits for the
+  first answer; where Reel does not answer it is left open and the press asks by itself. An answer to an earlier question is dropped.
+- A run that stopped says why on this page, in the sentences of the run's page, and a run that failed is named while its task is the plan.
+- The rules' document `convention-releases` has the lines `Number:`, `Notes:` and `Tag:`, each once and whole. A document that cannot
+  be followed holds the release until it is fixed on the default branch; only "Add them to the notes" goes on with the text its run was told. Without one Reel finds the rules in the project's files; what
+  stays unclear is chosen on the page, nothing is typed, and they stand beside the number. The document is Reel's own text, shown before
+  the yes.
 - A project whose number is in the tag only and which keeps no notes cannot be prepared yet: a release would change no file.
 
 ## States
@@ -62,8 +71,10 @@ they came to and those ahead what they wait for. As one long page of lists it to
 | The page | Comes from | Goes to |
 |---|---|---|
 | Next release | no plan, or the last release is tagged | planned, by "Plan the release" |
-| Planned | a task chosen or the plan pressed | preparing, by "Prepare the release"; next release, by "Drop the plan" |
-| Number asked | the changes were read | writing, by a person's number; planned, by a cancel |
+| Planned | a task chosen or the plan pressed | preparing, by "Go to the number"; next release, by "Drop the plan" |
+| Cannot start | the check of a start refuses; also a plan not yet made | planned, by what mends it and "Check again" |
+| Number asked | the changes were read; rules Reel found stand beside it | writing, by a person's number; planned, by a cancel |
+| Stopped | the run waits for something else | its own page, by "Open the run"; planned, by a cancel |
 | Writing | the number, or "Add them to the notes" | ready; planned, by "Cancel the run" or when the run fails |
 | Ready | the notes passed the check | sent, by the one yes; moved, by a commit after the notes; planned, by a cancel |
 | Moved | the branch passed the notes, before or after the yes | writing, by "Add them to the notes" |

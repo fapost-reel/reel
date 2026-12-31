@@ -157,26 +157,6 @@ func TestAReleaseThatWaitsForItsMergeIsNotPreparedAnew(t *testing.T) {
 	})
 }
 
-// That there is no document of the rules is told apart from one that cannot be read.
-func TestNoDocumentOfRulesIsNoFault(t *testing.T) {
-	for name, c := range map[string]struct {
-		document string
-		absent   bool
-	}{"none": {"", true}, "unreadable": {"somebody's words\n", false}} {
-		t.Run(name, func(t *testing.T) {
-			p := newPreparing(t)
-			delete(p.files, artifacts.ReleaseRulesFile)
-			if c.document != "" {
-				p.files[artifacts.ReleaseRulesFile] = c.document
-			}
-			_, err := p.prepare(lead.ReleaseAsk{})
-			if !errors.Is(err, lead.ErrReleaseRules) || errors.Is(err, lead.ErrNoReleaseRules) != c.absent {
-				t.Errorf("%v", err)
-			}
-		})
-	}
-}
-
 // Once an unmerged release is dropped it is gone from the page, and another may be planned.
 func TestADroppedReleaseLeavesThePage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

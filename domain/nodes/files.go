@@ -19,4 +19,7 @@ type Files interface {
 	AtCommit(ctx context.Context, root, commit, name string) (content []byte, found bool, err error)
 	// TopFiles are the names of the regular files at the top of the commit.
 	TopFiles(ctx context.Context, root, commit string) ([]string, error)
+	// FilesIn are the paths of the regular files right in the folder dir of the commit, none where it
+	// has no such folder.
+	FilesIn(ctx context.Context, root, commit, dir string) ([]string, error)
 }

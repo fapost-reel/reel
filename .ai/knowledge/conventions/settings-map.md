@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # Settings map: every setting has a row
 
@@ -32,7 +32,8 @@ same change.
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
   typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
-  `convention-releases`, which Reel asks for once and reads from the default branch.
+  `convention-releases`, read from the default branch. Without that document Reel finds these in the project's files, and a person chooses
+  only what stays unclear.
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
@@ -153,7 +154,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it; `endedFor` 1 day that a merged or failed set of roadmap edits stands on the page |
-| `domain/lead/release_run.go` | To fill the form of a project's release rules, `lookedAt` 80 files at the top of the default branch are read for the last number and `hinted` 12 lines of `CONTRIBUTING.md` are shown; the forge is asked within `forgeWithin` |
+| `domain/lead/release_rules.go` | To find the rules of a release in a project with no document of them, `lookedAt` 80 files at the top of the default branch are read for the last number; the forge is asked within `forgeWithin` |
 | `domain/nodes/files.go` | `MaxCheckedFile` 8 MB, the greatest file a check of a release reads |
 | `handlers/reviews/reviews.go` | `doneShown` 20 requests to the person that are over go to the page |
 | `handlers/release/release.go` | `within` 2 min for a request that reads the release |

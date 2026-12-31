@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
-	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	releasing "github.com/fapost-reel/reel/domain/release"
@@ -18,6 +17,19 @@ import (
 type held struct {
 	// Until is zero while the release is being prepared.
 	Until time.Time `json:"until"`
+}
+
+type failed struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+// said is a reason as the page shows it.
+func said(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	return plain(errors.New(reason))
 }
 
 type question struct {
@@ -54,6 +66,8 @@ type run struct {
 	Stop   int64  `json:"stop"`
 	Status string `json:"status"`
 	Need   string `json:"need"`
+	// Reason says more of the need, "" where nothing does.
+	Reason string `json:"reason"`
 	Stage  string `json:"stage"`
 	// Base is the commit the notes are written from, Last the number before them.
 	Base      string     `json:"base"`
@@ -72,6 +86,8 @@ type run struct {
 	Tag        string `json:"tag"`
 	// Document is the whole text of the rules the run adds, "" where the project has them.
 	Document string `json:"document"`
+	// Raises is what that document says raises the number.
+	Raises string `json:"raises"`
 	// Earlier is the request of the notes these were written again from, to be closed by hand.
 	Earlier string `json:"earlier"`
 	Request string `json:"request"`
@@ -90,7 +106,11 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 	out := &run{ID: r.Run.ID, Status: string(r.Run.Status), Need: string(r.Run.Need), Stage: r.Stage,
 		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []told{}, Number: r.Number, Questions: []question{}, Lines: []line{},
 		NumberFile: r.Told.Rules.Number, NotesFile: r.Told.Rules.Notes, TagRule: r.Told.Rules.Tag,
-		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch, Unknown: r.Unknown}
+		Document: r.Told.Document, Raises: releasing.Raises([]byte(r.Told.Document)), Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch, Unknown: r.Unknown}
+	// The engine gives the need itself where it has no more to say.
+	if r.Run.Reason != string(r.Run.Need) {
+		out.Reason = said(r.Run.Reason)
+	}
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
 		at, err := acts.StopOf(tx, r.Run)
 		out.Node, out.Stop = at.Node, at.Stop
@@ -129,20 +149,13 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 	return out, nil
 }
 
-type rulesForm struct {
-	Number string `json:"number"`
-	Notes  string `json:"notes"`
-	Tag    string `json:"tag"`
-}
-
 type prepareForm struct {
 	// Prefix is the one chosen where the tags have several, From the commit a first release counts
 	// from.
 	Prefix *string `json:"prefix"`
 	From   string  `json:"from"`
-	// Rules and Raises are the person's answers where the project has no rules.
-	Rules  *rulesForm `json:"rules"`
-	Raises string     `json:"raises"`
+	// Answers are the person's answers to what the start offered to choose, by the choice's id.
+	Answers map[string]string `json:"answers"`
 }
 
 // Prepare starts the run that prepares the planned release.
@@ -151,10 +164,7 @@ func (h *Handler) Prepare(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	ask := lead.ReleaseAsk{Prefix: form.Prefix, From: form.From, Raises: form.Raises}
-	if f := form.Rules; f != nil {
-		ask.Rules = &releasing.Rules{Number: f.Number, Notes: f.Notes, Tag: f.Tag}
-	}
+	ask := lead.ReleaseAsk{Prefix: form.Prefix, From: form.From, Answers: form.Answers}
 	return h.begin(r, func(ctx context.Context, project string) error {
 		_, err := h.Leader.PrepareRelease(ctx, project, ask, h.Acts.Starting)
 		return err
@@ -187,37 +197,41 @@ func (h *Handler) begin(r *web.Request, do func(ctx context.Context, project str
 	ctx, cancel := context.WithTimeout(r, within)
 	defer cancel()
 	err := do(ctx, project)
-	switch {
-	case err == nil:
+	if err == nil {
 		return web.Back()
-	// The rules are asked for in their own place on the page, and a project that has none yet has
-	// done nothing wrong.
-	case errors.Is(err, lead.ErrNoReleaseRules):
-		return web.Invalid("rulesFirst", "Reel asks this once. The answers go into "+artifacts.ReleaseRulesFile+" with this release.")
-	case errors.Is(err, lead.ErrReleaseRules):
-		return web.Invalid("rules", plain(err))
 	}
 	h.Log.Warn("the release cannot be prepared", "project", project, "error", err)
 	return web.Invalid("action", plain(err))
 }
 
-type found struct {
-	Error  string   `json:"error"`
-	Number []string `json:"number"`
-	Notes  []string `json:"notes"`
-	// Tag is the form of the last tag, "" where the project has no tag.
-	Tag    string   `json:"tag"`
-	Hints  []string `json:"hints"`
-	Looked []string `json:"looked"`
+type option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
-// Found answers with what the project shows of how it releases, for the form of its rules.
-func (h *Handler) Found(r *web.Request) *web.Response {
+type offered struct {
+	ID          string   `json:"id"`
+	Text        string   `json:"text"`
+	Options     []option `json:"options"`
+	Recommended string   `json:"recommended"`
+}
+
+type start struct {
+	// Why says why a press would be refused, "" where it would not, Settings that the settings lift it.
+	Why      string `json:"why"`
+	Settings bool   `json:"settings"`
+	// Found says that the rules were read from the project's files, which has no document of them.
+	Found   bool      `json:"found"`
+	Choices []offered `json:"choices"`
+}
+
+// Start answers with what a press that prepares a release would meet.
+func (h *Handler) Start(r *web.Request) *web.Response {
 	project, refused := h.there(r)
 	if refused != nil {
 		return refused
 	}
-	out := found{Number: []string{}, Notes: []string{}, Hints: []string{}, Looked: []string{}}
+	out := start{Choices: []offered{}}
 	ctx, cancel := context.WithTimeout(r, within)
 	defer cancel()
 	var prefix *string
@@ -225,19 +239,19 @@ func (h *Handler) Found(r *web.Request) *web.Response {
 		p := query.Get("prefix")
 		prefix = &p
 	}
-	got, err := h.Leader.ReleaseFound(ctx, project, prefix)
+	got, err := h.Leader.ReleaseStart(ctx, project, prefix)
 	if err != nil {
-		h.Log.Warn("how the project releases cannot be looked at", "project", project, "error", err)
-		out.Error = plain(err)
+		h.Log.Warn("what holds a release cannot be asked", "project", project, "error", err)
+		out.Why = plain(err)
 		return web.JSON(out)
 	}
-	out.Number, out.Notes = append(out.Number, got.Number...), append(out.Notes, got.Notes...)
-	out.Looked = append(out.Looked, got.Looked...)
-	for _, hint := range got.Hints {
-		out.Hints = append(out.Hints, plain(errors.New(hint)))
-	}
-	if got.Tagged {
-		out.Tag = got.Prefix + "X.Y.Z"
+	out.Why, out.Settings, out.Found = said(got.Why), got.Settings, got.Found
+	for _, c := range got.Choices {
+		p := offered{ID: c.ID, Text: c.Text, Options: []option{}, Recommended: c.Recommended}
+		for _, o := range c.Options {
+			p.Options = append(p.Options, option{o.Value, o.Label})
+		}
+		out.Choices = append(out.Choices, p)
 	}
 	return web.JSON(out)
 }

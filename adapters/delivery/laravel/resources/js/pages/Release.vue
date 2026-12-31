@@ -5,13 +5,15 @@ import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
+import ReleaseChoices from '../components/ReleaseChoices.vue'
 import ReleaseSteps from '../components/ReleaseSteps.vue'
 import ReleaseWay from '../components/ReleaseWay.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { day } from '../format'
-import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Found, type Read, type Task } from '../release'
+import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Read, type Start, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
+import { stopSentences } from '../stops'
 import type { Frame } from '../types'
 import '../../css/detail.css'
 import '../../css/queue.css'
@@ -40,6 +42,8 @@ let asked = 0
 let askedAt = 0
 /** The readings of the main branch that have not come yet. */
 let full = 0
+/** How many of them have come, after each of which what holds a start is asked anew. */
+const fullReads = ref(0)
 /** What of the run a change of makes the branch worth reading again. */
 const runSaid = (of: Read | null) => (of?.run ? [of.run.id, of.run.status, of.run.need, of.run.left, of.run.merged].join(' ') : '')
 
@@ -71,6 +75,7 @@ async function load(live = false) {
     const was = runSaid(read.value)
     read.value = got
     readFor.value = of
+    if (!live) fullReads.value++
     // A live reading keeps the branch as it was: a run that has moved is judged against it anew.
     if (live && runSaid(got) !== was) void load()
 }
@@ -173,7 +178,6 @@ const short = (commit: string) => commit.slice(0, 7)
 
 /** Why a release cannot be prepared, "" where the branch and the level let it. Tasks it waits for say so themselves. */
 const cannot = computed(() => {
-    if (props.autopilot.reach === 'commit') return 'At the level Commit nothing can be prepared: choose the level Branch or a higher one.'
     if (unread.value) return 'The main branch was not read, so nothing can be prepared.'
     if (undecided.value) return 'Say which tags are this project’s releases.'
     return ''
@@ -181,52 +185,77 @@ const cannot = computed(() => {
 
 /** The commit a first release counts from, "" for all of the branch. */
 const from = ref('')
-/** Why the rules are asked, "" while they are not. */
-const rulesAsked = ref('')
-/** What is asked is no fault: the project has no document of the rules yet. */
-const firstAsked = ref(false)
-const rules = ref({ number: '', notes: '', form: '', who: '', raises: '' })
-const found = ref<Found | null>(null)
-async function lookUp() {
-    let got: Found
-    try {
-        const query = prefix.value === null ? '' : '?prefix=' + encodeURIComponent(prefix.value)
-        got = await ask<Found>('/projects/' + props.project.id + '/release/found' + query)
-    } catch {
-        got = { error: 'Reel does not answer, so the project was not looked at.', number: [], notes: [], tag: '', hints: [], looked: [] }
+
+/** What a press that starts the release would meet, as last answered; an older answer stands until
+ * a newer one comes. */
+const start = ref<Start | null>(null)
+/** The last asking brought no answer: the press asks by itself. */
+const silent = ref(false)
+/** Whether a press that starts a release is on the page. */
+const startable = computed(() => {
+    if (!read.value || undecided.value) return false
+    if (run.value) return state.value === 'ended' && !!plan.value && !plan.value.left && !run.value.unknown
+    if (plan.value) return !plan.value.started && !plan.value.left && !plan.value.waits.length
+    return !picked.value.length && !unread.value && !!read.value.changes.length
+})
+let askedStart = 0
+/** The prefix the answer on the page was asked for: of another one it says nothing. */
+let startFor: string | null = null
+const answers = ref<Record<string, string>>({})
+async function askStart() {
+    const mine = ++askedStart
+    const of = readFor.value
+    if (of !== startFor) {
+        startFor = of
+        start.value = null
+        answers.value = {}
     }
-    found.value = got
-    // Filled only where one thing was found; what the person typed stays.
-    const one = (list: string[]) => (list.length === 1 ? list[0]! : '')
-    rules.value = { ...rules.value, number: rules.value.number || one(got.number), notes: rules.value.notes || one(got.notes), form: rules.value.form || got.tag }
+    silent.value = false
+    let got: Start
+    try {
+        got = await ask<Start>('/projects/' + props.project.id + '/release/start' + (of === null ? '' : '?prefix=' + encodeURIComponent(of)))
+    } catch {
+        if (mine !== askedStart) return
+        silent.value = true
+        if (start.value) start.value = { ...start.value, why: '' }
+        return
+    }
+    if (mine === askedStart) start.value = got
 }
+watch(
+    () => (startable.value ? fullReads.value + ' ' + readFor.value : ''),
+    (now) => {
+        if (now) void askStart()
+    },
+    { immediate: true },
+)
+const why = computed(() => (startable.value ? (start.value?.why ?? '') : ''))
+/** Nothing is known yet of what holds the start, so its button waits. */
+const checking = computed(() => startable.value && !start.value && !silent.value)
+const choices = computed(() => (startable.value && !why.value ? (start.value?.choices ?? []) : []))
+/** The answer to each choice: the one picked while it is offered, else the recommended one. */
+const chosenAnswers = computed(() =>
+    Object.fromEntries((start.value?.choices ?? []).map((c) => [c.id, c.options.some((o) => o.value === answers.value[c.id]) ? answers.value[c.id]! : c.recommended])),
+)
+const pick = (id: string, value: string) => (answers.value = { ...answers.value, [id]: value })
+const settings = computed(() => '/projects/' + props.project.id + '/settings')
+
 function prepare() {
     pressed.value = ''
-    const r = rules.value
-    post(
-        '/projects/' + props.project.id + '/release/prepare',
-        {
-            prefix: prefix.value,
-            from: from.value.trim(),
-            raises: r.raises.trim(),
-            rules: rulesAsked.value ? { number: r.number.trim(), notes: r.notes.trim(), tag: r.who.trim() ? r.form.trim() + ' by ' + r.who.trim() : r.form.trim() } : null,
-        },
-        {
-            onError: (errors) => {
-                const asked = errors.rulesFirst ?? errors.rules
-                if (!asked) return
-                const first = !rulesAsked.value
-                rulesAsked.value = asked
-                firstAsked.value = !!errors.rulesFirst
-                if (first) void lookUp()
-            },
-            onSuccess: () => (rulesAsked.value = ''),
-            onFinish: () => void load(),
-        },
-    )
+    post('/projects/' + props.project.id + '/release/prepare', { prefix: prefix.value, from: from.value.trim(), answers: chosenAnswers.value }, { onFinish: () => void load() })
 }
-// A refusal for the rules is said by their form, not at the foot.
-const footRefusal = computed(() => (rulesAsked.value && refusal.value === 'Nothing was done.' ? '' : atFoot.value))
+
+/** What stopped the run, in the words the run's own page uses. */
+const stopSaid = computed(() => {
+    const { need = '', stage, reason = '' } = run.value ?? {}
+    // A stage that goes round in circles has attempts left, and its reason says so.
+    const said = need === 'attempts' && /^going in circles: /i.test(reason) ? '' : (stopSentences(stage || 'this stage') as Record<string, string>)[need]
+    if (said?.startsWith('The run ')) return said
+    return said ? 'The run stopped: ' + said.charAt(0).toLowerCase() + said.slice(1) : 'The run waits for you.'
+})
+const stopWay = computed(() =>
+    run.value?.need === 'attempts' || run.value?.need === 'access' ? 'On the run’s page you can start the stage again or read what it did.' : 'The run’s page says what can be done.',
+)
 
 /** The number: the option picked, or the person's own words. */
 const number = computed(() => run.value?.questions.find((q) => q.id === numberQuestion))
@@ -326,6 +355,9 @@ const heldSaid = computed(() => {
                         <button v-for="p in read.prefixes" :key="p" type="button" class="btn small" :aria-pressed="p === prefix" @click="choose(p)">{{ p || 'No prefix' }}</button>
                     </div>
                 </div>
+                <p v-if="read.failed" class="banner fails" role="status">
+                    <Icon name="failed" class="tone-fail" /><span class="banner-text"><b>The last run of this release failed.</b> {{ read.failed.reason }} <Link :href="'/projects/' + project.id + '/runs/' + read.failed.id">Open the run</Link></span>
+                </p>
                 <ReleaseSteps v-if="read.commit || read.plan || run" :steps="steps(read)" />
                 <div v-if="run || !read.queueError" class="rel-now">
                     <div v-if="state === 'writing' || state === 'sent'" class="rel-bar">
@@ -353,17 +385,21 @@ const heldSaid = computed(() => {
                         <p v-else-if="run!.left">The pull request was not merged: {{ run!.left }}. <a :href="run!.request">{{ run!.request }}</a></p>
                         <p v-else-if="run!.request">The request <a :href="run!.request">{{ run!.request }}</a> is open, and its merge is yours.</p>
                         <p v-else>The notes were sent as the branch <code>{{ run!.branch }}</code>; no request was opened.</p>
-                        <p v-if="!dropping && !run!.unknown && cannot" class="c2">{{ cannot }}</p>
+                        <p v-if="!dropping && why"><b>The release cannot start yet.</b> {{ why }} <Link v-if="start!.settings" :href="settings">Settings</Link></p>
+                        <p v-else-if="!dropping && !run!.unknown && cannot" class="c2">{{ cannot }}</p>
+                        <p v-if="!dropping && checking" class="c3">Checking what the start needs.</p>
+                        <ReleaseChoices v-if="!dropping" :choices="choices" :picked="chosenAnswers" @pick="pick" />
                         <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
                             <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
                             <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
                         </span>
                         <span v-else-if="plan" class="rel-ask">
                             <button v-if="moved" type="button" class="btn primary" :disabled="busy" @click="addToNotes">Add them to the notes</button>
-                            <button v-if="!plan.left && !run!.unknown" type="button" class="btn" :class="{ primary: !moved }" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
+                            <button v-if="why" type="button" class="btn" :class="{ primary: !moved }" @click="load()">Check again</button>
+                            <button v-else-if="!plan.left && !run!.unknown" type="button" class="btn" :class="{ primary: !moved }" :disabled="busy || !!cannot || checking" @click="prepare">Prepare it anew</button>
                             <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
                         </span>
-                        <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
+                        <p v-if="atFoot" class="rel-refused" role="alert">{{ atFoot }}</p>
                     </div>
                     <div v-else-if="run" class="rel-dock">
                         <template v-if="state === 'number' && number">
@@ -377,6 +413,15 @@ const heldSaid = computed(() => {
                             </ol>
                             <p v-if="number.recommended" class="c2">Recommended: {{ number.recommended }}. {{ number.reason }}</p>
                             <input v-model="own" type="text" class="field own" aria-label="Your own number" placeholder="Or your own number" :disabled="busy" />
+                            <template v-if="run.document">
+                                <p><b>How this project releases</b> <span class="c2">Found in the project. It is kept with this release and not asked again.</span></p>
+                                <dl class="rel-rules">
+                                    <dt>Number</dt><dd><code>{{ run.numberFile || 'in the tag only' }}</code></dd>
+                                    <dt>Notes</dt><dd><code>{{ run.notesFile || 'none' }}</code></dd>
+                                    <dt>Tag</dt><dd><code>{{ run.tagRule || 'none' }}</code></dd>
+                                    <dt>What raises it</dt><dd>{{ run.raises }}</dd>
+                                </dl>
+                            </template>
                         </template>
                         <template v-else-if="state === 'ready'">
                             <p><b>Release {{ run.number }} with these notes?</b></p>
@@ -392,8 +437,10 @@ const heldSaid = computed(() => {
                             <p v-if="run.request">The request <a :href="run.request">{{ run.request }}</a> is not merged.</p>
                         </template>
                         <template v-else>
-                            <p><b>The run waits for you.</b></p>
-                            <p><Link :href="runAddress">Its page</Link> says what for.</p>
+                            <p><b>{{ stopSaid }}</b></p>
+                            <p v-if="run.reason">{{ run.reason }}</p>
+                            <p v-for="q in run.questions" :key="q.id">{{ q.text }}</p>
+                            <p class="c2">{{ stopWay }}</p>
                         </template>
                         <div class="actions">
                             <template v-if="cancelling">
@@ -405,6 +452,7 @@ const heldSaid = computed(() => {
                                 <button v-if="state === 'ready'" type="button" class="btn primary" :disabled="busy || unread || !preview?.digest" @click="send">Release {{ run.number }}</button>
                                 <button v-if="state === 'moved'" type="button" class="btn primary" :disabled="busy || !run.again" @click="addToNotes">Add them to the notes</button>
                                 <Link v-if="state === 'ready'" class="btn" :href="runAddress">Discuss the notes</Link>
+                                <Link v-if="state === 'stopped'" class="btn primary" :href="runAddress">Open the run</Link>
                                 <button v-if="unfinished" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
                             </template>
                         </div>
@@ -413,9 +461,13 @@ const heldSaid = computed(() => {
                     <div v-else class="rel-bar">
                         <template v-if="!plan">
                             <p v-if="picked.length"><b>{{ picked.length === 1 ? '1 task' : picked.length + ' tasks' }} chosen.</b> The release waits in the queue until {{ picked.length === 1 ? 'it is' : 'they are' }} merged, as <code>{{ read.next }}</code>.</p>
+                            <p v-else-if="straight && why"><b>The release cannot start yet.</b> {{ why }} <Link v-if="start!.settings" :href="settings">Settings</Link></p>
                             <p v-else-if="straight"><b>{{ read.changes.length === 1 ? '1 change is' : read.changes.length + ' changes are' }} ready to go out.</b> An agent reads {{ read.changes.length === 1 ? 'it' : 'them' }} and proposes a number. To wait for more, add a task from the queue.</p>
                             <p v-else><b>{{ cannot || 'Nothing is merged yet.' }}</b> A plan can be filed now, as <code>{{ read.next }}</code>.</p>
-                            <button v-if="straight" type="button" class="btn primary" :disabled="busy" @click="planAndPrepare">Go to the number</button>
+                            <p v-if="straight && checking" class="c3">Checking what the start needs.</p>
+                            <ReleaseChoices v-if="straight" :choices="choices" :picked="chosenAnswers" @pick="pick" />
+                            <button v-if="straight && why" type="button" class="btn primary" @click="load()">Check again</button>
+                            <button v-else-if="straight" type="button" class="btn primary" :disabled="busy || checking" @click="planAndPrepare">Go to the number</button>
                             <button v-else type="button" class="btn primary" :disabled="busy" @click="planned">Plan the release</button>
                         </template>
                         <p v-else-if="plan.started"><code>{{ plan.task }}</code> was started in Jig: finish it there.</p>
@@ -423,18 +475,22 @@ const heldSaid = computed(() => {
                             <p v-if="dropping">Drop <code>{{ plan.task }}</code>? It is given up in Jig and leaves the queue.</p>
                             <p v-else-if="plan.left"><code>{{ plan.task }}</code> is out of the queue and not given up in Jig. Drop the plan to finish.</p>
                             <p v-else-if="plan.waits.length"><b>{{ plan.waits.length === 1 ? 'One task is' : plan.waits.length + ' tasks are' }} not merged yet.</b> Wait for {{ plan.waits.length === 1 ? 'it' : 'them' }}, or take {{ plan.waits.length === 1 ? 'it' : 'them' }} out and go on.</p>
-                            <p v-else><b>Everything is in.</b> An agent reads the changes and proposes a number.</p>
-                            <p v-if="!dropping && !plan.left && !plan.waits.length && cannot" class="c2">{{ cannot }}</p>
+                            <p v-else-if="why"><b>The release cannot start yet.</b> {{ why }} <Link v-if="start!.settings" :href="settings">Settings</Link></p>
+                            <p v-else><b>Everything is in.</b> An agent reads the changes and proposes a number.<template v-if="start?.found"> How this project releases was found in its files; you see it beside the number.</template></p>
+                            <p v-if="!dropping && !plan.left && !plan.waits.length && cannot && !why" class="c2">{{ cannot }}</p>
+                            <p v-if="!dropping && checking" class="c3">Checking what the start needs.</p>
+                            <ReleaseChoices v-if="!dropping" :choices="choices" :picked="chosenAnswers" @pick="pick" />
                             <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
                                 <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
                                 <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
                             </span>
                             <span v-else class="rel-ask">
-                                <button v-if="!plan.left" type="button" class="btn primary" :disabled="busy || !!plan.waits.length || !!cannot" @click="prepare">Go to the number</button>
+                                <button v-if="why" type="button" class="btn primary" @click="load()">Check again</button>
+                                <button v-else-if="!plan.left" type="button" class="btn primary" :disabled="busy || !!plan.waits.length || !!cannot || checking" @click="prepare">Go to the number</button>
                                 <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
                             </span>
                         </template>
-                        <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
+                        <p v-if="atFoot" class="rel-refused" role="alert">{{ atFoot }}</p>
                     </div>
                     <p v-if="heldSaid" class="c2 rel-held">{{ heldSaid }}</p>
                 </div>
@@ -481,7 +537,7 @@ const heldSaid = computed(() => {
                         </ul>
                         <p v-if="inShown.length < inIt.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.inIt = true">Show {{ inIt.length - inShown.length }} more</button></p>
                     </section>
-                    <section v-if="run.document" aria-labelledby="rel-document">
+                    <section v-if="run.document && state !== 'number'" aria-labelledby="rel-document">
                         <h2 id="rel-document" class="queue-head">How this project releases</h2>
                         <p class="rel-line c2">The branch has no document of these rules yet: this release adds it, with this text.</p>
                         <pre class="rel-document">{{ run.document }}</pre>
@@ -496,23 +552,6 @@ const heldSaid = computed(() => {
                         </ul>
                     </details>
                 </template>
-                <section v-if="rulesAsked && (!run || state === 'ended')" class="rel-form" aria-labelledby="rel-ask-rules">
-                    <h2 id="rel-ask-rules" class="queue-head">How does this project release?</h2>
-                    <p :class="firstAsked ? 'c2' : 'rel-refused'" :role="firstAsked ? 'status' : 'alert'">{{ rulesAsked }}</p>
-                    <p v-if="found?.error" class="rel-refused" role="alert">{{ found.error }}</p>
-                    <label>The file of the number <input v-model="rules.number" class="field" aria-label="The file of the number" placeholder="Empty: the number is in the tag only" /></label>
-                    <p v-if="found && found.number.length > 1" class="c2">These hold the last number: {{ found.number.join(', ') }}.</p>
-                    <label>The file of the notes <input v-model="rules.notes" class="field" aria-label="The file of the notes" placeholder="Empty: no notes are kept" /></label>
-                    <p v-if="found && found.notes.length > 1" class="c2">These are named like a changelog: {{ found.notes.join(', ') }}.</p>
-                    <label>The form of the tag <input v-model="rules.form" class="field" aria-label="The form of the tag" placeholder="vX.Y.Z, or empty for no tags" /></label>
-                    <label>Who makes the tag <input v-model="rules.who" class="field" aria-label="Who makes the tag" placeholder="CI, after the merge" /></label>
-                    <label>What raises which part of the number <textarea v-model="rules.raises" class="field" rows="3" aria-label="What raises which part of the number"></textarea></label>
-                    <template v-if="found?.hints.length">
-                        <p class="c2">CONTRIBUTING.md says of releases:</p>
-                        <p v-for="(hint, i) in found.hints" :key="i" class="c2">{{ hint }}</p>
-                    </template>
-                    <p v-if="found" class="c3">{{ found.looked.length ? 'Looked at: ' + found.looked.join(', ') + '.' : 'No file was looked at for the number.' }}</p>
-                </section>
                 <section v-if="!run && (plan ? !plan.left && plan.chosen : waits.length)" aria-labelledby="rel-waits">
                     <h2 id="rel-waits" class="queue-head">Waits for <span class="c3">{{ waitsSaid }}</span></h2>
                     <p v-if="!waits.length" class="rel-line c2">Everything chosen is merged.</p>

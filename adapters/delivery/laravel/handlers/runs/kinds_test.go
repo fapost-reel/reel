@@ -26,8 +26,8 @@ var sources = map[string]bool{
 }
 
 // noKinds are literals of the shape of a kind that are none: names of files and of settings.
-var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.json design.md discovery.md export.go
-	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship http.who knowledge.json model.go notices.go plan.md
+var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.json composer.json design.md discovery.md export.go
+	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship http.who knowledge.json model.go notices.go package.json plan.md pyproject.toml
 	moves.merged moves.opened moves.started process.yaml roadmap.md spec.md task.md tokens.input tokens.output verification.md verify.full_run worktree.carry`)
 
 // notOfARun are the kinds that are never written under a run, so the journal of a run has none.

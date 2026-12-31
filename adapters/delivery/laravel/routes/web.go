@@ -86,7 +86,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// Both read the branch, make a tree or read files, within the handler's own limit.
 	r.Post("/projects/{project}/release/prepare", h.Release.Prepare).Timeout(0)
 	r.Post("/projects/{project}/release/add", h.Release.Add).Timeout(0)
-	r.Get("/projects/{project}/release/found", h.Release.Found).Timeout(0)
+	r.Get("/projects/{project}/release/start", h.Release.Start).Timeout(0)
 	// The draft of a fault report and the check of the person's edit: nothing is sent, kept or logged.
 	r.Get("/report", h.Report.Show)
 	r.Post("/report/check", h.Report.Check)

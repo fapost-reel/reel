@@ -30,7 +30,7 @@ type Leader interface {
 	DropRelease(ctx context.Context, project, task string, revision int64) error
 	PrepareRelease(ctx context.Context, project string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error)
 	AddToNotes(ctx context.Context, project, run string, hold func() func()) (nodes.Run, error)
-	ReleaseFound(ctx context.Context, project string, prefix *string) (lead.Found, error)
+	ReleaseStart(ctx context.Context, project string, prefix *string) (lead.ReleaseStart, error)
 }
 
 type Handler struct {
@@ -136,6 +136,8 @@ type answer struct {
 	// merges, null without one.
 	Run  *run  `json:"run"`
 	Held *held `json:"held"`
+	// Failed is the last run of the planned release, where that one failed.
+	Failed *failed `json:"failed"`
 }
 
 // Show is the page. What the release holds comes after it: reading it asks git and the forge.
@@ -204,6 +206,9 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 	}
 	if read.Held != nil {
 		out.Held = &held{read.Held.Until}
+	}
+	if f := read.Failed; f != nil {
+		out.Failed = &failed{f.ID, said(f.Reason)}
 	}
 	if read.Run != nil {
 		var err error

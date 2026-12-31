@@ -60,3 +60,17 @@ func TestTheWrittenRulesReadBack(t *testing.T) {
 		t.Error("an answer of two lines is written")
 	}
 }
+
+// What raises the number is read back from the document it was written into.
+func TestTheWordsOnWhatRaisesTheNumber(t *testing.T) {
+	text, err := WriteRules(Rules{Number: "VERSION", Tag: "vX.Y.Z by a person"}, "A break raises the first part.\n\nA fix the last.", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Raises(text); got != "A break raises the first part.\n\nA fix the last." {
+		t.Errorf("%q", got)
+	}
+	if got := Raises([]byte("Number: VERSION\n")); got != "" {
+		t.Errorf("%q", got)
+	}
+}

@@ -74,6 +74,7 @@
     "node": "",
     "stop": 0,
     "status": "waiting",
+    "reason": "",
     "need": "send",
     "stage": "ship",
     "base": "abababababababababababababababababababab",
@@ -130,6 +131,7 @@
     "notesFile": "CHANGELOG.md",
     "tagRule": "vX.Y.Z by a person",
     "tag": "v0.2.0",
+    "raises": "",
     "document": "Number: VERSION\nNotes: CHANGELOG.md\nTag: vX.Y.Z by a person\n",
     "earlier": "https://example.invalid/pull/140",
     "request": "",
@@ -140,6 +142,7 @@
     "branch": "task/release-notes",
     "unknown": false
   },
+  "failed": null,
   "held": {
     "until": "2027-01-02T10:40:00Z"
   },
