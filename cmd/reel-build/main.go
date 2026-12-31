@@ -327,8 +327,10 @@ const sayEvery = 30 * time.Second
 // tested runs the tests of this Mac and reports whether they passed. They take minutes, and Go says
 // nothing of a package before it is over, so now and then it is said what they are at.
 func (m maker) tested(ctx context.Context, clone string) bool {
-	// The list is the Makefile's of the commit that is built.
-	said, err := m.run(ctx, clone, nil, "make", "-n", "mac")
+	// The list is the Makefile's of the commit that is built. ALL=1 is the whole of it: without it
+	// `make mac` runs what differs from origin's main, which in a release's clone is nothing. A Makefile
+	// of before the variable ignores it.
+	said, err := m.run(ctx, clone, nil, "make", "-n", "mac", "ALL=1")
 	if err != nil {
 		fmt.Fprintf(m.out, "The tests of this Mac cannot be listed: %v\n", err)
 		return false
@@ -343,7 +345,7 @@ func (m maker) tested(ctx context.Context, clone string) bool {
 	fmt.Fprintf(m.out, "Testing on this Mac, which takes several minutes: %s\n", strings.Join(p.left, " "))
 	ended := make(chan error, 1)
 	go func() {
-		_, err := m.run(ctx, clone, p, "make", "mac")
+		_, err := m.run(ctx, clone, p, "make", "mac", "ALL=1")
 		ended <- err
 	}()
 	still := time.NewTicker(sayEvery)

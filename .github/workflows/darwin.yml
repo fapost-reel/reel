@@ -1,7 +1,7 @@
 name: darwin
 
 # By hand only: a pull request could wait for one of GitHub's Macs for a long time. The tests that Linux
-# does not run are run on a developer's Mac before a change is shipped, by make mac.
+# does not run are run on a developer's Mac before a change that reaches them is shipped, by make mac.
 on:
   workflow_dispatch:
 

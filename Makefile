@@ -55,15 +55,35 @@ follow: tools
 	go run ./cmd/reel-build follow $(if $(DATA),--data "$(DATA)") $(if $(BESIDE),--beside "$(BESIDE)") $(if $(WORK),--work "$(WORK)") $(if $(NEXT_PORT),--port $(NEXT_PORT))
 
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
-# those Linux does not run (internal/verifymap holds the list). A pass is recorded, and
-# .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
+# those Linux does not run (internal/verifymap holds the lists). `make mac` runs, of the packages of MAC,
+# what the change against origin's main reaches and CI does not check: scripts/mac-passed run says which and
+# why. `make mac ALL=1` runs every package of MAC whole. A pass is recorded, and
+# .claude/hooks/before-command.sh asks for it before `jig task ship`; so the lists cannot be shortened on the command line.
 # Where only test files changed since a pass, `scripts/mac-passed tests` runs those alone and records them.
 override MAC := ./cmd/reel/ ./adapters/board/mcp/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
 	./adapters/delivery/laravel/handlers/runs/ \
 	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ ./adapters/desktop/launchd/ \
 	./cmd/reel-build/ ./internal/turn/
+# Of MAC, the packages whose every test CI runs on Linux.
+override BY_CI := ./adapters/runtime/ship/ ./adapters/tasks/jig/ ./adapters/project/git/ ./adapters/delivery/laravel/handlers/runs/ ./cmd/reel-build/
+# Tests that Linux builds and skips, or takes another way, as package:test. Those of the files that
+# Linux does not build are found by scripts/mac-passed.
+override MAC_TESTS := ./cmd/reel/:TestRealJigReadsAProjectConnectedWithoutIt \
+	./adapters/runtime/claude-code/:TestAPackageRefusedOnTheHomeIsNotAFault \
+	./adapters/runtime/claude-code/:TestCpFailsOnAFileThatIsGone \
+	./adapters/desktop/launchd/:TestThePlistIsOneLaunchdReads \
+	./adapters/desktop/macos/:TestTheProgramOpensOnlyThisMachine
+# Tests that read a package which theirs does not import, as package:test:package it reads.
+override MAC_READS := ./adapters/runtime/claude-code/:TestTheCLIUsesReelsTools:./cmd/reel/
+
+.PHONY: mac-lists
+mac-lists:
+	@echo $(MAC)
+	@echo $(BY_CI)
+	@echo $(MAC_TESTS)
+	@echo $(MAC_READS)
 
 mac:
 	@before=$$(scripts/mac-passed hash) && \
-	scripts/in-turn go test $(MAC) && \
+	$(if $(ALL),scripts/in-turn go test $(MAC),scripts/mac-passed run) && \
 	scripts/mac-passed record "$$before"
