@@ -34,6 +34,8 @@ type sender struct {
 	// kept fails every change of the Keychain, send every send.
 	kept error
 	send string
+	// shows lets macOS take a notification; by default it refuses.
+	shows bool
 }
 
 func (s *sender) Send(_ context.Context, _ []byte, chat, text string) notices.Ended {
@@ -54,6 +56,9 @@ func (s *sender) Show(context.Context, notices.Alert) notices.Ended {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.shown++
+	if s.shows {
+		return notices.Ended{Outcome: notices.Sent}
+	}
 	return notices.Ended{Outcome: notices.Failed, Why: "macOS does not allow it"}
 }
 
@@ -275,6 +280,59 @@ func (p *page) lastEvent() (n int64) {
 	p.Helper()
 	p.Must(p.Store.Read(p.Ctx, func(tx nodes.Tx) (err error) { n, err = tx.LastEvent(); return err }))
 	return n
+}
+
+// A refusal of macOS stands until a test is shown, and the next refusal stands again.
+func TestATestThatIsShownTakesTheRefusalOfMacOSAway(t *testing.T) {
+	p := thisMac(t)
+	r := p.Start("fix-login")
+	refused := func(event int64, at time.Time) {
+		t.Helper()
+		p.Must(p.Store.Write(p.Ctx, func(tx nodes.Tx) error {
+			n := nodes.Notice{Event: event, Channel: nodes.ChannelMac, Project: p.Project.ID, Task: r.Task, Run: r.ID, Kind: "stop", State: nodes.NoticeDue, At: at, Updated: at}
+			if err := tx.InsertNotice(n); err != nil {
+				return err
+			}
+			n.State = nodes.NoticeSending
+			if err := tx.UpdateNotice(n); err != nil {
+				return err
+			}
+			n.State, n.Note = nodes.NoticeFailed, "macOS does not allow it"
+			return tx.UpdateNotice(n)
+		}))
+	}
+	shown := func(when string, at time.Time) {
+		t.Helper()
+		switch got := p.now().Desktop; {
+		case at.IsZero() && got != nil:
+			t.Errorf("%s: the refusal of %s is still shown", when, got.At)
+		case !at.IsZero() && (got == nil || !got.At.Equal(at)):
+			t.Errorf("%s: %+v, want the refusal of %s", when, got, at)
+		}
+	}
+	test := func() {
+		t.Helper()
+		if got := p.post("/machine/mac/test", "{}"); got.Status != 200 {
+			t.Fatalf("%d %s", got.Status, got.HTML)
+		}
+	}
+
+	first := time.Now().Add(-time.Hour).UTC()
+	refused(1, first)
+	shown("after a refusal", first)
+	test()
+	shown("after a test that failed", first)
+	p.s.shows = true
+	before := p.lastEvent()
+	test()
+	shown("after a test that was shown", time.Time{})
+	shown("after a reload", time.Time{})
+	if p.lastEvent() != before {
+		t.Error("a test wrote into the journal")
+	}
+	next := time.Now().Add(time.Hour).UTC()
+	refused(2, next)
+	shown("after the next refusal", next)
 }
 
 // Where no run is started, no message is sent, and the page says why.

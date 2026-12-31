@@ -64,3 +64,5 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
   elsewhere by `--data` is not closed.
 - Large results of tools that the CLI keeps beside its session are not carried.
 - The cost is what the CLI last told its status line; an end right after an answer may miss the last turn.
+- The status line under the terminal names the project's folder and branch, not those of the copy the agent works in. The branch is the one
+  checked out when the conversation began: the sandbox cannot see the project, so a later switch is not shown.

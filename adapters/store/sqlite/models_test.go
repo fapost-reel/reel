@@ -57,12 +57,12 @@ func TestAnOlderDatabaseTakesAChoice(t *testing.T) {
 	run := now.manual("a")
 	before := 0
 	for i, m := range migrations() {
-		if m.Name == "0037_own_models" {
+		if m.Name == "0040_own_models" {
 			before = i
 		}
 	}
 	if before == 0 {
-		t.Fatal("there is no migration 0037_own_models")
+		t.Fatal("there is no migration 0040_own_models")
 	}
 	dir := dataDir(t)
 	now.must(os.MkdirAll(dir, 0o700))

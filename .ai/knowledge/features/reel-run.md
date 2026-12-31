@@ -17,7 +17,7 @@ paths:
   - domain/nodes/incoming.go
   - domain/nodes/trackers.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # How the daemon carries a run
 
@@ -331,7 +331,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - `notices_after` started at the end of the journal when the table was made: an update of Reel tells nothing of the past.
 - A path is told by its beginning, so some of it can stay in a message: what follows a space in an unquoted path, a path in no known root that is joined
   to what stands before it, as in `log./work/x`, and one inside a web address.
-- A test message leaves no record and takes no warning away: it says nothing of the message that was lost.
+- A test message of Telegram leaves no record and takes no warning away: it says nothing of the message that was lost.
+  A test that macOS took does take away a refusal from before it, since notifications work
+  again and the red line would only mislead. When it was is kept on the machine (`desktop_shown_at`), not in the journal. The next refusal
+  shows again.
 
 ## Checks in a container
 

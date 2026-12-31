@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-30
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -81,11 +81,18 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   token comes from the descriptor as well. A new configuration directory (`CLAUDE_CONFIG_DIR`) is greeted with questions, answered
   beforehand by `hasCompletedOnboarding` (not documented) and `projects[<tree>].hasTrustDialogAccepted` in its `.claude.json`,
   and by `skipDangerousModePermissionPrompt` in `--settings`. `--add-dir` brings another such question and stops the first line, so it
-  is left out. `--no-session-persistence` is for `-p` alone; `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` takes its place. Tokens used
-  are not reported; the cost is, to the command of `statusLine` in `--settings`, as `cost.total_cost_usd`, and a resumed session counts from zero.
+  is left out. `--no-session-persistence` is for `-p` alone; `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` takes its place. The tokens spent
+  are not reported, only how full the context is (below); the cost is, to the command of `statusLine` in `--settings`, as `cost.total_cost_usd`, and a resumed session counts from zero.
   Without that variable and with `--session-id` the session is one file, `projects/<tree path, each other character as ->/<id>.jsonl` in the configuration directory. It
   survives a SIGKILL and goes on with `--resume` under another configuration directory, tree and model, once it is copied there; its first system prompt
   stands whatever a later start passes (`TestATalkGoesOn`).
+- The status line of a conversation (2.1.358, inside the sandbox, `mock`, 2026-12-30): the command of `statusLine` gets the session as
+  JSON on its standard input and the width of the window in `COLUMNS`, and is run again when the window changes size; until it has,
+  the old rows are drawn, cut. Each line it prints is a row of its own, and one too long is cut with `…`, never carried over
+  (`TestTheCLITalks` holds that the line is shown, drawn anew on a resize and cut). Seen on the screen and held by no test: a row is
+  indented by two and cut past `COLUMNS - 4`. Not checked on the CLI: `context_window.used_percentage` counts against another window
+  than `context_window_size` and may be `null`, and `rate_limits` holds fields of the same name, so Reel counts the share from
+  `total_input_tokens` and `context_window_size`.
 - Whose turn it is in a terminal is told by hooks in `--settings` (2.1.345, `TestTheCLITalks`): `UserPromptSubmit`, with the message on its standard input, when the person
   sent one, `Stop` when the agent has answered, and `Notification` with `idle_prompt` after a minute of quiet. A turn broken off with Escape has no `Stop`.
 - A conversation about a project (2.1.345, inside the sandbox, `mock`, 2026-12-26; held by `TestTheCLIUsesReelsTools` and

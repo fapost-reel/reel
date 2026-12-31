@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -1238,5 +1239,223 @@ func spentWithin(t *testing.T, c executors.Conversation) (float64, bool) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Spent waits for the end")
 		return 0, false
+	}
+}
+
+// ownerSample is what the CLI tells its status line, with the figures of the line a person asked for.
+const ownerSample = `{"session_id":"53711eb2-9f0a-4c21-8d0e-5a1b2c3d4e5f","cwd":"/copy/tree","model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},` +
+	`"workspace":{"current_dir":"/copy/tree","project_dir":"/copy/tree"},"effort":{"level":"medium"},` +
+	`"cost":{"total_cost_usd":0.4213,"total_duration_ms":1200},"context_window":{"total_input_tokens":210000,"total_output_tokens":4,` +
+	`"context_window_size":1000000,"used_percentage":null,"current_usage":{"input_tokens":1}}}`
+
+// statusLine is the command a conversation gives the CLI for its status line, run as the CLI would.
+type statusLine struct {
+	*talking
+	command string
+}
+
+// statusLineOf starts a conversation about a project on a branch. A project that begins with ~
+// lies in the home of the person.
+func statusLineOf(t *testing.T, project, branch string) statusLine {
+	t.Helper()
+	k := newTalking(t)
+	k.runtime.home = realDir(t)
+	if rest, ok := strings.CutPrefix(project, "~"); ok {
+		project = k.runtime.home + rest
+	}
+	k.talk.Project, k.talk.Branch = project, branch
+	k.start()
+	args := k.box.command.Args
+	var settings struct {
+		StatusLine struct{ Command string } `json:"statusLine"`
+	}
+	if i := slices.Index(args, "--settings"); i < 0 || json.Unmarshal([]byte(args[i+1]), &settings) != nil || settings.StatusLine.Command == "" {
+		t.Fatalf("no status line: %q", args)
+	}
+	return statusLine{k, settings.StatusLine.Command}
+}
+
+var colour = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// run gives the command what the CLI would under each shell there is, and returns what it printed,
+// the same under each. Columns "" is a CLI that does not say how wide its window is.
+func (l statusLine) run(columns, input string) string {
+	l.Helper()
+	var first string
+	for _, shell := range []string{"/bin/sh", "/bin/dash"} {
+		if gone(shell) {
+			continue
+		}
+		cmd := exec.Command(shell, "-c", l.command)
+		cmd.Dir = l.state
+		cmd.Env = []string{"PATH=/usr/bin:/bin"}
+		if columns != "" {
+			cmd.Env = append(cmd.Env, "COLUMNS="+columns)
+		}
+		cmd.Stdin = strings.NewReader(input)
+		var out, said bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &said
+		if err := cmd.Run(); err != nil || said.Len() != 0 {
+			l.Fatalf("%s: %v: %s", shell, err, said.String())
+		}
+		if kept, err := os.ReadFile(filepath.Join(l.state, "status.json")); err != nil || string(kept) != input {
+			l.Fatalf("%s kept %q, %v", shell, kept, err)
+		}
+		if !gone(filepath.Join(l.state, "status.json.new")) {
+			l.Errorf("%s left the file it wrote", shell)
+		}
+		if first == "" {
+			first = out.String()
+		} else if out.String() != first {
+			l.Errorf("%s prints %q, /bin/sh %q", shell, out.String(), first)
+		}
+	}
+	return first
+}
+
+// plain is what a person reads: the lines without their colours.
+func (l statusLine) plain(columns, input string) string {
+	l.Helper()
+	return colour.ReplaceAllString(l.run(columns, input), "")
+}
+
+func (l statusLine) shows(columns, input string, lines ...string) {
+	l.Helper()
+	want := ""
+	for _, line := range lines {
+		want += line + "\n"
+	}
+	if got := l.plain(columns, input); got != want {
+		l.Errorf("at %q columns it shows\n%q, want\n%q", columns, got, want)
+	}
+}
+
+func TestTheStatusLineSaysWhereTheConversationStands(t *testing.T) {
+	l := statusLineOf(t, "~/Projects/app", "main")
+	l.shows("", ownerSample,
+		"~/Projects/app | Context: [██░░░░░░░░] 210k/1.0M (21%) | ID: 53711eb2",
+		"Opus 5.5 | Thinking: medium | Cost: $0.42 | ⎇ main")
+	coloured := l.run("120", ownerSample)
+	for _, want := range []string{
+		"\x1b[96m~/Projects/app\x1b[0m", "\x1b[2mContext:\x1b[0m", "\x1b[92m[██░░░░░░░░]\x1b[0m", "\x1b[92m(21%)\x1b[0m", "\x1b[2mID:\x1b[0m", "\x1b[2m|\x1b[0m",
+		"\x1b[38;5;212mOpus 5.5\x1b[0m", "\x1b[2mThinking:\x1b[0m \x1b[94mmedium\x1b[0m", "\x1b[2mCost:\x1b[0m \x1b[97m$0.42\x1b[0m", "\x1b[92m⎇ main\x1b[0m",
+	} {
+		if !strings.Contains(coloured, want) {
+			t.Errorf("no %q in %q", want, coloured)
+		}
+	}
+
+	for _, c := range []struct {
+		used, size   int
+		colour, said string
+	}{
+		{0, 200000, "92", "[░░░░░░░░░░] 0/200k (0%)"},
+		{999, 200000, "92", "[░░░░░░░░░░] 999/200k (0%)"},
+		{15500, 200000, "92", "[░░░░░░░░░░] 16k/200k (8%)"},
+		{690000, 1000000, "92", "[██████░░░░] 690k/1.0M (69%)"},
+		{700000, 1000000, "93", "[███████░░░] 700k/1.0M (70%)"},
+		{890000, 1000000, "93", "[████████░░] 890k/1.0M (89%)"},
+		{900000, 1000000, "91", "[█████████░] 900k/1.0M (90%)"},
+		{999499, 999500, "91", "[██████████] 999k/1.0M (100%)"},
+		{240000, 200000, "91", "[██████████] 240k/200k (120%)"},
+	} {
+		got := l.run("", fmt.Sprintf(`{"context_window":{"total_input_tokens":%d,"context_window_size":%d}}`, c.used, c.size))
+		bar, _, _ := strings.Cut(c.said, " ")
+		if want := "\x1b[" + c.colour + "m" + bar + "\x1b[0m"; !strings.Contains(got, want) || !strings.Contains(colour.ReplaceAllString(got, ""), c.said) {
+			t.Errorf("%d of %d shows %q, want %q in the colour %s", c.used, c.size, got, c.said, c.colour)
+		}
+	}
+}
+
+// What the CLI does not say is not shown, and no figure is taken from another field of its name.
+func TestTheStatusLineTakesEachFigureFromItsOwnField(t *testing.T) {
+	l := statusLineOf(t, "~/app", "main")
+	for _, input := range []string{
+		"", "{}", "not json at all", `{"model":null,"effort":{"level":null},"cost":{"total_cost_usd":null},"context_window":{"total_input_tokens":null,"context_window_size":200000}}`,
+		`{"context_window":{"total_input_tokens":5,"context_window_size":0}}`, `{"context_window":{"total_input_tokens":5}}`,
+		`{"cost":{"total_cost_usd":-1},"model":{"display_name":7},"session_id":null}`, `{"cost":{"total_cost_usd":"9"}}`,
+		`{"context_window":{"used_percentage":50},"rate_limits":{"five_hour":{"used_percentage":77}}}`,
+		`{"cost":[{"total_cost_usd":9}],"a":{"cost":{"total_cost_usd":9}},"total_cost_usd":9,"session_name":"unterminated \"cost\":{\"total_cost_usd\":9}`,
+	} {
+		l.shows("", input, "~/app", "⎇ main")
+	}
+	l.shows("", `{"cost":{"total_cost_usd":0}}`, "~/app", "Cost: $0.00 | ⎇ main")
+	l.shows("", `{"session_name":"x \"cost\":{\"total_cost_usd\":9} {[","rate_limits":{"five_hour":{"used_percentage":99}},`+
+		`"other":{"cost":{"total_cost_usd":5},"model":{"display_name":"Fake"}},"list":[{"model":{"display_name":"Fake"}},"}"],`+
+		`"context_window":{"used_percentage":null,"total_input_tokens":100000,"context_window_size":200000},`+
+		`"cost":{"total_cost_usd":1.5},"model":{"display_name":"Real"},"effort":{"level":"high"}}`,
+		"~/app | Context: [█████░░░░░] 100k/200k (50%)", "Real | Thinking: high | Cost: $1.50 | ⎇ main")
+
+	nothing := statusLineOf(t, "", "")
+	nothing.shows("", "{}")
+	nothing.shows("", `{"session_id":"53711eb2-1","model":{"display_name":"Opus 5.5"}}`, "ID: 53711eb2", "Opus 5.5")
+}
+
+// A name from the project, or from the CLI, is text on the screen and nothing else.
+func TestTheStatusLineDrivesNoTerminal(t *testing.T) {
+	const hostile = "a\x1b[31m\n\r\t\x07'\"%s\\033\u009b2J\u202e\u2028\xff\xc3$(touch x)`touch y`"
+	const shown = `a[31m'"%s\0332J$(touch x)` + "`touch y`"
+	l := statusLineOf(t, "~/"+hostile, hostile)
+	input := `{"model":{"display_name":"M\u001b]0;t\u0007odel\n\u009b\\\"é and a name that goes on far past what a model is called, on and on"},` +
+		`"effort":{"level":"\u001b[2J"},"session_id":"\u001b\u001b12345678901"}`
+	got := l.plain("", input)
+	if want := "~/" + shown + " | ID: 12345678\nM]0;todel and a name that goes on far pa | Thinking: [2J | ⎇ " + shown + "\n"; got != want {
+		t.Errorf("shown is\n%q, want\n%q", got, want)
+	}
+	for _, r := range got {
+		if r != '\n' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)) {
+			t.Errorf("%U reaches the terminal", r)
+		}
+	}
+	if !utf8.ValidString(got) {
+		t.Errorf("not text: %q", got)
+	}
+	for _, file := range []string{"x", "y"} {
+		if !gone(filepath.Join(l.state, file)) {
+			t.Errorf("a name ran: %s is there", file)
+		}
+	}
+
+	// Bytes of these letters are those a shell may keep for itself.
+	statusLineOf(t, "~/Проекты/стуф", "ветка-стуф").shows("", "{}", "~/Проекты/стуф", "⎇ ветка-стуф")
+	// A folder whose name only begins as the home does is not in it.
+	beside := statusLineOf(t, "/elsewhere/app", "")
+	beside.shows("", "{}", "/elsewhere/app")
+}
+
+func TestTheStatusLineFitsANarrowWindow(t *testing.T) {
+	l := statusLineOf(t, "~/Projects/app", "main")
+	const second = "Opus 5.5 | Thinking: medium | Cost: $0.42 | ⎇ main"
+	// Four columns are the CLI's own margin.
+	l.shows("73", ownerSample, "~/Projects/app | Context: [██░░░░░░░░] 210k/1.0M (21%) | ID: 53711eb2", second)
+	l.shows("60", ownerSample, "~/Projects/app | Context: [██░░░░░░░░] 210k/1.0M (21%)", second)
+	l.shows("52", ownerSample, "…/app | Context: [██░░░░░░░░] 210k/1.0M (21%)", "Opus 5.5 | Cost: $0.42 | ⎇ main")
+	l.shows("40", ownerSample, "…/app | Context: 210k/1.0M (21%)", "Opus 5.5 | Cost: $0.42 | ⎇ main")
+	// The end of what still does not fit the CLI cuts.
+	l.shows("10", ownerSample, "…/app | Context: 210k/1.0M (21%)", "Opus 5.5 | Cost: $0.42 | ⎇ main")
+	for columns, input := range map[string]string{"0": ownerSample, "wide": ownerSample} {
+		l.shows(columns, input, "~/Projects/app | Context: [██░░░░░░░░] 210k/1.0M (21%) | ID: 53711eb2", second)
+	}
+
+	// Each of these letters takes two columns, and a mark above one none: 48 letters that fill 51.
+	wide := statusLineOf(t, "~/漢字e\u0301漢字", "")
+	wide.shows("55", ownerSample, "~/漢字e\u0301漢字 | Context: [██░░░░░░░░] 210k/1.0M (21%)", "Opus 5.5 | Thinking: medium | Cost: $0.42")
+	wide.shows("54", ownerSample, "~/漢字e\u0301漢字 | Context: 210k/1.0M (21%)", "Opus 5.5 | Thinking: medium | Cost: $0.42")
+}
+
+// The cost is kept where the line cannot be drawn, and the command still succeeds.
+func TestTheCostIsKeptWhereNoLineCanBeDrawn(t *testing.T) {
+	l := statusLineOf(t, "~/app", "main")
+	bin := realDir(t)
+	for _, program := range []string{"cat", "mv"} {
+		if err := os.Symlink("/bin/"+program, filepath.Join(bin, program)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", l.command)
+	cmd.Env, cmd.Stdin = []string{"PATH=" + bin}, strings.NewReader(ownerSample)
+	out, err := cmd.CombinedOutput()
+	if kept, readErr := os.ReadFile(filepath.Join(l.state, "status.json")); err != nil || len(out) != 0 || string(kept) != ownerSample {
+		t.Errorf("%v, printed %q, kept %q %v", err, out, kept, readErr)
 	}
 }

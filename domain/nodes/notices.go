@@ -642,6 +642,18 @@ func (e *Engine) ClaimNotice(ctx context.Context, channel Channel) (claimed Noti
 	return claimed, m, ok, nil
 }
 
+// SawDesktop keeps when macOS last took a test notification.
+func (e *Engine) SawDesktop(ctx context.Context) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		m, err := c.Machine()
+		if err != nil {
+			return err
+		}
+		m.DesktopShown = c.now
+		return c.UpdateMachine(m)
+	})
+}
+
 // EndNotice writes how a claimed message ended.
 func (e *Engine) EndNotice(ctx context.Context, n Notice, state NoticeState, note string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {

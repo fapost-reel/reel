@@ -337,3 +337,22 @@ func TestTheHooksFilesAreNoPartOfTheProcess(t *testing.T) {
 	r, commit := newRepo(t, map[string]string{".reel/hooks.yaml": "not a list", ".reel/hooks/deploy.sh": "true\n"})
 	load(t, r.root, commit)
 }
+
+func TestBranch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, commit := newRepo(t, nil)
+	for _, want := range []string{"main", "feature/a-b"} {
+		if want != "main" {
+			r.git("checkout", "-q", "-b", want)
+		}
+		if got, err := Branch(ctx, r.root); err != nil || got != want {
+			t.Errorf("%q %v, want %q", got, err, want)
+		}
+	}
+	// A detached checkout stands on no branch, which is no failure.
+	r.git("checkout", "-q", "--detach", commit)
+	if got, err := Branch(ctx, r.root); err != nil || got != "" {
+		t.Errorf("a detached checkout: %q %v", got, err)
+	}
+}

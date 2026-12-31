@@ -122,6 +122,9 @@ type Leader struct {
 	Outbox    Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
+	// Branch is the branch checked out in a repository, "" for none. A conversation shows it to the
+	// person; nil shows none.
+	Branch func(ctx context.Context, root string) (string, error)
 	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
 	// nothing is fetched for it: at the level commit, and with no Bases.
 	Base func(ctx context.Context, root string) (string, error)

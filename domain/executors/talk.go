@@ -61,6 +61,10 @@ type Talk struct {
 	Executor Executor
 	// Tree is where the agent works.
 	Tree string
+	// Project is the folder of the project the conversation is about and Branch the branch checked out
+	// there as it began: for the person to see beside the terminal, not what the agent works in and no
+	// instruction to it. "" is not shown.
+	Project, Branch string
 	// Instruction is what the agent is told. It arrives with the first message of the conversation, so
 	// that one that goes on from an earlier session is told anew.
 	Instruction []byte

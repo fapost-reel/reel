@@ -364,6 +364,15 @@ func (l *Leader) converse(ctx context.Context, talker executors.Talker, talk exe
 	if err != nil {
 		return nil, tree, err
 	}
+	// Where the project stands is for the person's eyes beside the terminal: nothing waits for it.
+	talk.Project = project
+	if l.Branch != nil {
+		if branch, err := l.Branch(ctx, project); err != nil {
+			l.log().Warn("the branch of a project could not be read", "project", project, "error", err)
+		} else {
+			talk.Branch = branch
+		}
+	}
 	talk.Tree = tree.Path
 	started, err := talker.Talk(ctx, talk)
 	if err != nil {
