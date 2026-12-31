@@ -93,6 +93,23 @@ func TestAResultRestsOnItsRows(t *testing.T) {
 	}
 }
 
+// A copied row of a press that was taken back is refused, by its label too; other words are of an agreement.
+func TestTheWordsOfATakenBackPressHoldNoMore(t *testing.T) {
+	asked := artifacts.Asked{Agreed: true, Names: []string{"AC-01: the list"}, TakenBack: []artifacts.Accepted{{What: "AC-01", Words: "enough for me"}}}
+	for row, refused := range map[string]bool{
+		"- accepted | AC-01 | enough for me":           true,
+		"- accepted | AC-01: the list | enough for me": true,
+		"- accepted | AC-01 | not needed":              false,
+		"- accepted | AC-02 | enough for me":           false,
+		"- proven | AC-01 | enough for me":             false,
+	} {
+		err := artifacts.CheckGrounds(rows("passed", row), false, asked)
+		if refused != (err != nil) || err != nil && !strings.Contains(err.Error(), "took back") {
+			t.Errorf("%s: %v", row, err)
+		}
+	}
+}
+
 // Work goes on when it passed, or when nothing but checks of the pull request is open, by valid rows.
 func TestOnlyWhatCIProvesGoesOn(t *testing.T) {
 	for name, c := range map[string]struct {

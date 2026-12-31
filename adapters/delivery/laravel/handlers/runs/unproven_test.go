@@ -75,6 +75,82 @@ func TestACriterionIsAcceptedByAPress(t *testing.T) {
 	}
 }
 
+// The page lists what was accepted beside the draft, ticked where its text names it, and what the person
+// sends back is what is taken back: a confirmation that says nothing of it is refused.
+func TestTheDraftListsWhatWasAcceptedAndThePersonDecides(t *testing.T) {
+	type listed struct {
+		What, Words string
+		Named       bool
+	}
+	type draft struct {
+		Draft *struct {
+			Digest   string
+			Accepted []listed
+		}
+	}
+	const words = "Proven well enough for me, I accept it."
+	for name, c := range map[string]struct {
+		takeBack []string
+		records  int
+	}{"all kept": {[]string{}, 2}, "one taken back": {[]string{"AC-01"}, 3}} {
+		t.Run(name, func(t *testing.T) {
+			e, r := routed(t, process.T2, process.Lean)
+			e.Engine.Talking = func(string) bool { return false }
+			namedSpec(e, r)
+			changed(e, r.ID, 1)
+			for e.Node(r.ID).Stage != "verify" {
+				reviewed(e, r.ID, nil)
+			}
+			e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: unproven\njudged: 3\n---\n\n## Judged\n\n- unproven | the page | no browser here\n- unproven | AC-01 | no browser here\n- unproven | AC-02 | no port here\n"))
+			serveTalks(e, &machine{e: e}, &talked{})
+			at, verify := path(e, r), e.Node(r.ID).ID
+			shown := func() (got draft) {
+				e.Get(at).Prop(e, "talk", &got)
+				if got.Draft == nil {
+					t.Fatal("no draft waits")
+				}
+				return got
+			}
+
+			talk(e, r.ID, verify, "talk-one", nodes.TalkDrafted, "Look again.")
+			none := shown().Draft
+			if none.Accepted == nil || len(none.Accepted) != 0 {
+				t.Errorf("with nothing accepted: %#v", none.Accepted)
+			}
+			if said := refusal(e, e.Post(at, at+"/talk/drop", body(map[string]any{"draft": none.Digest})), "action"); said != "" {
+				t.Fatal(said)
+			}
+			for _, what := range []string{"AC-01", "AC-02"} {
+				var waiting runs.Waiting
+				e.Get(at).Prop(t, "waiting", &waiting)
+				if said := refusal(e, e.Post(at, at+"/criterion", body(map[string]any{
+					"node": waiting.Node, "stop": waiting.Stop, "what": what,
+				})), "action"); said != "" {
+					t.Fatal(said)
+				}
+			}
+			const text = "AC-02 is not needed, so withdraw it."
+			talk(e, r.ID, verify, "talk-two", nodes.TalkDrafted, text)
+			got := shown().Draft
+			want := []listed{{"AC-01", words, false}, {"AC-02", words, true}}
+			if !slices.Equal(got.Accepted, want) {
+				t.Errorf("listed %+v", got.Accepted)
+			}
+			sent := map[string]any{"draft": got.Digest, "text": text}
+			if said := refusal(e, e.Post(at, at+"/talk/confirm", body(sent)), "action"); !strings.Contains(said, "load the page again") {
+				t.Errorf("without a list: %q", said)
+			}
+			sent["take_back"] = c.takeBack
+			if said := refusal(e, e.Post(at, at+"/talk/confirm", body(sent)), "action"); said != "" {
+				t.Fatal(said)
+			}
+			if got := decisions(e, r.ID, "criterion"); got != c.records {
+				t.Errorf("%d records", got)
+			}
+		})
+	}
+}
+
 // namedSpec writes a specification that names what the verification of these tests leaves open.
 func namedSpec(e *reeltest.Env, r nodes.Run) {
 	e.Finish(e.Claim(r.ID).ID, artifacts.Specification, []byte("# Spec\n\n## Acceptance criteria\n\n- the page\n- AC-01: the list\n- AC-02: the sum\n"))

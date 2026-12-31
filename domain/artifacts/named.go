@@ -111,7 +111,7 @@ func begun(names []string, what string) bool {
 }
 
 // Mentions says that a text names a criterion: by its name, or by the label its name begins with, each as
-// whole words, so that "AC-1" is not in "AC-10".
+// whole words, so that "AC-1" is not in "AC-10". It only suggests what a person may mean to take back.
 func Mentions(text, name string) bool {
 	in, key := nameKey(text), nameKey(name)
 	return holdsWords(in, key) || holdsWords(in, labelOf(key))
@@ -182,6 +182,11 @@ func checkNamed(rows []Row, asked Asked) error {
 			// Told below with the row to write.
 			owed = append(owed, fmt.Sprintf("take out or rewrite the row `- %s` of %q", r.Word, r.What))
 		case pressed:
+		case r.Word == "accepted" && slices.ContainsFunc(asked.TakenBack, func(p Accepted) bool {
+			return r.Proof == oneLine(p.Words) && (nameKey(p.What) == nameKey(r.What) || same(p.What, r.What))
+		}):
+			// An earlier report still says it, and that the person agreed something else would let it through.
+			owed = append(owed, fmt.Sprintf("the person took back what they had accepted as %q: take out or rewrite that row, and judge it anew", r.What))
 		case r.Word == "accepted" && !asked.Agreed:
 			// Told with the rest: a pressed name worded anew lands here, and the row to write is told below.
 			owed = append(owed, fmt.Sprintf("the row of %q says accepted, and no person agreed anything about it", r.What))

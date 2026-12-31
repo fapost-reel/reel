@@ -159,7 +159,7 @@ func TestAPressIsRefusedWhileAConversationHolds(t *testing.T) {
 	if err := h.engine.AcceptCriterion(h.ctx, r.ID, "the page in a browser", ""); !refused(err) {
 		t.Errorf("while a draft waits: %v", err)
 	}
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, "Look at the page again."))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, "Look at the page again.", nil))
 	h.goTo("verify")
 }
 
@@ -173,12 +173,12 @@ func accepted01(t *testing.T) (*harness, *talker, nodes.Run) {
 	return h, talk, r
 }
 
-// An agreement that takes a press back by naming its criterion has the last word: the row follows it, no stage
-// is given the press, and the history says that it was taken back.
-func TestAnAgreementThatNamesACriterionTakesItsPressBack(t *testing.T) {
+// What the person takes back as they confirm has the last word, however their agreement words it: the row
+// follows it, no stage is given the press, and the history says that it was taken back.
+func TestWhatThePersonTakesBackAsTheyConfirm(t *testing.T) {
 	t.Parallel()
 	h, talk, r := accepted01(t)
-	talk.confirm(r.ID, "verify", "I take it back: prove AC-01.")
+	talk.confirm(r.ID, "verify", "I changed my mind about the list: prove it.", "AC-01")
 	h.goTo("verify")
 	if got := h.given(artifacts.Answers); len(got) != 1 || strings.Contains(got[0], acceptedWords) {
 		t.Errorf("given %v", got)
@@ -204,13 +204,13 @@ func TestAnAgreementThatNamesACriterionTakesItsPressBack(t *testing.T) {
 	}
 }
 
-// An agreement about another criterion leaves the press standing: its row is still told and still asked.
-func TestAnAgreementAboutAnotherLeavesThePressStanding(t *testing.T) {
+// What the person keeps stays, though the agreement names it: its row is still told and still asked.
+func TestWhatThePersonKeepsStaysThoughTheTextNamesIt(t *testing.T) {
 	t.Parallel()
 	const withdrawn = "- accepted | AC-02 | not needed"
 	for _, rows := range [][]string{{"- proven | AC-01 | a test", withdrawn}, {withdrawn}} {
 		h, talk, r := accepted01(t)
-		talk.confirm(r.ID, "verify", "AC-02 is not needed: withdraw it.")
+		talk.confirm(r.ID, "verify", "AC-02 is not needed, AC-01 stays accepted.")
 		h.goTo("verify")
 		if got := h.toldNext(r.ID, "verify"); !strings.Contains(got, firstRow) || h.decided("criterion") != 1 {
 			t.Errorf("told %q", got)
@@ -227,7 +227,7 @@ func TestAnAgreementAboutAnotherLeavesThePressStanding(t *testing.T) {
 func TestAPressAfterTakingBackStands(t *testing.T) {
 	t.Parallel()
 	h, talk, r := accepted01(t)
-	talk.confirm(r.ID, "verify", "I take it back: prove AC-01.")
+	talk.confirm(r.ID, "verify", "I take it back: prove AC-01.", "AC-01")
 	h.goTo("verify")
 	h.send(byAgent("unproven", "- unproven | AC-01 | still no browser", "- proven | AC-02 | a test"))
 	h.accept(r.ID, "AC-01", "after all")
@@ -239,6 +239,92 @@ func TestAPressAfterTakingBackStands(t *testing.T) {
 	got := h.given(artifacts.Answers)
 	if n := len(slices.DeleteFunc(got, func(a string) bool { return !strings.Contains(a, "Proven well enough") })); n != 1 {
 		t.Errorf("%d presses given", n)
+	}
+}
+
+// Only a press that stands is taken back, and a confirmation that says nothing of the presses is a page
+// from before the list: each refusal writes nothing and the agreement still waits.
+func TestWhatTakingBackRefuses(t *testing.T) {
+	t.Parallel()
+	const text = "Look at the list again."
+	h, talk, r := accepted01(t)
+	draft := talk.agree(r.ID, "verify", text)
+	refuses := func(name string, takeBack []string) {
+		t.Helper()
+		criteria, agreements := h.decided("criterion"), h.decided("agreement")
+		if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text, takeBack); !refused(err) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if h.talkOf(r.ID).Draft != draft || h.decided("criterion") != criteria || h.decided("agreement") != agreements {
+			t.Fatalf("%s: something was written", name)
+		}
+	}
+	refuses("no list", nil)
+	refuses("not accepted", []string{"AC-02"})
+	refuses("unknown beside one that stands", []string{"AC-01", "AC-09"})
+	// Named twice is taken back once.
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text, []string{"AC-01", "AC-01"}))
+	if got := h.decided("criterion"); got != 2 {
+		t.Errorf("%d records", got)
+	}
+	h.goTo("verify")
+	draft = talk.agree(r.ID, "verify", text)
+	refuses("taken back already", []string{"AC-01"})
+}
+
+// A conversation about another stage takes nothing back, and has no list to send.
+func TestAnAgreementAboutAnotherStageTakesNothingBack(t *testing.T) {
+	t.Parallel()
+	h, talk, r := accepted01(t)
+	const text = "AC-01: show the list sorted."
+	draft := talk.agree(r.ID, "implement", text)
+	if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text, []string{"AC-01"}); !refused(err) {
+		t.Fatalf("%v", err)
+	}
+	if h.talkOf(r.ID).Draft != draft {
+		t.Fatal("the draft no longer waits")
+	}
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text, nil))
+	if got := h.decided("criterion"); got != 1 {
+		t.Errorf("%d records", got)
+	}
+}
+
+// takenBackAfterPassing is a run whose verification passed with both rows as pressed, after which a
+// conversation about it took the press on AC-01 back: its new stage is given the report with that row.
+func takenBackAfterPassing(t *testing.T, text string) (*harness, nodes.Run) {
+	h, talk, r := accepted01(t)
+	h.accept(r.ID, "AC-02", "")
+	h.goTo("verify")
+	h.send(byAgent("passed", firstRow, secondRow))
+	if got := h.stage(); got == "verify" {
+		t.Fatalf("%s %q", h.last().Need, h.last().Reason)
+	}
+	talk.confirm(r.ID, "verify", text, "AC-01")
+	h.goTo("verify")
+	return h, r
+}
+
+// The words of a press that was taken back hold no more, though an earlier report still says them: the stage
+// is told so, and a row copied from that report is refused.
+func TestARowOfATakenBackPressIsNotCopied(t *testing.T) {
+	t.Parallel()
+	const header = "## No longer accepted"
+	h, r := takenBackAfterPassing(t, "I changed my mind about the list: prove it.")
+	told := h.toldNext(r.ID, "verify")
+	if _, after, ok := strings.Cut(told, header); !ok || !strings.Contains(after, "- AC-01") || strings.Contains(after, "- AC-02") {
+		t.Errorf("told %q", told)
+	}
+	h.refusedRows(byAgent("passed", firstRow, secondRow), "took back")
+	h.send(byAgent("passed", "- proven | AC-01 | a test", secondRow))
+	if got := h.stage(); got == "verify" {
+		t.Errorf("%s %q", h.last().Need, h.last().Reason)
+	}
+	// What the conversation agreed is written in its own words.
+	h, _ = takenBackAfterPassing(t, "AC-01 is not needed: withdraw it.")
+	h.send(byAgent("passed", "- accepted | AC-01 | not needed", secondRow))
+	if got := h.stage(); got == "verify" {
+		t.Errorf("withdrawn: %s %q", h.last().Need, h.last().Reason)
 	}
 }
 

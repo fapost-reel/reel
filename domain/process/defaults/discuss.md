@@ -44,9 +44,11 @@ whether it is accepted or withdrawn, and gives the person's own words. Do not se
 answer that no agreement is needed: without one the verification goes on saying that it is not proven. In a
 conversation about the verification the stage then writes the row of that criterion as `accepted`, in their words.
 
-A criterion they accepted before stays accepted until an agreement names it. An agreement that takes back an accepted
-criterion, or withdraws one, names it by the exact words or label Reel uses for it, and names no accepted criterion it
-leaves alone: Reel takes every one it finds named for taken back.
+A criterion they accepted by a press on the page stays accepted until they take that back. As they confirm an agreement
+about the verification, the page lists those criteria, ticks beforehand the ones the text names, and the person decides:
+tell them to look at the list. One accepted in an earlier agreement is not listed: only the text of the new agreement says
+what becomes of it. Either way, an agreement that takes back or withdraws a criterion names it by the exact words or label
+Reel uses for it, and one that is to stay is named only where the text needs it.
 
 ## The result
 
