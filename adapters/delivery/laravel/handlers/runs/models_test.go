@@ -1,0 +1,64 @@
+package runs_test
+
+import (
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// A stage that began is labelled with the model it runs on, one still to come with what it would
+// begin on now; the route alone would name the template for both.
+func TestTheRunPageNamesTheModelOfEachStage(t *testing.T) {
+	e, r := routed(t, process.T1, "")
+	e.Serve(e.Deps())
+	chosen := func(model string) executors.Executor {
+		return executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: model}
+	}
+	e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, "analyze", chosen("opus")))
+	begun := e.Claim(r.ID)
+	e.Must(e.Engine.SetModel(e.Ctx, e.Project.ID, chosen("haiku")))
+	e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, "analyze", executors.Executor{}))
+
+	shown := func() map[string]string {
+		var run struct {
+			Stages []struct {
+				Name     string
+				Executor struct{ Runtime, Model string }
+			}
+		}
+		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+		out := map[string]string{}
+		for _, s := range run.Stages {
+			out[s.Name] = s.Executor.Model
+			if s.Name == process.Ship && s.Executor.Runtime != executors.Reel {
+				t.Errorf("ship: %+v", s.Executor)
+			}
+		}
+		return out
+	}
+	got := shown()
+	if got["analyze"] != "opus" || got["implement"] != "haiku" {
+		t.Errorf("an unfinished run: %v", got)
+	}
+	// A stage to be repeated begins anew, on what is chosen then.
+	e.Must(e.Engine.Finish(e.Ctx, begun.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "no"}}))
+	e.Must(e.Engine.Repeat(e.Ctx, r.ID))
+	var page struct{ Executor struct{ Model string } }
+	e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "node", &page)
+	if got = shown(); got["analyze"] != "haiku" || page.Executor.Model != "haiku" {
+		t.Errorf("before the repeat begins: %v, its node %q", got, page.Executor.Model)
+	}
+	begun = e.Claim(r.ID)
+	e.Must(e.Engine.SetModel(e.Ctx, e.Project.ID, chosen("opus")))
+	// What is over is told from what ran, and what never began from the route.
+	e.Must(e.Engine.Cancel(e.Ctx, r.ID, "enough"))
+	e.Must(e.Engine.Finish(e.Ctx, begun.ID, executors.Result{Status: executors.Stopped}))
+	if status := theRun(e, r.ID).Status; !status.Finished() {
+		t.Fatalf("the run is %s", status)
+	}
+	got = shown()
+	if got["analyze"] != "haiku" || got["implement"] != "sonnet" {
+		t.Errorf("a finished run: %v", got)
+	}
+}

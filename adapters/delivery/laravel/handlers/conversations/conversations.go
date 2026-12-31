@@ -264,7 +264,7 @@ func (h *Handler) judge(ctx context.Context, project string, keeps bool, now tim
 	case s.End == lead.EndNotStarted:
 		s.Why = "It did not start."
 	case !keeps:
-		s.Why = "This project keeps no conversations: Settings → Conversations."
+		s.Why = "This project keeps no conversations: Flow → Process → Conversations."
 	case s.notKept == lead.NotKeptSecret:
 		s.Why = "It held what looks like a secret, so nothing of it was kept."
 	case s.notKept == lead.NotKeptFailed:

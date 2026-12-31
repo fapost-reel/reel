@@ -91,7 +91,7 @@ func (l *Leader) Converse(ctx context.Context, project, name, previous string) (
 	if err != nil {
 		return nil, err
 	}
-	talker, executor, err := l.talkerOf(ctx, project, commit)
+	talker, executor, err := l.talkerOf(ctx, p, commit)
 	if err != nil {
 		return nil, err
 	}
@@ -315,25 +315,30 @@ func (l *Leader) didBefore(ctx context.Context, p nodes.Project, previous string
 	return []byte("# What the earlier conversation did\n\nThis was done: do not do it again.\n\n" + strings.Join(lines, "\n") + "\n"), nil
 }
 
-// talkerOf is who holds a conversation that is about no stage: the executor of the classify stage.
-func (l *Leader) talkerOf(ctx context.Context, project, commit string) (executors.Talker, executors.Executor, error) {
-	proc, err := l.Engine.Process(ctx, project, commit)
+// talkerOf is who holds a conversation that is about no stage.
+func (l *Leader) talkerOf(ctx context.Context, p nodes.Project, commit string) (executors.Talker, executors.Executor, error) {
+	proc, err := l.Engine.Source.Process(ctx, p.Path, commit)
 	if err != nil {
 		return nil, executors.Executor{}, err
 	}
-	return l.talkerIn(proc)
+	return l.talkerIn(proc, p.Models)
 }
 
-// talkerIn is that executor in a process.
-func (l *Leader) talkerIn(proc process.Process) (executors.Talker, executors.Executor, error) {
+// talkerIn is that executor in a process as its source gives it, with the person's record of
+// choices: the model of conversations, else that of the classify stage.
+func (l *Leader) talkerIn(proc process.Process, record string) (executors.Talker, executors.Executor, error) {
 	var none executors.Executor
 	if len(proc.Unclassed.Stages) == 0 {
 		return nil, none, errors.New("the process has no classify stage to take the agent from")
 	}
-	executor := proc.Unclassed.Stages[0].Executor
+	models, err := nodes.ModelsOf(record)
+	if err != nil {
+		return nil, none, err
+	}
+	executor := models.Conversation(proc.Unclassed.Stages[0].Executor)
 	talker, ok := l.Runtimes[executor.Runtime].(executors.Talker)
 	if !ok {
-		return nil, none, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
+		return nil, none, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another model on the page Flow", executor.Runtime)
 	}
 	return talker, executor, nil
 }

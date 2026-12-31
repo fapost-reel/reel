@@ -45,6 +45,7 @@ func TestEveryRecordedStream(t *testing.T) {
 		{"cancel-sigint", true, false, executors.Failed, executors.Unknown},
 		{"cancel-sigint", true, true, executors.Stopped, ""},
 		{"cancel-sigterm", false, true, executors.Stopped, ""},
+		{"error-model", true, false, executors.Failed, executors.Configuration},
 	}
 	replayed := map[string]bool{}
 	for _, c := range outcomes {
@@ -69,7 +70,15 @@ func TestEveryRecordedStream(t *testing.T) {
 		if res.Status == done && (res.Kind != artifacts.Specification || string(res.Artifact) != "# Spec\n") {
 			t.Errorf("%s: %s %q", c.recording, res.Kind, res.Artifact)
 		}
-		if res.Model != "claude-haiku-5-5" || res.RuntimeVersion != "2.1.345" || res.TreeHash == "" {
+		// Only an answer of a model names one; the CLI's own words about an error do not.
+		model, version := "claude-haiku-5-5", "2.1.345"
+		switch c.recording {
+		case "bare-no-key", "error-401", "error-429", "error-429-default":
+			model = ""
+		case "error-model":
+			model, version = "", "2.1.358"
+		}
+		if res.Model != model || res.RuntimeVersion != version || res.TreeHash == "" {
 			t.Errorf("%s: model %q, version %q, tree %q", c.recording, res.Model, res.RuntimeVersion, res.TreeHash)
 		}
 	}

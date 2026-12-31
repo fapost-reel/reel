@@ -198,7 +198,8 @@ type Stage struct {
 	Name   string   `json:"name"`
 	Reads  []string `json:"reads"`
 	Writes string   `json:"writes"`
-	// Executor is what the route names for the stage, shown while no node was made for it.
+	// Executor is what the stage runs on: that of its newest node that began, else, while the run goes
+	// on, what it would begin on now, and in a finished one what the route names.
 	Executor Executor `json:"executor"`
 	// Nodes are every node made for the stage: repeats and those after an answer too.
 	Nodes []NodeBrief `json:"nodes"`
@@ -472,6 +473,12 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if err != nil {
 		return l, err
 	}
+	project, err := tx.Project(run.Project)
+	if err != nil {
+		return l, err
+	}
+	// A record that cannot be read starts nothing, so the route's own is shown.
+	chosen, unread := nodes.ModelsOf(project.Models)
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
 	for i, stage := range acts.Stages(run.Route, l.nodes) {
@@ -479,12 +486,24 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
 			Nodes: []NodeBrief{}, Before: i < taken,
 		}
+		if unread == nil && !s.Before && !run.Status.Finished() {
+			s.Executor = Executor(chosen.Executor(stage.Name, stage.Executor))
+		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))
 		}
-		for _, n := range l.nodes {
+		for j, n := range l.nodes {
 			if n.Stage != stage.Name {
 				continue
+			}
+			// A node that has not begun, as after "Repeat", will begin on what is chosen now: the
+			// panel of the node is told it too.
+			if len(l.attempts[n.ID]) == 0 && unread == nil && !run.Status.Finished() {
+				n.Executor = chosen.Executor(stage.Name, stage.Executor)
+				l.nodes[j].Executor = n.Executor
+			}
+			if len(l.attempts[n.ID]) > 0 || !run.Status.Finished() {
+				s.Executor = Executor(n.Executor)
 			}
 			brief := NodeBrief{
 				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),

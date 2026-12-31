@@ -59,6 +59,9 @@ func (c *change) claimable(node string) (r Run, n Node, before []Attempt, err er
 
 func (c *change) claim(r *Run, n *Node, before []Attempt) (Attempt, error) {
 	if n.Status == NodePending {
+		if err := c.choose(r, n); err != nil {
+			return Attempt{}, err
+		}
 		if err := c.moveNode(r, n, NodeRunning, ""); err != nil {
 			return Attempt{}, err
 		}
@@ -68,6 +71,20 @@ func (c *change) claim(r *Run, n *Node, before []Attempt) (Attempt, error) {
 		return Attempt{}, err
 	}
 	return a, c.event(attemptScope(r, n, &a), "attempt.scheduled", "")
+}
+
+// choose gives a node that begins the person's choice of now, over what the route names. moveNode
+// writes it in the update that leaves pending, after which it stays. A record that cannot be read
+// leaves the route's, and the leader starts nothing on it.
+func (c *change) choose(r *Run, n *Node) error {
+	p, err := c.Project(r.Project)
+	if err != nil {
+		return err
+	}
+	if m, err := ModelsOf(p.Models); err == nil {
+		n.Executor = m.Executor(n.Stage, n.Executor)
+	}
+	return nil
 }
 
 // held is an attempt with the node and run it belongs to.

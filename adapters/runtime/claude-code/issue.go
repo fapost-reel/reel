@@ -164,7 +164,7 @@ func (r *Runtime) checkIssue(ctx context.Context, req tracker.Request) (program,
 		return "", "", misconfigured("the runtime has no store of secrets")
 	case req.Executor.Runtime != "claude-code" || req.Executor.Provider != "subscription":
 		return "", "", misconfigured("%s on %s cannot read a tracker: give the classify stage claude-code on a subscription", req.Executor.Runtime, req.Executor.Provider)
-	case !plainModel.MatchString(req.Executor.Model):
+	case !executors.PlainModel(req.Executor.Model):
 		return "", "", misconfigured("the executor names no model")
 	case len(req.Config.Command) == 0 || len(req.Config.Tools) == 0:
 		return "", "", misconfigured("the tracker's file names no command or no tool")
@@ -343,8 +343,9 @@ type issueStream struct {
 	halt chan struct{}
 
 	// The rest is written by read alone.
-	started, junk, tooLong bool
-	stopped                *tracker.Reading
+	// unoffered says that the CLI has no such model for the person.
+	started, junk, tooLong, unoffered bool
+	stopped                           *tracker.Reading
 	// calls are those of the named tools by their id: whether each asked for the issue by its number.
 	calls   map[string]bool
 	results []tracker.Result
@@ -441,6 +442,7 @@ func (s *issueStream) init(line []byte) {
 // message notes the calls of the named tools and takes what they gave.
 func (s *issueStream) message(line []byte) {
 	var said struct {
+		Error   string
 		Message struct{ Content json.RawMessage }
 	}
 	var blocks []struct {
@@ -451,7 +453,9 @@ func (s *issueStream) message(line []byte) {
 		Content        json.RawMessage `json:"content"`
 	}
 	// A message of the CLI's own may be a plain string.
-	if json.Unmarshal(line, &said) != nil || json.Unmarshal(said.Message.Content, &blocks) != nil {
+	err := json.Unmarshal(line, &said)
+	s.unoffered = s.unoffered || said.Error == unoffered
+	if err != nil || json.Unmarshal(said.Message.Content, &blocks) != nil {
 		return
 	}
 	for _, b := range blocks {
@@ -532,6 +536,9 @@ func (s *issueStream) outcome(req tracker.Request, cancelled, late bool) tracker
 		reading = tracker.Reading{Outcome: tracker.Malformed}
 	case s.end == nil:
 		reading = failed(executors.Crash)
+	case s.end.IsError && s.unoffered:
+		reading = tracker.Reading{Outcome: tracker.Refused, Failure: executors.Failure{
+			Kind: executors.Configuration, Message: unofferedMessage(req.Executor.Model, "read the issue again")}}
 	case s.end.IsError:
 		reading = failed(s.end.kind())
 	case s.tooLong:

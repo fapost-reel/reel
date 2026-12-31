@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'more' | 'link' | 'runs' | 'reviews' | 'release' | 'settings' | 'machine' | 'chevron' | 'talk' | 'pause' | 'paused'
+    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'flow' | 'up' | 'down' | 'grip' | 'more' | 'link' | 'runs' | 'reviews' | 'release' | 'settings' | 'machine' | 'chevron' | 'talk' | 'pause' | 'paused'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
     | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check' | 'unplug' | 'theme' | 'sun' | 'moon' | 'fault'
@@ -28,6 +28,7 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
         <path v-else-if="name === 'specs'" d="M3 2.2v9.6M3 3h7.5L9 5l1.5 2H3M6 10.6h5.5" />
         <path v-else-if="name === 'knowledge'" d="M7 3.6C5.6 2.6 3.9 2.3 2 2.4v8.3c1.9-.1 3.6.2 5 1.2 1.4-1 3.1-1.3 5-1.2V2.4c-1.9-.1-3.6.2-5 1.2zM7 3.6v8.3" />
         <path v-else-if="name === 'queue'" d="M2 3.2h.1M2 7h.1M2 10.8h.1M5 3.2h7M5 7h7M5 10.8h7" />
+        <path v-else-if="name === 'flow'" d="M2 2.4h4v3H2zM8 8.6h4v3H8zM4 5.4v4.7h4" />
         <path v-else-if="name === 'up'" d="M7 11.4V2.8M3.4 6.2L7 2.6l3.6 3.6" />
         <path v-else-if="name === 'down'" d="M7 2.6v8.6M3.4 7.8L7 11.4l3.6-3.6" />
         <path v-else-if="name === 'link'" d="M3.4 2.2v5.2a2.4 2.4 0 002.4 2.4h5M8.4 7.2l2.6 2.6-2.6 2.6" />

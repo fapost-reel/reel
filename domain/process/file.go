@@ -72,4 +72,7 @@ type Process struct {
 	ReleaseAgain Route
 	// Instructions are the assembled texts of the stages, each under its version.
 	Instructions map[string][]byte
+	// ProjectExecutors are the stages whose executor the project's own file named. A person is told of
+	// it, and it is part of no route.
+	ProjectExecutors map[string]bool
 }

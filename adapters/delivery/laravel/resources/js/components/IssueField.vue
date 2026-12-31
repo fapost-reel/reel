@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import { ref, useId, watch } from 'vue'
 import { useAction } from '../actions'
 import type { Draft } from '../draft'
@@ -90,7 +90,7 @@ const allow = () => post(address('/tracker'), { digest: props.tracker.digest })
             </div>
             <p :id="uid + '-hint'" class="c3">Reading spends tokens. Enter does nothing here: press the button.</p>
             <p v-if="reading" class="c2" role="status">Reading {{ reading }}…</p>
-            <p v-if="failed" class="field-error" role="alert">{{ failed }}</p>
+            <p v-if="failed" class="field-error" role="alert">{{ failed }} <Link v-if="failed.includes('page Flow')" :href="address('/flow')">Open Flow</Link></p>
         </div>
 
         <div v-if="offer" class="banner quiet" role="status">

@@ -90,6 +90,8 @@ type Project struct {
 	// HomeTools are the versions in the person's home folder that they let the project's runs read, as
 	// workspace.HomeTools reads them; "" for none.
 	HomeTools string
+	// Models is the person's choice of executors, as ModelsOf reads it; "" for none.
+	Models string
 }
 
 // Machine is what holds for every project of the machine.

@@ -30,7 +30,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   from its own record. Checked by `adapters/delivery/acts/connect_knowledge_test.go` and `domain/attach/reading_test.go`. (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
-  or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
+  or a new artifact. The one parameter written later is a node's executor: once, as its first attempt begins, and until then it is that of the route.
+  Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes,
+  adr-20261231-a-stage-takes-the-persons-model-as-it-starts)
 - A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
   in its files, its input artifacts and the output of the project checks Reel ran in the same attempt, or the line that says why none ran, how the documents'
   paths describe the change, why its last attempt was refused, for a verification the names a row may leave open and the rows of what a person accepted, the languages the person chose and, where they chose none

@@ -192,13 +192,22 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 	})
 }
 
-// Process is a project's process at a commit.
+// Process is a project's process at a commit, with the person's choice of models over it. Its
+// routes are for showing and for what is begun outside a run: a run stores the source's own.
 func (e *Engine) Process(ctx context.Context, project, commit string) (process.Process, error) {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return process.Process{}, err
 	}
-	return e.Source.Process(ctx, p.Path, commit)
+	m, err := ModelsOf(p.Models)
+	if err != nil {
+		return process.Process{}, err
+	}
+	proc, err := e.Source.Process(ctx, p.Path, commit)
+	if err != nil {
+		return proc, err
+	}
+	return m.Over(proc), nil
 }
 
 // keepInstructions keeps the text of every stage of a route under its version, before the

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { named, ran, words } from '../format'
 import { execution } from '../status'
 import type { Node } from '../types'
 import Status from './Status.vue'
 import Sums from './Sums.vue'
 
-defineProps<{ node: Node }>()
+defineProps<{ node: Node; project?: string }>()
 </script>
 
 <template>
@@ -27,6 +28,8 @@ defineProps<{ node: Node }>()
             </p>
             <p v-else-if="attempt.failure" class="tone-fail">
                 {{ words(attempt.failure.kind) }}<template v-if="attempt.failure.message">: {{ attempt.failure.message }}</template>
+                <!-- A model that nobody offers is chosen anew there. -->
+                <Link v-if="project && attempt.failure.message.includes('page Flow')" :href="'/projects/' + project + '/flow'">Open Flow</Link>
             </p>
         </li>
     </ol>

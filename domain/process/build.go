@@ -15,6 +15,9 @@ import (
 
 var stageName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
+// StageName reports whether a name has the form of a stage's.
+func StageName(name string) bool { return stageName.MatchString(name) }
+
 // layered is the merge of the files, with the file each stage and route was last named by.
 type layered struct {
 	maxAttempts *int
@@ -23,6 +26,10 @@ type layered struct {
 	routes      map[string][]string
 	stageFrom   map[string]string
 	routeFrom   map[string]string
+	// ownExecutor says that the project's file named the general executor, and ownStages of which
+	// stages it named one.
+	ownExecutor bool
+	ownStages   map[string]bool
 }
 
 func invalid(file, format string, args ...any) error {
@@ -46,7 +53,7 @@ func (l *layered) lay(name string, f File) error {
 		return invalid(name, "executor: the runtime %s is for the stage %s alone", executors.Reel, Ship)
 	}
 	if f.Executor != nil {
-		l.executor = f.Executor
+		l.executor, l.ownExecutor = f.Executor, name == ProjectPath
 	}
 	if f.MaxAttempts != nil {
 		l.maxAttempts = f.MaxAttempts
@@ -86,6 +93,7 @@ func (l *layered) lay(name string, f File) error {
 		}
 		if s.Executor != nil {
 			merged.Executor = s.Executor
+			l.ownStages[stage] = name == ProjectPath
 		}
 		if s.MaxAttempts != nil {
 			merged.MaxAttempts = s.MaxAttempts
@@ -189,7 +197,7 @@ func check(name, at string, e *ExecutorFile, maxAttempts *int) error {
 // base is the decoded DefaultFile; project is nil when the project has no file. instructions are
 // the files of InstructionsDir by their names.
 func Build(base File, project *File, instructions map[string][]byte) (Process, error) {
-	l := &layered{stages: map[string]StageFile{}, routes: map[string][]string{}, stageFrom: map[string]string{}, routeFrom: map[string]string{}}
+	l := &layered{stages: map[string]StageFile{}, routes: map[string][]string{}, stageFrom: map[string]string{}, routeFrom: map[string]string{}, ownStages: map[string]bool{}}
 	if err := l.lay(DefaultPath, base); err != nil {
 		return Process{}, err
 	}
@@ -337,7 +345,21 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 	if err := p.unclassed(l, base, texts); err != nil {
 		return Process{}, err
 	}
+	p.ProjectExecutors = l.projects()
 	return p, nil
+}
+
+// projects are the stages whose executor comes from the project's file: named for the stage, or
+// generally where the stage names none.
+func (l *layered) projects() map[string]bool {
+	out := map[string]bool{}
+	for name, s := range l.stages {
+		switch {
+		case s.Executor == nil && l.ownExecutor, s.Executor != nil && l.ownStages[name]:
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // addReReview gives a route that writes a change the reader of a repair, with those of its inputs

@@ -50,7 +50,7 @@ func TestAStaleAnswerIsRefused(t *testing.T) {
 		t.Errorf("a stale close: %q, the run is %s", said, allRuns(e)[0].Status)
 	}
 
-	// The next stop may be at the same node with no other output: a later "Repeat" is told apart.
+	// The next stop is of a new node of the stage with no other output: a later "Repeat" is told apart.
 	fail(e, r.ID, executors.Configuration)
 	stopped := shownWaiting(e, e.Get(at))
 	repeat := body(map[string]any{"node": stopped.Node, "stop": stopped.Stop})
@@ -59,7 +59,7 @@ func TestAStaleAnswerIsRefused(t *testing.T) {
 	}
 	fail(e, r.ID, executors.Configuration)
 	again := shownWaiting(e, e.Get(at))
-	if again.Node != stopped.Node || again.Stop == stopped.Stop {
+	if again.Node == stopped.Node || again.Stop == stopped.Stop {
 		t.Fatalf("the two stops: %+v and %+v", stopped, again)
 	}
 	page = e.Post(at, at+"/repeat", repeat)

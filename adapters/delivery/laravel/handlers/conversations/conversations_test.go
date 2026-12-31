@@ -183,7 +183,7 @@ func TestNoneIsGoneOnWithWhereNoneIsKept(t *testing.T) {
 	e.Must(e.Engine.ConversationEnded(e.Ctx, e.Project.ID, "dialog-a", "closed", 0, false))
 	e.Must(e.Engine.SetConversations(e.Ctx, e.Project.ID, nodes.NewConversation))
 	s := byName(t, shown(t, e), "dialog-a")
-	if s.Continue || s.Why != "This project keeps no conversations: Settings → Conversations." {
+	if s.Continue || s.Why != "This project keeps no conversations: Flow → Process → Conversations." {
 		t.Errorf("%+v", s)
 	}
 }

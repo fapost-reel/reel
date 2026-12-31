@@ -22,6 +22,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/connect"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/flow"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
@@ -225,8 +226,9 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		}
 	}
 	var accounts func(context.Context, string) ([]string, forge.Words, error)
+	var head func(context.Context, string) (string, error)
 	if d.Machine != nil {
-		accounts = d.Machine.Accounts
+		accounts, head = d.Machine.Accounts, d.Machine.Head
 	}
 	if d.Acts == nil {
 		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
@@ -251,6 +253,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Knowledge:     &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:         &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
 		Waiting:       waits,
+		Flow:          &flow.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Head: head, NoHead: d.NoRuns},
 		Conversations: &conversations.Handler{Store: d.Store, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
 		Release:       &release.Handler{Store: d.Store, Leader: d.Releases, NoLeader: d.NoReleases, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},

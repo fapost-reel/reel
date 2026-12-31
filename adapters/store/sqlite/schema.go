@@ -192,6 +192,16 @@ func migrations() []db.Migration {
 		// older build knows neither, so it would run the verification again without the person's word and could send
 		// the work without it: it refuses the records.
 		statements("0036_criterion"),
+		// A person chooses the models of a project's stages, and a node takes its executor when its first
+		// attempt begins. An older build would run a stage on the model of its route against that choice, so
+		// it refuses the records.
+		statements("0040_own_models", "alter table projects add column models text not null default ''",
+			"drop trigger nodes_identity",
+			`create trigger nodes_identity before update on nodes when new.id is not old.id or new.run_id is not old.run_id or new.stage is not old.stage
+				or new.inputs is not old.inputs or new.instruction_version is not old.instruction_version or new.max_attempts is not old.max_attempts
+				or new.from_node is not old.from_node or new.created_at is not old.created_at
+				or old.status <> 'pending' and (new.runtime is not old.runtime or new.provider is not old.provider or new.model is not old.model)
+				begin select raise(abort, 'written once'); end`),
 	}
 }
 
