@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell } from '../actions'
 import type { Draft } from '../draft'
 import { useTerminal, type Ticket } from '../terminal'
+import { short } from '../view'
 import Terminal from './Terminal.vue'
 
 /**
@@ -21,7 +22,7 @@ const outcome = ref<'' | 'written' | 'kept' | 'unreadable'>('')
 
 const terminal = useTerminal((signal) => {
     const { title, id, goal, talk } = props.draft
-    return tell<Ticket & { talk?: string }>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal, ...(talk && { talk }) }).then((given) => {
+    return tell<Ticket & { talk?: string }>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal, ...(talk && { talk }), ...(short.value && { short: true }) }).then((given) => {
         // The task made of this form takes over what was said.
         if (given.talk) props.draft.talk = given.talk
         return given

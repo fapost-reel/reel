@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { tell, useAction } from '../actions'
 import { useTerminal, type Ticket } from '../terminal'
 import type { Run } from '../types'
+import { short } from '../view'
 import Icon from './Icon.vue'
 import Terminal from './Terminal.vue'
 
@@ -19,7 +20,7 @@ const ending = ref(false)
 const { busy, refusal, post } = useAction()
 
 const terminal = useTerminal(async (signal) => {
-    const given = await tell<Ticket & { talk?: string }>(props.address + '/talk', signal, { node: props.node })
+    const given = await tell<Ticket & { talk?: string }>(props.address + '/talk', signal, { node: props.node, ...(short.value && { short: true }) })
     name.value = given.talk ?? ''
     if (name.value) emit('started', name.value)
     return given

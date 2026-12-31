@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell } from '../actions'
 import { useTerminal, type Ticket } from '../terminal'
+import { short } from '../view'
 import NoData from './NoData.vue'
 import Status from './Status.vue'
 import Terminal from './Terminal.vue'
@@ -15,7 +16,7 @@ const props = defineProps<{ path: string; proposed: boolean; busy: boolean; refu
 const emit = defineEmits<{ ready: []; stopped: []; without: [] }>()
 
 let done = false
-const terminal = useTerminal((signal) => tell<Ticket>('/connect/read', signal, { path: props.path }), (result) => {
+const terminal = useTerminal((signal) => tell<Ticket>('/connect/read', signal, { path: props.path, ...(short.value && { short: true }) }), (result) => {
     if (done || (result as { ready?: unknown } | null)?.ready !== true) return
     done = true
     emit('ready')

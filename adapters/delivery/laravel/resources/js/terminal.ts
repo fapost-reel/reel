@@ -14,6 +14,8 @@ export interface Ticket {
     error: string
     /** The name of the conversation, under which an image is pasted into it. */
     talk?: string
+    /** The view the conversation has: whether it hides what the agent writes between its answers. */
+    short?: boolean
 }
 
 /** The types of image the daemon lays for an agent. */
@@ -44,6 +46,8 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
     const refused = ref('')
     /** The name of the conversation of the latest ticket, "" for none. */
     const talk = ref('')
+    /** The view of the conversation of the latest ticket, unknown until Reel says. */
+    const short = ref<boolean>()
     /** A number for each conversation: the screen starts anew with it. */
     const session = ref(0)
 
@@ -78,6 +82,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         screen = undefined
         why.value = notice.value = refused.value = ''
         talk.value = ''
+        short.value = undefined
         session.value++
         state.value = 'opening'
         const mine = (asking = new AbortController())
@@ -93,7 +98,11 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         asking = undefined
         talk.value = given.talk ?? ''
         if (given.error || !given.id) end(given.error || 'Reel gave no terminal.')
-        else connect(given.id)
+        else {
+            // Before the socket, so that the screen knows the view ahead of the first byte.
+            short.value = given.short
+            connect(given.id)
+        }
     }
 
     function connect(id: string) {
@@ -210,5 +219,5 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         state.value = 'lost'
     }
 
-    return { state, why, notice, refused, session, talk, busy, open, close, leave, fail: end, send, paste, resize, read }
+    return { state, why, notice, refused, session, talk, short, busy, open, close, leave, fail: end, send, paste, resize, read }
 }

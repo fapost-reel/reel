@@ -99,6 +99,10 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   indented by two and cut past `COLUMNS - 4`. Not checked on the CLI: `context_window.used_percentage` counts against another window
   than `context_window_size` and may be `null`, and `rate_limits` holds fields of the same name, so Reel counts the share from
   `total_input_tokens` and `context_window_size`.
+- The short view of a conversation (2.1.358, `mock`, 2026-12-31): `viewMode: focus` in `--settings` leaves the person's messages, one line
+  for the work of a turn and the answers. It needs the whole screen (`CLAUDE_CODE_NO_FLICKER=1`, a preview of the CLI); under
+  `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` it does nothing and says nothing. `/focus` is unknown under `--disable-slash-commands`, so the view
+  changes with the next conversation. The CLI scrolls by the wheel events of SGR, and says "copied" though the sandbox and the page drop it.
 - Whose turn it is in a terminal is told by hooks in `--settings` (2.1.345, `TestTheCLITalks`): `UserPromptSubmit`, with the message on its standard input, when the person
   sent one, `Stop` when the agent has answered, and `Notification` with `idle_prompt` after a minute of quiet. A turn broken off with Escape has no `Stop`.
 - A conversation about a project (2.1.345, inside the sandbox, `mock`, 2026-12-26; held by `TestTheCLIUsesReelsTools` and

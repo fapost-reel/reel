@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -166,6 +167,104 @@ func TestAConversationLeadsAProjectThroughItsSocket(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the socket outlived the conversation")
+		}
+	}
+}
+
+// The view the page asks for reaches the agent of every kind of conversation: a dialog about a new
+// task, a conversation about the project, one about a step of a run and the reading of a folder.
+func TestTheViewThePageAsksForReachesTheAgent(t *testing.T) {
+	t.Parallel()
+	data := sandbox(t)
+	repo := newRepository(t)
+	agent := chatty{newAgent(t, repo), make(chan executors.Talk, 1)}
+	machines(t, data, func(string) *machine {
+		return &machine{
+			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
+			forge: &fakeForge{address: repo.bare}, poll: 20 * time.Millisecond, queuePoll: 20 * time.Millisecond,
+		}
+	})
+	// A folder without Jig, which an agent can read.
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	put(t, filepath.Join(folder, "money.js"), "cents\n")
+	gitOut(t, folder, nil, "init", "-q", "-b", "main")
+	gitOut(t, folder, nil, "config", "user.name", "Ada")
+	gitOut(t, folder, nil, "config", "user.email", "ada@example.invalid")
+	commitIn(t, folder, "first")
+
+	start(t, data, "--no-open")
+	v := visit(t, data)
+	at := addProject(t, v, repo, "change-word")
+	runAt := v.post(at, at+"/runs", map[string]any{"task": "change-word"}).url
+	var step struct{ ID string }
+	for deadline := time.Now().Add(patience); step.ID == ""; time.Sleep(50 * time.Millisecond) {
+		must(t, json.Unmarshal(v.look(runAt, "node").Props["node"], &step))
+		if time.Now().After(deadline) {
+			t.Fatal("the run has no step")
+		}
+	}
+
+	// talked asks for a terminal as the page does, and gives what the agent was started with.
+	talked := func(page, path string, body map[string]any) executors.Talk {
+		t.Helper()
+		sent, err := json.Marshal(body)
+		must(t, err)
+		for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+			res, err := v.client.Do(v.request(page, path, string(sent)))
+			must(t, err)
+			var ticket struct{ ID, Talk, Error string }
+			must(t, json.NewDecoder(res.Body).Decode(&ticket))
+			_ = res.Body.Close()
+			frame := ticket.Error
+			if ticket.ID != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), patience)
+				conn, _, err := websocket.Dial(ctx, v.origin+"/terminals/"+ticket.ID, &websocket.DialOptions{
+					HTTPClient: v.client, HTTPHeader: http.Header{"Origin": {v.origin}},
+				})
+				cancel()
+				must(t, err)
+				if frame, _ = next(t, conn); frame == `{"type":"started"}` {
+					talk := <-agent.talks
+					_ = conn.CloseNow()
+					return talk
+				}
+				_ = conn.CloseNow()
+			}
+			// What an earlier daemon or conversation left is being dealt with.
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: no conversation: %s", path, frame)
+			}
+		}
+	}
+	// end ends a conversation that goes on without its page.
+	end := func(path string, body any) {
+		t.Helper()
+		sent, err := json.Marshal(body)
+		must(t, err)
+		res, err := v.client.Do(v.request(at, path, string(sent)))
+		must(t, err)
+		_ = res.Body.Close()
+	}
+
+	for _, short := range []bool{true, false} {
+		asks := func(body map[string]any) map[string]any {
+			// A page that says nothing of the view asks for the detailed one.
+			if short {
+				body["short"] = true
+			}
+			return body
+		}
+		dialog := talked(at, at+"/tasks/dialog", asks(map[string]any{"title": "", "id": "", "goal": ""}))
+		project := talked(at, at+"/conversations/talk", asks(map[string]any{"continue": ""}))
+		end(at+"/conversations/"+project.Attempt+"/end", map[string]any{})
+		about := talked(runAt, runAt+"/talk", asks(map[string]any{"node": step.ID}))
+		end(runAt+"/talk/end", map[string]any{"talk": about.Attempt})
+		reading := talked("/connect?path="+url.QueryEscape(folder), "/connect/read", asks(map[string]any{"path": folder}))
+		for kind, talk := range map[string]executors.Talk{"a new task": dialog, "the project": project, "a step": about, "a folder": reading} {
+			if talk.Short != short {
+				t.Errorf("a conversation about %s: short is %v, the page asked for %v", kind, talk.Short, short)
+			}
 		}
 	}
 }

@@ -197,7 +197,7 @@ func (l *Leader) CanDiscuss(ctx context.Context, run, node string) string {
 // Discuss starts a conversation about a step of a run, under the name its ticket gave it. The run
 // is held before anything else is done, which takes a while. ctx bounds the start; the conversation
 // lasts until it is closed.
-func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors.Conversation, error) {
+func (l *Leader) Discuss(ctx context.Context, run, node, name string, short bool) (executors.Conversation, error) {
 	if !l.swept.Load() {
 		return nil, errStarting
 	}
@@ -269,7 +269,7 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	t.held = held || due
 	var started *stepTalk
 	if err == nil {
-		started, err = l.openStep(starting, s, name)
+		started, err = l.openStep(starting, s, name, short)
 	}
 	if err != nil {
 		l.talkMu.Lock()
@@ -387,7 +387,7 @@ func (l *Leader) converse(ctx context.Context, talker executors.Talker, talk exe
 }
 
 // openStep lays out what the agent of a step is given and starts it.
-func (l *Leader) openStep(ctx context.Context, s subject, name string) (*stepTalk, error) {
+func (l *Leader) openStep(ctx context.Context, s subject, name string, short bool) (*stepTalk, error) {
 	redo, err := l.Engine.Redo(ctx, s.run.ID, s.node.ID)
 	if err != nil {
 		return nil, err
@@ -406,7 +406,7 @@ func (l *Leader) openStep(ctx context.Context, s subject, name string) (*stepTal
 	}
 	talk := executors.Talk{
 		Attempt: name, Executor: s.executor, Instruction: instruction, Files: given.files, Patch: given.patch,
-		Keep: l.keeps(s.project), Tools: tools,
+		Keep: l.keeps(s.project), Tools: tools, Short: short,
 	}
 	if redo.Why == "" {
 		talk.Result = agreementFile

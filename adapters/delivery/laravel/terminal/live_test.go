@@ -598,3 +598,58 @@ func TestEndIsForALiveConversationOfTheProject(t *testing.T) {
 	}
 	eventually(t, "it is over", func() bool { return end(e.Project.ID, given.Talk) != "" })
 }
+
+// The page asks for the view it has chosen by now; a conversation that lives keeps the one it was
+// started with, and that is the one the page is told when it returns.
+func TestAReturningPageIsToldTheViewOfTheLiveConversation(t *testing.T) {
+	for name, short := range map[string]bool{"a short one": true, "a detailed one": false} {
+		t.Run(name, func(t *testing.T) {
+			e := reeltest.New(t)
+			deps := e.Deps()
+			opened := make(chan terminal.What, 1)
+			deps.Talk = func(_ context.Context, what terminal.What) (executors.Conversation, error) {
+				opened <- what
+				return newConversation(), nil
+			}
+			url := e.Serve(deps)
+			from := "/projects/" + e.Project.ID + "/conversations"
+			type told struct {
+				ID, Talk, Error string
+				Short           bool
+			}
+			ask := func(body map[string]any) (out told) {
+				t.Helper()
+				sent, err := json.Marshal(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				page := e.Post(from, "/projects/"+e.Project.ID+"/conversations/talk", string(sent))
+				if err := json.Unmarshal([]byte(page.HTML), &out); err != nil {
+					t.Fatalf("%v: %d %s", err, page.Status, page.HTML)
+				}
+				return out
+			}
+			given := ask(map[string]any{"continue": "", "short": short})
+			if given.Short != short {
+				t.Errorf("a new conversation is told %+v", given)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			conn, _, err := websocket.Dial(ctx, url+"/terminals/"+given.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.CloseNow() }()
+			s := &socket{t, conn}
+			if got := s.next(); got != `{"type":"started"}` {
+				t.Fatal(got)
+			}
+			if what := <-opened; what.Short != short {
+				t.Errorf("started with %+v", what)
+			}
+			if back := ask(map[string]any{"attach": given.Talk, "short": !short}); back.ID == "" || back.Short != short {
+				t.Errorf("returned to, it is %+v", back)
+			}
+		})
+	}
+}

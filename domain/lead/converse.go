@@ -72,7 +72,7 @@ func memoryOfConversation(project, name string) memorySlot {
 // No task, run or node is made. ctx bounds the start; the conversation lasts until it is closed.
 // name is the one the ticket gave it, previous that of an earlier one to go on from, "" for none.
 // One conversation is gone on from once.
-func (l *Leader) Converse(ctx context.Context, project, name, previous string) (executors.Conversation, error) {
+func (l *Leader) Converse(ctx context.Context, project, name, previous string, short bool) (executors.Conversation, error) {
 	if !l.swept.Load() {
 		return nil, errStarting
 	}
@@ -146,7 +146,7 @@ func (l *Leader) Converse(ctx context.Context, project, name, previous string) (
 	}
 	talk := executors.Talk{
 		Attempt: name, Executor: executor, Instruction: instruction, Keep: l.keeps(p), Tools: tools,
-		ReadOnly: true, Reel: &executors.ReelTools{Socket: socket, Program: l.Program},
+		ReadOnly: true, Reel: &executors.ReelTools{Socket: socket, Program: l.Program}, Short: short,
 	}
 	var says []string
 	before := memoryOfConversation(project, previous)

@@ -54,7 +54,7 @@ func (d *dialogs) converse(l *lead.Leader, previous string) (executors.Conversat
 	d.t.Helper()
 	d.talked++
 	name := fmt.Sprintf("dialog-C%d", d.talked)
-	c, err := l.Converse(d.ctx, d.project, name, previous)
+	c, err := l.Converse(d.ctx, d.project, name, previous, false)
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestAConversationLeavesNoSocket(t *testing.T) {
 				t.Fatal(err)
 			}
 			d.talker.talkErr = errors.New("no token is saved")
-			if _, err := l.Converse(d.ctx, d.project, "dialog-X", first); err == nil {
+			if _, err := l.Converse(d.ctx, d.project, "dialog-X", first, false); err == nil {
 				t.Fatal("it started")
 			}
 			if !slices.Contains(d.does.all(), "shut dialog-X") {
@@ -315,7 +315,7 @@ func TestAConversationLeavesNoSocket(t *testing.T) {
 	})
 	t.Run("before the sweep", func(t *testing.T) {
 		d, l, _ := newConversations(t)
-		if _, err := l.Converse(d.ctx, d.project, "dialog-early", ""); err == nil || !strings.Contains(err.Error(), "still starting") {
+		if _, err := l.Converse(d.ctx, d.project, "dialog-early", "", false); err == nil || !strings.Contains(err.Error(), "still starting") {
 			t.Errorf("%v", err)
 		}
 	})
@@ -425,7 +425,7 @@ func TestAConversationIsContinuedOnce(t *testing.T) {
 		}
 		// A start that fails holds nothing.
 		d.talker.talkErr = errors.New("no token is saved")
-		if _, err := l.Converse(d.ctx, d.project, "dialog-failed", first); err == nil {
+		if _, err := l.Converse(d.ctx, d.project, "dialog-failed", first, false); err == nil {
 			t.Fatal("it started")
 		}
 		d.talker.talkErr = nil
@@ -442,11 +442,11 @@ func TestAConversationIsContinuedOnce(t *testing.T) {
 		var one executors.Conversation
 		go func() {
 			var err error
-			one, err = l.Converse(d.ctx, d.project, "dialog-one", first)
+			one, err = l.Converse(d.ctx, d.project, "dialog-one", first, false)
 			done <- err
 		}()
 		synctest.Wait()
-		if _, err := l.Converse(d.ctx, d.project, "dialog-two", first); err == nil || err.Error() != refused {
+		if _, err := l.Converse(d.ctx, d.project, "dialog-two", first, false); err == nil || err.Error() != refused {
 			t.Errorf("the second at once: %v", err)
 		}
 		close(gate)
@@ -457,7 +457,7 @@ func TestAConversationIsContinuedOnce(t *testing.T) {
 			t.Errorf("it goes on from %q", got)
 		}
 		// A page that was not read again is refused too.
-		if _, err := l.Converse(d.ctx, d.project, "dialog-three", first); err == nil || err.Error() != refused {
+		if _, err := l.Converse(d.ctx, d.project, "dialog-three", first, false); err == nil || err.Error() != refused {
 			t.Errorf("a later one: %v", err)
 		}
 		if err := one.Close(d.ctx); err != nil {
@@ -468,7 +468,7 @@ func TestAConversationIsContinuedOnce(t *testing.T) {
 		next := restarted(d, l)
 		defer run(d.world, next)()
 		settle()
-		if _, err := next.Converse(d.ctx, d.project, "dialog-four", first); err == nil || err.Error() != refused {
+		if _, err := next.Converse(d.ctx, d.project, "dialog-four", first, false); err == nil || err.Error() != refused {
 			t.Errorf("after a restart: %v", err)
 		}
 	})

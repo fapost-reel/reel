@@ -220,7 +220,7 @@ func (d *dialogs) journalled() (out []string) {
 // talk asks the running leader for a conversation.
 func (d *dialogs) talk(l *lead.Leader) (executors.Conversation, error) {
 	d.talked++
-	return l.Talk(d.ctx, d.project, fmt.Sprintf("dialog-T%d", d.talked), "", "Title: a filter\n")
+	return l.Talk(d.ctx, d.project, fmt.Sprintf("dialog-T%d", d.talked), "", "Title: a filter\n", false)
 }
 
 func TestADialogWaitsForTheStartUpSweep(t *testing.T) {
@@ -348,7 +348,7 @@ func TestAKeyInTheOpeningStartsNothing(t *testing.T) {
 		d, l := newDialogs(t)
 		defer run(d.world, l)()
 		settle()
-		_, err := l.Talk(d.ctx, d.project, "dialog-K", "", "What and why:\n\nthe key is AKIAABCDEFGHIJKLMNOP")
+		_, err := l.Talk(d.ctx, d.project, "dialog-K", "", "What and why:\n\nthe key is AKIAABCDEFGHIJKLMNOP", false)
 		if err == nil || !strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "AKIA") {
 			t.Errorf("the refusal is %v", err)
 		}

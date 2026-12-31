@@ -51,7 +51,7 @@ export interface Asked {
 }
 
 /** Stands in for the daemon: the sockets, and a ticket for each request. */
-export function daemon(answer: () => Promise<{ id: string; error: string; talk?: string }> = async () => ({ id: 't1', error: '' })) {
+export function daemon(answer: () => Promise<{ id: string; error: string; talk?: string; short?: boolean }> = async () => ({ id: 't1', error: '' })) {
     Socket.all = []
     const asked: Asked[] = []
     vi.stubGlobal('WebSocket', Socket)

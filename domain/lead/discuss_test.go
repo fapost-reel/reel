@@ -72,7 +72,7 @@ func (d *dialogs) discuss(l *lead.Leader, run, stage string) (executors.Conversa
 	d.t.Helper()
 	d.talked++
 	name := "dialog-S" + string(rune('a'+d.talked))
-	c, err := l.Discuss(d.ctx, run, d.node(run, stage).ID, name)
+	c, err := l.Discuss(d.ctx, run, d.node(run, stage).ID, name, false)
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestNothingBeginsWhileAPersonTalks(t *testing.T) {
 		if !l.Talking(r.ID) {
 			t.Error("nobody talks")
 		}
-		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-other"); err == nil {
+		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-other", false); err == nil {
 			t.Error("a second conversation began")
 		}
 		release()
@@ -326,7 +326,7 @@ func TestAMergeWaitsForTheTalk(t *testing.T) {
 			d.must(c.Close(d.ctx))
 			d.talker.starting = func(context.Context) { release(); settle() }
 			d.talker.talkErr = errors.New("no token is saved")
-			if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-X"); !errors.Is(err, d.talker.talkErr) {
+			if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-X", false); !errors.Is(err, d.talker.talkErr) {
 				t.Fatal(err)
 			}
 			settle()
@@ -423,7 +423,7 @@ func TestTheNextTalkWaitsForTheEndOfTheLast(t *testing.T) {
 	next := func(d *dialogs, l *lead.Leader, run, stage string) chan begun {
 		node, got := d.node(run, stage).ID, make(chan begun, 1)
 		go func() {
-			c, err := l.Discuss(d.ctx, run, node, "dialog-NEXT")
+			c, err := l.Discuss(d.ctx, run, node, "dialog-NEXT", false)
 			got <- begun{c, err}
 		}()
 		return got
@@ -559,7 +559,7 @@ func TestAStartThatCannotBeWritten(t *testing.T) {
 			reads.next = func() { why = l.CanDiscuss(d.ctx, r.ID, node) }
 			store.during = func() { reads.armed.Store(true) }
 			store.at.Store(1)
-			if _, err := l.Discuss(d.ctx, r.ID, node, "dialog-SECOND"); err == nil {
+			if _, err := l.Discuss(d.ctx, r.ID, node, "dialog-SECOND", false); err == nil {
 				t.Fatal("it began")
 			}
 			if !strings.Contains(why, "is open already") {
@@ -577,7 +577,7 @@ func TestAStartThatCannotBeWritten(t *testing.T) {
 			defer stop()
 			// The start is the first write, the hold the second.
 			store.at.Store(2)
-			c, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-ONE")
+			c, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-ONE", false)
 			if err == nil {
 				d.must(c.Close(d.ctx))
 				t.Fatal("it began with nothing held")
@@ -656,7 +656,7 @@ func TestALostTalkLocksNothing(t *testing.T) {
 			defer release()
 			settle()
 			d.talker.talkErr = errors.New("no token is saved")
-			if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-X"); !errors.Is(err, d.talker.talkErr) {
+			if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-X", false); !errors.Is(err, d.talker.talkErr) {
 				t.Fatal(err)
 			}
 			if l.Talking(r.ID) || d.talkOf(r.ID).End != nodes.TalkFailed || d.talkOf(r.ID).Holds {
@@ -682,7 +682,7 @@ func TestALostTalkLocksNothing(t *testing.T) {
 			node := d.node(r.ID, "analyze").ID
 			got := make(chan error, 1)
 			go func() {
-				_, err := l.Discuss(d.ctx, r.ID, node, "dialog-Y")
+				_, err := l.Discuss(d.ctx, r.ID, node, "dialog-Y", false)
 				got <- err
 			}()
 			synctest.Wait()
