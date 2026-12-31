@@ -172,8 +172,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The form of a patch** (`internal/gitpatch`) — one place for the adapter that writes down a run's change and the one that puts it into another
   tree, so that a patch can be compared byte for byte.
 - **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the packages by
-  `internal/verifymap`, for a short check; `make mac` for those of the heavy tests that a change reaches and CI cannot check, chosen by `scripts/mac-passed`, which also keeps what they passed on;
-  `scripts/in-turn`, which every check on a Mac goes through, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration).
+  `internal/verifymap`, for a short check; `make mac` for those of the heavy tests that a change reaches and CI cannot check, and whole a heavy package whose own file changed, chosen by `scripts/mac-passed`, which also keeps what they passed on;
+  `scripts/in-turn`, which every check on a Mac goes through, one at a time in a checkout and on its share of the processor, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration).
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.

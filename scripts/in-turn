@@ -2,8 +2,9 @@
 # Usage: scripts/in-turn <command> [argument...]
 #
 # Runs a test or a check of this project on a Mac that a person works at: at most 4 processes of Go, at a
-# low priority, with one build cache for every checkout. Checks run side by side. The name is from when they
-# took turns; the hook, the profiles and the open checkouts call it. In CI and off macOS it runs the command as it is.
+# low priority, with one build cache for every checkout. Checks of one checkout take turns: a second one waits,
+# 15 min at most. Those of different checkouts run side by side, each on its share of the processor. In CI and off
+# macOS it runs the command as it is.
 set -u
 [ $# -gt 0 ] || { echo "usage: scripts/in-turn <command> [argument...]" >&2; exit 2; }
 # REEL_IN_TURN: a run inside a run would lower the priority once more.
@@ -15,6 +16,95 @@ fi
 case " ${GOFLAGS:-} " in *" -trimpath "*) ;; *) GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" ;; esac
 case " $GOFLAGS " in *" -p="*) ;; *) GOFLAGS="$GOFLAGS -p=4" ;; esac
 export GOFLAGS
+
+# started prints when the process $1 started, or nothing. With that a process is told from a later one of its number.
+started() {
+	local said
+	said=$(LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null)
+	echo $said
+}
+
+# alive says whether the process $1 that started at $2 is there.
+alive() {
+	[ -n "$2" ] && [ "$(started "$1")" = "$2" ]
+}
+
+# take_turn waits while another check of this checkout runs. The lock holds the number of this process, which the
+# command keeps through exec, so nothing takes it off: it is dead once that process is.
+take_turn() {
+	local lock mine claim held now by said='' missed=0 end=$((SECONDS + 900))
+	lock=$(git rev-parse --absolute-git-dir 2>/dev/null) || return
+	lock="$lock/reel-check"
+	mine="$lock.$$"
+	while [ $SECONDS -lt $end ] && [ $missed -lt 20 ]; do
+		# A lock appears whole or not at all, and is never taken away: the next one is put in its place.
+		{ echo "$$ $1" >"$mine"; } 2>/dev/null || return
+		ln "$mine" "$lock" 2>/dev/null && break
+		held=''
+		{ read -r held <"$lock"; } 2>/dev/null
+		if alive "${held%% *}" "${held#* }"; then
+			rm -f "$mine" 2>/dev/null
+			[ -n "$said" ] || echo "in-turn: another check of this checkout runs (process ${held%% *}), waiting for it" >&2
+			said=1
+			sleep 1
+			continue
+		fi
+		# The holder is dead. Of those that see it, one alone replaces it: who makes the claim named after it.
+		claim="$lock.of-${held%% *}"
+		if ln "$mine" "$claim" 2>/dev/null; then
+			# Another may have replaced it and dropped its claim since the look.
+			now=''
+			{ read -r now <"$lock"; } 2>/dev/null
+			if [ "$now" = "$held" ] && mv "$mine" "$lock" 2>/dev/null; then
+				rm -f "$claim" 2>/dev/null
+				break
+			fi
+			rm -f "$claim" "$mine" 2>/dev/null
+		else
+			rm -f "$mine" 2>/dev/null
+			# One that died with the claim is cleared away. No claim at all: gone meanwhile, or none can be made.
+			by=''
+			{ read -r by <"$claim"; } 2>/dev/null
+			if [ -z "$by" ]; then
+				missed=$((missed + 1))
+			elif ! alive "${by%% *}" "${by#* }"; then
+				rm -f "$claim" 2>/dev/null
+			fi
+			sleep 0.1
+		fi
+	done
+	rm -f "$mine" 2>/dev/null
+}
+
+# take_share gives the command a part of the processor where checks of others run, by their number as it starts.
+take_share() {
+	local list entry since n=0 cpus share
+	list=${REEL_CHECKS:-}
+	if [ -z "$list" ]; then
+		list=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null) && [ -n "$list" ] || return
+		list="${list}reel-checks"
+	fi
+	{ mkdir -p "$list" && echo "$1" >"$list/.$$" && mv "$list/.$$" "$list/$$"; } 2>/dev/null || return
+	for entry in "$list"/*; do
+		case ${entry##*/} in *[!0-9]*) continue ;; esac
+		since=''
+		{ read -r since <"$entry"; } 2>/dev/null
+		if alive "${entry##*/}" "$since"; then n=$((n + 1)); else rm -f "$entry" 2>/dev/null; fi
+	done
+	[ $n -gt 1 ] && [ -z "${GOMAXPROCS:-}" ] || return
+	cpus=$(/usr/sbin/sysctl -n hw.ncpu 2>/dev/null) && [ -n "$cpus" ] || return
+	share=$(((cpus + n - 1) / n))
+	[ $share -ge 2 ] || share=2
+	export GOMAXPROCS=$share
+}
+
+# A name of its own: a variable that the caller exports would reach the command changed.
+reel_began=$(started $$)
+if [ -n "$reel_began" ]; then
+	take_turn "$reel_began"
+	take_share "$reel_began"
+fi
+unset reel_began
 
 export REEL_IN_TURN=1
 exec nice -n 10 "$@"

@@ -56,8 +56,8 @@ follow: tools
 
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
 # those Linux does not run (internal/verifymap holds the lists). `make mac` runs, of the packages of MAC,
-# what the change against origin's main reaches and CI does not check: scripts/mac-passed run says which and
-# why. `make mac ALL=1` runs every package of MAC whole. A pass is recorded, and
+# what the change against origin's main reaches and CI does not check, and whole a package whose own file
+# changed, as `jig verify` runs it: scripts/mac-passed run says which and why. `make mac ALL=1` runs every package of MAC whole. A pass is recorded, and
 # .claude/hooks/before-command.sh asks for it before `jig task ship`; so the lists cannot be shortened on the command line.
 # Where only test files changed since a pass, `scripts/mac-passed tests` runs those alone and records them.
 override MAC := ./cmd/reel/ ./adapters/board/mcp/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \

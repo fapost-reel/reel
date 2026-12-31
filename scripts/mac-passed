@@ -3,7 +3,8 @@
 #
 # Keeps which code `make mac` passed on, and says what a change needs of a Mac. run runs, of the
 # packages of MAC in the Makefile, what the change against origin's main reaches: the tests Linux does not
-# run, and whole packages where code of macOS changed. record takes the hash read before the tests. check
+# run, and whole packages where code of macOS changed or a file of their own did. record takes the hash read
+# before the tests. check
 # exits 0 where this code passed, needs no test of a Mac, or differs from origin's main in documents alone, 1
 # where it did not, and 2 where it cannot tell. Where only test files changed since a pass, check says so,
 # and tests runs those alone and keeps the code they passed on; CI runs the rest. A test file is a *_test.go
@@ -159,8 +160,9 @@ from_main() {
 
 # reach prints, of the changed paths $1, "unknown <path>" for one that says nothing of what it reaches and
 # "reached <folder>" for each package of MAC whose tests one reaches: by the package folders above it,
-# among that package and what it and its tests import ($2). A test file reaches its own package alone, and
-# a file of the page nothing: the program takes it only as it is built.
+# among that package and what it and its tests import ($2). And "own <folder>" for the package the path is of,
+# the nearest one above it. A test file reaches its own package alone, and a file of the page nothing: the
+# program takes it only as it is built.
 reach() {
 	{
 		printf '%s\n' "$here" | sed 's/^/P /'
@@ -189,6 +191,7 @@ reach() {
 			if (own && !data && file ~ /\.go$/ && !(at in pkg)) break
 			own = 0
 			if (!(at in pkg)) continue
+			if (!found) print "own " at
 			found = 1
 			alone = !data && file ~ /_test\.go$/
 			for (t in tested) if ((t SUBSEP at) in reads && (!alone || t == at)) hit[t] = 1
@@ -212,7 +215,7 @@ of_macos() {
 # those of which the tests of names run, ci, what is reached and left to CI, unreached, and unknown, why
 # all is needed. It fails where not even the lists can be read.
 decide() {
-	whole='' named='' names='' ci='' unreached='' unknown='' hit='' darwin='' listed=1
+	whole='' named='' names='' ci='' unreached='' unknown='' hit='' own='' darwin='' listed=1
 	local changed='' said imports file p d entry test read found blind=''
 	deadline=$((SECONDS + limit))
 	lists || {
@@ -232,6 +235,7 @@ decide() {
 			if imports=$(within go list -test -f '{{.ImportPath}}{{range .Deps}} {{.}}{{end}}' $mac 2>/dev/null); then
 				said=$(reach "$changed" "$imports")
 				hit=$(printf '%s\n' "$said" | sed -n 's/^reached //p' | tr '\n' ' ')
+				own=$(printf '%s\n' "$said" | sed -n 's/^own //p' | tr '\n' ' ')
 				file=$(printf '%s\n' "$said" | sed -n 's/^unknown //p' | head -1)
 				[ -z "$file" ] || unknown="$file is in no package"
 			else
@@ -256,6 +260,9 @@ decide() {
 			whole+=" $p"
 		elif has "$by_ci" "$p" && { [ -z "$listed" ] || [ -z "$(mac_names "$p")" ]; }; then
 			{ [ -z "$unknown" ] && ! has "$hit" "$d"; } || ci+=" $p"
+		# `jig verify` runs such a package whole, by the same command, so Go keeps one result for both.
+		elif has "$own" "$d"; then
+			whole+=" $p"
 		elif [ -n "$unknown" ] || has "$hit" "$d"; then
 			found=''
 			[ -z "$listed" ] || found=$(mac_names "$p")
