@@ -215,6 +215,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
 | `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows; `againWithin` 1 min in which a session the CLI does not take is started anew |
+| `adapters/runtime/claude-code/statusline.go` | The status line of a conversation: the share of the context turns yellow at 70 % and red at 90 %, its bar has 10 cells, a word of the CLI is cut at 40 characters and the session's id at 8, and 4 columns of the window are left to the CLI |
 | `adapters/runtime/claude-code/session.go` | `memoryLimit` 32 MiB of a session that is kept |
 | `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
 | `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
