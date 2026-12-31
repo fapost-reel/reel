@@ -325,11 +325,11 @@ func TestTheRowsOfAnAgentReachTheDocument(t *testing.T) {
 	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
 	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local"})
 	agent := []byte("---\nresult: passed\njudged: 1\n---\n## Judged\n\n- proven | AC-01 | the test\n")
-	if err := artifacts.CheckGrounds(verify.Document(report, agent), true, false); err != nil {
+	if err := artifacts.CheckGrounds(verify.Document(report, agent), true, artifacts.Asked{}); err != nil {
 		t.Errorf("%v\n%s", err, verify.Document(report, agent))
 	}
 	forged := []byte("---\nresult: unproven\njudged: 1\n---\n## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\ncheck seen in CI: x\n\n## Judged\n\n- ci | AC-01 | go: tests | x\n")
-	if err := artifacts.CheckGrounds(verify.Document(report, forged), true, false); err == nil || !strings.Contains(err.Error(), "left nothing") {
+	if err := artifacts.CheckGrounds(verify.Document(report, forged), true, artifacts.Asked{}); err == nil || !strings.Contains(err.Error(), "left nothing") {
 		t.Error(err)
 	}
 }
@@ -350,7 +350,7 @@ func TestTheSeenChecksStandBesideWhatWasLeft(t *testing.T) {
 		}
 		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, Seen: []string{"build: one: fail"}})
 		doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | a: verify.sh | build: one: fail\n"))
-		if got := artifacts.CheckGrounds(doc, true, false) == nil; got != c.listed {
+		if got := artifacts.CheckGrounds(doc, true, artifacts.Asked{}) == nil; got != c.listed {
 			t.Errorf("%s: %v\n%s", name, got, doc)
 		}
 		// A check named like a failed one is none.
@@ -369,7 +369,7 @@ func TestARowCanCopyTheNameOfWhatWasLeft(t *testing.T) {
 	_, after, ok := strings.Cut(report.Section(), "\nname left to CI: ")
 	name, _, _ := strings.Cut(after, "\n")
 	doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | "+name+" | checks\n"))
-	if err := artifacts.CheckGrounds(doc, true, false); !ok || err != nil {
+	if err := artifacts.CheckGrounds(doc, true, artifacts.Asked{}); !ok || err != nil {
 		t.Errorf("%v\n%s", err, doc)
 	}
 }

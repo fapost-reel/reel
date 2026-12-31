@@ -83,6 +83,9 @@ type Stage struct {
 	// Grounds holds a verification of such a stage to say what its result rests on, and lets it say "unproven". A run
 	// begun before Reel did has it false.
 	Grounds bool
+	// Named holds a row `unproven` or `ci` of such a stage to what the documents of the task named. A run begun
+	// before Reel did has it false.
+	Named bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool

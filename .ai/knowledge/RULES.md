@@ -33,7 +33,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
 - A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
   in its files, its input artifacts and the output of the project checks Reel ran in the same attempt, or the line that says why none ran, how the documents'
-  paths describe the change, why its last attempt was refused, the languages the person chose and, where they chose none
+  paths describe the change, why its last attempt was refused, for a verification the names a row may leave open and the rows of what a person accepted, the languages the person chose and, where they chose none
   for documents, the titles of what was merged into the repository lately, for a stage that writes what is sent out;
   a stage's output reaches the next stage only as a published artifact that passed its form check.
   Checked by the executors' contract tests.

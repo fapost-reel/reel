@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -783,6 +784,30 @@ func TestAStageThatChangedNothingYetIsSaidSo(t *testing.T) {
 			t.Errorf("the agent is told %q", about)
 		}
 		d.must(l.EndTalk(d.ctx, r.ID, name))
+		d.must(c.Close(d.ctx))
+	})
+}
+
+// What a person accepted on the page is told to a conversation about the step, as an agreement is.
+func TestAConversationKnowsWhatWasAccepted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		d.accessed()
+		d.agent.do = func(req executors.Request) turn {
+			if req.Stage != "verify" {
+				return turn{}
+			}
+			return turn{result: wrote(artifacts.Verification, "---\nresult: unproven\njudged: 2\n---\n\n## Judged\n\n"+
+				"- unproven | AC-01 | no browser here\n- unproven | AC-02 | no port here\n")}
+		}
+		r := d.manual("a")
+		defer run(d.world, l)()
+		settle()
+		d.must(l.Engine.AcceptCriterion(d.ctx, r.ID, "AC-01", "seen myself"))
+		c, _ := d.discuss(l, r.ID, "verify")
+		if got := file(d.heard(), "agreed"); !strings.Contains(got, "AC-01") || !strings.Contains(got, "seen myself") {
+			t.Errorf("told %q: %v", got, d.state(r.ID))
+		}
 		d.must(c.Close(d.ctx))
 	})
 }

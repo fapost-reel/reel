@@ -55,7 +55,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   (adr-20261224-a-covered-check-runs-once). `Proves` has the risk tests of node, php and shell proven too
   (adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report). `Compares` has a red `go test` repeated without the change
   (adr-20261226-a-check-red-without-the-change-is-for-a-person). `Grounds` has a verification name what its result rests on and lets it say `unproven`
-  (adr-20261226-what-cannot-be-proven-here-is-no-fault). `Carries` has a green result recorded and carried over
+  (adr-20261226-what-cannot-be-proven-here-is-no-fault). `Named` has its rows `unproven` and `ci` name a criterion or a risk of the task's documents
+  (adr-20261230-a-row-left-open-names-what-the-task-asked-and-a-press-accepts-it). `Carries` has a green result recorded and carried over
   an edit of documents (adr-20261224-a-green-result-is-carried-over-documents). `Settles` marks the stages that write the knowledge:
   the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
   `Place` has Reel ask at each attempt where those checks run (adr-20261225-checks-run-in-the-container-a-person-allowed).

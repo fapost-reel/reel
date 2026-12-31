@@ -195,6 +195,10 @@ func (e *Engine) ConfirmAgreement(ctx context.Context, run, draft, text string) 
 		if err := c.settleDraft(&r, t, agreementConfirmed, id); err != nil {
 			return err
 		}
+		// Before the stage runs again, so that it is given only what still stands.
+		if err := c.takeBack(&r, &n, text, id); err != nil {
+			return err
+		}
 		if !e.talking(run) {
 			if err := c.lift(&r, "", false); err != nil {
 				return err
@@ -298,6 +302,20 @@ func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string,
 		return nil, err
 	}
 	reader := stage.Output == artifacts.Review || stage.Output == artifacts.Verification || stage.Output == artifacts.Knowledge
+	// A press is told to whoever reads the change and to whoever writes it next, and owes no run of a stage. What was
+	// given to an earlier node and taken back since is not handed on.
+	pressed, gone, err := pressesOf(c, *r)
+	if err != nil {
+		return nil, err
+	}
+	inputs = slices.DeleteFunc(slices.Clone(inputs), func(id string) bool { return slices.Contains(gone, id) })
+	if reader || stage.Output == artifacts.Change {
+		for _, p := range pressed {
+			if !slices.Contains(inputs, p.Artifact) {
+				inputs = append(slices.Clip(inputs), p.Artifact)
+			}
+		}
+	}
 	for _, run := range runs {
 		list, err := AgreementsOf(c, run.ID)
 		if err != nil {

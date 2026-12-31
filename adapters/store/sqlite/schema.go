@@ -188,6 +188,10 @@ func migrations() []db.Migration {
 		// A person's words for a pull request are a decision of the run. An older build would send its own text over a
 		// sending begun with theirs and could not finish it, so it refuses the records.
 		statements("0035_wording"),
+		// A person accepts a criterion by a press, and a stage may hold its rows to the names of the documents. An
+		// older build knows neither, so it would run the verification again without the person's word and could send
+		// the work without it: it refuses the records.
+		statements("0036_criterion"),
 	}
 }
 

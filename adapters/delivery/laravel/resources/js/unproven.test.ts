@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dock from './components/Dock.vue'
 import MergeAsk from './components/MergeAsk.vue'
 import { forgeWords } from './forge'
+import { what, why } from './history'
 import { entries, text } from './journal'
-import type { JournalEvent, Stage, Waiting } from './types'
+import type { Intervention, JournalEvent, Stage, Waiting } from './types'
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
@@ -35,7 +36,7 @@ describe('a stop for what could not be proven here', () => {
         expect(words).toContain('the page')
         expect(words).toContain('no browser here')
         expect(words).toContain('Access of checks')
-        expect(words).toContain('Say so in "Discuss"')
+        expect(words).toContain('withdrawn in "Discuss"')
         expect(words).not.toContain('did not pass')
         expect(words.split('no browser here')).toHaveLength(2)
         expect(page.find('a[href="/projects/p/settings"]').exists()).toBe(true)
@@ -54,11 +55,59 @@ describe('a stop for what could not be proven here', () => {
     })
 })
 
+const discuss = Object.values(import.meta.glob<string>('../../../../../domain/process/defaults/discuss.md', { query: '?raw', import: 'default', eager: true }))[0]
+
+describe('accepting a criterion at that stop', () => {
+    const open = { reason: 'not proven here: a; b.', unproven: [{ what: 'AC-01', why: 'no browser' }, { what: 'AC-02', why: 'no port' }] }
+    const accept = (page: ReturnType<typeof show>) => page.findAll('button').filter((b) => b.text() === 'Enough for me, I accept')
+
+    it('offers it for each, with a reason that is not required', async () => {
+        const page = show(open)
+        expect(accept(page)).toHaveLength(2)
+        await accept(page)[0].trigger('click')
+        await page.findAll('input[placeholder="Why it is enough (optional)"]')[1].setValue(' seen ')
+        await accept(page)[1].trigger('click')
+        expect(page.emitted('act')).toEqual([
+            ['criterion', { node: 'n1', stop: 7, what: 'AC-01', remark: '' }],
+            ['criterion', { node: 'n1', stop: 7, what: 'AC-02', remark: 'seen' }],
+        ])
+        expect(primary(page)).toEqual(['Verify again'])
+    })
+
+    it('says what was accepted, and keeps what was typed for another', async () => {
+        const page = show(open)
+        await page.findAll('input[placeholder="Why it is enough (optional)"]')[1].setValue('seen')
+        const words = 'Proven well enough for me, I accept it.'
+        await page.setProps({ waiting: { ...waiting, ...open, unproven: [{ ...open.unproven[0], accepted: true, words }, open.unproven[1]] } })
+        expect(page.text()).toContain('You accepted this.')
+        expect(page.text()).toContain(words)
+        expect(accept(page)).toHaveLength(1)
+        expect((page.find('input[placeholder="Why it is enough (optional)"]').element as HTMLInputElement).value).toBe('seen')
+    })
+
+    it('is told in the history as taken back, never as an acceptance', () => {
+        const entry = { kind: 'criterion', question: 'Take the acceptance back?', choice: 'AC-01', reason: '' } as Intervention
+        expect(what(entry, forgeWords())).toBe('took back the acceptance of “AC-01”')
+        expect(why(entry)).toBe('')
+        expect(what({ ...entry, question: 'Accept it as proven?' }, forgeWords())).toBe('accepted “AC-01” as proven')
+    })
+
+    // The page sends a person to "Discuss" for what it cannot do itself, so the instruction of that
+    // conversation has to know it.
+    it('promises nothing the conversation does not know', () => {
+        const words = show(open).text()
+        for (const [onThePage, told] of [[/I accept/, /accept a criterion/i], [/withdrawn in "Discuss"/, /withdraw a criterion/i]]) {
+            expect(words).toMatch(onThePage)
+            expect(discuss).toMatch(told)
+        }
+    })
+})
+
 describe('the journal of a stage that could not prove the work', () => {
-    const headline = (result: 'unproven' | 'failed', waits?: string[]) => {
+    const headline = (result: 'unproven' | 'failed', waits?: string[], after: Partial<JournalEvent>[] = []) => {
         const event = { seq: 1, type: 'artifact.published', actor: 'reel', reason: 'verification', at: '2026-01-01T12:00:00Z', node: 'h', attempt: '', result, checks: 'passed', waits } as JournalEvent
         const stage = { name: 'verify', nodes: [{ id: 'h', status: 'completed', attempts: [] }] } as unknown as Stage
-        const [one] = entries([event], { stages: [stage], history: [], root: '/w', repairs: 2, forge: forgeWords() }).slice(-1)
+        const [one] = entries([event, ...after.map((over, i) => ({ seq: i + 2, type: 'artifact.published', actor: 'reel', at: event.at, node: 'h', attempt: '', ...over }) as JournalEvent)], { stages: [stage], history: [], root: '/w', repairs: 2, forge: forgeWords() }).slice(-1)
         return { words: text(one.parts), tone: one.tone }
     }
 
@@ -66,6 +115,10 @@ describe('the journal of a stage that could not prove the work', () => {
         expect(headline('unproven').words).toBe('verify: not proven here')
         expect(headline('unproven').tone).not.toBe('fail')
         expect(headline('failed').tone).toBe('fail')
+    })
+
+    it('goes on saying so once a person has accepted a criterion', () => {
+        expect(headline('unproven', undefined, [{ actor: 'person', reason: 'answers' }]).words).toBe('verify: not proven here')
     })
 
     it('says which check it waits for where nothing else is open', () => {

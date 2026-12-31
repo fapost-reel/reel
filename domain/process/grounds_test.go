@@ -34,8 +34,8 @@ func TestTheFormAsksWhatReelReads(t *testing.T) {
 func TestANewRouteAsksWhatAResultRestsOn(t *testing.T) {
 	for class, route := range build(t, nil, nil).Routes {
 		for _, s := range route.Stages {
-			if s.Grounds != (s.Output == artifacts.Verification) {
-				t.Errorf("%s: %s %v", class, s.Name, s.Grounds)
+			if s.Grounds != (s.Output == artifacts.Verification) || s.Named != s.Grounds {
+				t.Errorf("%s: %s %v %v", class, s.Name, s.Grounds, s.Named)
 			}
 		}
 	}

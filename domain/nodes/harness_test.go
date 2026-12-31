@@ -249,6 +249,10 @@ func content(kind artifacts.Kind) []byte {
 	if kind == artifacts.Design {
 		text += "\n## Gate questions\n\nNone.\n"
 	}
+	// The criteria that the tests of an open verification speak of.
+	if kind == artifacts.Specification {
+		text += "\n## Acceptance criteria\n\n- AC-01: the list\n- AC-02: the sum\n- AC-03: the look\n- the page in a browser\n"
+	}
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\njudged: 1\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text + "## Judged\n\n- proven | the brief | go test\n"
 	}

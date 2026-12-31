@@ -32,7 +32,11 @@ func (h *Handler) withRefused(ctx context.Context, w *Waiting) *Waiting {
 	}
 	if w.Need == string(nodes.NeedVerification) {
 		for _, u := range artifacts.UnprovenOf(content) {
-			w.Unproven = append(w.Unproven, Unproven{u.What, u.Why})
+			open := Unproven{What: u.What, Why: u.Why}
+			if i := slices.IndexFunc(w.accepted, func(p nodes.Pressed) bool { return p.What == u.What }); i >= 0 {
+				open.Accepted, open.Words = true, w.accepted[i].Words
+			}
+			w.Unproven = append(w.Unproven, open)
 		}
 		if len(w.Unproven) > 0 {
 			w.Advice, w.Ports = artifacts.Advice(content), artifacts.PortAdvice(content) != ""
@@ -67,5 +71,25 @@ func (h *Handler) Waive(r *web.Request) *web.Response {
 	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
 		return h.Engine.Waive(ctx, run, form.Gate, form.Path, form.Reason)
+	})
+}
+
+type criterionForm struct {
+	Named
+	What   string `json:"what"`
+	Remark string `json:"remark"`
+}
+
+// Criterion is a person's word that what could not be proven here is proven well enough for them.
+func (h *Handler) Criterion(r *web.Request) *web.Response {
+	form, err := r.Bind[criterionForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(form.Remark)) > reasonLimit {
+		return web.Invalid("action", "Shorten the reason to 1000 characters.")
+	}
+	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
+		return h.Engine.AcceptCriterion(ctx, run, form.What, form.Remark)
 	})
 }

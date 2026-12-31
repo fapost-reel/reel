@@ -61,11 +61,17 @@ type Waiting struct {
 	// refused is the digest of the document that names the scripts, waived those set aside already.
 	refused string
 	waived  []nodes.Waiver
+	// accepted is what a person accepted on the page.
+	accepted []nodes.Pressed
 }
 
+// Unproven is one thing a verification could not prove here. Accepted says that a person accepted it on
+// the page, in the words of Words.
 type Unproven struct {
-	What string `json:"what"`
-	Why  string `json:"why"`
+	What     string `json:"what"`
+	Why      string `json:"why"`
+	Accepted bool   `json:"accepted"`
+	Words    string `json:"words"`
 }
 
 type Question struct {
@@ -105,7 +111,10 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 			return nil, err
 		}
 		w.refused = out.Digest
-		w.waived, err = nodes.Waivers(tx, run)
+		if w.waived, err = nodes.Waivers(tx, run); err != nil {
+			return w, err
+		}
+		w.accepted, err = nodes.AcceptedOf(tx, run)
 		return w, err
 	}
 	switch run.Need {

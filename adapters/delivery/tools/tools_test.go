@@ -43,7 +43,9 @@ func TestTheSetOfToolsIsClosed(t *testing.T) {
 		t.Errorf("tools = %v", names)
 	}
 	f := newFixture(t)
-	for _, name := range []string{"approve", "answer", "merge", "send", "close_task", "cancel_run", "set_autopilot", "take", "take_proposal", "decline", "decide", "open", "../open"} {
+	for _, name := range []string{"approve", "answer", "merge", "send", "close_task", "cancel_run", "set_autopilot", "take", "take_proposal", "decline", "decide", "open", "../open",
+		// What a person alone accepts.
+		"accept", "accept_criterion", "criterion"} {
 		if _, failed := f.call(f.root, name, `{}`); !failed {
 			t.Errorf("%s is a tool", name)
 		}

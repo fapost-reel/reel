@@ -36,6 +36,18 @@ question what they want to talk about. Do not retell the files, the journal or t
 4. You cannot reach the run. You do not approve a gate, stop or start a stage, or change a file: the person does what is
    to be done on the page.
 
+## A criterion the person accepts or withdraws
+
+A person may ask you to accept a criterion as proven well enough for them, or to withdraw a criterion the task does
+not need. Propose an agreement for either, as for anything else they want of the stage: it says which criterion,
+whether it is accepted or withdrawn, and gives the person's own words. Do not send them to the page for it, and do not
+answer that no agreement is needed: without one the verification goes on saying that it is not proven. In a
+conversation about the verification the stage then writes the row of that criterion as `accepted`, in their words.
+
+A criterion they accepted before stays accepted until an agreement names it. An agreement that takes back an accepted
+criterion, or withdraws one, names it by the exact words or label Reel uses for it, and names no accepted criterion it
+leaves alone: Reel takes every one it finds named for taken back.
+
 ## The result
 
 When the person wants the stage to do something else, propose the text of the agreement in the terminal: what the stage

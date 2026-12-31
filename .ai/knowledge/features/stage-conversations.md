@@ -12,7 +12,7 @@ paths:
   - "adapters/delivery/laravel/handlers/runs/**"
   - "adapters/delivery/laravel/resources/js/**"
 summary: How a conversation about a step is held, ended, remembered and carried out, and the orders of calls that must not be turned round.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-30
 ---
 # A conversation about a step of a run
 
@@ -48,7 +48,9 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 - `held` is the end of a conversation the person ended while the run could not go on, as in a checkout that moved.
 - A resumed session keeps the system prompt it began with. The instruction of each conversation is therefore a file named in its first message, and the
   system prompt holds only what is true for all.
-- The words of `talkQuestion` in `domain/nodes/discuss.go` are matched by `resources/js/history.ts`.
+- The words of `talkQuestion` in `domain/nodes/discuss.go` and of `takeBackQuestion` in `domain/nodes/criterion.go` are matched by `resources/js/history.ts`.
+- A press that accepts a criterion is refused while somebody talks or a draft waits: with the last one a new node of the stage begins, and a draft about the old one could never be confirmed.
+- Confirming an agreement about the verification takes back the presses its text names, in the same write and before the stage runs again (`takeBack`). A press never counts in `unmet`.
 
 ## Known limits
 

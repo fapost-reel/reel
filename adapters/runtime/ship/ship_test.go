@@ -1171,3 +1171,12 @@ func TestNothingLeftNamesNothing(t *testing.T) {
 func judgedBy(rows ...string) []byte {
 	return []byte(fmt.Sprintf("---\nresult: unproven\njudged: %d\n---\n## Judged\n\n%s\n", len(rows), strings.Join(rows, "\n")))
 }
+
+// The words of a press reach the pull request as the person's.
+func TestWhatAPersonPressedReachesThePullRequest(t *testing.T) {
+	const words = "Proven well enough for me, I accept it: seen myself"
+	body := pullBody(bodyParts{run: "r", verification: judgedBy("- accepted | AC-01 | " + words)})
+	if !strings.Contains(body, "**Accepted by the person**\n- AC-01: "+words) {
+		t.Errorf("%q", body)
+	}
+}
