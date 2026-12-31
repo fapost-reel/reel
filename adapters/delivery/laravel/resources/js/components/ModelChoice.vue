@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import type { FlowExecutor, FlowProps } from '../flow'
 import Dropdown from './Dropdown.vue'
 
-const props = defineProps<{ providers: FlowProps['providers']; current: FlowExecutor | null; id: string; placeholder?: string; disabled?: boolean }>()
+const props = defineProps<{ providers: FlowProps['providers']; current: FlowExecutor | null; running?: FlowExecutor; id: string; placeholder?: string; disabled?: boolean }>()
 const emit = defineEmits<{ choose: [executor: FlowExecutor] }>()
 
 const OTHER = 'Other model…'
@@ -16,7 +16,9 @@ const model = ref('')
 const typed = ref('')
 const typing = ref(false)
 
-const provider = computed(() => props.providers.find((p) => key(p.runtime, p.provider) === picked.value) ?? props.providers[0])
+// With no choice of its own the lists still start at what the stage runs on.
+const starts = computed(() => (props.running ? key(props.running.runtime, props.running.provider) : ''))
+const provider = computed(() => props.providers.find((p) => key(p.runtime, p.provider) === (picked.value || starts.value)) ?? props.providers[0])
 /** The name the current executor has among the chosen provider's, "" where it is another's. */
 const named = () => (props.current && held.value === key(provider.value?.runtime ?? '', provider.value?.provider ?? '') ? props.current.model : '')
 function back() {
@@ -34,10 +36,16 @@ const providerName = computed({
     get: () => (provider.value ? key(provider.value.runtime, provider.value.provider) : ''),
     set: (value: string) => (picked.value = value),
 })
+/** The model chosen or running that the provider's own list lacks. */
+const listed = computed(() => {
+    const e = props.current ?? props.running
+    const own = e && key(e.runtime, e.provider) === providerName.value && !provider.value?.models.some((m) => m.name === e.model)
+    return own ? e.model : ''
+})
 const options = computed(() => [
     ...(provider.value?.models ?? []).map((m) => ({ value: m.name, name: m.name, note: m.note || undefined })),
-    // A project's own model that is in no list is shown as it is.
-    ...(named() && !provider.value?.models.some((m) => m.name === named()) ? [{ value: named(), name: named() }] : []),
+    // A project's own model that is in no list is offered as it is.
+    ...(listed.value ? [{ value: listed.value, name: listed.value }] : []),
     { value: OTHER, name: OTHER },
 ])
 

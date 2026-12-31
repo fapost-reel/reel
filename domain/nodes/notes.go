@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
-	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -178,23 +177,50 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 }
 
 // reviewedOnTheModel are the stages of the run whose readers ran on the runtime and the model that wrote the
-// change last, as their nodes pinned them: a T4 is meant to be read by another. Each stage once, in
-// the order it first read.
+// change last: a T4 is meant to be read by another. The models are those that answered, since a typed
+// name and a short one may lead to one; the names asked for count where either is not known. Each stage
+// once, in the order it first read.
 func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 	steps, err := (&change{Tx: tx}).history(&r)
 	if err != nil {
 		return nil, err
 	}
-	var author executors.Executor
+	var author step
 	for _, s := range steps {
 		if s.made.Kind == artifacts.Change {
-			author = s.Executor
+			author = s
 		}
 	}
+	wrote, err := modelOf(tx, author.ID)
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range steps {
-		if s.Run == r.ID && s.made.Kind == artifacts.Review && s.Executor.Runtime == author.Runtime && s.Executor.Model == author.Model && !slices.Contains(stages, s.Stage) {
+		if s.Run != r.ID || s.made.Kind != artifacts.Review || s.Executor.Runtime != author.Executor.Runtime || slices.Contains(stages, s.Stage) {
+			continue
+		}
+		read, err := modelOf(tx, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		same := s.Executor.Model == author.Executor.Model
+		if read != "" && wrote != "" {
+			same = read == wrote
+		}
+		if same {
 			stages = append(stages, s.Stage)
 		}
 	}
 	return stages, nil
+}
+
+// modelOf is the model that answered the completed attempt of a node, "" where none is known.
+func modelOf(tx Tx, node string) (string, error) {
+	attempts, err := tx.Attempts(node)
+	for _, a := range attempts {
+		if a.Status == AttemptCompleted {
+			return a.Model, err
+		}
+	}
+	return "", err
 }

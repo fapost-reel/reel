@@ -1,9 +1,11 @@
 package runs_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -60,5 +62,28 @@ func TestTheRunPageNamesTheModelOfEachStage(t *testing.T) {
 	got = shown()
 	if got["analyze"] != "haiku" || got["implement"] != "sonnet" {
 		t.Errorf("a finished run: %v", got)
+	}
+}
+
+// A stage a run took as done from the one it replaced is labelled with the model it ran on there.
+func TestTheRunPageNamesTheModelOfAStageDoneBefore(t *testing.T) {
+	e, r := routed(t, process.T1, "")
+	e.Serve(e.Deps())
+	opus := executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "opus"}
+	e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, "analyze", opus))
+	done(e, r.ID, "class: T2")
+	e.Must(e.Engine.ConfirmClass(e.Ctx, r.ID, true))
+	raised := allRuns(e)
+	next := raised[slices.IndexFunc(raised, func(x nodes.Run) bool { return x.Previous == r.ID })]
+	var run struct {
+		Stages []struct {
+			Name     string
+			Before   bool
+			Executor struct{ Model string }
+		}
+	}
+	e.Get("/projects/"+e.Project.ID+"/runs/"+next.ID).Prop(e, "run", &run)
+	if len(run.Stages) == 0 || run.Stages[0].Name != "analyze" || !run.Stages[0].Before || run.Stages[0].Executor.Model != "opus" {
+		t.Errorf("after the raise: %+v", run.Stages)
 	}
 }

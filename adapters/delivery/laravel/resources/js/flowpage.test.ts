@@ -72,9 +72,9 @@ describe('the page Flow', () => {
         const page = show()
         await press(page, 'T3')
         expect(block(page, 'design').text()).toContain('opus')
-        expect(block(page, 'design').text()).toContain('Project')
+        expect(block(page, 'design').text()).toContain('set by the project')
         expect(block(page, 'implement').text()).toContain('fable')
-        expect(block(page, 'implement').text()).toContain('Yours')
+        expect(block(page, 'implement').text()).toContain('your choice')
         expect(page.text()).toContain('Holds from the next stage that starts. A running stage finishes on its model.')
         for (const fixed of ['gate', 'ship']) expect(block(page, fixed).find('button').exists()).toBe(false)
     })
@@ -100,6 +100,15 @@ describe('the page Flow', () => {
         expect(sent()).toEqual([post('stage', 'design', 'claude-opus-4-1')])
     })
 
+    it('pins the model a stage already runs on by choosing its name', async () => {
+        const page = show()
+        await press(page, 'T3')
+        await open(page, 'design')
+        expect(page.find('#stage-model').text()).toContain('opus, set by the project')
+        await put(page, '#stage-model', 'opus')
+        expect(sent()).toEqual([post('stage', 'design', 'opus')])
+    })
+
     it('gives a stage back to the template', async () => {
         const page = show()
         await press(page, 'T3')
@@ -115,7 +124,7 @@ describe('the page Flow', () => {
         await put(page, '#talk-model', 'fable')
         await put(page, '#set-depth', 'Lean')
         await put(page, '#set-conversations', 'A new one')
-        await press(page, 'Use the templates everywhere')
+        await press(page, 'Take back all my models')
         expect(sent()).toEqual([
             post('general', '', 'sonnet'),
             post('conversations', '', 'fable'),

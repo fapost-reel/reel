@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -474,16 +475,21 @@ func TestEveryShownTextMakesAFileReelsOwn(t *testing.T) {
 // AC-09: the pull request says who said yes and on which model the change was read.
 func TestTheNotesOfAT4(t *testing.T) {
 	const approved = "The specification, the alternatives and the design were approved by Reel, not by a person: 2 recommendations taken, 0 findings of its check rejected."
-	read := func(h *harness) []string {
+	// answered is the model that the change and its readers ran on, where the runtime named one.
+	read := func(h *harness, answered string) []string {
+		send := func(res executors.Result) {
+			res.Model = answered
+			h.send(res)
+		}
 		h.documents()
 		h.done("findings: 0")
 		h.goTo("implement")
-		h.send(changing(1, ""))
-		h.send(reviewed([]string{p1}))
-		h.send(clean())
+		send(changing(1, ""))
+		send(reviewed([]string{p1}))
+		send(clean())
 		h.goTo("implement")
-		h.send(changing(2, ""))
-		h.send(reviewed(nil, "F1 | repaired | a test"))
+		send(changing(2, ""))
+		send(reviewed(nil, "F1 | repaired | a test"))
 		notes, err := h.engine.Notes(h.ctx, h.last().ID)
 		h.must(err)
 		return notes
@@ -491,10 +497,13 @@ func TestTheNotesOfAT4(t *testing.T) {
 	for name, c := range map[string]struct {
 		other []string
 		want  []string
+		// typed is the name asked for the implementation, answered what every one of them ran on.
+		typed, answered string
 	}{
-		"one model":           {nil, []string{approved, "The independent review ran on the model of the implementation: review-behaviour, review-standards, re-review."}},
-		"one reader of three": {[]string{"review-behaviour", "re-review"}, []string{approved, "The independent review ran on the model of the implementation: review-standards."}},
-		"other readers":       {[]string{"review-behaviour", "review-standards", "re-review"}, []string{approved}},
+		"one model":           {nil, []string{approved, "The independent review ran on the model of the implementation: review-behaviour, review-standards, re-review."}, "", ""},
+		"one reader of three": {[]string{"review-behaviour", "re-review"}, []string{approved, "The independent review ran on the model of the implementation: review-standards."}, "", ""},
+		"other readers":       {[]string{"review-behaviour", "review-standards", "re-review"}, []string{approved}, "", ""},
+		"a typed name that leads to the model of the readers": {[]string{"review-behaviour", "review-standards", "re-review"}, []string{approved, "The independent review ran on the model of the implementation: review-behaviour, review-standards, re-review."}, "claude-opus-5-6", "claude-opus-5-6"},
 	} {
 		h := newHarness(t, nodes.Free)
 		h.critical(nodes.Free)
@@ -508,6 +517,11 @@ func TestTheNotesOfAT4(t *testing.T) {
 				route.Stages[i].Executor.Model = "opus"
 			}
 		}
+		for i, s := range route.Stages {
+			if s.Name == "implement" && c.typed != "" {
+				route.Stages[i].Executor.Model = c.typed
+			}
+		}
 		if slices.Contains(c.other, process.ReReview) {
 			route.ReReview.Executor.Model = "opus"
 		}
@@ -515,7 +529,7 @@ func TestTheNotesOfAT4(t *testing.T) {
 		h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, "a", ""))
 		_, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a")
 		h.must(err)
-		if got := read(h); !slices.Equal(got, c.want) {
+		if got := read(h, c.answered); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}

@@ -5,6 +5,7 @@ import { useAction } from '../actions'
 import { choicesOf } from '../choice'
 import AppLayout from '../components/AppLayout.vue'
 import Dropdown from '../components/Dropdown.vue'
+import Icon from '../components/Icon.vue'
 import ModelChoice from '../components/ModelChoice.vue'
 import SettingRow from '../components/SettingRow.vue'
 import type { FlowExecutor, FlowProps, FlowStage } from '../flow'
@@ -20,10 +21,13 @@ const address = (path: string) => '/projects/' + props.project.id + path
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps] }) })
 
 const tab = ref<'routes' | 'process'>('routes')
-const classOf = ref(props.flow.routes[0]?.class ?? '')
+// The longest of the common routes shows the most stages at once.
+const classOf = ref(props.flow.routes.some((r) => r.class === 'T2') ? 'T2' : (props.flow.routes[0]?.class ?? ''))
 const route = computed(() => props.flow.routes.find((r) => r.class === classOf.value) ?? props.flow.routes[0])
 const open = ref('')
 const stage = computed(() => route.value?.stages.find((s) => s.name === open.value && s.kind === 'stage'))
+/** Whose the model is, in the words of the block. */
+const owners = { Reel: 'set by Reel', Project: 'set by the project', Yours: 'your choice', '': '' }
 const said = (s: FlowStage) => (s.kind === 'gate' ? 'your yes' : s.kind === 'external' ? 'outside Reel' : s.kind === 'ship' ? 'by Reel itself' : s.executor.model)
 
 const { busy, refusal, post } = useAction()
@@ -72,13 +76,14 @@ const fields = { depth: depth.value, memory: memory.value }
                                 </span>
                                 <span class="flow-who c3">{{ said(s) }}</span>
                                 <span v-if="s.name === 're-review'" class="flow-more">reads the repairs</span>
-                                <span class="flow-foot">{{ s.owner }}</span>
+                                <span class="flow-foot"><span class="flow-said">{{ owners[s.owner] }}</span></span>
                             </div>
+                            <Icon name="chevron" class="flow-arrow" />
                         </li>
                     </ol>
                     <div v-if="stage" :key="stage.name" class="flow-choice">
                         <h3>{{ stage.name }}</h3>
-                        <ModelChoice id="stage" :providers="flow.providers" :current="stage.executor" :disabled="busy" @choose="save('stage', stage.name, $event)" />
+                        <ModelChoice id="stage" :providers="flow.providers" :current="stage.chosen ? stage.executor : null" :running="stage.executor" :placeholder="stage.executor.model + ', ' + owners[stage.owner]" :disabled="busy" @choose="save('stage', stage.name, $event)" />
                         <button v-if="stage.chosen" type="button" class="btn" :disabled="busy" @click="save('stage', stage.name, template)">Use the template</button>
                         <p class="set-note c3">
                             The choice holds in every route that has this stage.<template v-if="flow.general"> Your general model on the tab Process holds for stages with no choice of their own, over the model the project names.</template>
@@ -115,7 +120,7 @@ const fields = { depth: depth.value, memory: memory.value }
                     </tbody>
                 </table>
                 <div class="actions">
-                    <button type="button" class="btn" :disabled="busy" @click="reset">Use the templates everywhere</button>
+                    <button type="button" class="btn" :disabled="busy" @click="reset">Take back all my models</button>
                 </div>
             </section>
         </div>

@@ -29,7 +29,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
-  - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
+  - **executors** (`domain/executors`) — the executor contract, the error taxonomy, and the one list of the providers and models a person chooses
+    from on the page "Flow" (adr-20261231-a-stage-takes-the-persons-model-as-it-starts);
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, findings, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes);
   - **lead** (`domain/lead`) — carries running runs from node to node, merges, watches the pull requests it does not merge, and takes tasks from the queue while the

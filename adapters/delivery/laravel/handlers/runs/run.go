@@ -7,6 +7,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -481,10 +482,19 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	chosen, unread := nodes.ModelsOf(project.Models)
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
+	var earlier map[string]executors.Executor
+	if taken > 0 {
+		if earlier, err = ranBefore(tx, run); err != nil {
+			return l, err
+		}
+	}
 	for i, stage := range acts.Stages(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
 			Nodes: []NodeBrief{}, Before: i < taken,
+		}
+		if e, ok := earlier[stage.Name]; ok && s.Before {
+			s.Executor = Executor(e)
 		}
 		if unread == nil && !s.Before && !run.Status.Finished() {
 			s.Executor = Executor(chosen.Executor(stage.Name, stage.Executor))
@@ -528,6 +538,36 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// ranBefore is, by stage, the executor of the last node that began in the runs this one replaced: what
+// a stage taken as done from them ran on.
+func ranBefore(tx nodes.Tx, run nodes.Run) (map[string]executors.Executor, error) {
+	out := map[string]executors.Executor{}
+	for id := run.Previous; id != ""; {
+		previous, err := tx.Run(id)
+		if err != nil {
+			return nil, err
+		}
+		made, err := tx.Nodes(id)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range slices.Backward(made) {
+			if _, ok := out[n.Stage]; ok {
+				continue
+			}
+			attempts, err := tx.Attempts(n.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(attempts) > 0 {
+				out[n.Stage] = n.Executor
+			}
+		}
+		id = previous.Previous
+	}
+	return out, nil
 }
 
 // givenOf is, by node, the artifacts no node of the run wrote, each at the first node that received it.
