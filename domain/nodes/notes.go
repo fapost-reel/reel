@@ -128,13 +128,17 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 				notes = append(notes, "The independent review ran on the model of the implementation: "+strings.Join(same, ", ")+".")
 			}
 		}
-		// A run that replaced another works in a tree like its, so the last word on one stands.
+		// A run that replaced another in its tree has the last word said of that tree. One with a tree of
+		// its own, continued on a newer commit or preparing a release anew, has what was said of it alone.
 		past, err := chain(tx, r)
 		if err != nil {
 			return err
 		}
 		var without []string
 		for _, x := range past {
+			if x.Tree != r.Tree {
+				continue
+			}
 			events, err := tx.RunEvents(EventFilter{Run: x.ID, Types: []string{leftOut}})
 			if err != nil {
 				return err
@@ -177,11 +181,15 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 	return notes, err
 }
 
-// reviewedOnTheModel are the stages of the run whose readers ran on the runtime and the model that wrote the
-// change last, as their nodes pinned them: a T4 is meant to be read by another. Each stage once, in
-// the order it first read.
+// reviewedOnTheModel are the stages of the run, and of those it continues, whose readers ran on the
+// runtime and the model that wrote the change last, as their nodes pinned them: a T4 is meant to be
+// read by another. Each stage once, in the order it first read.
 func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 	steps, err := (&change{Tx: tx}).history(&r)
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownRuns(tx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +200,7 @@ func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
 		}
 	}
 	for _, s := range steps {
-		if s.Run == r.ID && s.made.Kind == artifacts.Review && s.Executor.Runtime == author.Runtime && s.Executor.Model == author.Model && !slices.Contains(stages, s.Stage) {
+		if own[s.Run] && s.made.Kind == artifacts.Review && s.Executor.Runtime == author.Runtime && s.Executor.Model == author.Model && !slices.Contains(stages, s.Stage) {
 			stages = append(stages, s.Stage)
 		}
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -258,6 +259,45 @@ func (d *demo) notProven(r repository) error {
 	said := done(artifacts.Verification, document)
 	said.Checked, said.Framed = true, true
 	return d.stages(run.ID, done(artifacts.Specification, specification), change(), said)
+}
+
+// redElsewhere waits at a check that is red without the change too, so that it is continued on a mended branch.
+func (d *demo) redElsewhere(r repository) error {
+	_, err := d.heldByOthers(r, "round-prices", "Round the prices")
+	return err
+}
+
+// continuedOnFresh goes on from such a stop on a newer commit, with the change it had.
+func (d *demo) continuedOnFresh(r repository) error {
+	run, err := d.heldByOthers(r, "sort-prices", "Sort the prices")
+	if err != nil {
+		return err
+	}
+	stop, err := d.engine.MayContinue(d.ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	next, err := d.engine.ContinueOnFresh(d.ctx, stop, run.BaseCommit, filepath.Join(d.dir, "trees", "sort-prices"), stop.Change.Tree)
+	if err != nil {
+		return err
+	}
+	// Its verification is under way.
+	if _, _, err := d.engine.Activate(d.ctx, r.ID, next.ID); err != nil {
+		return err
+	}
+	return d.attempt(next.ID, nil)
+}
+
+// heldByOthers is a run held by a check that is red without its change too.
+func (d *demo) heldByOthers(r repository, id, title string) (nodes.Run, error) {
+	run, err := d.auto(r, nodes.Stops, id, title)
+	if err != nil {
+		return run, err
+	}
+	said := done(artifacts.Verification, "---\nresult: failed\nchecks: blocked\njudged: 0\n---\n\n## Checks run by Reel\n\n"+
+		"go: tests (go test): blocked ("+artifacts.OldWords+": old TestSend: send_test.go:12: the server does not answer)\n\n## The agent's report\n\nThe change is done; the red check is not of it.\n")
+	said.Checked, said.Framed = true, true
+	return run, d.stages(run.ID, done(artifacts.Specification, specification), change(), said)
 }
 
 // suspended meets a failure that every next task would meet too.

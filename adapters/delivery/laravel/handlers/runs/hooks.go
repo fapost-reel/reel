@@ -31,6 +31,7 @@ func (h *Handler) withRefused(ctx context.Context, w *Waiting) *Waiting {
 		return w
 	}
 	if w.Need == string(nodes.NeedVerification) {
+		w.Fresh = string(nodes.FreshAt(w.run, content))
 		for _, u := range artifacts.UnprovenOf(content) {
 			open := Unproven{What: u.What, Why: u.Why}
 			if i := slices.IndexFunc(w.accepted, func(p nodes.Pressed) bool { return p.What == u.What }); i >= 0 {

@@ -8,7 +8,10 @@ import Artifact from './components/Artifact.vue'
 import NodeInputs from './components/NodeInputs.vue'
 import Project from './pages/Project.vue'
 import { newer } from './typed'
-import type { Node, NodeBrief, OwnChecks, Run, Stage, Sum, Waiting } from './types'
+import { forgeWords } from './forge'
+import { what, why } from './history'
+import { entries, text } from './journal'
+import type { JournalEvent, Node, NodeBrief, OwnChecks, Run, Stage, Sum, Waiting } from './types'
 
 const connection = vi.hoisted(() => ({ state: 'live' as string, chosen: vi.fn() }))
 vi.mock('./socket', () => ({ frameProps: [], choose: connection.chosen, useLive: () => ref(connection.state as State) }))
@@ -378,6 +381,61 @@ describe('a run of another route', () => {
         expect(second.text()).toContain('Pending')
         await first.find('.row-button').trigger('click')
         expect(page.find('.node').text()).toContain('analyze was done in the run before')
+    })
+})
+
+describe('a run held by a red check', () => {
+    const stop = (more: Partial<Waiting>) => show({ waiting: { ...waiting, questions: [], need: 'verification', stage: 'verify', ...more } })
+    const buttons = (page: ReturnType<typeof show>) => page.findAll('.dock .actions button').map((b) => (b.classes('primary') ? '*' : '') + b.text())
+
+    it('puts the way on that can help first, and says why', () => {
+        const old = stop({ fresh: 'old' })
+        expect(buttons(old)).toEqual(['*Continue on fresh main', 'Send back to implement', 'Verify again', 'Cancel the run'])
+        expect(old.text()).toContain('These checks are red without your change too. Sending it back will not mend them. Once the default branch is mended, continue on it.')
+        const author = stop({ fresh: 'author' })
+        expect(buttons(author)).toEqual(['*Continue on fresh main', 'Send back to implement', 'Verify again', 'Cancel the run'])
+        expect(author.text()).toContain('The author found nothing to repair. If the fault is elsewhere, mend it on the default branch, then continue on it.')
+        const offered = stop({ fresh: 'offered' })
+        expect(buttons(offered)).toEqual(['*Send back to implement', 'Continue on fresh main', 'Verify again', 'Cancel the run'])
+        expect(offered.text()).not.toContain('default branch')
+        expect(buttons(stop({ fresh: '' }))).toEqual(['*Send back to implement', 'Verify again', 'Cancel the run'])
+        // Never two main buttons, whatever else is not proven.
+        expect(buttons(stop({ fresh: 'old', unproven: [{ what: 'the page', why: 'no browser' }] })).filter((b) => b.startsWith('*'))).toEqual(['*Continue on fresh main'])
+    })
+
+    it('names the stop, and says what is prepared until the answer', async () => {
+        const page = stop({ fresh: 'old' })
+        await page.findAll('.dock .actions button')[0].trigger('click')
+        expect(sent()).toEqual([['/projects/p/runs/r1/fresh', { node: 'n1', stop: 7 }]])
+        expect(page.find('.dock [role="status"]').text()).toBe('Preparing a tree on the fresh default branch')
+        expect(page.findAll('.dock .actions button').every((b) => b.attributes('disabled') !== undefined)).toBe(true)
+        const options = vi.mocked(router.post).mock.lastCall![2]!
+        options.onError!({ action: 'Nothing was done. The default branch has nothing new since this run began.' })
+        options.onFinish!({} as never)
+        await nextTick()
+        expect(page.find('.dock [role="status"]').exists()).toBe(false)
+        expect(page.find('[role="alert"]').text()).toContain('nothing new since this run began')
+    })
+
+    it('links the two runs, and marks what was taken from the one before', () => {
+        const carried: NodeBrief = { ...node, wrote: 'change', carried: true, attempts: [], waits: [], sums: [] }
+        const page = show({ waiting: null, run: { ...run, status: 'running', continues: 'r0', stages: [stage('implement', [carried]), { ...stage('review', []), before: true }, stage('verify', [])] } })
+        expect(page.find('a[href="/projects/p/runs/r0"]').text()).toBe('Open the earlier run')
+        const blocks = page.findAll('.route .flow-block').map((b) => b.text())
+        expect(blocks[0]).toContain('from the run before')
+        expect(blocks[1]).toContain('from the run before')
+        expect(blocks[2]).not.toContain('from the run before')
+    })
+
+    it('tells it in the history and the journal', () => {
+        const at = '2026-01-01T12:00:00Z'
+        const entry = { at, by: 'person', stage: 'verify', kind: 'fresh_base', question: 'Continue on a newer commit of the default branch?', choice: 'continue', reason: 'd'.repeat(40), for: '' }
+        expect(what(entry, forgeWords()) + ': ' + why(entry)).toBe('continued the run on a newer commit: ddddddd')
+        const event = (seq: number, type: string, reason: string, node = '', actor = 'reel') => ({ seq, type, actor, reason, at, node, attempt: '' }) as JournalEvent
+        const about = { stages: [stage('implement', [{ ...node, carried: true, attempts: [] }])], history: [entry], root: '', repairs: 2, forge: forgeWords() }
+        const told = entries([event(1, 'decision.fresh_base', 'continue', '', 'person'), event(2, 'artifact.published', 'change', 'n1'), event(3, 'node.completed', 'carried from n0', 'n1')], about).map((e) => text(e.parts))
+        expect(told).toContain('You continued the run on a newer commit: ddddddd')
+        expect(told).toContain('implement: the change was taken from the run before')
     })
 })
 

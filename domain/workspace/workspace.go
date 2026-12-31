@@ -13,6 +13,8 @@ import (
 var (
 	// ErrBusy reports a main checkout with changes that belong to nobody's run.
 	ErrBusy = errors.New("the checkout has uncommitted changes")
+	// ErrMoved reports a patch that does not give the same change on the commit of a new tree.
+	ErrMoved = errors.New("the change does not fit the newer commit")
 	// ErrAlive reports that a process of an attempt still runs, or that nobody can tell.
 	ErrAlive = errors.New("a process of the attempt may still run")
 )
@@ -151,6 +153,13 @@ type Trees interface {
 	// path may be a link. Before the move a random word is written to .git/reel-probe of the tree. On
 	// an error Remove of the tree as it was takes away what was made.
 	Place(ctx context.Context, tree Tree, beside string) (Tree, error)
+	// Put puts a patch into a tree of Create that was neither placed nor worked in, and returns the
+	// hash of the tree as it then stands. was is the commit the patch was made from, which the tree's
+	// history holds. The patch is refused with ErrMoved where the tree's commit holds a path it touches
+	// otherwise than was does, in content or mode, and then the files are named; where it does not
+	// apply; where the difference from the tree's commit is not the patch byte for byte; and where it
+	// holds a person's own settings of Jig. It never writes to the main checkout.
+	Put(ctx context.Context, tree Tree, was string, patch []byte) (hash string, err error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)

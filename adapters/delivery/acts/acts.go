@@ -28,6 +28,9 @@ type Machine interface {
 	// StartFix files a small fix and starts it in a tree of Reel's own. hold is taken around making
 	// the task and the run.
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
+	// ContinueOnFresh continues a run that waits at a red check on the newest commit of the default
+	// branch, as another run. hold is taken around the replacing alone.
+	ContinueOnFresh(ctx context.Context, run string, hold func() func()) (nodes.Run, error)
 	// Stands says why a manual run may not go on where its checkout is now.
 	Stands(ctx context.Context, run string) error
 }
@@ -106,6 +109,18 @@ func (a *Acts) Fix(ctx context.Context, project string, task nodes.NewTask, exis
 		return nodes.Run{}, fmt.Errorf("%w: %s", nodes.ErrRefused, a.noMachine())
 	}
 	return a.Machine.StartFix(ctx, project, task, existing, a.Starting)
+}
+
+// Fresh continues a run that waits at a red check on the newest commit of the default branch, and gives
+// the run that took its place. The tree is made with no lock held: it takes as long as the network does.
+func (a *Acts) Fresh(ctx context.Context, project, run string, at Named) (nodes.Run, error) {
+	if a.Machine == nil {
+		return nodes.Run{}, fmt.Errorf("%w: %s", nodes.ErrRefused, a.noMachine())
+	}
+	if err := a.Act(ctx, project, run, &at, func(context.Context, string) error { return nil }); err != nil {
+		return nodes.Run{}, err
+	}
+	return a.Machine.ContinueOnFresh(ctx, run, a.Acting)
 }
 
 func (a *Acts) noMachine() string {

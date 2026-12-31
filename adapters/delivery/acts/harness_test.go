@@ -55,6 +55,10 @@ func (m *machine) StartFix(ctx context.Context, project string, task nodes.NewTa
 	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: reach.Merge})
 }
 
+func (m *machine) ContinueOnFresh(context.Context, string, func() func()) (nodes.Run, error) {
+	return nodes.Run{}, nodes.ErrRefused
+}
+
 func (m *machine) Stands(context.Context, string) error { return nil }
 
 type fixture struct {

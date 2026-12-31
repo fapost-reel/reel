@@ -136,6 +136,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/dismiss", h.Runs.Dismiss)
 	r.Post("/projects/{project}/runs/{run}/waive", h.Runs.Waive)
 	r.Post("/projects/{project}/runs/{run}/criterion", h.Runs.Criterion)
+	// The default branch is fetched and a tree is made from it.
+	r.Post("/projects/{project}/runs/{run}/fresh", h.Runs.Fresh).Timeout(0)
 	r.Post("/projects/{project}/runs/{run}/talk", h.Terminals.Talk)
 	// The agent is stopped and its processes proved gone before the answer.
 	r.Post("/projects/{project}/runs/{run}/talk/end", h.Runs.EndTalk).Timeout(0)

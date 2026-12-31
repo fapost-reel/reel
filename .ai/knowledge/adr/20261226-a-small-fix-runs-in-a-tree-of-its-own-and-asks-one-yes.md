@@ -112,4 +112,5 @@ It replaces, for a small fix alone, and leaves the rest standing:
 - An older build does not open a store once a fix was started in it.
 - "Start again" on a cancelled fix starts an ordinary run in the checkout, which asks as a manual run does.
 - A merged fix's task stays open until it is closed in Jig, as a merged manual run's does.
+- A run continued on a newer commit is in a tree of its own too (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change).
 - Whoever adds a place that means "in the checkout" asks `InCheckout()`, not the mode.

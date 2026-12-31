@@ -6,7 +6,7 @@ import type { Autopilot, Queued, RunEntry, Routes } from './types'
 const unfinished = ['running', 'waiting', 'ready']
 
 /** The manual run in the checkout, if one is not finished. */
-export const manualRun = (runs: RunEntry[]) => runs.find((run) => run.mode === 'manual' && !run.fix && unfinished.includes(run.status))
+export const manualRun = (runs: RunEntry[]) => runs.find((run) => run.inCheckout && unfinished.includes(run.status))
 
 export function stagesOf(routes: Routes, name: string, depth = '') {
     const route = routes.classes.find((c) => c.class === name)

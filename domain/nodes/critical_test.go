@@ -623,3 +623,27 @@ func TestAT4IsReadyOnlyWithTheYesToItsTexts(t *testing.T) {
 		}
 	}
 }
+
+// The readers of a continued run are those of the run it continues, and the request says of them
+// what it would have said there.
+func TestTheNotesOfAContinuedRunNameTheModelOfItsReaders(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	h.critical(nodes.Free)
+	h.documents()
+	h.done("findings: 0")
+	h.goTo("implement")
+	h.send(changing(1, ""))
+	h.send(clean())
+	h.send(clean())
+	h.send(redElsewhere())
+	h.continued()
+	h.onward()
+	h.done("")
+	h.done("")
+	notes, err := h.engine.Notes(h.ctx, h.last().ID)
+	h.must(err)
+	want := "The independent review ran on the model of the implementation: review-behaviour, review-standards."
+	if !slices.Contains(notes, want) {
+		t.Errorf("%q", notes)
+	}
+}

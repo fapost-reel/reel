@@ -112,12 +112,17 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 	if err != nil {
 		return err
 	}
+	// What the runs this one continues have read, it has.
+	own, err := ownRuns(c, *r)
+	if err != nil {
+		return err
+	}
 	read := func(name string) bool {
 		return slices.ContainsFunc(steps, func(s step) bool {
-			return s.Run == r.ID && s.made.Kind == artifacts.Review && s.Stage == name
+			return own[s.Run] && s.made.Kind == artifacts.Review && s.Stage == name
 		})
 	}
-	reviewed := slices.ContainsFunc(steps, func(s step) bool { return s.Run == r.ID && s.made.Kind == artifacts.Review })
+	reviewed := slices.ContainsFunc(steps, func(s step) bool { return own[s.Run] && s.made.Kind == artifacts.Review })
 	reader := func(s process.Stage) bool { return s.Output == artifacts.Review }
 	stages := r.Route.Stages
 	_, at := r.Route.Stage(n.Stage)
@@ -134,7 +139,7 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 		}
 	}
 	if wrote >= 0 && steps[wrote].ID == n.ID {
-		before := slices.ContainsFunc(steps[:wrote], func(s step) bool { return s.Run == r.ID && s.made.Kind == artifacts.Review })
+		before := slices.ContainsFunc(steps[:wrote], func(s step) bool { return own[s.Run] && s.made.Kind == artifacts.Review })
 		if before || blocking(list) && !slices.ContainsFunc(stages, reader) {
 			last, moved, err := c.unread(steps, steps[wrote].made, asksEvidence(r.Route))
 			if err != nil {
@@ -179,8 +184,8 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 	return e.next(c, r, n, stages[at+1], "")
 }
 
-// unread reports whether the tree of a change is another than the one read last, whose artifact it
-// names. With skips, so is one that says of other tests, or otherwise, why they were not seen red.
+// unread reports whether a change is another than the one read last, whose artifact it names. With
+// skips, so is one that says of other tests, or otherwise, why they were not seen red.
 func (c *change) unread(steps history, now artifacts.Envelope, skips bool) (last string, moved bool, err error) {
 	reads, err := c.reads(steps)
 	if err != nil || len(reads) == 0 {
@@ -191,7 +196,7 @@ func (c *change) unread(steps history, now artifacts.Envelope, skips bool) (last
 		return "", false, err
 	}
 	is, err := c.changeOf(now)
-	moved = was.Tree != is.Tree || skips && artifacts.SkipsText(was.Summary) != artifacts.SkipsText(is.Summary)
+	moved = !sameChange(was, is) || skips && artifacts.SkipsText(was.Summary) != artifacts.SkipsText(is.Summary)
 	return reads[len(reads)-1].ID, moved, err
 }
 
@@ -262,7 +267,7 @@ func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err erro
 		}
 		if reason != "" {
 			s.RepairsLeft = false
-			return "the author says there is nothing to repair: " + cutTo(reason, ignoredLimit), nil
+			return nothingHere + cutTo(reason, ignoredLimit), nil
 		}
 	}
 	// Beside a fault of the change it would hide what is still to mend.
@@ -271,6 +276,9 @@ func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err erro
 	}
 	return why, nil
 }
+
+// nothingHere begins the reason of a run whose author found nothing to repair.
+const nothingHere = "the author says there is nothing to repair: "
 
 // unprovenHere begins the reason of a run that waits for what could not be proven here.
 const unprovenHere = "not proven here: "
@@ -579,7 +587,8 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 	return c.goOn(r)
 }
 
-// repairs are the decisions to repair in the run's chain since a person last sent the change back.
+// repairs are the decisions to repair in the run's chain since a person last sent the change back, or
+// continued the run on a newer commit, which starts a round of its own.
 func (c *change) repairs(r *Run) (out []Decision, err error) {
 	runs, err := chain(c, *r)
 	if err != nil {
@@ -592,7 +601,7 @@ func (c *change) repairs(r *Run) (out []Decision, err error) {
 		}
 		for _, d := range list {
 			switch {
-			case d.Kind == "rework" && d.By == journal.Person:
+			case d.Kind == "rework" && d.By == journal.Person, d.Kind == freshDecision:
 				out = nil
 			case d.Kind == "repair":
 				out = append(out, d)

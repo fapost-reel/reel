@@ -42,7 +42,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - A person's cancel is a request first: whoever runs the process records `Cancel` before stopping it, then the
   attempt's result with its usage, and that closes the run. It is never counted as a failure. When nobody knows that
   the process has stopped, the run waits and keeps its tree; a further cancel closes it. A run is one failure at most
-  however often it stops and is repeated; the event `run.failure_counted` marks it, in the same transaction as the
+  however often it stops, is repeated or is continued on a newer commit; the event `run.failure_counted` marks it, in the same transaction as the
   project's count.
 - Another class is written into `state` after the run was replaced, a lower one with its reason, and only over the class that run was pinned to.
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
@@ -83,6 +83,9 @@ together. A run is an entity of its own because one task may pass a route more t
 - A run that replaced another does not repeat its discovery, specification and plan, so it may start in the middle of its route. A
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
+- A run continued on a newer commit (`fresh.go`, adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change) begins with the node that wrote the change,
+  done and with no attempt, and is given every document as it was. `continued` gives the runs that count as one; `chain` gives those
+  replaced for another class too. The base in a change is that of its own run, so a change read before is compared on the base its reader had.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is. The number stands beside the fields, so that the build before reads the record as its own; what names none is
   of the first form, and a newer form is not guessed at (`keptForm`). What is kept by its digest is written once more after its form changed.

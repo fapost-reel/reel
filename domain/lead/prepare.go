@@ -364,7 +364,7 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 	if err != nil {
 		return none, err
 	}
-	tree, without, err := l.fixTree(ctx, p, team, base, contained)
+	tree, without, err := l.fixTree(ctx, p, team, base, contained, nil)
 	if err != nil {
 		return none, err
 	}

@@ -651,3 +651,30 @@ func TestADesignNoStageReadsIsSaidToBeUnread(t *testing.T) {
 		t.Errorf("%q", notes)
 	}
 }
+
+// A yes goes with a run continued on a newer base, and not on to a run of another class after it.
+func TestAContinuedRunKeepsTheYesAndARaisedClassDoesNot(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	h.gated(nodes.Free)
+	h.source.Proc = processtest.Critical()
+	h.done("")
+	h.done("findings: 0")
+	h.goTo("implement")
+	h.send(changing(1, ""))
+	h.send(clean())
+	h.send(redElsewhere())
+	h.continued()
+	h.onward()
+	if g, _, digest := h.shown(); g.Standing(digest) != nodes.GateApproved {
+		t.Fatalf("the continued run stands %v", g.Standing(digest))
+	}
+	h.send(ownRed())
+	h.goTo("implement")
+	h.send(changing(2, "---\nclass: T4\nclass_reason: it moves money\n---\n"))
+	if r := h.last(); r.Class != process.T4 {
+		t.Fatalf("the run is %s", r.Class)
+	}
+	if g, _, _ := h.shown(); g.Design.ID != "" || len(h.gateDecisions()) != 0 {
+		t.Errorf("the raised run has the design of the continued one: %+v", g)
+	}
+}

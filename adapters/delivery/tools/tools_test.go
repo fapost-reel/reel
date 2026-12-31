@@ -45,7 +45,9 @@ func TestTheSetOfToolsIsClosed(t *testing.T) {
 	f := newFixture(t)
 	for _, name := range []string{"approve", "answer", "merge", "send", "close_task", "cancel_run", "set_autopilot", "take", "take_proposal", "decline", "decide", "open", "../open",
 		// What a person alone accepts.
-		"accept", "accept_criterion", "criterion"} {
+		"accept", "accept_criterion", "criterion",
+		// Nor does an agent continue a run on a newer commit.
+		"fresh", "continue", "continue_run", "continue_on_fresh"} {
 		if _, failed := f.call(f.root, name, `{}`); !failed {
 			t.Errorf("%s is a tool", name)
 		}

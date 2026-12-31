@@ -336,10 +336,17 @@ Use in: source code, schema, API, documentation.
 
 A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
 small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
-So is the run that prepares a release.
+So is the run that prepares a release, and a manual run that was continued on a newer commit.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
+
+## Continued run
+
+A run that took the place of one held by a red check, on a newer commit of the default branch and with the same change, by a
+person's press "Continue on fresh main". It works in a tree of Reel's own. A run replaced for another class is not one.
+
+Use in: source code, documentation.
 
 ## Small fix
 

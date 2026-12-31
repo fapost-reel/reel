@@ -35,7 +35,7 @@ const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'pull_request' },
     runs: [], now: '2026-01-01T12:00:00Z',
 }
-const manual = (status: string, mode = 'manual') => ({ id: 'r', task: 'other-work', mode, status, strip: [] }) as unknown as RunEntry
+const manual = (status: string, mode = 'manual') => ({ id: 'r', task: 'other-work', mode, inCheckout: mode === 'manual', status, strip: [] }) as unknown as RunEntry
 
 const show = (props: Partial<Frame> & { routes?: Routes; queued?: Queued | null; startable?: string } = {}) =>
     mount(NewTask, { props: { ...frame, routes, queued: null, startable: '', ...props }, attachTo: document.body })
@@ -354,7 +354,8 @@ describe('what stands in the way of a start', () => {
         await page.setProps({ runs: [manual('running', 'free')] })
         expect(page.text()).not.toContain('works in the checkout')
         // A small fix works in a tree of Reel's own.
-        await page.setProps({ runs: [{ ...manual('running'), fix: true }] })
+        // Manual, and in a tree of its own: a small fix, a release or a run continued on a newer commit.
+        await page.setProps({ runs: [{ ...manual('running'), inCheckout: false }] })
         expect(page.text()).not.toContain('works in the checkout')
     })
 })

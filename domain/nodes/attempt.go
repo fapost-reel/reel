@@ -539,15 +539,22 @@ func (c *change) suspend(project, reason string) error {
 const failureCounted = "run.failure_counted"
 
 // count keeps the number of autopilot runs that failed in a row. A run adds at most one failure,
-// however often it stops and a person repeats it; the journal, not memory, tells that it was counted.
+// however often it stops and a person repeats it, or continues it on a newer commit; the journal, not
+// memory, tells that it was counted.
 func (c *change) count(r *Run, failure bool) error {
 	if !r.Mode.Autopilot() {
 		return nil
 	}
 	if failure {
-		counted, err := c.RunEvents(EventFilter{Run: r.ID, Types: []string{failureCounted}, Limit: 1})
-		if err != nil || len(counted) > 0 {
+		runs, err := continued(c, *r)
+		if err != nil {
 			return err
+		}
+		for _, run := range runs {
+			counted, err := c.RunEvents(EventFilter{Run: run.ID, Types: []string{failureCounted}, Limit: 1})
+			if err != nil || len(counted) > 0 {
+				return err
+			}
 		}
 	}
 	p, err := c.Project(r.Project)

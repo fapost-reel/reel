@@ -32,6 +32,8 @@ export interface RunEntry {
     mode: string
     /** A small fix: a manual run in a tree of Reel's own, not in the checkout. */
     fix?: boolean
+    /** It works in the project's folder, and holds it while it is not finished. The mode does not say so. */
+    inCheckout?: boolean
     status: string
     need: string
     reason: string
@@ -74,6 +76,8 @@ export interface NodeBrief {
     waits: Span[]
     sums: Sum[]
     maxAttempts: number
+    /** No agent worked here: the change was taken as it was from the run before. */
+    carried?: boolean
 }
 
 export interface Span {
@@ -329,6 +333,8 @@ export interface Run extends RunEntry {
     /** The run that replaced this one, and the run with no class this one followed; "" when none. */
     next: string
     previous: string
+    /** The run whose work this one continues on a newer commit, "" when none. */
+    continues?: string
     /** "" for the full route. */
     depth?: string
     /** The highest class of the runs before, when the work came down from it. */
@@ -700,6 +706,8 @@ export interface Waiting {
     ports?: boolean
     /** The level was lowered below the pull request whose check a criterion waits for. */
     lowered?: boolean
+    /** Whether the run may be continued on a newer commit, and why that comes before a repair: every red check is red without the change too, or its author found nothing to repair. */
+    fresh?: '' | 'offered' | 'old' | 'author'
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

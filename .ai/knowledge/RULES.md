@@ -172,9 +172,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
 - Reel fetches only into repositories of its own, the copy of the default branch and one that lives as long as an update of a pull
-  request, never into the person's repository, and no autopilot run or small fix
+  request, never into the person's repository, and no autopilot run, small fix or run continued on a newer commit
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go`,
-  `domain/lead/queue_test.go` and `domain/lead/fix_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
+  `domain/lead/queue_test.go`, `domain/lead/fix_test.go` and `domain/lead/fresh_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
   run: it works in a copy and ends with its terminal; a conversation about a project ends when it is ended, at its limits or

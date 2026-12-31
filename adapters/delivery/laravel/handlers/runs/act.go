@@ -84,6 +84,26 @@ func (h *Handler) Repeat(r *web.Request) *web.Response {
 // Rework sends a change that did not pass back to the stage that wrote it.
 func (h *Handler) Rework(r *web.Request) *web.Response { return h.onStop(r, h.Engine.Rework) }
 
+// Fresh continues a run that waits at a red check on the newest commit of the default branch, and leads
+// to the run that took its place.
+func (h *Handler) Fresh(r *web.Request) *web.Response {
+	form, err := r.Bind[Named]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	project, run := r.PathValue("project"), r.PathValue("run")
+	next, err := h.Acts.Fresh(r, project, run, form)
+	switch {
+	case errors.Is(err, acts.ErrMoved), errors.Is(err, nodes.ErrNotFound):
+		return h.answered(err, "")
+	case err != nil:
+		// Also what git or the forge could not do: the run waits as it did, and the person reads why.
+		h.Log.Info("a run was not continued on a newer commit", "project", project, "run", run, "error", err)
+		return web.Invalid("action", "Nothing was done. "+said(err))
+	}
+	return web.Redirect("/projects/" + project + "/runs/" + next.ID)
+}
+
 func (h *Handler) onStop(r *web.Request, do func(context.Context, string) error) *web.Response {
 	form, err := r.Bind[Named]()
 	if err != nil {

@@ -21,3 +21,11 @@ type Since struct {
 	// Documents are those of the asked ones that the branch holds otherwise, or not at all.
 	Documents []string
 }
+
+// Apart is how two commits of a project have parted.
+type Apart struct {
+	// Only are the commits of the first that the second's history does not hold.
+	Only int
+	// New are the commits of the second that the first's history does not hold.
+	New int
+}

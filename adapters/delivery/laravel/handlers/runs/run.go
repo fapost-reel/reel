@@ -28,6 +28,8 @@ type Run struct {
 	// followed; "" when there is none.
 	Next     string `json:"next"`
 	Previous string `json:"previous"`
+	// Continues is the run whose work this one continues on a newer commit, "" when there is none.
+	Continues string `json:"continues"`
 	// Lowered says from what class the work came down, null when it did not.
 	Lowered    *Lowered `json:"lowered"`
 	BaseCommit string   `json:"baseCommit"`
@@ -220,6 +222,8 @@ type NodeBrief struct {
 	Waits       []Span         `json:"waits"`
 	Sums        []Sum          `json:"sums"`
 	MaxAttempts int            `json:"maxAttempts"`
+	// Carried says that no agent worked here: the change was taken as it was from the run before.
+	Carried bool `json:"carried"`
 }
 
 // Given is an artifact a node was the first to receive.
@@ -473,11 +477,14 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	l.Stages = []Stage{}
-	taken := frame.Taken(run, l.nodes)
-	for i, stage := range acts.Stages(run.Route, l.nodes) {
+	taken, err := frame.Taken(tx, run, l.nodes)
+	if err != nil {
+		return l, err
+	}
+	for _, stage := range acts.Stages(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
-			Nodes: []NodeBrief{}, Before: i < taken,
+			Nodes: []NodeBrief{}, Before: taken[stage.Name],
 		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))
@@ -490,6 +497,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),
 				Given: append([]Given{}, given[n.ID]...), Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
 				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
+				Carried: l.Continues != "" && n.ID == l.nodes[0].ID,
 			}
 			if n.Output != "" {
 				out, err := tx.Artifact(n.Output)
@@ -593,6 +601,11 @@ func (l *loaded) loadJudged(tx nodes.Tx, run nodes.Run) error {
 		}
 		if previous.Class == "" {
 			l.Previous = previous.ID
+		}
+		if on, err := nodes.ContinuedOnFresh(tx, previous.ID); err != nil {
+			return err
+		} else if on {
+			l.Continues = previous.ID
 		}
 	}
 	if run.Status == nodes.RunSuperseded {
