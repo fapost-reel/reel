@@ -37,7 +37,7 @@ const (
 var (
 	goLines = regexp.MustCompile(`=== RUN|--- (PASS|FAIL|SKIP):|\[build failed\]|\[setup failed\]|\[no tests to run\]|\.go:\d+:\d+:|no non-test Go files|test timed out after|signal: killed`)
 	// scriptLines are the verdicts of a project's script, and the word of a test process killed.
-	scriptLines = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: (pass|fail|skip|incomplete)\b|^signal: killed|\bKilled: 9\b`)
+	scriptLines = regexp.MustCompile(`^[^:\s][^:]*: (?:[^:]|:\S)+: (pass|fail|skip|incomplete)\b|^signal: killed|\bKilled: 9\b`)
 	// killedInShell is a shell saying it of a command of a script.
 	killedInShell = regexp.MustCompile(`\bKilled: 9\b`)
 	// killed is go saying that something from outside ended a program of its own, such as a test
@@ -606,7 +606,7 @@ func readScript(name string, done Done, red bool) ending {
 		return e
 	}
 	r := &result{profile: name}
-	(&checks{}).scripted(r, done)
+	(&checks{}).scripted(r, done, nil)
 	printed := &result{}
 	for _, l := range r.lines {
 		if !strings.HasPrefix(l.text, name+": verify.sh: ") {

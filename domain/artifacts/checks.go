@@ -20,13 +20,22 @@ func ChecksOf(content []byte) string {
 	return ""
 }
 
-// redCheck is a line of a failed check, "<profile>: <check>: fail".
-var redCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: fail\b`)
+// redCheck is a line of a failed check, "<profile>: <check>: fail", blockedCheck that of a blocked one. A
+// check may be named as a script of npm is, "test:unit".
+var (
+	redCheck     = regexp.MustCompile(`^[^:\s][^:]*: (?:[^:]|:\S)+: fail\b`)
+	blockedCheck = regexp.MustCompile(`^[^:\s][^:]*: (?:[^:]|:\S)+: blocked\b`)
+)
 
 // RedChecks are the lines of the failed checks in the section of a verification that Reel writes.
-func RedChecks(content []byte) (out []string) {
+func RedChecks(content []byte) []string { return checksOf(content, redCheck) }
+
+// BlockedChecks are the lines of the blocked ones there.
+func BlockedChecks(content []byte) []string { return checksOf(content, blockedCheck) }
+
+func checksOf(content []byte, form *regexp.Regexp) (out []string) {
 	for _, line := range section(content) {
-		if redCheck.MatchString(line) {
+		if form.MatchString(line) {
 			out = append(out, line)
 		}
 	}
@@ -38,14 +47,7 @@ const OldWords = "red without the change too"
 
 // OldRed are the lines of the checks that were red without the change too, in the section of a
 // verification that Reel writes.
-func OldRed(content []byte) (out []string) {
-	for _, line := range section(content) {
-		if oldCheck.MatchString(line) {
-			out = append(out, line)
-		}
-	}
-	return out
-}
+func OldRed(content []byte) []string { return checksOf(content, oldCheck) }
 
 var oldCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: blocked \(` + OldWords + `: `)
 

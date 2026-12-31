@@ -25,25 +25,40 @@ var (
 // sets packages aside and names only some of them leaves no name sure: the others print FAIL too.
 // The names are a runner's words, and so are read from the section of Reel alone.
 func FailedNames(content []byte) (names []string, more bool) {
-	var aside []string
-	lines := section(content)
-	for _, line := range lines {
+	aside, all := setAside(content)
+	if !all {
+		return nil, true
+	}
+	return failedBut(aside, content)
+}
+
+// FailedOrAside is FailedNames for comparing two verifications of one tree. It holds the packages set aside that
+// no line names too: they print FAIL both times, so a new name is still one more that failed.
+func FailedOrAside(content []byte) (names []string, cut bool) {
+	aside, _ := setAside(content)
+	return failedBut(aside, content)
+}
+
+// setAside are the packages that a runner calls failed and Reel does not. all is false where the lines name only some.
+func setAside(content []byte) (aside []string, all bool) {
+	all = true
+	for _, line := range section(content) {
 		if m := unjudged.FindStringSubmatch(line); m != nil {
-			if m[2] != "" {
-				return nil, true
-			}
+			all = all && m[2] == ""
 			aside = append(aside, strings.Fields(m[1])...)
 		}
 	}
 	for _, line := range OldRed(content) {
-		if oldCut.MatchString(line) {
-			return nil, true
-		}
+		all = all && !oldCut.MatchString(line)
 		for _, m := range oldName.FindAllStringSubmatch(line, -1) {
 			aside = append(aside, m[1])
 		}
 	}
-	for _, line := range lines {
+	return aside, all
+}
+
+func failedBut(aside []string, content []byte) (names []string, more bool) {
+	for _, line := range section(content) {
 		line = colors.ReplaceAllString(line, "")
 		more = more || cutOutput.MatchString(line)
 		m := failedLine.FindStringSubmatch(line)

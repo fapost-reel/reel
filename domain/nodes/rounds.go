@@ -260,25 +260,36 @@ func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err erro
 		return "", err
 	}
 	s.Repairable, s.RepairsLeft = true, checks != "blocked" && !stage.ActsOutside && repairable(r, steps, repairs)
-	if a.Kind == artifacts.Verification && artifacts.DidNotPass(a.Kind, content) {
-		reason, err := c.nothingToRepair(r, steps)
+	// The word of an author is of the red they saw, and says nothing of what blocks the checks now.
+	if a.Kind == artifacts.Verification && artifacts.DidNotPass(a.Kind, content) && checks != "blocked" {
+		reason, sent, err := c.nothingToRepair(r, steps)
 		if err != nil {
 			return "", err
 		}
 		if reason != "" {
-			s.RepairsLeft = false
-			return nothingHere + cutTo(reason, ignoredLimit), nil
+			before, err := c.content.Get(c.ctx, sent.Digest)
+			if err != nil {
+				return "", err
+			}
+			if red, another := redNow(before, content); !another {
+				s.RepairsLeft = false
+				return nothingHere + strings.TrimRight(cutTo(reason, ignoredLimit), ".") + ". Red now: " + strings.TrimRight(cutTo(red, ignoredLimit), ".") + notEachTest, nil
+			}
 		}
 	}
 	// Beside a fault of the change it would hide what is still to mend.
 	if checks == "blocked" {
 		why = strings.TrimSpace(strings.Join(artifacts.OldRed(content), "; ") + " " + artifacts.PortAdvice(content))
+		why = cmp.Or(why, cutTo(strings.Join(artifacts.BlockedChecks(content), "; "), ignoredLimit))
 	}
 	return why, nil
 }
 
 // nothingHere begins the reason of a run whose author found nothing to repair.
 const nothingHere = "the author says there is nothing to repair: "
+
+// notEachTest ends it: the word was of the red before, and redNow may not see that another test failed.
+const notEachTest = ". The author said it of the red before. Reel compares the checks, and packages and files where it can read their names, but not each test, so this may be another red: see the output."
 
 // unprovenHere begins the reason of a run that waits for what could not be proven here.
 const unprovenHere = "not proven here: "
@@ -310,30 +321,43 @@ func (c *change) unproven(n *Node, s *Situation) (string, error) {
 	return strings.TrimSpace(why + " " + artifacts.Advice(content)), nil
 }
 
+// redNow is what a verification calls red, and whether another red is in it than in the one before: a line of
+// a check, with its note, a criterion, or a package or file its output names. An output cut only now may hide
+// one. It does not compare each test or what it wrote: each runner writes those its own way, and anew.
+func redNow(before, now []byte) (string, bool) {
+	faults := func(content []byte) (red, all []string, cut bool) {
+		red = slices.Concat(artifacts.RedChecks(content), artifacts.BrokenOf(content))
+		names, cut := artifacts.FailedOrAside(content)
+		return red, slices.Concat(red, names), cut
+	}
+	_, was, wasCut := faults(before)
+	red, all, cut := faults(now)
+	return strings.Join(red, "; "), len(red) == 0 || cut && !wasCut || slices.ContainsFunc(all, func(l string) bool { return !slices.Contains(was, l) })
+}
+
 // nothingToRepair is the reason the author of the run's last change gave for having nothing to repair,
-// "" unless a verification sent them back and they left the tree as the change before had it.
-func (c *change) nothingToRepair(r *Run, steps history) (string, error) {
+// "" unless a verification sent them back, which is sent, and they left the tree as the change before had it.
+func (c *change) nothingToRepair(r *Run, steps history) (reason string, sent artifacts.Envelope, err error) {
 	at := steps.wrote(r.ID)
 	if at < 0 {
-		return "", nil
+		return "", sent, nil
 	}
 	now, err := c.changeOf(steps[at].made)
 	if err != nil {
-		return "", err
+		return "", sent, err
 	}
-	reason := artifacts.NothingToRepair(now.Summary)
-	if reason == "" {
-		return "", nil
+	if reason = artifacts.NothingToRepair(now.Summary); reason == "" {
+		return "", sent, nil
 	}
-	sent, err := c.inputsOf(steps[at].Node, artifacts.Verification)
-	if err != nil || len(sent) == 0 {
-		return "", err
+	given, err := c.inputsOf(steps[at].Node, artifacts.Verification)
+	if err != nil || len(given) == 0 {
+		return "", sent, err
 	}
 	first, changed, err := c.treeChanged(steps[:at], now)
 	if first || changed {
-		return "", err
+		return "", sent, err
 	}
-	return reason, nil
+	return reason, given[len(given)-1], nil
 }
 
 // treeChanged compares the tree of a change with that of the change before it; first says that there is none.
@@ -363,6 +387,10 @@ func (c *change) checkSigns(r *Run, n *Node) ([]string, error) {
 
 // stuckSigns journals what shows that the repairs go round in circles and returns it.
 func (c *change) stuckSigns(r *Run, n *Node, steps history, repairs []Decision) ([]string, error) {
+	// An author who left the tree alone and said why made no repair that could miss.
+	if reason, _, err := c.nothingToRepair(r, steps); reason != "" || err != nil {
+		return nil, err
+	}
 	signs, err := c.signs(r, steps, repairs)
 	if err != nil {
 		return nil, err

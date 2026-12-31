@@ -385,7 +385,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report).
 - A red `go test` is repeated in a copy without the change (`domain/verify/before.go`), and what was red there for the same reason is `blocked` and waits for a person with that reason
   (adr-20261226-a-check-red-without-the-change-is-for-a-person). The stage's mark `Compares` says so; with it the base's changed files are read before the first check of every verification.
-- After a red one the agent does not run, and the change goes back within the repairs of review. The section `Nothing to repair` of an author who left the tree alone ends them early.
+- After a red one the agent does not run, and the change goes back within the repairs of review. The section `Nothing to repair` of an author who left the tree alone ends them early for the red they saw; another red is repaired
+  (`redNow`, by check, package and file; adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of).
 - A verification says in rows what its result rests on, and Reel reads the fields alone. A row `unproven` waits for a person with no repair; with only rows `ci` open the work is sent (`artifacts.DidNotPass` alone says what may go on), and
   the check each names (`checks.named` in the journal) has to pass on the commit before a merge. A result its rows do not bear out is refused (`artifacts.CheckGrounds`, the stage's mark `Grounds`;
   adr-20261226-what-cannot-be-proven-here-is-no-fault, proposed). Reel's section says itself whether a port was refused that the setting would open (`artifacts.NeedsPort`).
@@ -457,7 +458,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   chose for the project (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder); `/opt/homebrew/bin` and the system's are.
   Where the project's files name a version of Node, PHP or Python, another one is told before the run.
 - A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
-  Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
+  Merge, of a script only the check during which it was refused (`scriptRun`); at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
   `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or
   `/tmp`. Its tests that start Jig are red, with the change and without it, where the only Node new enough for Jig is in the home folder
   and nobody opened it: the run then waits for a person.

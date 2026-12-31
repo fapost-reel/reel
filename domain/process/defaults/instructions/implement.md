@@ -59,8 +59,8 @@ for the person, most often a program of this Mac that is missing or too old.
 
 If a verification sent you back and nothing it names can be mended by changing the tree (it needs a program, a
 setting or a right of the person's), change nothing and say why under `## Nothing to repair` in your report. The
-checks run again: green ones lead the run on, and a red one then waits for the person with your reason instead of
-being sent back once more. Do not write the section when you changed anything.
+checks run again: green ones lead the run on, the same red then waits for the person with your reason, and another
+red is sent back to be repaired. Do not write the section when you changed anything.
 
 A P2 is repaired only when it is cheap: a few lines, in a file the change already touches, adding no behaviour
 (no new branch, option, message or output), and needing no test of its own. A P3 is left alone.

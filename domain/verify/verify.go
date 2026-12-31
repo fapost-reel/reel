@@ -584,11 +584,17 @@ func (c *checks) scriptCommand(root string, p profile, rows []row, s *scope, scr
 func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s *scope, script string) error {
 	cmd := c.scriptCommand(c.req.Root, p, rows, s, script)
 	cmd.Env = append(cmd.Env, c.coveredWords(r.profile)...)
+	// A run begun before is judged by the whole output, as it was.
+	var heard *scriptRun
+	if c.refusable() {
+		heard = &scriptRun{profile: r.profile}
+		cmd.See = heard.see
+	}
 	done, err := c.run.Run(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	c.scripted(r, done)
+	c.scripted(r, done, heard)
 	return nil
 }
 

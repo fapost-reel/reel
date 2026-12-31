@@ -242,6 +242,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
 | `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version, before a run starts and on "This Mac" |
+| `domain/verify/report.go` | `linesKept` 1000 lines of a project's script are kept of each state, the first of them |
 | `domain/verify/programs.go` | `wantsLimit` 60 characters of the version a project asks for are shown |
 | `domain/verify/before.go` | `testsRead` 256 KB of the lines of failed Go tests that are compared; past it none is called old. `testsNamed` 3 old tests a line names |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |

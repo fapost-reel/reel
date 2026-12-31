@@ -127,21 +127,85 @@ func (c *checks) outOfTime(r *result, check string) {
 	r.line(check, "incomplete", "out of time")
 }
 
-// scripted takes the lines a script printed and judges it by its exit code, as Jig does.
-func (c *checks) scripted(r *result, done Done) {
+// printed is what a script wrote between two lines of its checks: any words, a refusal, a busy port.
+type printed struct {
+	met
+	words bool
+}
+
+// scriptRun reads what a script writes, check by check: what a check writes stands before its line, as
+// Jig's library has it, and lines one after another are all of what stands before the first of them.
+type scriptRun struct {
+	profile string
+	lines   []line
+	// met is what each of lines met. last is what was written before the last of them, now what was after it.
+	met       []met
+	last, now printed
+	// bare says that a check that ran had its line ahead of anything written.
+	bare bool
+	// count is how many lines there were of each state.
+	count map[string]int
+}
+
+// linesKept bounds the lines of a script that are kept of each state, the first of them.
+const linesKept = 1000
+
+func (s *scriptRun) see(written []byte, refused, busy bool) {
+	text := strings.TrimRight(string(written), "\r\n")
+	// What is left to CI is Reel's to say, and a row of the verification may rest on it.
+	_, left := artifacts.LeftName(text)
+	m := verdictLine.FindStringSubmatchIndex(text)
+	check, own := strings.CutPrefix(text, s.profile+": ")
+	if left || !own || m == nil {
+		s.now.see(refused, busy)
+		s.now.words = s.now.words || strings.TrimSpace(text) != ""
+		return
+	}
+	check = check[:max(0, m[0]-len(s.profile)-2)]
+	state := text[m[2]:m[3]]
+	s.bare = s.bare || state != "skip" && s.last == printed{} && s.now == printed{}
+	if s.now != (printed{}) {
+		s.last, s.now = s.now, printed{}
+	}
+	if s.count == nil {
+		s.count = map[string]int{}
+	}
+	if s.count[state]++; s.count[state] > linesKept {
+		return
+	}
+	s.lines = append(s.lines, line{state: state, text: text, check: check})
+	it := s.last.met
+	it.see(refused, busy)
+	s.met = append(s.met, it)
+}
+
+// apart is what each check met, as only counts it, or nil where the order of the output does not tell: a
+// refusal stands after the last line, or in no place at all, or the lines stand before what they are of.
+func (s *scriptRun) apart(only func(met) met) (out []met) {
+	if s == nil || only(s.now.met) != (met{}) || s.bare && s.now.words {
+		return nil
+	}
+	for _, m := range s.met {
+		out = append(out, only(m))
+	}
+	if !slices.ContainsFunc(out, func(m met) bool { return m != met{} }) {
+		return nil
+	}
+	return out
+}
+
+// scripted takes the lines a script printed and judges it by its exit code, as Jig does. heard is what
+// was read of the script as it ran, nil where only its output is there.
+func (c *checks) scripted(r *result, done Done, heard *scriptRun) {
 	r.output = append(r.output, done.Output...)
-	for text := range strings.SplitSeq(string(done.Output), "\n") {
-		text = strings.TrimRight(text, "\r")
-		// What is left to CI is Reel's to say, and a row of the verification may rest on it.
-		if _, ok := artifacts.LeftName(text); ok {
-			continue
-		}
-		m := verdictLine.FindStringSubmatchIndex(text)
-		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
-			check = check[:max(0, m[0]-len(r.profile)-2)]
-			r.lines = append(r.lines, line{state: text[m[2]:m[3]], text: text, check: check})
+	read := heard
+	if read == nil {
+		read = &scriptRun{profile: r.profile}
+		for text := range strings.SplitSeq(string(done.Output), "\n") {
+			read.see([]byte(text), false, false)
 		}
 	}
+	r.lines = read.lines
 	// own says what the script's lines do not.
 	own := func(state, note string) {
 		for _, l := range r.lines {
@@ -151,23 +215,39 @@ func (c *checks) scripted(r *result, done Done) {
 		}
 		r.line("verify.sh", state, note)
 	}
-	// shut turns the script's failed checks, or else the script, into what set says of them.
-	shut := func(set func(res *result, check, note string), note string) {
-		found := false
-		for i, l := range r.lines {
-			if l.state == "fail" {
-				head, _, _ := strings.Cut(l.text, ": fail")
-				said := &result{profile: r.profile}
-				set(said, strings.TrimPrefix(head, r.profile+": "), note)
-				r.lines[i] = line{state: said.lines[0].state, text: said.lines[0].text, check: l.check}
-				found = true
+	// shut turns the failed checks that met a refusal or a busy port, or else the script, into what that
+	// makes of them. Where nobody can tell which check met it, none is taken for a fault.
+	shut := func() {
+		only := func(m met) met { return met{m.refused, m.busy && c.req.Access == "open"} }
+		set := func(res *result, check string, m met) {
+			if m.busy {
+				res.line(check, "blocked", busyNote)
+				return
 			}
+			note, _ := c.refusal()
+			c.refuse(res, check, note)
+		}
+		whole, apart, found := only(met{done.Refused, done.Busy}), heard.apart(only), false
+		for i, l := range r.lines {
+			if l.state != "fail" {
+				continue
+			}
+			found = true
+			m := whole
+			if apart != nil {
+				m = apart[i]
+			}
+			if m == (met{}) {
+				continue
+			}
+			said := &result{profile: r.profile}
+			set(said, l.check, m)
+			r.lines[i] = said.lines[0]
 		}
 		if !found {
-			set(r, "verify.sh", note)
+			set(r, "verify.sh", whole)
 		}
 	}
-	blocked := func(res *result, check, note string) { res.line(check, "blocked", note) }
 	switch code := done.Code; {
 	case done.Late:
 		c.late = true
@@ -195,12 +275,8 @@ func (c *checks) scripted(r *result, done Done) {
 		own("incomplete", "it says it did not finish")
 	case code >= 128:
 		own("incomplete", fmt.Sprintf("killed by signal %d", code-128))
-	case c.portBusy(done):
-		shut(blocked, busyNote)
-	// Which of its checks was refused is not told, so none of them is taken for a fault.
-	case done.Refused:
-		refused, _ := c.refusal()
-		shut(c.refuse, refused)
+	case c.portBusy(done) || done.Refused:
+		shut()
 	case code == 126 || code == 127:
 		own("blocked", fmt.Sprintf("it could not start, exit %d", code))
 	default:
