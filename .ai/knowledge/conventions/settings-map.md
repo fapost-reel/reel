@@ -81,7 +81,7 @@ A decision is one of:
 | `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set; a release that waits holds the other merges no longer than this |
 | `github.account` | Own | `account` | The project's account, on GitHub or on its GitLab |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
-| `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
+| `route.depth` | Own | `route_depth` | "Route depth" on the page "Flow", tab "Process", `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Changes | `full_run` | `On this Mac` and `In CI` on the page. `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit. A change to `ci` says before the yes whether checks run on the project's pull requests, or that Reel cannot tell; it forbids nothing |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run. Reel queues its own checks of one container in memory |
 | `monitor.steps` | Not needed | — | How many last steps `jig monitor` shows in a terminal. Reel's page of a run shows its whole journal |
@@ -101,9 +101,9 @@ A decision is one of:
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Own | `check_place` | Not Jig's command, since any command of a person's outside the sandbox would be all of this Mac. Where the checks run: not chosen, the default, in the container a person allowed (with the digest of its name, user and mounts), or on this Mac. Kept in Reel's database, changed by a person alone |
 | `run.path` | Not needed | — | A folder Jig puts first on `PATH` for its checks, made for the PHP of Laravel Herd. Reel takes no path a person types; Herd's PHP is chosen in `home_tools` |
-| `claude.implement_model` | Not needed | — | Executors are a topic of their own, phase 5 of the roadmap |
-| `claude.review_model` | Not needed | — | As above |
-| `codex.implement_model` | Not needed | — | As above |
+| `claude.implement_model` | Own | `models` | A person chooses a provider and a model on the page "Flow": for every stage, for one stage, and for the conversations about no stage. The first found holds: the stage's choice, the general one, the executor of `.reel/process.yaml`, Reel's own. A stage takes it when its first attempt begins; a running one finishes on its model. Kept in Reel's database for each project, changed by a person alone; nothing is written into the repository |
+| `claude.review_model` | Own | `models` | As above: a review is a stage like any other |
+| `codex.implement_model` | Not needed | — | Another runtime is phase 5 of the roadmap: it adds its models to the list of "Flow" |
 | `codex.review_model` | Not needed | — | As above |
 | `executor.implement_runtime` | Not needed | — | As above |
 | `executor.review_runtime` | Not needed | — | As above |
@@ -126,7 +126,7 @@ A decision is one of:
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node, pyenv's Python and Herd's PHP (`nvm/v20.12.2 pyenv/3.12.1 herd/php84`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
-| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
+| `conversations` | project | On the page "Flow", tab "Process". What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
 

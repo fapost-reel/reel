@@ -275,32 +275,13 @@ The model
   Codex CLI and OpenCode, all three required; providers: subscriptions, OpenRouter, Ollama — the more,
   the better. Stage agents run without Jig's instructions; Reel gives them the project's knowledge in
   the stage brief.
-- Proposed on 2026-12-27, for the design of the roadmap's "Providers" to confirm or change: **what a provider is
-  stands in a YAML file, as the process does**. Today `process.yaml` only names one (`runtime`, `provider`, `model`),
-  and the adapter takes nothing but `claude-code` with `subscription`. A description holds the address, where the key
-  comes from, the runtimes that can work with it, and its models with the size of the context and the price:
-
-  ```yaml
-  schema: 1
-  providers:
-    openrouter:
-      url: https://openrouter.ai/api/v1
-      key: keychain              # never the key itself
-      runtimes: [opencode]
-      models:
-        some-model: {context: 200000, price: {in: 1.0, out: 5.0}}
-    ollama:
-      url: http://localhost:11434
-      key: none
-      runtimes: [opencode]
-  ```
-
-  The names, numbers and runtimes above only show the form. Reel ships a list of its own, and a person adds providers
-  and models on their Mac. A repository only names a provider, in `.reel/process.yaml`, and never describes one: an
-  address taken from a repository could send the person's key to a stranger's server. A name this Mac does not know is
-  refused before the run, with what to add. The preflight, the budgets and the choice of the agent in a conversation
-  read the same list. Open: the unit of the price and how it is kept current, where a price is unknown, and whether the
-  person's part is edited in the file, on the page or both.
+- Decided by the owner on 2026-12-30: a person chooses the provider and the model of each stage on the page "Flow", from lists, for
+  themself and one project, and edits no file. The choice stands in Reel's database and lies over the process of the project
+  (adr-20261231-a-stage-takes-the-persons-model-as-it-starts). It takes the place of a proposal of 2026-12-27 that a person describes
+  providers in a YAML file on their Mac. Reel's list of providers stands in one place in its code, and another provider adds itself
+  there. A repository only names a provider, in `.reel/process.yaml`, and never describes one: an address taken from a repository
+  could send the person's key to a stranger's server. Open, for the roadmap's "Providers": where the address, the key, the context
+  and the price of a model come from, how a price is kept current, and what is said where it is unknown.
 - Stage instructions — what Reel tells the agent of each stage (analysis, plan, implement, review,
   verify, consolidate) — are versioned files of the process, next to the routes; the version is recorded
   in the node. They start from Jig's skills, rewritten for an agent that runs one stage rather than a

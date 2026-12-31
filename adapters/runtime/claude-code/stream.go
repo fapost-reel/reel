@@ -20,7 +20,10 @@ type transcript struct {
 	room int
 	cut  bool
 
+	// model is the one the answers name, "" while none did: the first line only repeats the name that
+	// was asked for. unoffered says that the CLI has no such model for the person.
 	model, version string
+	unoffered      bool
 	end            *ending
 	// junk says that some line could not be read.
 	junk bool
@@ -115,7 +118,7 @@ func (t *transcript) understand(line []byte) {
 	// Each shape is read on its own: a field of the same name means other things elsewhere.
 	switch {
 	case event.Type == "system" && event.Subtype == "init":
-		t.model, t.version = event.Model, event.Version
+		t.version = event.Version
 		t.emit("started", short(event.Model+", Claude Code "+event.Version))
 	case event.Type == "system" && event.Subtype == "api_retry":
 		var retry struct {
@@ -143,6 +146,7 @@ func (t *transcript) understand(line []byte) {
 			t.emit("limit", short(limit.Info.Type+" "+status))
 		}
 	case event.Type == "assistant":
+		t.answer(line)
 		t.tools(line)
 	case event.Type == "result":
 		var end ending
@@ -151,6 +155,33 @@ func (t *transcript) understand(line []byte) {
 			return
 		}
 		t.end = &end
+	}
+}
+
+// synthetic is the model the CLI names on a message it wrote itself, such as an error.
+const synthetic = "<synthetic>"
+
+// unoffered is how the CLI marks its answer about a model the person cannot use.
+const unoffered = "model_not_found"
+
+// unofferedMessage sends a person to the page where the model is chosen.
+func unofferedMessage(model, then string) string {
+	return fmt.Sprintf("Claude does not offer you the model %q: choose another on the page Flow, then %s", model, then)
+}
+
+// answer notes which model answered. A helper's message is not the stage's.
+func (t *transcript) answer(line []byte) {
+	var said struct {
+		Error   string `json:"error"`
+		Parent  string `json:"parent_tool_use_id"`
+		Message struct {
+			Model string `json:"model"`
+		} `json:"message"`
+	}
+	_ = json.Unmarshal(line, &said)
+	t.unoffered = t.unoffered || said.Error == unoffered
+	if model := said.Message.Model; model != "" && model != synthetic && said.Parent == "" {
+		t.model = model
 	}
 }
 

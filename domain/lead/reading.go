@@ -126,7 +126,13 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string) (executors.C
 	if err != nil {
 		return nil, err
 	}
-	talker, executor, err := l.talkerIn(proc)
+	var known nodes.Project
+	if project != "" {
+		if known, err = l.project(ctx, project); err != nil {
+			return nil, err
+		}
+	}
+	talker, executor, err := l.talkerIn(proc, known.Models)
 	if err != nil {
 		return nil, err
 	}

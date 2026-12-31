@@ -50,6 +50,8 @@ func personalEnv(program, home string, bins ...string) []string {
 		"LANG=en_US.UTF-8", "TERM=dumb",
 		"PATH=" + searchPath(program, bins...),
 		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+		// Else the CLI may swap a model the person cannot use for another without a word.
+		"CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
 	}
 }

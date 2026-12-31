@@ -81,6 +81,8 @@ func All() []Setting {
 		{Name: "home_tools", Owner: OfProject},
 		// Not Jig's command: where the checks run, which a person chooses from what Reel found.
 		{Name: "check_place", Owner: OfProject, Keys: []string{"run.exec"}},
+		// A provider and a model for each stage, for all of them and for the conversations.
+		{Name: "models", Owner: OfProject, Keys: []string{"claude.implement_model", "claude.review_model"}},
 		// Jig has none: whoever talks with a person there is the one session that does everything.
 		{Name: "conversations", Owner: OfProject, Default: "one"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),

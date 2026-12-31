@@ -7,6 +7,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -198,7 +199,8 @@ type Stage struct {
 	Name   string   `json:"name"`
 	Reads  []string `json:"reads"`
 	Writes string   `json:"writes"`
-	// Executor is what the route names for the stage, shown while no node was made for it.
+	// Executor is what the stage runs on: that of its newest node that began, else, while the run goes
+	// on, what it would begin on now, and in a finished one what the route names.
 	Executor Executor `json:"executor"`
 	// Nodes are every node made for the stage: repeats and those after an answer too.
 	Nodes []NodeBrief `json:"nodes"`
@@ -472,19 +474,46 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if err != nil {
 		return l, err
 	}
+	project, err := tx.Project(run.Project)
+	if err != nil {
+		return l, err
+	}
+	// A record that cannot be read starts nothing, so the route's own is shown.
+	chosen, unread := nodes.ModelsOf(project.Models)
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
+	var earlier map[artifacts.Kind]executors.Executor
+	if taken > 0 {
+		if earlier, err = ranBefore(tx, run); err != nil {
+			return l, err
+		}
+	}
 	for i, stage := range acts.Stages(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
 			Nodes: []NodeBrief{}, Before: i < taken,
 		}
+		if e, ok := earlier[stage.Output]; ok && s.Before {
+			s.Executor = Executor(e)
+		}
+		if unread == nil && !s.Before && !run.Status.Finished() {
+			s.Executor = Executor(chosen.Executor(stage.Name, stage.Executor))
+		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))
 		}
-		for _, n := range l.nodes {
+		for j, n := range l.nodes {
 			if n.Stage != stage.Name {
 				continue
+			}
+			// A node that has not begun, as after "Repeat", will begin on what is chosen now: the
+			// panel of the node is told it too.
+			if len(l.attempts[n.ID]) == 0 && unread == nil && !run.Status.Finished() {
+				n.Executor = chosen.Executor(stage.Name, stage.Executor)
+				l.nodes[j].Executor = n.Executor
+			}
+			if len(l.attempts[n.ID]) > 0 || !run.Status.Finished() {
+				s.Executor = Executor(n.Executor)
 			}
 			brief := NodeBrief{
 				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),
@@ -509,6 +538,36 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// ranBefore is, by kind of artifact, the executor of the node that wrote the last one in the runs this
+// one replaced. A result is taken over by its kind, and a stage of another name may have written it.
+func ranBefore(tx nodes.Tx, run nodes.Run) (map[artifacts.Kind]executors.Executor, error) {
+	out := map[artifacts.Kind]executors.Executor{}
+	for id := run.Previous; id != ""; {
+		previous, err := tx.Run(id)
+		if err != nil {
+			return nil, err
+		}
+		made, err := tx.Nodes(id)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range slices.Backward(made) {
+			if n.Output == "" {
+				continue
+			}
+			a, err := tx.Artifact(n.Output)
+			if err != nil {
+				return nil, err
+			}
+			if _, ok := out[a.Kind]; !ok {
+				out[a.Kind] = n.Executor
+			}
+		}
+		id = previous.Previous
+	}
+	return out, nil
 }
 
 // givenOf is, by node, the artifacts no node of the run wrote, each at the first node that received it.

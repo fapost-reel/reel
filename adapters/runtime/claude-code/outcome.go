@@ -29,6 +29,9 @@ func (a *attempt) outcome(cancelled, late bool, until time.Time, complaint strin
 		res = failed(executors.MalformedOutput, "the stream cannot be read. "+complaint)
 	case end == nil:
 		res = failed(executors.Crash, "the CLI ended without saying how the run ended. "+complaint)
+	// A fault of the settings: a person chooses another model, and no second attempt helps.
+	case end.IsError && a.stream.unoffered:
+		res = failed(executors.Configuration, unofferedMessage(a.request.Executor.Model, "repeat the stage"))
 	case end.IsError:
 		res = failed(end.kind(), end.Result)
 	default:

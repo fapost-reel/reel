@@ -38,10 +38,8 @@ const level = useSetting({ path: () => address('/reach'), body: (value) => ({ le
 const parallel = useSetting({ path: () => address('/settings/parallel'), body: (value) => ({ value }), error: 'parallel', stored: () => String(props.own.parallel) })
 const wait = useSetting({ path: () => address('/settings/checks_wait'), body: (value) => ({ value }), error: 'checks_wait', stored: () => String(props.own.checksWait) })
 const account = useSetting({ path: () => address('/account'), body: (value) => ({ login: value }), error: 'start', stored: () => props.own.account })
-const depth = useSetting({ path: () => address('/settings/route_depth'), body: (value) => ({ value }), error: 'route_depth', stored: () => props.own.depth ?? 'full' })
 const access = useSetting({ path: () => address('/settings/check_access'), body: (value) => ({ value }), error: 'check_access', stored: () => props.own.access ?? 'closed' })
-const conversations = useSetting({ path: () => address('/settings/conversations'), body: (value) => ({ value }), error: 'conversations', stored: () => props.own.conversations ?? 'one' })
-const fields = { conversations: conversations.value, level: level.value, access: access.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
+const fields = { level: level.value, access: access.value, parallel: parallel.value, wait: wait.value, account: account.value }
 
 /** The logins known here for the project's forge; null while they are asked. */
 const logins = ref<string[] | null>(null)
@@ -113,18 +111,6 @@ watch(
                         <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
                             <Dropdown id="set-level" v-model="fields.level.value" :options="levels(said).map((l) => ({ value: l.level, name: l.name }))" :disabled="level.busy.value" @change="level.save()" />
                             <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
-                        </SettingRow>
-                        <SettingRow name="Route depth" field="set-depth" :refusal="depth.refusal()">
-                            <Dropdown id="set-depth" v-model="fields.depth.value" :options="choicesOf({ full: 'Full', lean: 'Lean' })" :disabled="depth.busy.value" @change="depth.save()" />
-                            <template #means>How much of its route a task takes unless it says so itself. Lean leaves out the plan of a T2 task.</template>
-                        </SettingRow>
-                        <SettingRow name="Conversations" field="set-conversations" :refusal="conversations.refusal()">
-                            <Dropdown id="set-conversations" v-model="fields.conversations.value" :options="choicesOf({ one: 'One for the whole task', new: 'A new one every time' })" :disabled="conversations.busy.value" @change="conversations.save()" />
-                            <template #means>
-                                What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every
-                                later stage goes on as one, and Reel keeps what was said on this Mac until the task is over. A new one every
-                                time: it knows only what you agreed on before, and nothing said is kept.
-                            </template>
                         </SettingRow>
                         <SettingRow v-if="own.accessClosedBy" name="Access of checks">
                             Closed

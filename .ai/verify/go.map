@@ -42,6 +42,7 @@ adapters/delivery/daemon/**  ./adapters/delivery/daemon/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/conversations/*.go  ./adapters/delivery/laravel/handlers/conversations/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/connect/*.go  ./adapters/delivery/laravel/handlers/connect/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/reviews/*.go  ./adapters/delivery/laravel/handlers/reviews/ ./internal/verifymap/
+adapters/delivery/laravel/handlers/flow/*.go  ./adapters/delivery/laravel/handlers/flow/ ./internal/verifymap/
 adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/builds/local/**  ./adapters/builds/local/ ./internal/verifymap/
 adapters/container/docker/**  ./adapters/container/docker/ ./internal/verifymap/

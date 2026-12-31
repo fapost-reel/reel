@@ -9,7 +9,7 @@ paths:
   - "adapters/project/**"
   - domain/lead/language.go
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # The process file and the stage instructions
 
@@ -21,6 +21,8 @@ but ship, which Reel carries out itself. A depth takes stages of T2 away and may
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
 form of the stage's output where Reel checks one, and the stage's text. Its version is the SHA-256 of the whole.
+Over the executors of both files lies a person's own choice of models, which is in no file and no route
+(adr-20261231-a-stage-takes-the-persons-model-as-it-starts). `Process.ProjectExecutors` says which executors the project's file named.
 
 ## Why
 

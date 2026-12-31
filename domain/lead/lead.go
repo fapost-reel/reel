@@ -780,6 +780,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	if held {
 		return "", true
 	}
+	// The node was read before the claim, which may have given it the executor chosen since.
+	node.Executor = a.Requested
 	// Nothing is started for it: the attempt says why, and the run waits for the person.
 	if refused != nil {
 		kind := executors.Configuration
@@ -876,8 +878,13 @@ func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Nod
 		return a, sent, false, workspace.ErrGitHeld, err
 	}
 	if stage.Name != process.Ship {
+		// A choice that cannot be read starts no agent on another model than the person chose.
+		_, unread := nodes.ModelsOf(p.Models)
+		if unread != nil {
+			unread = errors.New(strings.TrimPrefix(unread.Error(), nodes.ErrRefused.Error()+": "))
+		}
 		a, err = l.Engine.Claim(live, node.ID)
-		return a, sent, false, nil, err
+		return a, sent, false, unread, err
 	}
 	var seen nodes.Previewed
 	var show bool

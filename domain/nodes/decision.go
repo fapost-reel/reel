@@ -591,8 +591,8 @@ func (e *Engine) routeFor(ctx context.Context, s seen, class process.Class) (hig
 }
 
 // Repeat tries the stage of a waiting run again, after its attempts ran out, an outcome is
-// unknown, the access was mended, its verification or review did not pass or a script refused. A node
-// with attempts left takes another; otherwise a new node grows from it.
+// unknown, the access was mended, its verification or review did not pass or a script refused. A
+// stage of an agent's takes a new node; Reel's own goes on with its node while attempts are left.
 func (e *Engine) Repeat(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview, NeedHooks, NeedStopped)
@@ -625,7 +625,9 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		// A stopped node is over too, and the new one has all its attempts.
 		case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks || r.Need == NeedStopped:
 			err = c.newNode(&r, stage, n.Inputs, n.ID)
-		case len(list) < n.MaxAttempts:
+		// A stage of an agent's takes a new node, attempts left or not, so that it runs on the model
+		// chosen now: after a wrong name the old node would repeat the mistake.
+		case len(list) < n.MaxAttempts && stage.Executor.Runtime == executors.Reel:
 			err = c.moveNode(&r, &n, NodeRunning, "repeat")
 		default:
 			if err = c.moveNode(&r, &n, NodeFailed, "repeated as a new node"); err == nil {

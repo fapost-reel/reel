@@ -123,7 +123,7 @@ func TestWhatANodeGets(t *testing.T) {
 			t.Errorf("%s = %q", name, env[name])
 		}
 	}
-	if len(env) != 20 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
+	if len(env) != 21 || env["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] != "1" || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
 		t.Errorf("the environment %v", env)
 	}
 	if len(f.sandbox.inputs) != 1 {
