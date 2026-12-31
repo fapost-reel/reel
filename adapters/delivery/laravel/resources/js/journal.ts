@@ -162,6 +162,7 @@ const kinds: Record<string, Row> = {
     'decision.cancel': decision(),
     'decision.pause': decision(),
     'decision.agreement': decision(),
+    'decision.criterion': decision(),
     'decision.send': decision(),
     'decision.wording': decision(),
     'decision.waive': decision(),
@@ -484,7 +485,8 @@ function stageEntry(
     const name = (stage?.name ?? 'a stage') + (stage && stage.round > 1 ? ', round ' + stage.round : '')
 
     const results = all('executor.checks').map((e) => result(e.reason)).filter((r) => r !== null)
-    const published = last('artifact.published')
+    // What a person gave the step, as an accepted criterion or an agreement, is no work of the stage.
+    const published = all('artifact.published').filter((e) => e.actor !== 'person').at(-1)
     const red = results.filter((r) => r[2] === 'fail')
     const blocked = results.filter((r) => r[2] === 'blocked')
 

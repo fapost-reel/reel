@@ -81,6 +81,13 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 		}
 		told.Text = append(told.Text, more...)
 	}
+	if s.Grounds {
+		open, err := e.openText(ctx, r, s.Named, inputs)
+		if err != nil {
+			return told, err
+		}
+		told.Text = append(told.Text, open...)
+	}
 	refused, err := e.refusedText(ctx, r.ID, stage)
 	if err != nil {
 		return told, err

@@ -736,6 +736,20 @@ func (l *Leader) briefing(ctx context.Context, s subject, name string, redo node
 			}
 			agreements = append(agreements, a)
 		}
+		// What was accepted on the page is an agreement of the person about the verification too.
+		if stage, _ := s.run.Route.Stage(s.node.Stage); stage.Output == artifacts.Verification {
+			pressed, err := nodes.AcceptedOf(tx, s.run)
+			if err != nil {
+				return err
+			}
+			for _, p := range pressed {
+				a, err := tx.Artifact(p.Artifact)
+				if err != nil {
+					return err
+				}
+				agreements = append(agreements, a)
+			}
+		}
 		t, err := nodes.TalkOf(tx, s.run.ID)
 		if err != nil || t.Draft == "" {
 			return err

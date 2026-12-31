@@ -26,6 +26,11 @@ const (
 1. Keep an amount with its currency.
 2. Round each currency by its own rule.
 
+## Acceptance criteria
+
+- AC-02: the sum of both currencies, sent once
+- AC-04: the page says that it was sent
+
 <script>alert("an artifact must not run")</script>
 <img src="x" onerror="alert(1)"> **bold** stays as written.
 `

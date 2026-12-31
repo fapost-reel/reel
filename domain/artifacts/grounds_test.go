@@ -83,7 +83,7 @@ func TestAResultRestsOnItsRows(t *testing.T) {
 			"## Checks run by Reel\n\nOutput of go:\n\n    ## Judged\n    - broken | a | b\n    ```\n\n## The agent's report\n\n## Judged\n\n"+proven+"\n"), true, false, ""},
 		"Reel's rows are none": {verification("result: passed\nchecks: passed\njudged: 1", "## Checks run by Reel\n\n## Judged\n\n"+proven+"\n"), true, false, "judged"},
 	} {
-		err := artifacts.CheckGrounds(c.content, c.framed, c.agreed)
+		err := artifacts.CheckGrounds(c.content, c.framed, artifacts.Asked{Agreed: c.agreed})
 		switch {
 		case c.refused == "" && err != nil:
 			t.Errorf("%s: %v", name, err)
@@ -148,7 +148,7 @@ func TestTheChecksReelSawAreNamed(t *testing.T) {
 	for _, name := range []string{"checks", "build (linux)", "a_b*c", "x: y: left to CI (z)"} {
 		content := verification("result: unproven\nchecks: passed\njudged: 1", "## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\n"+said+
 			"\n\n## The agent's report\n\n## Judged\n\n- ci | AC-01 | go: tests | "+name+"\n")
-		if err := artifacts.CheckGrounds(content, true, false); err != nil {
+		if err := artifacts.CheckGrounds(content, true, artifacts.Asked{}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if got := artifacts.LeftToCI(content); !slices.Equal(got, []string{"go: tests"}) {
@@ -183,5 +183,170 @@ func TestTheAdviceIsReels(t *testing.T) {
 	without := artifacts.Advice(verification("result: unproven", section))
 	if strings.Contains(without, "Access of checks") || !strings.Contains(without, "dart") {
 		t.Errorf("without the note: %q", without)
+	}
+}
+
+// The row a verifying agent added of its own in the trial of 2026-12-28.
+const fullSet = "- unproven | Полный набор проверок проекта и `make mac` | the full set is left to CI"
+
+func openRows(named []string, list ...string) error {
+	content := rows("unproven", list...)
+	return artifacts.CheckGrounds(content, false, artifacts.Asked{Named: true, Names: named})
+}
+
+func TestNamesAreWhatTheDocumentsAsked(t *testing.T) {
+	brief := []byte("# Task\n\n## Acceptance criteria\n\n- AC-01: the list is empty for no item\n- the page a | b opens\n")
+	design := []byte("# Design\n\n## Acceptance\n\n- AC-01: the list is empty for no item\n\n## Risks\n\n| What can break | Test |\n|---|---|\n| **A lost** row \\| twice | `a_test.go` |\n")
+	want := []string{"AC-01: the list is empty for no item", "the page a / b opens", "A lost row / twice"}
+	if got := artifacts.Names(brief, design); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	if got := artifacts.Risks(design); !slices.Equal(got, []string{"A lost row | twice"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+// A brief that asks in prose is stood for by its goal, whatever the other documents name.
+func TestABriefInProseKeepsItsGoal(t *testing.T) {
+	spec := []byte("# Spec\n\n## Acceptance criteria\n\n- AC-01: x\n")
+	for name, c := range map[string]struct {
+		brief []byte
+		goal  bool
+	}{
+		"prose":          {[]byte("# Task\n\nМне нужно, чтобы список открывался.\n"), true},
+		"its own titles": {[]byte("# Task\n\n## Acceptance\n\n- AC-09: y\n"), false},
+	} {
+		got := artifacts.Names(c.brief, spec)
+		if slices.Contains(got, "The goal of the task") != c.goal {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if err := openRows(artifacts.Names([]byte("Prose.\n")), "- unproven | The goal of the task | no browser here"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestARowOfWhatNoDocumentNamedIsRefused(t *testing.T) {
+	named := []string{"AC-01: the cart passes", "AC-02: корзина пуста"}
+	err := openRows(named, fullSet)
+	if err == nil {
+		t.Fatal("the row of the full set was taken")
+	}
+	for _, want := range []string{artifacts.NoGrounds, "## Not checked", `"AC-01: the cart passes"`, `"AC-02: корзина пуста"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("no %q in %v", want, err)
+		}
+	}
+	// A run begun before holds no row to a name.
+	if err := artifacts.CheckGrounds(rows("unproven", fullSet), false, artifacts.Asked{Names: named}); err != nil {
+		t.Error(err)
+	}
+	// Nor is a row of CI one of something unnamed: it is told so, and not to write `unproven`.
+	err = artifacts.CheckGrounds(framed("unproven", "- ci | the full set | go: tests, packages ./x | checks"), true, artifacts.Asked{Named: true, Names: named})
+	if err == nil || !strings.Contains(err.Error(), "## Not checked") {
+		t.Error(err)
+	}
+}
+
+func TestANamedCriterionIsKnownHoweverWritten(t *testing.T) {
+	named := []string{"AC-01: the **cart** passes", "the page a / b opens", "AC-02 the list", "T1 routes wait"}
+	for _, what := range []string{
+		"AC-01: the cart passes", "ac-01:   the cart  PASSES", "`AC-01`: the cart passes", "AC-01", "AC-01: другими словами",
+		"the page a / b opens", "AC-02: retold",
+	} {
+		if err := openRows(named, "- unproven | "+what+" | no browser here"); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for _, what := range []string{"AC-03", "the page", "T1"} {
+		if openRows(named, "- unproven | "+what+" | no browser here") == nil {
+			t.Errorf("%s was taken", what)
+		}
+	}
+}
+
+// The box of a task list is no part of what its item asks.
+func TestTheBoxOfATaskListIsNoPartOfAName(t *testing.T) {
+	named := artifacts.Names([]byte("## Acceptance\n\n- [ ] The list opens\n- [x] AC-02: the sum\n- [X] The page loads\n"))
+	if want := []string{"The list opens", "AC-02: the sum", "The page loads"}; !slices.Equal(named, want) {
+		t.Errorf("%q", named)
+	}
+	for _, what := range []string{"The list opens", "[ ] The list opens", "AC-02"} {
+		if err := openRows(named, "- unproven | "+what+" | no browser here"); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
+func TestATextMentionsACriterionByWholeWords(t *testing.T) {
+	for name, c := range map[string]struct {
+		text, what string
+		named      bool
+	}{
+		"by its label":       {"Withdraw AC-01, it is not needed.", "AC-01: the list opens", true},
+		"by its words":       {"Do not accept the **page** in a browser.", "the page in a browser", true},
+		"a longer number":    {"Withdraw AC-10.", "AC-1", false},
+		"after a longer one": {"AC-10 stays; take back AC-1", "AC-1", true},
+		"another":            {"Withdraw AC-02.", "AC-01", false},
+		"inside a word":      {"The pages are fine.", "page", false},
+	} {
+		if got := artifacts.Mentions(c.text, c.what); got != c.named {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// A label two names share may be left open, and a word on one of them covers no other.
+func TestALabelOfTwoNamesIsOpenAndCoversNoOther(t *testing.T) {
+	named := []string{"AC-01: the cart passes", "AC-01: the list opens"}
+	if err := openRows(named, "- unproven | AC-01 | no browser here"); err != nil {
+		t.Error(err)
+	}
+	// A brief and a plan word one criterion each in its own language.
+	worded := artifacts.Names([]byte("## Acceptance criteria\n\n- AC-01: список открывается\n"), []byte("## Acceptance\n\n- AC-01: the list opens\n"))
+	if err := openRows(worded, "- unproven | AC-01 | no browser here"); len(worded) != 2 || err != nil {
+		t.Error(worded, err)
+	}
+	err := artifacts.CheckGrounds(rows("passed", "- accepted | AC-01: the list opens | fine"), false,
+		artifacts.Asked{Named: true, Names: named, Accepted: []artifacts.Accepted{{What: "AC-01: the cart passes", Words: "fine"}}})
+	if err == nil {
+		t.Error("a word on one covered the other")
+	}
+}
+
+func TestWhatAPersonAcceptedComesBackInTheirWords(t *testing.T) {
+	const words = "Proven well enough for me, I accept it: seen | myself"
+	asked := artifacts.Asked{Named: true, Names: []string{"AC-01: a", "AC-02: b"}, Accepted: []artifacts.Accepted{{What: "AC-01", Words: words}}}
+	exact := "- accepted | AC-01 | " + words
+	for name, c := range map[string]struct {
+		content []byte
+		ok      bool
+	}{
+		"its row":           {rows("passed", exact), true},
+		"named at length":   {rows("passed", "- accepted | AC-01: a | "+words), true},
+		"broken":            {rows("failed", "- broken | AC-01 | it shows nothing"), true},
+		"other words":       {rows("passed", "- accepted | AC-01 | fine by me"), false},
+		"proven instead":    {rows("passed", "- proven | AC-01 | the ports are open"), false},
+		"lost":              {rows("passed", "- proven | AC-02 | a test"), false},
+		"open beside":       {rows("unproven", exact, "- unproven | AC-01 | no browser"), false},
+		"another is unsaid": {rows("passed", exact, "- accepted | AC-02 | "+words), false},
+	} {
+		err := artifacts.CheckGrounds(c.content, false, asked)
+		if c.ok != (err == nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if name == "lost" && err != nil && !strings.Contains(err.Error(), "`"+exact+"`") {
+			t.Errorf("the refusal does not give the row: %v", err)
+		}
+	}
+	// A name the agent worded anew is told the row to write, not only that nobody agreed.
+	err := artifacts.CheckGrounds(rows("passed", "- accepted | the first one | "+words), false, asked)
+	if err == nil || !strings.Contains(err.Error(), "no person agreed") || !strings.Contains(err.Error(), "`"+exact+"`") {
+		t.Error(err)
+	}
+	// After a conversation the other one may be accepted too.
+	asked.Agreed = true
+	if err := artifacts.CheckGrounds(rows("passed", exact, "- accepted | AC-02 | yes"), false, asked); err != nil {
+		t.Error(err)
 	}
 }

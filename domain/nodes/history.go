@@ -91,6 +91,9 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			if d.Question == talkQuestion {
 				i.Reason = ""
 			}
+		case criterionDecision:
+			// A press says the person's words; the taking back of one is told by its question.
+			_, i.Reason, _ = strings.Cut(d.Reason, " ")
 		case agreementDecision:
 			i.For, _, _ = strings.Cut(d.Reason, " ")
 			i.Reason = ""

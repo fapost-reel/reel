@@ -693,7 +693,8 @@ export interface Waiting {
     /** The project's scripts whose refusal waits and may be set aside. */
     hooks?: { gate: string; path: string }[]
     /** What a verification could not prove here, and what a person can do about it, in Reel's words. */
-    unproven?: { what: string; why: string }[]
+    /** `accepted` and `words` say that a person accepted one on the page. */
+    unproven?: { what: string; why: string; accepted?: boolean; words?: string }[]
     advice?: string
     /** The advice is about the ports of this Mac, which the project's settings open. */
     ports?: boolean

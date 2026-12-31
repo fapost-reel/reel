@@ -296,7 +296,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
-| `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding and for the remark on an accepted criterion; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `domain/attach/reading.go` | of what an agent proposes for a folder: `answerLimit` 256 KiB in all, `documentLimit` 64 KiB for a document, `noteLimit` 1 KiB for each of at most `notesLimit` 100 notes; `listLimit` 500 lines in each list it is given |
 | `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it or take it back |
 | `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone |

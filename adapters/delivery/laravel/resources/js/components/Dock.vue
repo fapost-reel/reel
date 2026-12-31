@@ -127,6 +127,11 @@ function setAside(script: { gate: string; path: string }) {
     if (reason) send('waive', { gate: script.gate, path: script.path, reason })
 }
 
+// Nothing of the reason is required: the press is the word.
+function accept(what: string) {
+    send('criterion', { what, remark: given('criterion ' + what) })
+}
+
 function answer() {
     if (props.waiting.questions.length && complete.value) send('answer', { answers: props.waiting.questions.map((q) => ({ id: q.id, choice: answerTo(q) })) })
 }
@@ -175,11 +180,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
         <template v-if="unproven.length">
-            <ul>
-                <li v-for="(u, i) in unproven" :key="i"><b>{{ u.what }}</b>: <span class="c2">{{ u.why }}</span></li>
+            <ul class="dismissals">
+                <li v-for="(u, i) in unproven" :key="i">
+                    <p><b>{{ u.what }}</b>: <span class="c2">{{ u.why }}</span></p>
+                    <p v-if="u.accepted" class="c2">You accepted this. {{ u.words }}</p>
+                    <div v-else class="dismissal">
+                        <input
+                            v-model="reasons['criterion ' + u.what]"
+                            type="text"
+                            class="field"
+                            maxlength="1000"
+                            :aria-label="'Why ' + u.what + ' is enough'"
+                            placeholder="Why it is enough (optional)"
+                            :disabled="busy"
+                            @keydown.enter.prevent="!$event.isComposing && !$event.repeat && accept(u.what)"
+                        />
+                        <button type="button" class="btn" :disabled="busy" @click="accept(u.what)">Enough for me, I accept</button>
+                    </div>
+                </li>
             </ul>
             <p v-if="waiting.advice" class="c2">{{ waiting.advice }} <Link v-if="waiting.ports" :href="settings">Open the settings</Link></p>
-            <p class="c2">Is a criterion proven well enough for you, or not needed? Say so in "Discuss" at this step: the stage runs again and follows it.</p>
+            <p class="c2">A criterion that is not needed is withdrawn in "Discuss" at this step: the stage runs again and follows it.</p>
         </template>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
         <p v-if="waiting.cancel" class="c2">{{ saidBy(waiting.cancel, minutes(Date.parse(waiting.cancel.at))) }}</p>
