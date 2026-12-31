@@ -4,9 +4,9 @@ type: adr
 status: accepted
 date: 2026-12-22
 domains: []
-paths: []
+paths:
+  - "domain/evaluation/**"
 summary: From ECC, Reel borrows review by dimension, budgets, risk scoring, merge readiness and the eval registry shape, not free-text messages or transcript costs.
-reviewed_at: 2026-12-31
 ---
 # Reel borrows review, budget, risk, merge-readiness and eval-registry ideas from ECC, not its messages or costs
 

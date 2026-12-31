@@ -7,8 +7,8 @@ domains: []
 paths:
   - "domain/executors/**"
   - "adapters/runtime/**"
+  - "adapters/provider/**"
 summary: Executor = runtime x provider x model with budget and attempt limit; Claude Code, Codex CLI and OpenCode required; no Jig instructions for stage agents; limits pause and switch; drift guarded.
-reviewed_at: 2026-12-31
 ---
 # An executor is a runtime, a provider and a model; three agent CLIs are required and stage agents run without Jig's instructions
 
