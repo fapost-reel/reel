@@ -19,7 +19,7 @@ import (
 // ctx bounds the start; the conversation lasts until it is closed.
 // name is the one the ticket gave the conversation, previous that of an earlier dialog of the same
 // form, whose memory this one goes on from, "" for none.
-func (l *Leader) Talk(ctx context.Context, project, name, previous, opening string) (executors.Conversation, error) {
+func (l *Leader) Talk(ctx context.Context, project, name, previous, opening string, short bool) (executors.Conversation, error) {
 	if !l.swept.Load() {
 		return nil, errStarting
 	}
@@ -65,7 +65,7 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 	talk := executors.Talk{
 		Attempt: name, Executor: executor,
 		Instruction: instruction, Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
-		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p), Tools: tools,
+		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p), Tools: tools, Short: short,
 	}
 	before := memoryOfDialog(project, previous)
 	if talk.Keep {

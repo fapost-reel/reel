@@ -311,7 +311,7 @@ func TestNoWorkBeginsAfterTheGateShut(t *testing.T) {
 		defer release()
 		settle()
 		l.Engine.Drain(switching)
-		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none"); !errors.Is(err, nodes.ErrShut) {
+		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none", false); !errors.Is(err, nodes.ErrShut) {
 			t.Fatal(err)
 		}
 		if len(d.events(r.ID, "talk.")) != 0 {

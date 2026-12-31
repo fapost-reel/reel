@@ -6,7 +6,7 @@
 .conversation-bar > .btn, .conversation-bar > .actions { margin-left: auto; }
 .conversation-line { display: flex; align-items: center; gap: 8px; padding: 0 18px 8px; }
 .conversation .terminal-frame { flex: 1 0 320px; height: 320px; padding: 12px 18px; }
-.conversation > .c3 { padding: 4px 18px; }
+.conversation > .c3, .conversation > .view-switch { padding: 4px 18px; }
 /* The frame reaches the edges of the page, so its outline stands inside. */
 .conversation .terminal-frame:focus-within { outline-offset: -2px; }
 /* What happens to the run gets a row of its own, under the heading and the button. */

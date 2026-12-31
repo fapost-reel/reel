@@ -56,6 +56,8 @@ type File struct {
 
 // Talk is everything a runtime is told about a conversation.
 type Talk struct {
+	// Short asks for the view that hides what the agent writes between its answers.
+	Short bool
 	// Attempt is the name the conversation's processes and files are kept under.
 	Attempt  string
 	Executor Executor

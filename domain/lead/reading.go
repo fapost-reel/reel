@@ -68,7 +68,7 @@ func (l *Leader) hold(path string, reading bool) (func(), error) {
 
 // ReadFolder starts the agent that reads a folder being connected, under the name its ticket gave the
 // conversation. The folder's place is held until the conversation is closed. ctx bounds the start.
-func (l *Leader) ReadFolder(ctx context.Context, path, name string) (executors.Conversation, error) {
+func (l *Leader) ReadFolder(ctx context.Context, path, name string, short bool) (executors.Conversation, error) {
 	if !l.swept.Load() {
 		return nil, errStarting
 	}
@@ -152,7 +152,7 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string) (executors.C
 		return nil, err
 	}
 	talk := executors.Talk{
-		Attempt: name, Executor: executor, Instruction: instruction, Files: files, ReadOnly: true, Result: resultFile,
+		Attempt: name, Short: short, Executor: executor, Instruction: instruction, Files: files, ReadOnly: true, Result: resultFile,
 		Check: func(_ context.Context, content []byte) error {
 			_, err := attach.ParseReading(content, want)
 			return err

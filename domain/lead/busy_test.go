@@ -265,7 +265,7 @@ func TestAConversationAboutAStepIsInTheWay(t *testing.T) {
 		settle()
 		trees := l.Trees
 		l.Trees = broken{removing{d.trees, d.does}}
-		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none"); err == nil {
+		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none", false); err == nil {
 			t.Fatal("it started")
 		}
 		l.Trees = trees

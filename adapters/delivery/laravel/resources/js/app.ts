@@ -4,8 +4,10 @@ import '../css/app.css'
 import { nextLine } from './line'
 import { configureSocket } from './socket'
 import { startTheme } from './theme'
+import { startView } from './view'
 
 startTheme()
+startView()
 configureSocket()
 // Two tabs of two Reels are told apart by their titles.
 if (nextLine()) document.title = 'Reel Next'

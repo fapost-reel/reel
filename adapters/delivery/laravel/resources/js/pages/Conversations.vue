@@ -11,6 +11,8 @@ import Terminal from '../components/Terminal.vue'
 import { minutes, moment, money } from '../format'
 import { frameProps, useLive } from '../socket'
 import { useTerminal, type Ticket } from '../terminal'
+import { short } from '../view'
+import ViewSwitch from '../components/ViewSwitch.vue'
 import type { ConversationLink, ConversationRow, Frame, Spent } from '../types'
 
 /**
@@ -32,7 +34,7 @@ let previous = ''
 const returning = ref('')
 // The agent leaves no result: what it did stands in the list and among what was proposed.
 const terminal = useTerminal(
-    (signal) => tell<Ticket>(at.value + '/conversations/talk', signal, returning.value ? { attach: returning.value } : { continue: previous }),
+    (signal) => tell<Ticket>(at.value + '/conversations/talk', signal, returning.value ? { attach: returning.value } : { continue: previous, ...(short.value && { short: true }) }),
     () => {},
 )
 const { state, why, notice, session, talk } = terminal
@@ -171,6 +173,7 @@ onBeforeUnmount(() => {
                 <div class="talks-new">
                     <button type="button" class="btn primary" :disabled="state === 'opening' || !!unavailable" @click="start()">New conversation</button>
                     <Menu :items="listMenu" label="the conversations" />
+                    <ViewSwitch />
                     <p v-if="unavailable" class="c3">{{ unavailable }}</p>
                 </div>
                 <template v-for="part in shown" :key="part.name">

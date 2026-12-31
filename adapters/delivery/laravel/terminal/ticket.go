@@ -41,6 +41,8 @@ type What struct {
 	Conversation bool
 	// Attach says that the page returns to the live conversation of that name: nothing is started.
 	Attach bool
+	// Short asks for the view that hides what the agent writes between its answers.
+	Short bool
 }
 
 // ticket is what one terminal is opened for. Nothing is started for it until it is used.
@@ -56,6 +58,8 @@ type form struct {
 	Goal  string `json:"goal"`
 	// Talk is the name of the dialog held before about this form, "" for none.
 	Talk string `json:"talk"`
+	// Short asks for the short view. It is no part of the form.
+	Short bool `json:"short"`
 }
 
 // opening is the text the agent is given to read first.
@@ -72,18 +76,21 @@ type answer struct {
 	ID    string `json:"id"`
 	Talk  string `json:"talk"`
 	Error string `json:"error"`
+	// Short is the view the conversation really has.
+	Short bool `json:"short"`
 }
 
 // Talk answers the page with a ticket for a terminal about a step of a run.
 func (t *Terminals) Talk(r *web.Request) *web.Response {
 	var out answer
 	form, err := r.Bind[struct {
-		Node string `json:"node"`
+		Node  string `json:"node"`
+		Short bool   `json:"short"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	what := What{Project: r.PathValue("project"), Run: r.PathValue("run"), Node: form.Node}
+	what := What{Project: r.PathValue("project"), Run: r.PathValue("run"), Node: form.Node, Short: form.Short}
 	switch {
 	case t.Open == nil || t.Can == nil:
 		out.Error = t.No
@@ -102,7 +109,7 @@ func (t *Terminals) issue(out *answer, what What) {
 		out.Error = err.Error()
 		return
 	}
-	out.ID, out.Talk = id, what.Name
+	out.ID, out.Talk, out.Short = id, what.Name, what.Short
 }
 
 // Reading answers the page with a ticket for the agent that reads a folder being connected. The path
@@ -110,7 +117,8 @@ func (t *Terminals) issue(out *answer, what What) {
 func (t *Terminals) Reading(r *web.Request) *web.Response {
 	var out answer
 	holds, err := r.Bind[struct {
-		Path string `json:"path"`
+		Path  string `json:"path"`
+		Short bool   `json:"short"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
@@ -124,7 +132,7 @@ func (t *Terminals) Reading(r *web.Request) *web.Response {
 			out.Error = err.Error()
 			break
 		}
-		t.issue(&out, What{Folder: folder})
+		t.issue(&out, What{Folder: folder, Short: holds.Short})
 	}
 	return web.JSON(out)
 }
@@ -136,6 +144,7 @@ func (t *Terminals) Conversation(r *web.Request) *web.Response {
 	holds, err := r.Bind[struct {
 		Continue string `json:"continue"`
 		Attach   string `json:"attach"`
+		Short    bool   `json:"short"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
@@ -152,9 +161,13 @@ func (t *Terminals) Conversation(r *web.Request) *web.Response {
 			out.Error = err.Error()
 		} else {
 			out.ID, out.Talk = id, holds.Attach
+			// The view it was started with, whatever the page has chosen since.
+			if l := t.find(holds.Attach); l != nil {
+				out.Short = l.short
+			}
 		}
 	default:
-		t.issue(&out, What{Project: project, Previous: holds.Continue, Conversation: true})
+		t.issue(&out, What{Project: project, Previous: holds.Continue, Conversation: true, Short: holds.Short})
 	}
 	return web.JSON(out)
 }
@@ -228,7 +241,7 @@ func (t *Terminals) Dialog(r *web.Request) *web.Response {
 	case t.Known(r, project) != nil:
 		out.Error = "Reel does not know this project."
 	default:
-		t.issue(&out, What{Project: project, Opening: holds.opening(), Previous: holds.Talk})
+		t.issue(&out, What{Project: project, Opening: holds.opening(), Previous: holds.Talk, Short: holds.Short})
 	}
 	return web.JSON(out)
 }
@@ -285,7 +298,7 @@ func (t *Terminals) take(id string) (ticket, *live, bool) {
 		if lasts == 0 {
 			lasts = executors.ConversationLimit
 		}
-		l = &live{t: t, name: tk.what.Name, project: tk.what.Project, ends: time.Now().Add(lasts),
+		l = &live{t: t, name: tk.what.Name, project: tk.what.Project, short: tk.what.Short, ends: time.Now().Add(lasts),
 			ending: make(chan struct{}), started: make(chan struct{})}
 		if t.lives == nil {
 			t.lives = map[string]*live{}

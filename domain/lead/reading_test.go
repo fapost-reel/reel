@@ -55,7 +55,7 @@ func newReadings(t *testing.T) *readings {
 
 func (r *readings) start() (executors.Conversation, error) {
 	r.turns++
-	return r.l.ReadFolder(r.ctx, r.path, "dialog-R"+strings.Repeat("x", r.turns))
+	return r.l.ReadFolder(r.ctx, r.path, "dialog-R"+strings.Repeat("x", r.turns), false)
 }
 
 func (r *readings) started() executors.Conversation {

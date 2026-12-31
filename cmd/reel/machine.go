@@ -224,15 +224,15 @@ func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conve
 		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
 	if what.Folder != "" {
-		return s.leader.ReadFolder(ctx, what.Folder, what.Name)
+		return s.leader.ReadFolder(ctx, what.Folder, what.Name, what.Short)
 	}
 	if what.Conversation {
-		return s.leader.Converse(ctx, what.Project, what.Name, what.Previous)
+		return s.leader.Converse(ctx, what.Project, what.Name, what.Previous, what.Short)
 	}
 	if what.Run != "" {
-		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name)
+		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name, what.Short)
 	}
-	return s.leader.Talk(ctx, what.Project, what.Name, what.Previous, what.Opening)
+	return s.leader.Talk(ctx, what.Project, what.Name, what.Previous, what.Opening, what.Short)
 }
 
 // The team's file is changed through the same leader, which carries out what a person said yes to.

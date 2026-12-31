@@ -383,3 +383,186 @@ describe('an image pasted or dropped into the terminal', () => {
         expect(posted).toEqual([])
     })
 })
+
+/** The screen of a conversation started in the short view, or in the detailed one, with its agent at work. */
+async function viewed(short: boolean) {
+    const { terminal } = await connected(async () => ({ id: 't1', talk: 'dialog-one', error: '', short }))
+    socket().tell({ type: 'started' })
+    const opened = vi.spyOn(Xterm.prototype, 'open')
+    const page = mount(Terminal, { props: { terminal }, attachTo: document.body })
+    await until(() => opened.mock.contexts.length > 0)
+    const xterm = opened.mock.contexts[0] as Xterm
+    const shown = async (text: string) => {
+        socket().write(text)
+        await new Promise<void>((done) => xterm.write('', done))
+    }
+    const inner = page.element.parentElement!.querySelector('.xterm-screen')!
+    const typed = () => socket().typed.map((b) => new TextDecoder().decode(b as Uint8Array))
+    const wheel = (deltaY: number, deltaMode = 0) => {
+        const event = new WheelEvent('wheel', { deltaY, deltaMode, bubbles: true, cancelable: true })
+        inner.dispatchEvent(event)
+        return event
+    }
+    /** What a copy, by the keys or the menu, would put into the clipboard. */
+    const copied = () => {
+        const given: string[] = []
+        const event = new Event('copy', { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'clipboardData', { value: { setData: (_: string, text: string) => given.push(text) } })
+        xterm.textarea!.dispatchEvent(event)
+        return given
+    }
+    return { terminal, page, xterm, shown, inner, typed, wheel, copied }
+}
+
+const up = '\x1b[<64;1;1M'
+const down = '\x1b[<65;1;1M'
+const mouse = '\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h'
+
+describe('the short view', () => {
+    it('lets no OSC 52 reach a clipboard', async () => {
+        const clipboard = { writeText: vi.fn(), write: vi.fn(), readText: vi.fn(), read: vi.fn() }
+        vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(clipboard as unknown as Clipboard)
+        const { shown, copied } = await viewed(true)
+        await shown('\x1b]52;c;aGVsbG8=\x07')
+        expect(copied()).toEqual([])
+        for (const call of Object.values(clipboard)) expect(call).not.toHaveBeenCalled()
+    })
+
+    it('keeps the mouse for selecting: the modes the agent asks for stay off', async () => {
+        const { shown, xterm } = await viewed(true)
+        await shown(mouse + '\x1b[?9h\x1b[?1000;1006h\x1b[?1005;1015;1016h')
+        expect(xterm.modes.mouseTrackingMode).toBe('none')
+        // One sequence with another mode in it is applied whole.
+        await shown('\x1b[?1000;2004h')
+        expect([xterm.modes.mouseTrackingMode, xterm.modes.bracketedPasteMode]).toEqual(['vt200', true])
+    })
+
+    it('holds as much when the ticket answers after the screen is there', async () => {
+        daemon()
+        let give!: (ticket: Ticket) => void
+        const terminal = useTerminal(() => new Promise((resolve) => (give = resolve)), vi.fn())
+        const opening = terminal.open()
+        const opened = vi.spyOn(Xterm.prototype, 'open')
+        mount(Terminal, { props: { terminal }, attachTo: document.body })
+        await until(() => opened.mock.contexts.length > 0)
+        const xterm = opened.mock.contexts[0] as Xterm
+        expect(terminal.short.value).toBeUndefined()
+        give({ id: 't1', error: '', short: true })
+        await opening
+        socket().accept()
+        socket().write(mouse)
+        await new Promise<void>((done) => xterm.write('', done))
+        expect([terminal.short.value, xterm.modes.mouseTrackingMode]).toEqual([true, 'none'])
+    })
+
+    it.each([
+        ['the normal buffer, which a cut replay may leave', ''],
+        ['the whole screen', '\x1b[?1049h'],
+    ])('gives the wheel to the agent line by line, in %s', async (_, buffer) => {
+        const { shown, wheel, typed, inner } = await viewed(true)
+        await shown(buffer)
+        // xterm scrolls its own lines there and lets nothing further.
+        inner.addEventListener('wheel', (event: Event) => event.stopPropagation())
+        expect(wheel(-3, 1).defaultPrevented).toBe(true)
+        expect(typed()).toEqual([up, up, up])
+        socket().sent.length = 0
+        // Parts of a line are saved up.
+        for (const pixels of [10, 10, 14]) wheel(pixels)
+        expect(typed()).toEqual([down, down])
+        socket().sent.length = 0
+        wheel(1000, 1)
+        expect(typed()).toHaveLength(20)
+        socket().sent.length = 0
+        wheel(-1, 1)
+        expect(typed()).toEqual([up])
+    })
+
+    it('counts a page as the rows of the screen', async () => {
+        const { wheel, typed, xterm } = await viewed(true)
+        xterm.resize(80, 5)
+        socket().sent.length = 0
+        wheel(1, 2)
+        expect(typed()).toEqual(Array(5).fill(down))
+    })
+
+    it('leaves the wheel to the page once the agent has ended', async () => {
+        const { wheel, typed } = await viewed(true)
+        socket().tell({ type: 'ended', why: '' })
+        expect(wheel(-3, 1).defaultPrevented).toBe(false)
+        expect(typed()).toEqual([])
+    })
+
+    it('copies a selection whose text stands', async () => {
+        const { shown, xterm, copied } = await viewed(true)
+        await shown('hello')
+        xterm.select(0, 0, 5)
+        await shown('\r\nmore')
+        expect(xterm.getSelection()).toBe('hello')
+        expect(copied()).toEqual(['hello'])
+    })
+
+    it('drops a selection once other text stands under it', async () => {
+        const { shown, xterm, copied } = await viewed(true)
+        await shown('hello')
+        xterm.select(0, 0, 5)
+        await shown('\rrm -f')
+        expect(xterm.hasSelection()).toBe(false)
+        expect(copied()).toEqual([])
+    })
+
+    it('copies nothing foreign before the drop', async () => {
+        const { shown, xterm, copied } = await viewed(true)
+        await shown('hello')
+        xterm.select(0, 0, 5)
+        let given: string[] | undefined
+        // Called when the text is in the cells and nothing has yet been told of it.
+        await new Promise<void>((done) => xterm.write('\rrm -f', () => ((given = copied()), done())))
+        expect([given, xterm.hasSelection()]).toEqual([[], false])
+    })
+
+    it('drops the selection when the wheel turns', async () => {
+        const { shown, xterm, wheel } = await viewed(true)
+        await shown('hello')
+        xterm.select(0, 0, 5)
+        wheel(-1, 1)
+        expect(xterm.hasSelection()).toBe(false)
+    })
+
+    it('takes the text as it is when the mouse is let go, not while it is held', async () => {
+        const { shown, xterm, inner, copied } = await viewed(true)
+        await shown('hello')
+        inner.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }))
+        xterm.select(0, 0, 5)
+        await shown('\rworld')
+        expect(xterm.hasSelection()).toBe(true)
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true }))
+        expect(copied()).toEqual(['world'])
+        await shown('\rother')
+        expect(xterm.hasSelection()).toBe(false)
+    })
+})
+
+describe('the detailed view', () => {
+    it('gives the agent the mouse when it asks, as before', async () => {
+        const { shown, xterm } = await viewed(false)
+        await shown(mouse)
+        expect(xterm.modes.mouseTrackingMode).toBe('any')
+    })
+
+    it('leaves the wheel to xterm', async () => {
+        const { wheel, typed, inner } = await viewed(false)
+        const reached = vi.fn()
+        inner.addEventListener('wheel', reached)
+        wheel(-3, 1)
+        expect(reached).toHaveBeenCalled()
+        expect(typed().filter((sent) => sent.startsWith('\x1b[<'))).toEqual([])
+    })
+
+    it('keeps a selection over other text, as before', async () => {
+        const { shown, xterm, copied } = await viewed(false)
+        await shown('hello')
+        xterm.select(0, 0, 5)
+        await shown('\rworld')
+        expect(copied()).toEqual(['world'])
+    })
+})

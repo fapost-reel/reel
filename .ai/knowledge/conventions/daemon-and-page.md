@@ -74,6 +74,12 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
   takes png, jpeg, gif and webp by their content into the conversation's own state directory, and the page pastes the path. The
   sandbox's pasteboard and temporary folders stay closed.
 - On the page the output is drawn as text: links (OSC 8) and the clipboard (OSC 52) are swallowed, the title is not taken.
+- That holds in the short view too, where the CLI asks for the mouse and copies by OSC 52 itself. The page MUST NOT let such a write
+  through, not even right after the person let go of the mouse: the CLI hands on an OSC 52 that stands in the output of a command
+  whenever it draws it, so the first write could be the agent's. The page keeps the mouse, xterm selects, the wheel alone goes to the
+  CLI, and a selection goes once other words stand under it. In the detailed view none of this is there.
+- The view is the choice of the browser (`view.ts`), sent with the request for a ticket; the answer says the one the conversation has,
+  and the page MUST go by that, for a live one may have been started with the other.
 
 **A page** (`adapters/delivery/laravel/handlers`, `resources/js`)
 

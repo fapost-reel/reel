@@ -859,6 +859,48 @@ func TestAMemoryThatIsNoneStartsAnew(t *testing.T) {
 	}
 }
 
+// The short view is told the CLI by its environment and its settings. Without it the CLI is started
+// as it always was, and the second start has the view of the first.
+func TestTheViewOfATalk(t *testing.T) {
+	for name, tt := range map[string]struct {
+		short            bool
+		has, lacks, view string
+	}{
+		"detailed": {false, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1", "CLAUDE_CODE_NO_FLICKER", ""},
+		"short":    {true, "CLAUDE_CODE_NO_FLICKER=1", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "focus"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newTalking(t)
+			k.talk.Short, k.talk.Keep, k.talk.Memory = tt.short, true, []byte("reel-session 0b6f7f3e-1111-4222-8333-444455556666\nold\n")
+			c := k.start()
+			k.box.mu.Lock()
+			k.box.code = 1
+			k.box.end()
+			k.box.mu.Unlock()
+			if n := k.notice(c); n != startsAnew {
+				t.Fatalf("the notice is %q", n)
+			}
+			starts := k.box.starts()
+			if len(starts) != 2 {
+				t.Fatalf("started %d times", len(starts))
+			}
+			for i, command := range starts {
+				if !slices.Contains(command.Env, tt.has) || slices.ContainsFunc(command.Env, func(e string) bool { return strings.HasPrefix(e, tt.lacks+"=") }) {
+					t.Errorf("start %d: the environment is %q", i+1, command.Env)
+				}
+				var settings map[string]any
+				if err := json.Unmarshal([]byte(valueOf(command, "--settings")), &settings); err != nil {
+					t.Fatal(err)
+				}
+				view, has := settings["viewMode"]
+				if has != tt.short || has && view != tt.view {
+					t.Errorf("start %d: the settings are %s", i+1, valueOf(command, "--settings"))
+				}
+			}
+		})
+	}
+}
+
 // A CLI that ends without having taken the session is started anew, on a terminal that goes on for
 // the page.
 func TestASessionTheCLICannotGoOnWith(t *testing.T) {

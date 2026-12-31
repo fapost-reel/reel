@@ -68,6 +68,8 @@ type live struct {
 	t             *Terminals
 	name, project string
 	ends          time.Time
+	// short is the view the agent was started with.
+	short bool
 	// ending is closed when it has to end, started once the agent runs.
 	ending, started chan struct{}
 	// writing is held while the agent is given what is typed, so that there is one writer.

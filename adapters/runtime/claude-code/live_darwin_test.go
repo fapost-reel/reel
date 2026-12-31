@@ -46,6 +46,8 @@ type live struct {
 	// model answers a request of the agent; seen is what the last probe printed.
 	model func(asked) toolUse
 	seen  string
+	// aside is what the model writes before a tool it asks for, "" for nothing.
+	aside string
 }
 
 func newLive(t *testing.T) *live {
@@ -148,9 +150,16 @@ func (l *live) serve(w http.ResponseWriter, r *http.Request) {
 		"id": "msg_" + rand.Text(), "type": "message", "role": "assistant", "model": request.Model, "content": []any{},
 		"stop_reason": nil, "stop_sequence": nil, "usage": map[string]int{"input_tokens": 1000, "output_tokens": 1},
 	}})
-	event("content_block_start", map[string]any{"index": 0, "content_block": block})
-	event("content_block_delta", map[string]any{"index": 0, "delta": delta})
-	event("content_block_stop", map[string]any{"index": 0})
+	at := 0
+	if next.tool != "" && l.aside != "" {
+		event("content_block_start", map[string]any{"index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
+		event("content_block_delta", map[string]any{"index": 0, "delta": map[string]any{"type": "text_delta", "text": l.aside}})
+		event("content_block_stop", map[string]any{"index": 0})
+		at = 1
+	}
+	event("content_block_start", map[string]any{"index": at, "content_block": block})
+	event("content_block_delta", map[string]any{"index": at, "delta": delta})
+	event("content_block_stop", map[string]any{"index": at})
 	event("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 500}})
 	event("message_stop", map[string]any{})
 }

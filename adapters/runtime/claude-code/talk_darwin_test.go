@@ -414,6 +414,39 @@ func TestATalkGoesOn(t *testing.T) {
 	}
 }
 
+// In the short view the real CLI leaves off the screen what the agent writes before its answer and what
+// its command printed, and shows the answer.
+func TestTheShortViewShowsTheAnswerAlone(t *testing.T) {
+	t.Parallel()
+	l := newLive(t)
+	attempt := "dialog-" + rand.Text()
+	// The command does not hold the marker whole: the CLI may show the command itself.
+	l.answers(l.reads(attempt, bash("printf '%s%s\\n' quiet marker")))
+	l.aside = "asidemarker"
+	talk := l.talk(executors.Talk{
+		Attempt: attempt, Executor: l.run.request.Executor, Tree: l.run.request.Tree,
+		Instruction: []byte("INSTRUCTION\n"), Short: true,
+	})
+	talk.next("the start")
+	talk.next("after the instruction")
+	if said := talk.next("after the command of the agent"); !strings.Contains(said.messages, "quietmarker") || !strings.Contains(said.messages, "asidemarker") {
+		t.Fatalf("the command printed no marker, or the agent wrote none: %s", said.messages)
+	}
+	for deadline := time.Now().Add(patience); !strings.Contains(talk.said.since(0), "lighthouse?"); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no answer on the screen: %q", talk.said.since(0))
+		}
+	}
+	// What the CLI draws late is waited for.
+	time.Sleep(time.Second)
+	seen := talk.said.since(0)
+	for _, hidden := range []string{"asidemarker", "quietmarker"} {
+		if strings.Contains(seen, hidden) {
+			t.Errorf("the screen holds %s: %q", hidden, seen)
+		}
+	}
+}
+
 // The command of the status line runs where the CLI runs it, in the sandbox of the conversation with
 // its environment, and needs no program a Mac may lack.
 func TestTheStatusLineRunsInTheSandboxOfAConversation(t *testing.T) {

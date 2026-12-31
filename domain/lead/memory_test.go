@@ -182,7 +182,7 @@ func TestAMemoryEndsWithItsTask(t *testing.T) {
 func (d *dialogs) dialog(l *lead.Leader, name, previous, memory string) string {
 	d.t.Helper()
 	d.talker.memory = []byte(memory)
-	c, err := l.Talk(d.ctx, d.project, name, previous, "Title: t\n")
+	c, err := l.Talk(d.ctx, d.project, name, previous, "Title: t\n", false)
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestATaskTakesItsOwnTalk(t *testing.T) {
 		}
 		// A task takes over a dialog that is still open, as it ends.
 		d.talker.memory = []byte("of the fourth")
-		c, err := l.Talk(d.ctx, d.project, "dialog-FOUR", "", "Title: t\n")
+		c, err := l.Talk(d.ctx, d.project, "dialog-FOUR", "", "Title: t\n", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,7 +250,7 @@ func TestATaskIsToldThatItsDialogWasNotKept(t *testing.T) {
 			defer run(d.world, l)()
 			settle()
 			d.talker.memoryErr = errors.New("the session is too large")
-			c, err := l.Talk(d.ctx, d.project, "dialog-ONE", "", "Title: t\n")
+			c, err := l.Talk(d.ctx, d.project, "dialog-ONE", "", "Title: t\n", false)
 			if err != nil {
 				t.Fatal(err)
 			}
