@@ -46,6 +46,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return 'sent the change back'
         case 'fresh_base':
             return 'continued the run on a newer commit'
+        case 'breakage':
+            return 'filed ' + choice + ' to mend the red check'
         case 'cancel':
             return 'cancelled the run'
         case 'close':
@@ -112,7 +114,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
 /** The reason on one line. One that was not named is said to be missing, but for what the page never asks one for. */
 export function why(entry: Intervention, talk = false): string {
     // What was agreed is named by a digest, and a conversation's hold has no reason to give.
-    if (talk || entry.kind === 'agreement' || entry.question === takeBackQuestion) return ''
+    if (talk || entry.kind === 'agreement' || entry.kind === 'breakage' || entry.question === takeBackQuestion) return ''
     // A proposal's event says the kind before the agent's reason, and a replaced one names the newer.
     if (entry.kind.startsWith('proposal.')) {
         if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()

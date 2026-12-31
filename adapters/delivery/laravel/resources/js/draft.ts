@@ -65,8 +65,9 @@ function keep(key: string, draft: Draft) {
     }
 }
 
-export function useDraft(project: string) {
-    const key = 'reel.new-task.' + project
+/** stop, when given, names the red check whose task is being filed: that form is kept apart from the person's own. */
+export function useDraft(project: string, stop = '') {
+    const key = 'reel.new-task.' + project + (stop && '.breakage.' + stop)
     const draft = reactive(read(key))
     // At once, not on the next tick: the page may be gone or reloaded before it.
     // A form the person emptied is another task's: what was said about this one does not go with it.

@@ -236,3 +236,17 @@ func fail(e *reeltest.Env, run string, kind executors.ErrorKind) {
 		Status: executors.Failed, Failure: executors.Failure{Kind: kind, Message: "as the test says"},
 	}))
 }
+
+// StartBreakage does as the leader does, but for the network and the tree. It takes the lock it is
+// given, which its caller may not be holding.
+func (m *machine) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
+	chosen, err := m.e.Engine.PrepareBreakage(ctx, project, task.ID, "abc")
+	if err != nil {
+		return nodes.Run{}, err
+	}
+	defer hold()()
+	if err := m.e.Engine.CreateTask(ctx, project, task); err != nil {
+		return nodes.Run{}, err
+	}
+	return m.e.Engine.StartFix(ctx, project, task.ID, chosen, "/work/trees/mend", nodes.Begun{Level: m.e.Project.Reach})
+}

@@ -109,7 +109,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/tasks", h.Runs.Tasks)
 	r.Get("/projects/{project}/accounts", h.Runs.Accounts)
 	r.Get("/projects/{project}/tasks/new", h.Runs.New)
-	r.Post("/projects/{project}/tasks", h.Runs.Create)
+	r.Post("/projects/{project}/tasks", h.Runs.Create).Timeout(0)
 	r.Post("/projects/{project}/tasks/dialog", h.Terminals.Dialog)
 	r.Post("/projects/{project}/conversations/talk", h.Terminals.Conversation)
 	r.Post("/projects/{project}/conversations/{name}/end", h.Terminals.End).Timeout(0)

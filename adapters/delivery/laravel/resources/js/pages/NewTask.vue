@@ -9,18 +9,23 @@ import Icon from '../components/Icon.vue'
 import IssueField from '../components/IssueField.vue'
 import TaskForm from '../components/TaskForm.vue'
 import TaskRoute from '../components/TaskRoute.vue'
-import { useDraft } from '../draft'
+import { emptyDraft, useDraft } from '../draft'
 import { forgeWords } from '../forge'
 import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
-import type { Frame, Queued, Routes, Tracker } from '../types'
+import type { BreakageDraft, Frame, Queued, Routes, Tracker } from '../types'
 
-const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker }>()
+const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker; breakage?: BreakageDraft | null; breakageGone?: string }>()
 
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
 
-const { draft, clear } = useDraft(props.project.id)
+// Read once: the form stays the one the page was opened with.
+const breakage = props.breakage
+const { draft, clear } = useDraft(props.project.id, breakage ? breakage.run + '.' + breakage.node : '')
+if (breakage && JSON.stringify(draft) === JSON.stringify(emptyDraft())) {
+    Object.assign(draft, { title: breakage.title, goal: breakage.goal, depth: breakage.depth, priority: breakage.priority })
+}
 const { busy, refusal, post } = useAction()
 const address = (path: string) => '/projects/' + props.project.id + path
 const forge = computed(() => forgeWords(props.forge))
@@ -74,6 +79,7 @@ function create(start: boolean) {
         start,
         talk: draft.talk,
         ...(draft.card && { card: draft.card }),
+        ...(breakage && { breakage: breakage.run, node: breakage.node, stop: breakage.stop }),
     }
     post(address('/tasks'), data, {
         fields: 'Nothing was created. Correct the marked fields.',
@@ -115,6 +121,7 @@ function choose(login: string) {
 
         <div ref="work" class="new-task">
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot, forge) }}</p>
+            <p v-if="breakageGone" class="banner quiet" role="status">{{ breakageGone }}</p>
             <div class="new-grid">
                 <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
                 <div class="new-main">
@@ -129,7 +136,7 @@ function choose(login: string) {
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <div class="new-bar">
                 <p v-if="unstartable" class="c2">{{ unstartable }}</p>
-                <p v-if="manual" class="c2">The run of {{ manual.task }} works in the checkout, so Create and start puts this task in the queue.</p>
+                <p v-if="manual && !breakage" class="c2">The run of {{ manual.task }} works in the checkout, so Create and start puts this task in the queue.</p>
                 <p v-if="busy && starting" class="c2" role="status">Starting. Reel asks git and {{ forge.service }} first, which takes a few seconds.</p>
                 <ChooseAccount v-if="logins.length" :logins="logins" :busy="busy" @choose="choose" />
                 <div class="actions">

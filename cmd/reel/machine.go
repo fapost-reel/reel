@@ -171,6 +171,10 @@ func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTa
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartNew(ctx, project, task) })
 }
 
+func (s *starter) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.StartBreakage(ctx, project, task, hold) })
+}
+
 // starting starts a run while there is a leader to lead it, and says in the interface's words that
 // an account has to be chosen.
 func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {

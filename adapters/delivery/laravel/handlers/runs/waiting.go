@@ -51,6 +51,8 @@ type Waiting struct {
 	// Fresh says whether the run may be continued on a newer commit of the default branch, and why that
 	// comes first; "" where it may not.
 	Fresh string `json:"fresh"`
+	// Breakage is the task the run was said to wait for, null where nobody said.
+	Breakage *Breakage `json:"breakage"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -99,6 +101,15 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	}
 	if len(made) == 0 {
 		return w, nil
+	}
+	if run.Need == nodes.NeedVerification {
+		b, err := nodes.BreakageOf(tx, run, made[len(made)-1].ID)
+		if err != nil {
+			return nil, err
+		}
+		if b != nil {
+			w.Breakage = new(Breakage(*b))
+		}
 	}
 	last := made[len(made)-1]
 	if _, lowered := nodes.LoweredAt(run, made); lowered {
@@ -208,4 +219,16 @@ func (h *Handler) withQuestions(ctx context.Context, w *Waiting) *Waiting {
 		w.Questions = append(w.Questions, Question{ID: q.ID, Text: q.Text, Options: q.Options, Recommended: q.Recommended, Reason: q.Reason})
 	}
 	return w
+}
+
+// Breakage is the task that mends what holds the run, as it stands.
+type Breakage struct {
+	Task string `json:"task"`
+	// Run is the newest run of the task, "" while it has none.
+	Run    string `json:"run"`
+	Merged bool   `json:"merged"`
+	// Open says that the newest run of the task is not finished, Earlier that the task was named at an
+	// earlier verification of the run.
+	Open    bool `json:"open"`
+	Earlier bool `json:"earlier"`
 }

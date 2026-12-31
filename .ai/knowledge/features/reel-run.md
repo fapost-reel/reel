@@ -64,10 +64,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   that context is found by asking once more right after it is made.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.
 - A task with no class is taken like any other, and what could stop its work from being sent is asked first, as if its route sent it.
-- Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
+- Before a token is spent, a manual start in the checkout asks everything that is known to stop it: the checkout is clean and,
   unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
   against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.
-- Which version of Node, PHP and Python the project asks for, and which the sandbox finds, is compared at the same moment, by hand, for the queue, for a small fix and for a run continued on a newer commit
+- Which version of Node, PHP and Python the project asks for, and which the sandbox finds, is compared at the same moment, by hand, for the queue, for a small fix, a breakage and a run continued on a newer commit
   (`domain/lead/programs.go`, adr-20261226-an-old-program-stops-a-run-before-it-starts). What is only told is `run.programs`.
 - Ship refuses a change with a file under `.ai/workspace/` or `.ai/runtime/`, or with `.ai/config.local.yaml`, which may hold a
   token, instead of leaving it out: a tracked one is a mistake of the project that a person has to see.
@@ -97,7 +97,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The scheduler starts only after the recovery: the sweep takes a tree without a run for a leftover, and one is there
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
-  A press that makes a tree itself, for a small fix, a release or a run continued on a newer commit, is refused until the recovery is over (`Leader.swept`). A test that
+  A press that makes a tree itself, for a small fix, a breakage, a release or a run continued on a newer commit, is refused until the recovery is over (`Leader.swept`). A test that
   calls `Swept` says so too early while its leader starts: it waits for the start first (`started`).
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
 - In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout

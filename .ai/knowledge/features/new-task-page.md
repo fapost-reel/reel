@@ -55,6 +55,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
   the queue. Judged T3 or T4, it becomes a full task, as in Jig,
   and stays one when a person then chooses a lower class.
 - The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
+- `?breakage=<run>` fills the form for a breakage, kept under a draft of its own, so the person's unfinished task is not touched. The address
+  carries the run alone, never the output (adr-20261231-a-breakage-is-mended-beside-the-run-that-waits).
 - The form asks for no class and no criteria (adr-20261224-the-agent-judges-the-class-and-writes-the-criteria). A task without a class has no `class` line in `state`, as
   Jig files it.
 - Enter starts nothing, since a start spends tokens. In the field of an issue it reads nothing, for the same reason.

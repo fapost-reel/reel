@@ -26,7 +26,7 @@ Decided with the owner at the gate of the core model.
   own for each run. While it is off, the queue starts nothing. Switching it off lets started runs finish.
 - A **manual run** is started by a person, for any task, in the project's main checkout: one at a time, outside
   the autopilot's limit. "Create and start" is a manual run; when the checkout is taken, the task goes to the
-  queue. This changes adr-20261222-every-task-starts-with-an-immutable-brief, where it took a slot.
+  queue, but for the task of a breakage (adr-20261231-a-breakage-is-mended-beside-the-run-that-waits). This changes adr-20261222-every-task-starts-with-an-immutable-brief, where it took a slot.
 - A task has at most one unfinished run. A run that waits holds no slot; answered, it is ready and gets the next
   slot before a new task.
 - A run keeps the mode it started with. A person may change it for one run, as a journalled decision.

@@ -22,12 +22,23 @@ type Prepared struct {
 	release []byte
 	// previous is the run of a release this one takes the place of, "" for none.
 	previous string
+	// breakage is the run of a task that mends what holds another one: its tree is its own, and it
+	// is no small fix.
+	breakage bool
 }
 
 // PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
 // made yet. It runs git and may ask the forge.
 func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Prepared, error) {
 	return e.prepare(ctx, project, task, base, process.T0)
+}
+
+// PrepareBreakage is PrepareFix for the run of a task that mends what holds another run: it has no
+// class yet, which the run judges.
+func (e *Engine) PrepareBreakage(ctx context.Context, project, task, base string) (Prepared, error) {
+	chosen, err := e.prepare(ctx, project, task, base, "")
+	chosen.breakage = true
+	return chosen, err
 }
 
 // prepare chooses the names of a run in a tree of Reel's own along the route of a class.
@@ -49,8 +60,8 @@ func (e *Engine) prepare(ctx context.Context, project, task, base string, class 
 	return Prepared{id: id, task: task, base: base, names: branches}, nil
 }
 
-// StartFix starts the run of a fix in the tree made for it. begun.Level is the level of the
-// project the base was chosen for: under another one the start is refused.
+// StartFix starts the run of a fix, or of a breakage, in the tree made for it. begun.Level is the level
+// of the project the base was chosen for: under another one the start is refused.
 func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prepared, tree string, begun Begun) (Run, error) {
 	if task != chosen.task {
 		return Run{}, fmt.Errorf("%w: what was prepared is of another task", ErrRefused)
@@ -63,11 +74,15 @@ func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prep
 		return Run{}, err
 	}
 	return e.start(ctx, project, task, chosen.base, tree, []Begun{begun}, &chosen, func(c *change, p Project) (Mode, error) {
+		what, again := "a small fix", "the fix was being prepared: start it again as existing"
+		if chosen.breakage {
+			what, again = "the task of a breakage", "it was being prepared: add the task to the queue"
+		}
 		switch {
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
-			return "", fmt.Errorf("%w: a small fix needs a tree of its own", ErrRefused)
+			return "", fmt.Errorf("%w: %s needs a tree of its own", ErrRefused, what)
 		case p.Reach != begun.Level:
-			return "", fmt.Errorf("%w: %w while the fix was being prepared: start it again as existing", ErrRefused, ErrLevelMoved)
+			return "", fmt.Errorf("%w: %w while %s", ErrRefused, ErrLevelMoved, again)
 		}
 		return Manual, nil
 	})

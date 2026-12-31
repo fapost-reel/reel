@@ -173,6 +173,7 @@ const kinds: Record<string, Row> = {
     'decision.answer': decision(),
     'decision.rework': decision(),
     'decision.fresh_base': decision(),
+    'decision.breakage': decision(),
     'decision.mode': decision(),
     'decision.return': decision(),
     'decision.acceptance': decision(),

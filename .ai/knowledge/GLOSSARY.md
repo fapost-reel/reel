@@ -336,10 +336,18 @@ Use in: source code, schema, API, documentation.
 
 A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
 small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
-So is the run that prepares a release, and a manual run that was continued on a newer commit.
+So is the run that prepares a release, a manual run that was continued on a newer commit, and the run of a task
+that mends a breakage.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
+
+## Breakage
+
+A red check that holds a run and that its change may have nothing to do with. A person files the task that mends it from
+the page of the run, which then waits for that task. It is not a repair: that one is of the run's own change.
+
+Use in: source code, interface, documentation.
 
 ## Continued run
 

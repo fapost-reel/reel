@@ -275,8 +275,8 @@ type Run struct {
 	// Release is the preparation of a release: a manual run in a tree of Reel's own, whose stages are
 	// told so.
 	Release bool
-	// OwnTree is a run that continues another on a newer commit: it works in a tree of Reel's own,
-	// whatever its mode.
+	// OwnTree is a run that continues another on a newer commit, or mends what holds one: it works in
+	// a tree of Reel's own, whatever its mode.
 	OwnTree bool
 	// Previous is the superseded run this one replaced.
 	Previous  string

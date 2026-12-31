@@ -24,6 +24,51 @@ import (
 // run alone. A failure leaves no tree; what fails once the folder is there is nodes.ErrTaskSaved.
 func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() (release func())) (nodes.Run, error) {
 	var none nodes.Run
+	p, err := l.mayStartAside(ctx, project)
+	if err != nil {
+		return none, err
+	}
+	if existing {
+		if task, err = l.leftFix(ctx, p, task.ID); err != nil {
+			return none, err
+		}
+	} else {
+		task.Class = process.T0
+		if err := l.Engine.CheckTask(ctx, project, task); err != nil {
+			return none, err
+		}
+	}
+	return l.startAside(ctx, p, task, l.Engine.PrepareFix, hold, func(ctx context.Context) error {
+		if existing {
+			// Asked again with the lock held: it may have been started or queued since.
+			return l.Engine.Unqueued(ctx, p.ID, task.ID)
+		}
+		return l.Engine.CreateFix(ctx, p.ID, task)
+	})
+}
+
+// StartBreakage files a task that mends what holds another run and starts it at once, never queued, as
+// StartFix does and for the same reason: that run may hold the checkout. The run is a manual one in a
+// tree of Reel's own from the default branch, and no small fix: the task has no class, which the run
+// judges, and it is sent and merged as any run by hand is.
+func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() (release func())) (nodes.Run, error) {
+	p, err := l.mayStartAside(ctx, project)
+	if err != nil {
+		return nodes.Run{}, err
+	}
+	task.Class = ""
+	if err := l.Engine.CheckTask(ctx, project, task); err != nil {
+		return nodes.Run{}, err
+	}
+	return l.startAside(ctx, p, task, l.Engine.PrepareBreakage, hold, func(ctx context.Context) error {
+		return l.Engine.CreateTask(ctx, p.ID, task)
+	})
+}
+
+// mayStartAside asks what stops a run in a tree of Reel's own before anything of its task is read,
+// and gives the project.
+func (l *Leader) mayStartAside(ctx context.Context, project string) (nodes.Project, error) {
+	var none nodes.Project
 	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
 		return none, err
 	}
@@ -41,16 +86,15 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err := l.Engine.Drivable(ctx, p.Path); err != nil {
 		return none, err
 	}
-	if existing {
-		if task, err = l.leftFix(ctx, p, task.ID); err != nil {
-			return none, err
-		}
-	} else {
-		task.Class = process.T0
-		if err := l.Engine.CheckTask(ctx, project, task); err != nil {
-			return none, err
-		}
-	}
+	return p, nil
+}
+
+// startAside starts a run of the task in a tree of Reel's own from the default branch. prepare
+// chooses its names, and file makes the task.
+func (l *Leader) startAside(ctx context.Context, p nodes.Project, task nodes.NewTask,
+	prepare func(ctx context.Context, project, task, base string) (nodes.Prepared, error),
+	hold func() (release func()), file func(context.Context) error) (nodes.Run, error) {
+	var none nodes.Run
 	if err := l.Engine.Tasks.MayFix(p.Path, task); err != nil {
 		return none, err
 	}
@@ -58,7 +102,7 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err != nil {
 		return none, err
 	}
-	team, err := l.Engine.Team(ctx, project, base)
+	team, err := l.Engine.Team(ctx, p.ID, base)
 	if errors.Is(err, settings.ErrInvalid) {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	} else if err != nil {
@@ -68,25 +112,29 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err := team.Permits(reach.Commit, "", ""); err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
-	proc, err := l.Engine.Process(ctx, project, base)
+	proc, err := l.Engine.Process(ctx, p.ID, base)
 	if errors.Is(err, process.ErrInvalid) {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	} else if err != nil {
 		return none, err
 	}
-	route, ok := proc.Route(process.T0, process.DepthFor(task.Depth, p.Depth, process.T0))
+	route, ok := proc.Route(task.Class, process.DepthFor(task.Depth, p.Depth, task.Class))
 	if !ok {
-		return none, fmt.Errorf("%w: there is no route for the class T0 on the default branch", nodes.ErrRefused)
+		of := "the class " + string(task.Class)
+		if task.Class == "" {
+			of = "a task with no class"
+		}
+		return none, fmt.Errorf("%w: there is no route for %s on the default branch", nodes.ErrRefused, of)
 	}
 	if err := route.Startable(); err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	// The names are chosen now, while nothing is made: the forge may be asked about them.
-	chosen, err := l.Engine.PrepareFix(ctx, project, task.ID, base)
+	chosen, err := prepare(ctx, p.ID, task.ID, base)
 	if err != nil {
 		return none, err
 	}
-	if proc.Ships(process.T0) {
+	if proc.Ships(task.Class) {
 		if err := team.Permits(p.Reach, "", ""); err != nil {
 			return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 		}
@@ -106,7 +154,7 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err != nil {
 		return none, err
 	}
-	run, err := l.fileFix(ctx, p, task, existing, chosen, tree, nodes.Begun{Level: p.Reach, Programs: programs}, hold)
+	run, err := l.fileFix(ctx, p, task.ID, chosen, tree, nodes.Begun{Level: p.Reach, Programs: programs}, hold, file)
 	if err != nil {
 		l.removeTree(ctx, tree)
 		return none, err
@@ -199,24 +247,17 @@ func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Tea
 }
 
 // fileFix makes the task, unless it is there, and the run of it in the tree, with hold taken.
-func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task nodes.NewTask, existing bool, chosen nodes.Prepared, tree workspace.Tree, begun nodes.Begun, hold func() func()) (nodes.Run, error) {
+func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task string, chosen nodes.Prepared, tree workspace.Tree, begun nodes.Begun, hold func() func(), file func(context.Context) error) (nodes.Run, error) {
 	var none nodes.Run
 	if hold != nil {
 		defer hold()()
 	}
 	// What was begun is finished, also when whoever asked has gone.
 	ctx = context.WithoutCancel(ctx)
-	var err error
-	if existing {
-		// Asked again with the lock held: it may have been started or queued since.
-		err = l.Engine.Unqueued(ctx, p.ID, task.ID)
-	} else {
-		err = l.Engine.CreateFix(ctx, p.ID, task)
-	}
-	if err != nil {
+	if err := file(ctx); err != nil {
 		return none, err
 	}
-	run, err := l.Engine.StartFix(ctx, p.ID, task.ID, chosen, tree.Path, begun)
+	run, err := l.Engine.StartFix(ctx, p.ID, task, chosen, tree.Path, begun)
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
 	}

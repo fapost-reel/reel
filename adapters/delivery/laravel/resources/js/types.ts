@@ -708,6 +708,31 @@ export interface Waiting {
     lowered?: boolean
     /** Whether the run may be continued on a newer commit, and why that comes before a repair: every red check is red without the change too, or its author found nothing to repair. */
     fresh?: '' | 'offered' | 'old' | 'author'
+    /** The task the run was said to wait for, null where nobody said. */
+    breakage?: Breakage | null
+}
+
+/** The task that mends what holds a run: its newest run, "" while it has none, and how that stands. */
+export interface Breakage {
+    task: string
+    run: string
+    merged: boolean
+    /** Its newest run is not finished. */
+    open: boolean
+    /** It was named at an earlier verification: what is red now may be something else. */
+    earlier: boolean
+}
+
+/** What the form of a new task is filled with to mend what holds a run. */
+export interface BreakageDraft {
+    run: string
+    /** The stop it waits at: what is filled in is of that one. */
+    node: string
+    stop: number
+    title: string
+    goal: string
+    depth: string
+    priority: number
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

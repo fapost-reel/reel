@@ -59,6 +59,18 @@ type queuedTask struct {
 	Taken bool `json:"taken"`
 }
 
+// breakageDraft is what the form of a new task is filled with to mend what holds a run.
+type breakageDraft struct {
+	// Run is the run that waits, which the created task is linked to.
+	Run string `json:"run"`
+	// The stop it waits at: what is filled in is of that one.
+	Named
+	Title    string `json:"title"`
+	Goal     string `json:"goal"`
+	Depth    string `json:"depth"`
+	Priority int    `json:"priority"`
+}
+
 // New is the page of a new task.
 func (h *Handler) New(r *web.Request) *web.Response {
 	id := r.PathValue("project")
@@ -84,7 +96,37 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["tracker"] = inertia.Lazy(func(ctx context.Context) (trackerProp, error) { return h.trackerOf(ctx, project).trackerProp, nil })
 	query := r.URL.Query()
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
+	props["breakage"], props["breakageGone"] = h.breakage(r, id, query.Get("breakage"))
 	return inertia.Render("NewTask", props)
+}
+
+// breakage is the form of a task that mends what holds the run of the address, or why there is none.
+func (h *Handler) breakage(ctx context.Context, project, run string) (*breakageDraft, string) {
+	if run == "" {
+		return nil, ""
+	}
+	node, stop, content, err := h.Engine.MayNameBreakage(ctx, project, run)
+	if err != nil {
+		h.Log.Info("no task of a breakage is filled in", "project", project, "run", run, "error", err)
+		return nil, "Nothing is filled in. " + said(err)
+	}
+	title, goal, ok := artifacts.Breakage(content)
+	if !ok {
+		return nil, "Nothing is filled in: the verification of the run names no red check."
+	}
+	return &breakageDraft{Run: run, Named: Named{Node: node, Stop: stop}, Title: title, Goal: goal, Depth: string(process.Hotfix)}, ""
+}
+
+// nameBreakage writes down that the run waits for the task. The task stands whether or not it can.
+func (h *Handler) nameBreakage(ctx context.Context, form newTaskForm, task string) {
+	run := form.Breakage
+	if run == "" {
+		return
+	}
+	// A start takes long enough for whoever asked to leave.
+	if err := h.Engine.NameBreakage(context.WithoutCancel(ctx), run, form.Node, form.Stop, task); err != nil {
+		h.Log.Warn("a run was not told which task mends what holds it", "run", run, "task", task, "error", err)
+	}
 }
 
 func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes {
@@ -166,6 +208,10 @@ type newTaskForm struct {
 	Card string `json:"card"`
 	// Talk is the dialog held about the form, whose memory the task takes over, "" for none.
 	Talk string `json:"talk"`
+	// Breakage is the run that waits for this task to mend what holds it, "" for none.
+	Breakage string `json:"breakage"`
+	// The stop of that run the form was filled in for.
+	Named
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -297,6 +343,15 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	if other := reasons.sort(h.Engine.CheckTask(r, id, task), task); other != nil {
 		return frame.Fail(other)
 	}
+	if form.Breakage != "" {
+		node, stop, _, err := h.Engine.MayNameBreakage(r, id, form.Breakage)
+		if err == nil && form.Named != (Named{Node: node, Stop: stop}) {
+			err = fmt.Errorf("%w: the run has moved on since this form was filled in: open the run and file the task from there", nodes.ErrRefused)
+		}
+		if other := reasons.sort(err, task); other != nil {
+			return frame.Fail(other)
+		}
+	}
 	if len(reasons) > 0 {
 		return reasons.response()
 	}
@@ -305,13 +360,41 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 		task.Card = h.boundCard(r, id, form.Card, task.ID)
 	}
 
+	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
+	// The task of a breakage starts in a tree of its own and takes the lock of the starts itself.
+	if form.Breakage != "" && form.Start {
+		run, err := h.Machine.StartBreakage(r, id, task, h.Acts.Starting)
+		if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+			h.nameBreakage(r, form, task.ID)
+		}
+		// A hotfix is filed at priority 0, whatever was chosen.
+		priority := *form.Priority
+		if task.Depth == process.Hotfix {
+			priority = 0
+		}
+		return h.started(r, id, task, form, reasons, run, err, page, queueIt(task.ID, priority))
+	}
 	// Under the lock of a start, so that of two presses the second finds what the first made.
 	defer h.Acts.Starting()()
-	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
 	if !form.Start {
+		// What holds a run is waited for on its page.
+		if form.Breakage != "" {
+			page = "/projects/" + id + "/runs/" + form.Breakage
+		}
 		return h.file(r, id, task, form, page)
 	}
 	run, err := h.Machine.StartNew(r, id, task)
+	return h.started(r, id, task, form, reasons, run, err, page, `Start it with "Run a task".`)
+}
+
+// queueIt says how a task that was saved and not filed gets into the queue.
+func queueIt(task string, priority int) string {
+	return "Run `jig queue set " + task + " --priority " + strconv.Itoa(priority) + "`."
+}
+
+// started answers what came of the start of a new task. page is where a task goes that could not
+// start at once, todo what to do with one that was saved and not started.
+func (h *Handler) started(r *web.Request, id string, task nodes.NewTask, form newTaskForm, reasons wrong, run nodes.Run, err error, page, todo string) *web.Response {
 	var choose *ChooseAccount
 	switch {
 	case err == nil:
@@ -320,7 +403,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	case errors.Is(err, nodes.ErrTaskSaved):
 		h.adopt(r, id, task.ID, form.Talk)
 		h.Log.Warn("a new task was saved and not started", "project", id, "task", task.ID, "error", err)
-		return saved(task, "its run did not start", `Start it with "Run a task".`, err)
+		return saved(task, "its run did not start", todo, err)
 	case errors.Is(err, nodes.ErrCheckoutTaken):
 		return h.file(r, id, task, form, page+"&taken=1")
 	case errors.As(err, &choose):
@@ -347,14 +430,14 @@ func (h *Handler) file(r *web.Request, project string, task nodes.NewTask, form 
 	err := h.Engine.FileTask(r, project, task, priority)
 	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
 		h.adopt(r, project, task.ID, form.Talk)
+		h.nameBreakage(r, form, task.ID)
 	}
 	if err == nil {
 		return web.Redirect(page)
 	}
 	if errors.Is(err, nodes.ErrTaskSaved) {
 		h.Log.Warn("a new task was saved and not queued", "project", project, "task", task.ID, "error", err)
-		p := strconv.Itoa(priority)
-		return saved(task, "it is not in the queue", "Run `jig queue set "+task.ID+" --priority "+p+"`.", err)
+		return saved(task, "it is not in the queue", queueIt(task.ID, priority), err)
 	}
 	reasons := wrong{}
 	if other := reasons.sort(err, task); other != nil {

@@ -36,8 +36,10 @@ level commit only (adr-20261222-reel-ships-the-work-itself). Approved by the own
 - **A new task waits for the merge of the one before.** A finished autopilot run whose pull request waits to be merged
   keeps its slot from new tasks until it is merged or left open. A run that is ready after an answer does not wait for
   it: its base is chosen. The owner decided this on 2026-12-23; Jig does the same.
-- A manual run still starts from the checkout's commit; one continued on a newer commit starts from the default branch
-  (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change).
+- A manual run still starts from the checkout's commit; one continued on a newer commit, or one that
+  mends a breakage, starts from the default branch
+  (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change,
+  adr-20261231-a-breakage-is-mended-beside-the-run-that-waits).
 
 It replaces, in adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, the point that a run starts from the
 default branch as it was last fetched, but for the level commit; and in adr-20261222-reel-ships-the-work-itself, that a
