@@ -141,7 +141,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 
 | Where | Numbers |
 |---|---|
-| `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10 |
+| `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10; it waits 15 min at most for another check of its checkout, which it looks at every second; beside others it gets as `GOMAXPROCS` the cores divided by their number, rounded up, at least 2 |
 | `scripts/mac-passed` | All calls of `make` and `go list` that choose the tests of a Mac have 40 s together, and the look at the changed files ends 10 s later: the hook has 60 s, and one that runs over them lets the ship through |
 | `adapters/desktop/launchd` | A failed start at login is made again no sooner than 30 s after the last one, and a Reel is given 60 s to end; Reel gives up after 5 starts in 15 minutes, or 20 in 24 hours, that did not end well; `launchctl` is waited for 5 s; the log of these starts is up to 1 MB and the one before it |
 | `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |

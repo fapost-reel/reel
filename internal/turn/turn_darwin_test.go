@@ -9,9 +9,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,14 +32,14 @@ func root(t *testing.T) string {
 	return dir
 }
 
-// world is an environment with a home of its own.
+// world is an environment with a home of its own, and a list of running checks of its own beside it.
 func world(home string, more ...string) []string {
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
-		return slices.Contains([]string{"HOME", "CI", "REEL_IN_TURN", "GOFLAGS", "CLAUDE_PROJECT_DIR", "MAKEFLAGS", "MAKELEVEL"}, name) ||
+		return slices.Contains([]string{"HOME", "CI", "REEL_IN_TURN", "GOFLAGS", "CLAUDE_PROJECT_DIR", "MAKEFLAGS", "MAKELEVEL", "GOMAXPROCS", "REEL_CHECKS"}, name) ||
 			strings.HasPrefix(name, "GIT_")
 	})
-	env = append(env, "HOME="+home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+	env = append(env, "HOME="+home, "REEL_CHECKS="+home+".checks", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
 	return append(env, more...)
 }
@@ -69,32 +71,186 @@ func do(t *testing.T, c *exec.Cmd) outcome {
 	return outcome{out: out.String(), err: errs.String(), code: c.ProcessState.ExitCode()}
 }
 
-// Two checks run at once: the second ends while the first still runs, and says nothing of a wait.
-func TestChecksRunSideBySide(t *testing.T) {
-	t.Parallel()
-	env := world(t.TempDir())
-	script := filepath.Join(root(t), "scripts", "in-turn")
-	first := command(t, t.TempDir(), env, script, "sh", "-c", "echo began; read x || true")
-	in, err := first.StdinPipe()
+// repository is an empty checkout of its own.
+func repository(t *testing.T, env []string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if r := do(t, command(t, dir, env, "git", "init", "-q")); r.code != 0 {
+		t.Fatal(r)
+	}
+	return dir
+}
+
+// held is a check that runs until its input is closed.
+type held struct {
+	c  *exec.Cmd
+	in io.WriteCloser
+}
+
+// hold starts a check in dir and returns once its command has begun.
+func hold(t *testing.T, dir string, env []string) held {
+	t.Helper()
+	c := command(t, dir, env, filepath.Join(root(t), "scripts", "in-turn"), "sh", "-c", "echo began; read x || true")
+	in, err := c.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := first.StdoutPipe()
+	out, err := c.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Start(); err != nil {
+	if err := c.Start(); err != nil {
 		t.Fatal(err)
 	}
 	if line, err := bufio.NewReader(out).ReadString('\n'); line != "began\n" {
 		t.Fatal(line, err)
 	}
-	if r := do(t, command(t, t.TempDir(), env, script, "echo", "ran")); r.code != 0 || r.out != "ran\n" || r.err != "" {
+	return held{c, in}
+}
+
+func (h held) end(t *testing.T) {
+	t.Helper()
+	h.in.Close()
+	if err := h.c.Wait(); err != nil {
+		t.Error(err)
+	}
+}
+
+// Checks of two checkouts run at once: the second ends while the first still runs, and says nothing of a wait.
+func TestChecksRunSideBySide(t *testing.T) {
+	t.Parallel()
+	env := world(t.TempDir())
+	first := hold(t, repository(t, env), env)
+	script := filepath.Join(root(t), "scripts", "in-turn")
+	if r := do(t, command(t, repository(t, env), env, script, "echo", "ran")); r.code != 0 || r.out != "ran\n" || r.err != "" {
 		t.Errorf("the second, beside the first: %+v", r)
 	}
-	in.Close()
-	if err := first.Wait(); err != nil {
-		t.Error(err)
+	first.end(t)
+}
+
+// The second check of a checkout says that it waits, and begins once the first has ended.
+func TestChecksOfOneCheckoutTakeTurns(t *testing.T) {
+	t.Parallel()
+	env := world(t.TempDir())
+	dir := repository(t, env)
+	first := hold(t, dir, env)
+	second := command(t, dir, env, filepath.Join(root(t), "scripts", "in-turn"), "echo", "ran")
+	var out bytes.Buffer
+	second.Stdout = &out
+	errs, err := second.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Start(); err != nil {
+		t.Fatal(err)
+	}
+	said := bufio.NewReader(errs)
+	if line, err := said.ReadString('\n'); !strings.Contains(line, "another check of this checkout") {
+		t.Fatalf("the second did not wait: %q %v, out %q", line, err, out.String())
+	}
+	// Longer than it waits between two looks.
+	time.Sleep(1500 * time.Millisecond)
+	// What the second wrote is read only once it has ended: that it still runs is asked of the system.
+	if state := strings.TrimSpace(do(t, command(t, dir, env, "ps", "-o", "stat=", "-p", strconv.Itoa(second.Process.Pid))).out); state == "" || strings.HasPrefix(state, "Z") {
+		t.Error("the second ended beside the first:", state)
+	}
+	first.end(t)
+	rest, err := io.ReadAll(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Wait(); err != nil || out.String() != "ran\n" || len(rest) != 0 {
+		t.Errorf("the second, after the first: %v %q %q", err, out.String(), rest)
+	}
+}
+
+// A lock holds only while the process that took it is there: a number of a process is soon that of another.
+func TestADeadHolderDoesNotBlock(t *testing.T) {
+	t.Parallel()
+	env := world(t.TempDir())
+	script := filepath.Join(root(t), "scripts", "in-turn")
+	for when, holder := range map[string]string{
+		"a process that is gone":                  "999999 Thu Jan 1 00:00:00 2026",
+		"its number, now that of another process": strconv.Itoa(os.Getpid()) + " Thu Jan 1 00:00:00 2026",
+		"nothing": "",
+	} {
+		dir := repository(t, env)
+		write(t, dir, ".git/reel-check", holder+"\n")
+		began := time.Now()
+		r := do(t, command(t, dir, env, script, "echo", "ran"))
+		if r.code != 0 || r.out != "ran\n" || r.err != "" || time.Since(began) > 20*time.Second {
+			t.Errorf("%s: %+v after %v", when, r, time.Since(began))
+		}
+		if left, err := filepath.Glob(filepath.Join(dir, ".git", "reel-check.*")); err != nil || len(left) != 0 {
+			t.Error(when, left, err)
+		}
+	}
+	// Nor does one that died while it took a dead lock over.
+	claimed := repository(t, env)
+	write(t, claimed, ".git/reel-check", "999999 Thu Jan 1 00:00:00 2026\n")
+	write(t, claimed, ".git/reel-check.of-999999", "999998 Thu Jan 1 00:00:00 2026\n")
+	if r := do(t, command(t, claimed, env, script, "echo", "ran")); r.code != 0 || r.out != "ran\n" || r.err != "" {
+		t.Errorf("a claim of a dead process: %+v", r)
+	}
+	// What cannot be written holds nothing up.
+	dir := repository(t, env)
+	git := filepath.Join(dir, ".git")
+	if err := os.Chmod(git, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(git, 0o700) })
+	if r := do(t, command(t, dir, env, script, "echo", "ran")); r.code != 0 || r.out != "ran\n" || r.err != "" {
+		t.Errorf("a folder that cannot be written: %+v", r)
+	}
+}
+
+// A lone check has the whole processor; beside others, of any checkout, it has its share of it.
+func TestTheShareOfTheProcessor(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	env := world(home)
+	script := filepath.Join(root(t), "scripts", "in-turn")
+	given := func(env []string) string {
+		t.Helper()
+		r := do(t, command(t, t.TempDir(), env, script, "sh", "-c", `echo "${GOMAXPROCS-unset}"`))
+		if r.code != 0 || r.err != "" {
+			t.Errorf("%+v", r)
+		}
+		return strings.TrimSpace(r.out)
+	}
+	share := func(n int) string { return strconv.Itoa(max(2, (runtime.NumCPU()+n-1)/n)) }
+	if got := given(env); got != "unset" {
+		t.Error("alone:", got)
+	}
+	// Neither a process that is gone counts, nor one whose number is now that of another.
+	write(t, home+".checks", "999999", "Thu Jan 1 00:00:00 2026\n")
+	write(t, home+".checks", strconv.Itoa(os.Getpid()), "Thu Jan 1 00:00:00 2026\n")
+	if got := given(env); got != "unset" {
+		t.Error("beside dead ones:", got)
+	}
+	first, second := hold(t, t.TempDir(), env), hold(t, repository(t, env), env)
+	if got := given(env); got != share(3) {
+		t.Errorf("beside two: %s, not %s", got, share(3))
+	}
+	if got := given(append(slices.Clone(env), "GOMAXPROCS=7")); got != "7" {
+		t.Error("the person's own:", got)
+	}
+	var more []held
+	for range runtime.NumCPU() {
+		more = append(more, hold(t, t.TempDir(), env))
+	}
+	if got := given(env); got != "2" {
+		t.Error("beside many:", got)
+	}
+	for _, h := range append(more, first, second) {
+		h.end(t)
+	}
+	if got := given(env); got != "unset" {
+		t.Error("alone again:", got)
+	}
+	// Of all that were, the last alone is still listed.
+	if left, err := os.ReadDir(home + ".checks"); err != nil || len(left) != 1 {
+		t.Error(left, err)
 	}
 }
 
@@ -138,6 +294,13 @@ func TestTheCommandRunsInCIAndInASandbox(t *testing.T) {
 	// Reel reads "Operation not permitted" in a check's output as a refusal of its sandbox.
 	if r.code != 0 || r.out != "ran\n" || r.err != "" {
 		t.Errorf("in a sandbox: %+v", r)
+	}
+	// In a checkout too. The sandbox refuses ps, so neither a turn nor a share is asked for; a lock that cannot be
+	// written is in TestADeadHolderDoesNotBlock.
+	r = do(t, command(t, repository(t, world(home)), world(home), "sandbox-exec", "-p",
+		`(version 1)(allow default)(deny file-write*)(allow file-write* (literal "/dev/null"))`, script, "echo", "ran"))
+	if r.code != 0 || r.out != "ran\n" || r.err != "" {
+		t.Errorf("in a sandbox, in a checkout: %+v", r)
 	}
 }
 

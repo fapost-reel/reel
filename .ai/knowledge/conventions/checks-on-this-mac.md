@@ -27,12 +27,19 @@ reviewed_at: 2026-12-31
 - **Before shipping, `jig verify` once.** On a Mac it runs `go vet` of everything and the tests of the changed
   packages; what only depends on them is left to CI, which runs everything on the pull request and must be green before
   the merge. Go keeps the results, so a package that passed on this code is not run again.
+- **Run `jig verify`, then `make mac`**, not both at once: `make mac` takes from Go's cache what `jig verify` has already
+  passed. Checks of one checkout take turns by themselves: the second says that it waits, and after 15 min goes on beside
+  the first. Checks of different checkouts never wait for each other: do not build a queue around them. A check that
+  starts beside others gets its share of the processor (`GOMAXPROCS`; one set by the person holds). A test that failed
+  on its time limit while other checks ran is run again alone before it is called a defect.
 - The heavy tests are `MAC` in the `Makefile`. Do not run them while working, but for the package you edit.
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
 - `make mac` runs, of `MAC`, the packages the change against `origin/main` reaches, and of those only what CI cannot
   check: the tests Linux does not build, plus `MAC_TESTS` (tests Linux skips or takes another way). `BY_CI` are the
   packages whose every test CI runs. `MAC_READS` names a test that reads a package it does not import.
+- A package of `MAC` whose own file changed (the nearest package above the file) runs whole, by the command `jig verify`
+  runs it with, but for one of `BY_CI` with no tests of the Mac, which stays left to CI.
 - A changed file belongs to the package of its folder or of one above it, and reaches every package of `MAC` that
   imports that one, by its code or its tests. A test file reaches only its own package; a page of the interface, nothing.
 - A change of code of macOS (a `*_darwin.go` file, a `darwin` build line or `GOOS`, before or after the change) in a
@@ -61,8 +68,6 @@ reviewed_at: 2026-12-31
   alone, and seldom.
 - A test that takes over 5 s alone on a quiet Mac says in its comment what it waits for.
 - A wait for an event uses the package's one long limit (`patience`), and a limit that is itself the thing checked stays short.
-- Checks of several sessions run side by side: do not wait for another one, and do not build a queue around them. A test
-  that failed on its time limit while other checks ran is run again alone before it is called a defect.
 
 ## Example
 
@@ -73,12 +78,29 @@ While editing `domain/nodes`: `scripts/in-turn go test ./domain/nodes/ -run '<Te
 
 A person works on this Mac. Every session ran every test, several at once, so the tests took longer than the code and
 the Mac stopped answering (owner, 2026-12-25). Most of that load was starts, not work: git takes about 10 ms of CPU each
-time, and `cmd/reel` alone started it 14,000 times. Until 2026-12-30 `scripts/in-turn` let one check through at a time;
+time, and `cmd/reel` alone started it 14,000 times. Until 2026-12-30 `scripts/in-turn` let one check of the whole Mac through at a time;
 the owner took that off, as with several sessions a task stood in the queue longer than it was tested. The price: checks
 share the cores and the memory, so each may take longer. What still leaves the person room is at most 4 processes of Go
-for each check and the low priority. Only Claude Code has the hook that holds to this rule. Rejected: `go env -w` (a person's own setting), a profile for
+for each check, its share of the cores and the low priority. Only Claude Code has the hook that holds to this rule. Rejected: `go env -w` (a person's own setting), a profile for
 the heavy tests (every plain `jig verify` would run them), `hooks.ready` and `hooks.ship` (Reel would open no pull request
 for a team's file), and a lock inside the tests (their time limit would run while they wait).
+
+Measured 2026-12-31 on 10 cores (a change of `claude-code` and `handlers/runs`; each checkout starts `jig verify` and
+`make mac` at once; two series):
+
+| | Checks as they fell | Turns in a checkout, a share, one run of a changed package |
+|---|---|---|
+| four checkouts, all done | 639 and 642 s | 469 and 573 s |
+| of their 16 checks green | 1: `claude-code` hit Go's limit of 600 s | 14 |
+| `git status` meanwhile, median | 160 ms | 45 ms |
+| one checkout | 171-182 s, 2 of 6 green | 189 and 204 s, 4 of 4 green |
+
+A lone checkout pays some 20 s for it. Turns alone took four checkouts 750 s, 7 of 8 green. A constant `GOMAXPROCS=4`
+slowed a lone one from 280 to 375 s, hence a share by the number of running checks; it is taken at the start, so one that
+began alone keeps all cores. Two tests of `claude-code` still fail on time beside others. A change of
+`cmd/reel` alone runs that package whole in a lone checkout in 140 s, once for both checks (182 s in all); beside others it
+was not measured. By the records of that day, copying worktrees, repeated merges and memory were not the main cause. The
+runs before took nothing from Go's cache; those after could, within one series.
 
 One line fixed in one test ran all of `make mac` again, and waited for the turn each time: more than 20 minutes for an
 edit of a couple (2026-12-30), so the changed tests are enough after a pass. The price, accepted by the owner,

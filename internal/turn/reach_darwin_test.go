@@ -85,6 +85,7 @@ var realGo = sync.OnceValues(func() (string, error) {
 const (
 	allNamed = "go test -run ^(TestLinuxSkips|TestOfCli|TestOfMacAlone|TestOfR|TestOnMac|TestPage|TestReads)$ ./m/ ./mo/ ./rd/ ./cli/ ./" + laravel + "/"
 	ofM      = "go test -run ^(TestLinuxSkips|TestOnMac)$ ./m/"
+	wholeM   = "go test ./m/"
 	wholeAll = "go test ./m/ ./mo/ ./rd/ ./cli/ ./ci/ ./" + laravel + "/"
 )
 
@@ -151,16 +152,19 @@ func TestWhatAChangeReaches(t *testing.T) {
 		{"a page of the interface", map[string]string{laravel + "/resources/js/app.ts": "edited\n"}, nil},
 		{"a package CI tests whole", map[string]string{"ci/ci.go": "package ci // edited\n\nimport _ \"example.com/tiny/dep\"\n"}, nil},
 		{"a test of the Mac in a package CI tests", map[string]string{"ci/new_darwin_test.go": testsIn("ci", "TestNewOnMac")},
-			[]string{"go test -run ^(TestNewOnMac)$ ./ci/"}},
+			[]string{"go test ./ci/"}},
 		{"the tests of a dependency", map[string]string{"dep/dep_test.go": testsIn("dep", "TestOther")}, nil},
-		{"its own tests", map[string]string{"m/m_test.go": testsIn("m", "TestLinuxSkips")}, []string{ofM}},
+		// A package whose own file changed runs whole, as `jig verify` runs it, and Go keeps one result for both.
+		{"its own tests", map[string]string{"m/m_test.go": testsIn("m", "TestLinuxSkips")}, []string{wholeM}},
+		{"its own code", map[string]string{"m/m.go": "package m // edited\n\nimport _ \"example.com/tiny/dep\"\n"}, []string{wholeM}},
+		{"its own test data", map[string]string{"m/testdata/case.txt": "a\n"}, []string{wholeM}},
 		{"a dependency", map[string]string{"dep/dep.go": "package dep\n"}, []string{ofM}},
 		{"test data", map[string]string{"dep/testdata/case.txt": "other\n"}, []string{ofM}},
 		{"a built-in text", map[string]string{"dep/text.txt": "other\n"}, []string{ofM}},
 		{"a deleted file", map[string]string{"dep/testdata/case.txt": "-"}, []string{ofM}},
 		{"a file in no commit", map[string]string{"dep/new.go": "package dep\n"}, []string{ofM}},
 		{"a package another test reads", map[string]string{"cli/cli.go": "package cli // edited\n"},
-			[]string{"go test -run ^(TestOfCli|TestReads)$ ./cli/ ./rd/"}},
+			[]string{"go test ./cli/", "go test -run ^(TestReads)$ ./rd/"}},
 	})
 }
 
@@ -176,6 +180,8 @@ func TestWhatCannotBeToldRunsAllOfTheMac(t *testing.T) {
 		{"a folder of no package", map[string]string{"x/data.txt": "a\n"}, all},
 		{"a Go file in a folder of no package", map[string]string{"m/sub/w.go": "//go:build windows\n\npackage sub\n"}, all},
 		{"a name git quotes", map[string]string{"dep/é.txt": "a\n"}, all},
+		{"a file of a package beside one of the top", map[string]string{"m/m_test.go": testsIn("m", "TestLinuxSkips"), "notes.txt": "a\n"},
+			[]string{wholeM, "go test -run ^(TestOfCli|TestOfMacAlone|TestOfR|TestPage|TestReads)$ ./mo/ ./rd/ ./cli/ ./" + laravel + "/"}},
 	})
 }
 
@@ -234,7 +240,7 @@ func TestCodeOfMacOSRunsWhatItReachesWhole(t *testing.T) {
 		{"GOOS taken out", map[string]string{"dep/os.go": "package dep\n"}, []string{whole}},
 		{"a build line", map[string]string{"dep/tag.go": "//go:build darwin\n\npackage dep\n"}, []string{whole}},
 		{"of a package Linux does not build", map[string]string{"mo/mo_darwin.go": "package mo // edited\n"},
-			[]string{"go test -run ^(TestOfMacAlone)$ ./mo/"}},
+			[]string{"go test ./mo/"}},
 		{"beside a file of the top", map[string]string{"dep/dep_darwin.go": "package dep // edited\n", "notes.txt": "a\n"},
 			[]string{whole, "go test -run ^(TestOfCli|TestOfMacAlone|TestOfR|TestPage|TestReads)$ ./mo/ ./rd/ ./cli/ ./" + laravel + "/"}},
 	})
