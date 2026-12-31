@@ -133,7 +133,6 @@ func ended(ctx context.Context, err error) error {
 
 var (
 	plainID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
-	plainModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
 	commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 	// The output's kind is the name of the result.
@@ -197,7 +196,7 @@ func (r *Runtime) ready(ctx context.Context, attempt string, executor executors.
 		return "", "", misconfigured("the attempt has no plain id")
 	case executor.Runtime != "claude-code" || executor.Provider != "subscription":
 		return "", "", misconfigured("this runtime runs claude-code on a subscription, not %s on %s", executor.Runtime, executor.Provider)
-	case !plainModel.MatchString(executor.Model):
+	case !executors.PlainModel(executor.Model):
 		return "", "", misconfigured("the executor names no model")
 	case !filepath.IsAbs(tree):
 		return "", "", misconfigured("the tree is not an absolute path")

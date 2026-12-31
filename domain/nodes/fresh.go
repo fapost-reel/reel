@@ -314,6 +314,8 @@ func (c *change) carry(r *Run, wrote Node, digest string, size int) error {
 		return err
 	}
 	n.Output = id
+	// No attempt of its own chooses it: what the writer ran on stays with the change.
+	n.Executor = wrote.Executor
 	if err := c.moveNode(r, &n, NodeRunning, ""); err != nil {
 		return err
 	}

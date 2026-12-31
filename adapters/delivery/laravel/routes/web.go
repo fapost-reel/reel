@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/connect"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/flow"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
@@ -39,6 +40,8 @@ type Handlers struct {
 	Terminals *terminal.Terminals
 	// Conversations is the page of a project's conversations.
 	Conversations *conversations.Handler
+	// Flow is the page of the models of a project's stages.
+	Flow *flow.Handler
 	// Connect is the page that connects a folder.
 	Connect *connect.Handler
 }
@@ -67,6 +70,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
 	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
 	r.Get("/projects/{project}/conversations", h.Conversations.Show)
+	r.Get("/projects/{project}/flow", h.Flow.Show)
+	r.Post("/projects/{project}/flow/model", h.Flow.Model)
+	r.Post("/projects/{project}/flow/reset", h.Flow.Reset)
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)

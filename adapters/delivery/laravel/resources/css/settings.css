@@ -81,3 +81,8 @@
     .set-table th, .set-table .set-value, .set-table td { width: auto; height: auto; padding: 0; border: 0; line-height: 1.4; }
     .set-table td.set-means { padding-top: 4px; }
 }
+
+/* The page "Flow": the choice of a stage under the route. */
+.flow-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.model-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.model-typed { display: inline-flex; align-items: center; gap: 8px; }

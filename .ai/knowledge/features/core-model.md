@@ -84,7 +84,7 @@ together. A run is an entity of its own because one task may pass a route more t
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
 - A run continued on a newer commit (`fresh.go`, adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change) begins with the node that wrote the change,
-  done and with no attempt, and is given every document as it was. `continued` gives the runs that count as one; `chain` gives those
+  done and with no attempt, on the executor that wrote it (`modelOf` asks the node it came from), and is given every document as it was. `continued` gives the runs that count as one; `chain` gives those
   replaced for another class too. The base in a change is that of its own run, so a change read before is compared on the base its reader had.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is. The number stands beside the fields, so that the build before reads the record as its own; what names none is

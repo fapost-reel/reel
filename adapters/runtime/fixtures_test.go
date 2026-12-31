@@ -132,7 +132,8 @@ func personalWords() (words []string) {
 
 var (
 	builtinTool = regexp.MustCompile(`^[A-Z][A-Za-z]+$`)
-	featureName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	// Claude Code 2.1.358 marks some of its features with the suffix ":next".
+	featureName = regexp.MustCompile(`^[a-z][a-z0-9_]*(:next)?$`)
 )
 
 func canary(item any) bool {

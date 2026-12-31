@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/reading.ts
   - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-29
+reviewed_at: 2026-12-31
 ---
 # The New task page
 
@@ -92,7 +92,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
   in neither reading, such as a second page of comments, is not seen.
 - How a text cut short by the CLI is told apart rests on the CLI's words. Only a text left out is not seen at all.
 - A reload of the page ends the conversation (adr-20261224-one-terminal-is-one-socket-and-one-agent); the form keeps its text.
-- The agent of the dialog reads the project at the checkout's commit, on the executor of the stage `classify`. A project cannot
+- The agent of the dialog reads the project at the checkout's commit, on the model the person chose for conversations, else on that of
+  the stage `classify` (adr-20261231-a-stage-takes-the-persons-model-as-it-starts). A project cannot
   replace its instruction (`domain/process/defaults/dialog.md`).
 - The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as it stands on the forge.
 - A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.

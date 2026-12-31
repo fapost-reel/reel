@@ -111,7 +111,7 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                 <p v-else-if="node.status === 'running'" class="c2">The output appears when the attempt is finished.</p>
                 <p v-else class="c2">No output.</p>
             </template>
-            <NodeAttempts v-else :node="node" />
+            <NodeAttempts v-else :node="node" :project="project" />
             <FaultReport v-if="project && failed" :key="node.id" :project="project" :node="node.id" />
         </template>
         <p v-else class="c2">No node yet.</p>

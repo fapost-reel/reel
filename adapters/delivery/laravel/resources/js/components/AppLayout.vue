@@ -9,7 +9,7 @@ import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. A bare page has no list. */
-const props = defineProps<{ frame: Frame; connection: State; bare?: boolean; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'reviews' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; bare?: boolean; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'flow' | 'reviews' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
 provideForge(() => props.frame.forge)
 
 // On a narrow screen the list stands behind a button.

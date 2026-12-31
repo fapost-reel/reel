@@ -39,7 +39,7 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 	if err != nil {
 		return nil, err
 	}
-	talker, executor, err := l.talkerOf(ctx, project, commit)
+	talker, executor, err := l.talkerOf(ctx, p, commit)
 	if err != nil {
 		return nil, err
 	}

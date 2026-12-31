@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -70,6 +70,12 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
 - Permissions: the default mode refuses a writing command headless; `--allowedTools Bash` allows it
   ([write-allowed](../../../adapters/runtime/claude-code/testdata/write-allowed.meta.json), `mock`).
 - Other provider: `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN`.
+- Models: the first line of the stream (`init`) only repeats the name that was asked for, an unknown one too. The model that answers
+  stands in `message.model` of each `assistant` line; `<synthetic>` there is the CLI's own words. A model the person cannot use ends
+  the run before a token is spent, with `"error":"model_not_found"` and status 404
+  ([error-model](../../../adapters/runtime/claude-code/testdata/error-model.meta.json), 2.1.358).
+  `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` keeps the CLI from taking another model in its place, by its documentation. No command
+  lists the models or checks a name.
 - Retries: `CLAUDE_CODE_MAX_RETRIES`.
 - A token of `claude setup-token` (a year, about 108 characters, `sk-ant-oat01-…`) is read from a descriptor named by
   `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`. Anthropic's documentation does not name it; it works in 2.1.345 and is
@@ -219,8 +225,8 @@ it on the OpenAI ones, as each protocol counts. It sends a cache-write count onl
 
 ## Re-recording
 
-`adapters/runtime/testdata/tools/record.sh` records the cases on the mock; `REEL_REAL=1` adds the three
-that use the person's own login (Claude `success` and `bare-no-key`, Codex `success`). Needs the three
+`adapters/runtime/testdata/tools/record.sh` records the cases on the mock; `REEL_REAL=1` adds the four
+that use the person's own login (Claude `success`, `bare-no-key` and `error-model`, Codex `success`). Needs the three
 CLIs and Go. Raw captures stay in a temporary directory; `record.sh sanitize <dir>` rebuilds the fixtures
 from them.
 

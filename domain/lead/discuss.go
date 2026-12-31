@@ -104,6 +104,7 @@ type subject struct {
 }
 
 func (l *Leader) subject(ctx context.Context, run, node string) (s subject, err error) {
+	silent := map[string]bool{}
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		if s.run, err = tx.Run(run); err != nil {
 			return err
@@ -116,35 +117,57 @@ func (l *Leader) subject(ctx context.Context, run, node string) (s subject, err 
 			return fmt.Errorf("%w: the run has no such step", nodes.ErrNotFound)
 		}
 		s.node, s.nodes = s.nodes[i], s.nodes[:i+1]
+		for _, n := range s.nodes {
+			attempts, err := tx.Attempts(n.ID)
+			if err != nil {
+				return err
+			}
+			// One that runs, or whose end nobody knows, may have been answered.
+			silent[n.ID] = !slices.ContainsFunc(attempts, func(a nodes.Attempt) bool {
+				return a.Model != "" || (a.Status != nodes.AttemptFailed && a.Status != nodes.AttemptCancelled)
+			})
+		}
 		s.project, err = tx.Project(s.run.Project)
 		return err
 	})
 	if err != nil {
 		return s, err
 	}
-	s.executor = speaker(s)
+	models, err := nodes.ModelsOf(s.project.Models)
+	if err != nil {
+		return s, err
+	}
+	s.executor = speaker(s, models, silent)
 	talker, ok := l.Runtimes[s.executor.Runtime].(executors.Talker)
 	if !ok {
-		return s, fmt.Errorf("The runtime %s of this stage cannot hold a conversation: choose another for the stage in .reel/process.yaml.", s.executor.Runtime)
+		return s, fmt.Errorf("The runtime %s of this stage cannot hold a conversation: choose another model for the stage on the page Flow.", s.executor.Runtime)
 	}
 	s.talker = talker
 	return s, nil
 }
 
 // speaker is who answers for a step: its own executor, and for what Reel does itself that of the
-// stage that wrote the change.
-func speaker(s subject) executors.Executor {
+// stage that wrote the change. A node no model ever answered on, as with a wrong name or before it
+// began, gives way to what the person has chosen now.
+func speaker(s subject, models nodes.Models, silent map[string]bool) executors.Executor {
+	own := func(n nodes.Node) executors.Executor {
+		stage, at := s.run.Route.Stage(n.Stage)
+		if !silent[n.ID] || at < 0 {
+			return n.Executor
+		}
+		return models.Executor(n.Stage, stage.Executor)
+	}
 	if s.node.Executor.Runtime != executors.Reel {
-		return s.node.Executor
+		return own(s.node)
 	}
 	for _, n := range slices.Backward(s.nodes) {
 		if stage, _ := s.run.Route.Stage(n.Stage); stage.Output == artifacts.Change && n.Executor.Runtime != executors.Reel {
-			return n.Executor
+			return own(n)
 		}
 	}
 	for _, stage := range s.run.Route.Stages {
 		if stage.Output == artifacts.Change {
-			return stage.Executor
+			return models.Executor(stage.Name, stage.Executor)
 		}
 	}
 	return s.node.Executor

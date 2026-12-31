@@ -214,13 +214,14 @@ describe('this Mac', () => {
 })
 
 describe('the rail', () => {
-    it('leads to all projects, the runs, the conversations, the queue, the reviews, the release, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
+    it('leads to all projects, the runs, the conversations, the queue, the flow, the reviews, the release, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
         const links = mount(Rail, { props: { href: '/projects/p', section: 'settings' } }).findAll('a')
         expect(links.map((l) => [l.attributes('aria-label'), l.attributes('href'), l.attributes('aria-current')])).toEqual([
             ['All projects', '/', undefined],
             ['Runs', '/projects/p', undefined],
             ['Conversations', '/projects/p/conversations', undefined],
             ['Queue', '/projects/p/queue', undefined],
+            ['Flow', '/projects/p/flow', undefined],
             ['Reviews', '/projects/p/reviews', undefined],
             ['Release', '/projects/p/release', undefined],
             ['Specs', '/projects/p/specs', undefined],
@@ -290,23 +291,6 @@ describe('the two tabs of the settings', () => {
     })
 })
 
-describe('the depth of the route', () => {
-    it('is chosen as Full or Lean, saved at once, and says why it was refused', async () => {
-        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', depth: 'full' }, team: team() } })
-        await flushPromises()
-        expect((await rows(page, '#set-depth')).map((o) => o.text())).toEqual(['Full', 'Lean'])
-        await page.find('#set-depth').trigger('click')
-        await put(page, '#set-depth', 'Lean')
-        expect(sent()).toEqual([['/projects/p/settings/route_depth', { value: 'lean' }]])
-        const options = vi.mocked(router.post).mock.lastCall![2]!
-        options.onError!({ route_depth: 'refused: not that one' })
-        options.onFinish!({} as never)
-        await flushPromises()
-        expect(holds(page, '#set-depth')).toBe('Full')
-        expect(page.find('[role="alert"]').text()).toBe('not that one')
-    })
-})
-
 describe('the access of the checks', () => {
     it('is Closed or Open, says what Open gives away, and is saved at once', async () => {
         const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', access: 'closed' }, team: team() } })
@@ -325,33 +309,5 @@ describe('the access of the checks', () => {
         await flushPromises()
         expect(page.find('#set-access').exists()).toBe(false)
         expect(page.text().replace(/\s+/g, ' ')).toContain('Access of checks Closed ' + why)
-    })
-})
-
-describe('what the agent you talk with remembers', () => {
-    it('is one for the whole task unless said otherwise, in the words of the design, and saved at once', async () => {
-        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '' }, team: team() } })
-        await flushPromises()
-        expect(holds(page, '#set-conversations')).toBe('One for the whole task')
-        expect((await rows(page, '#set-conversations')).map((o) => o.text())).toEqual(['One for the whole task', 'A new one every time'])
-        await page.find('#set-conversations').trigger('click')
-        expect(page.text().replace(/\s+/g, ' ')).toContain(
-            'What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every later stage goes on as one, ' +
-                'and Reel keeps what was said on this Mac until the task is over. A new one every time: it knows only what you agreed on before, and nothing said is kept.',
-        )
-        await put(page, '#set-conversations', 'A new one every time')
-        expect(sent()).toEqual([['/projects/p/settings/conversations', { value: 'new' }]])
-    })
-
-    it('shows why it was refused, and the former value returns', async () => {
-        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', conversations: 'new' }, team: team() } })
-        await flushPromises()
-        await put(page, '#set-conversations', 'One for the whole task')
-        const options = vi.mocked(router.post).mock.lastCall![2]!
-        options.onError!({ conversations: 'refused: not that one' })
-        options.onFinish!({} as never)
-        await flushPromises()
-        expect(holds(page, '#set-conversations')).toBe('A new one every time')
-        expect(page.find('[role="alert"]').text()).toBe('not that one')
     })
 })

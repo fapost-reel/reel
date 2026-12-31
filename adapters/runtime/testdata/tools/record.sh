@@ -22,7 +22,7 @@ CASES="success alt-provider not-isolated isolated permission-denied write-allowe
 
 extra_cases() {
 	case $1 in
-	claude-code) echo "isolated-safe-mode bare-api-key bare-no-key error-429-default adapter" ;;
+	claude-code) echo "isolated-safe-mode bare-api-key bare-no-key error-429-default error-model adapter" ;;
 	codex) echo "isolated-ignore-user-config hooks-untrusted danger-full-access" ;;
 	opencode) echo "isolated-project-config isolated-claude-code isolated-external-skills isolated-pure claude-md-only claude-md-only-disabled permission-ask" ;;
 	esac
@@ -124,7 +124,7 @@ build() { # runtime, case
 	error-401*) SCENARIO=401 ;;
 	error-429*) SCENARIO=429 ;;
 	success) [ "$1" != opencode ] && PROVIDER=real ;;
-	bare-no-key) PROVIDER=real ;;
+	bare-no-key | error-model) PROVIDER=real ;;
 	esac
 }
 
@@ -138,7 +138,8 @@ build_claude_code() { # case
 		ENVS+=(HOME="$HOME")
 	fi
 	MODEL=haiku
-	ARGS+=(--model haiku)
+	[ "$1" = error-model ] && MODEL=claude-nonsense-9
+	ARGS+=(--model "$MODEL")
 	case $1 in
 	success) ARGS+=("${isolation[@]}" --allowedTools Read) ;;
 	alt-provider) ARGS+=(--allowedTools Bash) ;;
@@ -163,6 +164,12 @@ build_claude_code() { # case
 	write-allowed | cancel-*) ARGS+=(--allowedTools Bash) ;;
 	# Without a limit the CLI keeps retrying far longer than a probe may run.
 	error-401 | error-429) ENVS+=(CLAUDE_CODE_MAX_RETRIES=1) ;;
+	# A model nobody offers, asked of the person's own subscription with the flags and the variable
+	# of the adapter: it ends before a token is spent.
+	error-model)
+		ENVS+=(CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1)
+		ARGS+=("${isolation[@]}")
+		;;
 	esac
 	[ "$1" = adapter ] || ARGS+=(-- "$PROMPT")
 }

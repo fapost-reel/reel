@@ -22,6 +22,15 @@ var freshBase = strings.Repeat("d", 40)
 func redRun(t *testing.T) (*reeltest.Env, nodes.Run, *machine) {
 	t.Helper()
 	e, r := routed(t, process.T2, process.Lean)
+	redTo(e, r)
+	m := &machine{e: e}
+	serveWith(e, m)
+	return e, r, m
+}
+
+// redTo leads a run to that stop.
+func redTo(e *reeltest.Env, r nodes.Run) {
+	e.Helper()
 	namedSpec(e, r)
 	changed(e, r.ID, 1)
 	for e.Node(r.ID).Stage != "verify" {
@@ -29,9 +38,6 @@ func redRun(t *testing.T) (*reeltest.Env, nodes.Run, *machine) {
 	}
 	e.Must(e.Engine.Finish(e.Ctx, e.Claim(r.ID).ID, executors.Result{Status: executors.Completed, Kind: artifacts.Verification, Checked: true, Framed: true,
 		Artifact: []byte("---\nresult: failed\nchecks: blocked\njudged: 0\n---\n\n## Checks run by Reel\n\ngo: tests (go test): blocked (" + artifacts.OldWords + ": old TestA)\n")}))
-	m := &machine{e: e}
-	serveWith(e, m)
-	return e, r, m
 }
 
 type freshRun struct {
@@ -115,5 +121,37 @@ func TestAContinuationThatIsRefusedSaysWhy(t *testing.T) {
 	}
 	if now := theRun(e, r.ID); now.Status != nodes.RunWaiting || len(allRuns(e)) != 1 {
 		t.Errorf("%+v", now)
+	}
+}
+
+// What was taken from the run before is labelled with the model it ran on there, whatever is chosen now.
+func TestAContinuedRunNamesTheModelsOfTheRunBefore(t *testing.T) {
+	t.Parallel()
+	e, r := routed(t, process.T2, process.Lean)
+	model := func(stage, name string) {
+		e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, stage, executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: name}))
+	}
+	model("implement", "opus")
+	model("review-behaviour", "haiku")
+	redTo(e, r)
+	model("implement", "fable")
+	model("review-behaviour", "fable")
+	m := &machine{e: e}
+	next, err := m.ContinueOnFresh(e.Ctx, r.ID, func() func() { return func() {} })
+	e.Must(err)
+	serveWith(e, m)
+	var run struct {
+		Stages []struct {
+			Name     string
+			Executor struct{ Model string }
+		}
+	}
+	e.Get(path(e, next)).Prop(t, "run", &run)
+	got := map[string]string{}
+	for _, s := range run.Stages {
+		got[s.Name] = s.Executor.Model
+	}
+	if got["implement"] != "opus" || got["review-behaviour"] != "haiku" || got["review-standards"] != "sonnet" {
+		t.Errorf("%v", got)
 	}
 }
