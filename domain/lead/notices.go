@@ -220,7 +220,8 @@ func (l *Leader) TestTelegram(ctx context.Context) error {
 	})
 }
 
-// TestDesktop shows one notification.
+// TestDesktop shows one notification. One that macOS took is noted, so that a refusal from before it is
+// said no more.
 func (l *Leader) TestDesktop(ctx context.Context) error {
 	if l.Desktop == nil {
 		return errNoMessages
@@ -228,6 +229,12 @@ func (l *Leader) TestDesktop(ctx context.Context) error {
 	ended := l.Desktop.Show(ctx, notices.Alert{Title: "Reel", Body: "Notifications work", URL: l.Page})
 	if ended.Outcome != notices.Sent {
 		return errors.New(ended.Why)
+	}
+	writing, done := context.WithTimeout(context.WithoutCancel(ctx), finishing)
+	defer done()
+	// macOS showed the test all the same, so it did not fail.
+	if err := l.Engine.SawDesktop(writing); err != nil {
+		l.log().Error("that macOS showed a test cannot be written", "error", err)
 	}
 	return nil
 }

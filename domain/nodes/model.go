@@ -105,6 +105,8 @@ type Machine struct {
 	NoticesAfter int64
 	// SharedFolder is the folder of this Mac that Devilbox was last seen to share, "" when none was.
 	SharedFolder string
+	// DesktopShown is when macOS last took a test notification, zero when it never did.
+	DesktopShown time.Time
 	// Spoken is the code of the language agents speak to the person in, Documents of the one they write
 	// documents in where the project names none; "" for neither chosen (settings.Languages).
 	Spoken, Documents string
