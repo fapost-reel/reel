@@ -235,7 +235,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the title and text of a pull request that are being written and not saved yet (`SendPreview.vue`), the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
   and how a person likes to look at a page: the theme, the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), the queue
-  as a board or a list with its folded columns, and the tab of the knowledge page, which the browser keeps.
+  as a board or a list with its folded columns, the view of a conversation's terminal, and the tab of the knowledge page, which the browser keeps.
 
 ### Runtime flows
 

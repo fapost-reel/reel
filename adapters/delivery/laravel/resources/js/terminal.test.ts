@@ -540,6 +540,27 @@ describe('the short view', () => {
         await shown('\rother')
         expect(xterm.hasSelection()).toBe(false)
     })
+
+    it('ends the hold at the menu of a press, which may swallow the release', async () => {
+        const { shown, xterm, inner, copied } = await viewed(true)
+        await shown('hello')
+        inner.dispatchEvent(new MouseEvent('mousedown', { button: 0, ctrlKey: true, bubbles: true, cancelable: true }))
+        xterm.select(0, 0, 5)
+        inner.dispatchEvent(new MouseEvent('contextmenu', { button: 0, ctrlKey: true, bubbles: true, cancelable: true }))
+        await shown('\rworld')
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true }))
+        expect([xterm.hasSelection(), copied()]).toEqual([false, []])
+    })
+
+    it('takes no release of another button for the one that selects', async () => {
+        const { shown, xterm, inner, copied } = await viewed(true)
+        await shown('hello')
+        inner.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }))
+        xterm.select(0, 0, 5)
+        await shown('\rworld')
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true }))
+        expect(copied()).toEqual([])
+    })
 })
 
 describe('the detailed view', () => {

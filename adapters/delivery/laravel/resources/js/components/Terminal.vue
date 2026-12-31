@@ -76,8 +76,13 @@ function keepMouse(term: Terminal, box: HTMLElement) {
     const changed = () => term.hasSelection() && term.getSelection() !== words
     // While the button is down xterm tells of nothing, and the person still sees what they take.
     const pressed = (event: MouseEvent) => event.button === 0 && (held = true)
-    const released = () => {
-        if (!held) return
+    const released = (event: MouseEvent) => {
+        if (!held || event.button !== 0) return
+        held = false
+        remember()
+    }
+    // The menu may swallow the release, and xterm has selected the word under the pointer by now.
+    const menu = () => {
         held = false
         remember()
     }
@@ -93,12 +98,14 @@ function keepMouse(term: Terminal, box: HTMLElement) {
     box.addEventListener('wheel', wheel, { capture: true, passive: false })
     box.addEventListener('mousedown', pressed, true)
     document.addEventListener('mouseup', released, true)
+    box.addEventListener('contextmenu', menu)
     box.addEventListener('copy', copy, true)
     return () => {
         for (const handler of [...modes, selected, written]) handler.dispose()
         box.removeEventListener('wheel', wheel, true)
         box.removeEventListener('mousedown', pressed, true)
         document.removeEventListener('mouseup', released, true)
+        box.removeEventListener('contextmenu', menu)
         box.removeEventListener('copy', copy, true)
     }
 }
