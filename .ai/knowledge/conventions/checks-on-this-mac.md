@@ -33,13 +33,14 @@ reviewed_at: 2026-12-31
 - `make mac` runs, of `MAC`, the packages the change against `origin/main` reaches, and of those only what CI cannot
   check: the tests Linux does not build, plus `MAC_TESTS` (tests Linux skips or takes another way). `BY_CI` are the
   packages whose every test CI runs. `MAC_READS` names a test that reads a package it does not import.
-- A changed file reaches the packages that import, their tests included, a package whose folder holds it. A test file
-  reaches its own package; a page of the interface reaches nothing.
+- A changed file belongs to the package of its folder or of one above it, and reaches every package of `MAC` that
+  imports that one, by its code or its tests. A test file reaches only its own package; a page of the interface, nothing.
 - A change of code of macOS (a `*_darwin.go` file, a `darwin` build line or `GOOS`, before or after the change) in a
   package Linux also builds runs everything it reaches whole, `BY_CI` included.
 - What cannot be told needs the Mac tests of all of `MAC` outside `BY_CI`: a file in no package (scripts, the `Makefile`,
   `go.mod`, the settings of the checks), no `origin/main`, or a listing that fails or takes over 40 s.
-  Where a listing fails and code of macOS changed, all of `MAC` runs whole.
+  Where the packages themselves cannot be listed, those of `MAC` outside `BY_CI` run whole, and all of `MAC` where code
+  of macOS changed too.
 - `scripts/mac-passed run` says what it runs, what is left to CI and why. Where nothing is needed, ship without `make mac`.
 - `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that.
 - Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
