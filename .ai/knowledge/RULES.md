@@ -30,7 +30,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   from its own record. Checked by `adapters/delivery/acts/connect_knowledge_test.go` and `domain/attach/reading_test.go`. (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
-  or a new artifact. The one parameter written later is a node's executor: once, as its first attempt begins, and until then it is that of the route.
+  or a new artifact. The one parameter written later is a node's executor: once, as its first attempt begins, and until then it is that of the route; the node of a change carried
+  into a continued run has no attempt and keeps the executor of the one that wrote it.
   Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes,
   adr-20261231-a-stage-takes-the-persons-model-as-it-starts)
 - A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
@@ -174,9 +175,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
 - Reel fetches only into repositories of its own, the copy of the default branch and one that lives as long as an update of a pull
-  request, never into the person's repository, and no autopilot run or small fix
+  request, never into the person's repository, and no autopilot run, small fix or run continued on a newer commit
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go`,
-  `domain/lead/queue_test.go` and `domain/lead/fix_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
+  `domain/lead/queue_test.go`, `domain/lead/fix_test.go` and `domain/lead/fresh_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
   run: it works in a copy and ends with its terminal; a conversation about a project ends when it is ended, at its limits or

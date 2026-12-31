@@ -37,11 +37,13 @@ type Autopilot struct {
 }
 
 type Run struct {
-	ID         string    `json:"id"`
-	Task       string    `json:"task"`
-	Class      string    `json:"class"`
-	Mode       string    `json:"mode"`
-	Fix        bool      `json:"fix"`
+	ID    string `json:"id"`
+	Task  string `json:"task"`
+	Class string `json:"class"`
+	Mode  string `json:"mode"`
+	Fix   bool   `json:"fix"`
+	// InCheckout says that the run works in the project's folder and holds it while it is not finished.
+	InCheckout bool      `json:"inCheckout"`
 	Status     string    `json:"status"`
 	Need       string    `json:"need"`
 	Reason     string    `json:"reason"`
@@ -253,7 +255,7 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 
 func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	out := Run{
-		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Fix: r.Fix, Status: string(r.Status),
+		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Fix: r.Fix, InCheckout: r.InCheckout(), Status: string(r.Status),
 		Need: string(r.Need), Reason: r.Reason, Evaluation: string(r.Evaluation()), CreatedAt: r.CreatedAt,
 		AsksMerge: s.asks, Script: s.script, CardAsks: s.card, MessageAsks: s.message, Finished: s.finished,
 	}
@@ -266,7 +268,11 @@ func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Strip = strip(r, made)
+	taken, err := Taken(tx, r, made)
+	if err != nil {
+		return out, err
+	}
+	out.Strip = strip(r, made, taken)
 	return out, nil
 }
 
@@ -320,12 +326,12 @@ func standingOf(tx nodes.Tx, r nodes.Run) (s standing, err error) {
 
 // strip reads each stage off its newest node. The node a waiting run is at is the one waited on,
 // though it may have finished with its question.
-func strip(r nodes.Run, made []nodes.Node) []string {
+func strip(r nodes.Run, made []nodes.Node, taken map[string]bool) []string {
 	out := make([]string, len(r.Route.Stages))
-	for i := range Taken(r, made) {
-		out[i] = "done"
-	}
-	for i := range r.Route.Stages {
+	for i, stage := range r.Route.Stages {
+		if taken[stage.Name] {
+			out[i] = "done"
+		}
 		for j, n := range made {
 			// The reader of a repair has no segment of its own: that of the last review shows it.
 			if _, at := r.Route.Stage(n.Stage); at != i {
@@ -353,14 +359,33 @@ func strip(r nodes.Run, made []nodes.Node) []string {
 	return out
 }
 
-// Taken is how many stages at the start of a route a run took as done from the run it replaced:
-// those before its first node.
-func Taken(r nodes.Run, made []nodes.Node) int {
+// Taken are the stages of a route, by name, that a run took as done from the run it replaced: those
+// before its first node and, where it continues that run on a newer commit, all it passed over on the
+// way to where it went on.
+func Taken(tx nodes.Tx, r nodes.Run, made []nodes.Node) (map[string]bool, error) {
+	out := map[string]bool{}
 	if r.Previous == "" || len(made) == 0 {
-		return 0
+		return out, nil
 	}
-	_, at := r.Route.Stage(made[0].Stage)
-	return max(at, 0)
+	on, err := nodes.ContinuedOnFresh(tx, r.Previous)
+	if err != nil {
+		return nil, err
+	}
+	_, last := r.Route.Stage(made[0].Stage)
+	own := map[string]bool{}
+	for _, n := range made {
+		own[n.Stage] = true
+		if _, at := r.Route.Stage(n.Stage); on {
+			last = max(last, at)
+		}
+	}
+	for i, s := range r.Route.Stages {
+		// The reader of a repair stands at the last review, which it did not make.
+		if i <= last && !own[s.Name] {
+			out[s.Name] = true
+		}
+	}
+	return out, nil
 }
 
 // Fail answers for an error of the store: what is not there is a page that is not there.

@@ -172,6 +172,7 @@ const kinds: Record<string, Row> = {
     'decision.retry': decision(),
     'decision.answer': decision(),
     'decision.rework': decision(),
+    'decision.fresh_base': decision(),
     'decision.mode': decision(),
     'decision.return': decision(),
     'decision.acceptance': decision(),
@@ -547,6 +548,7 @@ function stageEntry(
         else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
         else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though no check of Reel passed')
     }
+    else if (stage?.node.carried) parts.push('the change was taken from the run before')
     else if (published) parts.push(made[published.reason] ?? 'the agent wrote the ' + about.forge.kind(published.reason))
     else parts.push('done')
 

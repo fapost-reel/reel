@@ -77,14 +77,21 @@ func (c *change) classFacts(r *Run, p pending, s *Situation) error {
 	if s.First, s.Given = r.Class == "", p.given; s.First {
 		return nil
 	}
-	said, err := c.Decisions(r.ID)
+	// A no to a class holds in the runs that continue the one it was said in.
+	runs, err := continued(c, *r)
 	if err != nil {
 		return err
 	}
-	s.Declined = slices.ContainsFunc(said, func(d Decision) bool {
-		return d.Kind == classDecision && d.By == journal.Person && d.Choice == string(r.Class) &&
-			len(d.Options) > 0 && d.Options[0] == string(p.asked)
-	})
+	for _, run := range runs {
+		said, err := c.Decisions(run.ID)
+		if err != nil {
+			return err
+		}
+		s.Declined = s.Declined || slices.ContainsFunc(said, func(d Decision) bool {
+			return d.Kind == classDecision && d.By == journal.Person && d.Choice == string(r.Class) &&
+				len(d.Options) > 0 && d.Options[0] == string(p.asked)
+		})
+	}
 	if s.Lower = p.asked < r.Class; !s.Lower {
 		return nil
 	}
@@ -117,10 +124,20 @@ func chain(tx Tx, r Run) ([]Run, error) {
 // aside is what no stage of r is given and its first one reads beside: a specification too short to
 // plan from, and on a gated route any specification and plan, the last alternatives and design and
 // the answers given at their gates, which hold the person's decisions.
+//
+// A run that continues another writes no document again: it is given those of that run as they are.
 func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, aside []string, err error) {
 	have = map[artifacts.Kind]artifacts.Envelope{}
 	if r.Previous == "" {
 		return have, nil, nil
+	}
+	runs, err := continued(c, *r)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(runs) > 1 {
+		have, err = c.handedOn(runs[len(runs)-2])
+		return have, nil, err
 	}
 	chain, err := chain(c, *r)
 	if err != nil {
@@ -198,6 +215,33 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 		have[artifacts.PlanCheck] = checked
 	}
 	return have, aside, nil
+}
+
+// handedOn are the documents a run had for its stages: those it was handed and, over them, those it
+// wrote itself.
+func (c *change) handedOn(r Run) (map[artifacts.Kind]artifacts.Envelope, error) {
+	have, _, err := c.atHand(&r)
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.Nodes(r.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range list {
+		if n.Output == "" {
+			continue
+		}
+		a, err := c.Artifact(n.Output)
+		if err != nil {
+			return nil, err
+		}
+		switch a.Kind {
+		case artifacts.Discovery, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.PlanCheck, artifacts.Design:
+			have[a.Kind] = a
+		}
+	}
+	return have, nil
 }
 
 // supersede replaces a run by one along the route of another class. The new run starts at the first
@@ -301,7 +345,11 @@ func (e *Engine) writeClass(ctx context.Context, previous string) error {
 		if i < 0 {
 			return fmt.Errorf("%w: no run replaced %s", ErrNotFound, previous)
 		}
-		next = runs[i]
+		// A run continued on a newer commit is of the class it was: there is none to write.
+		if next = runs[i]; next.Class == old.Class {
+			done = true
+			return nil
+		}
 		events, err := tx.RunEvents(EventFilter{Run: next.ID, Types: []string{classWritten, classNotWritten}, Limit: 1})
 		if done = len(events) > 0; err != nil || done {
 			return err

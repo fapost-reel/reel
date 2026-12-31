@@ -40,6 +40,8 @@ type machine struct {
 	noStand   error
 	noPreview error
 	previewed []string
+	// noFresh is why a run cannot be continued on a newer commit.
+	noFresh error
 	// outcome is what a look at an unknown outcome finds, noOutcome how it fails.
 	outcome      lead.Outcome
 	noOutcome    error
@@ -107,6 +109,19 @@ func (m *machine) Changes(context.Context, string) (lead.Changes, error) {
 
 func (m *machine) StartFix(context.Context, string, nodes.NewTask, bool, func() func()) (nodes.Run, error) {
 	return nodes.Run{}, nodes.ErrRefused
+}
+
+// ContinueOnFresh does as the leader does, but for the network and the tree.
+func (m *machine) ContinueOnFresh(ctx context.Context, run string, hold func() func()) (nodes.Run, error) {
+	stop, err := m.e.Engine.MayContinue(ctx, run)
+	if err != nil {
+		return nodes.Run{}, err
+	}
+	if m.noFresh != nil {
+		return nodes.Run{}, m.noFresh
+	}
+	defer hold()()
+	return m.e.Engine.ContinueOnFresh(ctx, stop, freshBase, "/work/trees/next", strings.Repeat("0", 39)+"9")
 }
 
 func (m *machine) Stands(context.Context, string) error {

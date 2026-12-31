@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/gitpatch"
 )
 
 // scanLimit bounds the files of a change that are searched for secrets as they are.
@@ -152,12 +153,8 @@ func (a *attempt) patch(ctx context.Context) (string, []byte, *executors.Result)
 	}
 	base := a.request.BaseCommit
 	// The person's settings must not shape what is compared.
-	diff := func(config []string, args ...string) ([]byte, error) {
-		all := append(config, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none",
-			"--submodule=short", "--src-prefix=a/", "--dst-prefix=b/")
-		return git(append(append(all, args...), base, tree)...)
-	}
-	raw, err := diff(nil, "--raw", "-z", "--no-renames", "--no-abbrev")
+	diff := func(args ...string) ([]byte, error) { return gitpatch.Diff(gitpatch.Git(git), base, tree, args...) }
+	raw, err := diff("--raw", "-z", "--no-renames", "--no-abbrev")
 	if err != nil {
 		return refuse(executors.Unknown, "git cannot compare the trees: "+err.Error())
 	}
@@ -176,14 +173,9 @@ func (a *attempt) patch(ctx context.Context) (string, []byte, *executors.Result)
 	if len(blobs) == 0 {
 		return tree, nil, nil
 	}
-	shape := []string{"--binary", "--full-index", "--unified=3"}
-	patch, err := diff(nil, shape...)
-	if err == nil && !utf8.Valid(patch) {
-		// Text in another encoding is kept the way binary files are, which is ASCII.
-		if err = a.root.WriteFile("git/attributes", []byte("* -diff\n"), 0o600); err == nil {
-			patch, err = diff([]string{"-c", "core.attributesFile=" + filepath.Join(a.limits.State, "git", "attributes")}, "--binary", "--full-index")
-		}
-	}
+	patch, err := gitpatch.Patch(gitpatch.Git(git), base, tree, func(content string) (string, error) {
+		return filepath.Join(a.limits.State, "git", "attributes"), a.root.WriteFile("git/attributes", []byte(content), 0o600)
+	})
 	switch {
 	case err != nil:
 		return refuse(executors.Unknown, "git cannot make the patch: "+err.Error())
@@ -198,7 +190,7 @@ func (a *attempt) patch(ctx context.Context) (string, []byte, *executors.Result)
 		if err != nil || size > scanLimit {
 			return refuse(executors.Validation, "the changed files are too large to be searched for secrets")
 		}
-		text, err := diff(nil, "--text")
+		text, err := diff("--text")
 		if err != nil {
 			return refuse(executors.Unknown, "git cannot show the change: "+err.Error())
 		}

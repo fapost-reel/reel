@@ -95,6 +95,7 @@ domain/workspace/**  ./domain/workspace/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
 internal/foldergit/**  ./internal/foldergit/ ./internal/verifymap/
 internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
+internal/gitpatch/**  ./internal/gitpatch/ ./internal/verifymap/
 internal/putfile/**  ./internal/putfile/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/

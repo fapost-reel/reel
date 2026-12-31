@@ -60,6 +60,7 @@ define is owned by them. The standing of the gate of a run of Reel is Reel's, an
 
 - A T3 task under the mode with stops stands until a person looks; it holds no slot meanwhile, and the queue goes on past it.
 - An edit of `design.md` by hand is not read by Reel. The file is left alone then, and the journal says so.
-- An approval belongs to its run. A run that replaces another keeps its discovery and writes its design again.
+- An approval belongs to its run, and holds in a run that continues it on a newer commit
+  (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change). A run that replaces another keeps its discovery and writes its design again.
   One raised from T2 reads the specification and the plan beside its first stage, since they hold the person's answers.
 - Whoever adds a way to make a node of a stage that writes a change passes the same guard, `newNode`.

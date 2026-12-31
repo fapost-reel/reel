@@ -122,8 +122,9 @@ func (l *Leader) subject(ctx context.Context, run, node string) (s subject, err 
 			if err != nil {
 				return err
 			}
-			// One that runs, or whose end nobody knows, may have been answered.
-			silent[n.ID] = !slices.ContainsFunc(attempts, func(a nodes.Attempt) bool {
+			// One that runs, or whose end nobody knows, may have been answered. What is done was: the
+			// node of a carried change has no attempt, and a model answered in the run it came from.
+			silent[n.ID] = n.Status != nodes.NodeCompleted && !slices.ContainsFunc(attempts, func(a nodes.Attempt) bool {
 				return a.Model != "" || (a.Status != nodes.AttemptFailed && a.Status != nodes.AttemptCancelled)
 			})
 		}

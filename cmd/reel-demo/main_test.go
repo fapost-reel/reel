@@ -399,6 +399,9 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"email-bill":     "stops waiting send",
 		"price-history":  "stops waiting review",
 		"report-a-fault": "stops waiting verification",
+		// Held by a check that is red without the change too, and one that went on from such a stop.
+		"round-prices": "stops waiting verification",
+		"sort-prices":  "stops running",
 		// A task with no class: waiting to be agreed, gone on along its class, and without a route.
 		"share-wishlist":   "manual waiting class",
 		"reading-progress": "stops running",

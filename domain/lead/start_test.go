@@ -261,3 +261,17 @@ func TestAStartRefusedByTheGateLeavesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A run that continues another on a newer commit works in a tree of its own, so it holds no checkout.
+func TestAContinuedRunDoesNotHoldTheCheckout(t *testing.T) {
+	w := newWorld(t)
+	was := w.manual("a")
+	w.must(w.engine(w.store).Cancel(w.ctx, was.ID, "no"))
+	continued := was
+	continued.ID, continued.Previous, continued.Tree, continued.OwnTree, continued.Status = "continued", was.ID, "/work/trees/continued", true, nodes.RunRunning
+	w.must(w.store.Write(w.ctx, func(tx nodes.Tx) error { return tx.InsertRun(continued) }))
+	w.task("b")
+	if _, err := w.leader(w.store).StartManual(w.ctx, w.project, "b"); err != nil {
+		t.Fatal(err)
+	}
+}

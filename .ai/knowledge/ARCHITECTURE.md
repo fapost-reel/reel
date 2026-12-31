@@ -167,6 +167,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
 - **Git in a person's folder** (`internal/foldergit`) — for every adapter that asks git about such a folder outside the sandbox: finds
   the repository by its files and gives git a stand-in for its shared folder, so the folder's own settings are never read (RULES.md).
+- **The form of a patch** (`internal/gitpatch`) — one place for the adapter that writes down a run's change and the one that puts it into another
+  tree, so that a patch can be compared byte for byte.
 - **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the packages by
   `internal/verifymap`, for a short check; `make mac` for those of the heavy tests that a change reaches and CI cannot check, chosen by `scripts/mac-passed`, which also keeps what they passed on;
   `scripts/in-turn`, which every check on a Mac goes through, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration).

@@ -45,6 +45,9 @@ type signing struct {
 	at     time.Time
 	read   artifacts.ChangeContent
 	stages []string
+	// before is the change as its readers had it, on the base of the run they read it in, where that
+	// is another than the run's: a run continued on a newer commit. Zero otherwise.
+	before artifacts.ChangeContent
 	// approved are the texts a person or Reel said yes to, on a gated route.
 	approved map[string][]byte
 }
@@ -101,6 +104,8 @@ func (e *Engine) writeReview(ctx context.Context, run string, again bool) {
 			receipt.Anew = f.said.Type == ReviewNotWritten
 		// Whatever was not found, a commit, a document: it is the reading that failed. A task that is
 		// gone is told below by the writing itself.
+		case errors.Is(err, errOtherDocuments):
+			problem = errOtherDocuments.Error() + ", so there is no receipt"
 		case errors.Is(bounded.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
 			problem = "reading what the review read took too long, so there is no receipt"
 		default:
@@ -287,8 +292,8 @@ func (c *change) signing(r *Run) (*signing, error) {
 	if err != nil {
 		return nil, err
 	}
-	reads, err := c.reads(steps)
-	if err != nil || len(reads) == 0 {
+	read, err := c.asRead(steps)
+	if err != nil || read.Tree == "" {
 		return nil, err
 	}
 	for _, s := range steps {
@@ -296,14 +301,15 @@ func (c *change) signing(r *Run) (*signing, error) {
 			out.node, out.at = s.ID, s.made.CreatedAt
 		}
 	}
-	if out.read, err = c.changeOf(reads[len(reads)-1]); err != nil {
-		return nil, err
-	}
+	out.read = read
 	for _, s := range slices.Backward(steps) {
 		if s.made.Kind == artifacts.Change {
 			written, err := c.changeOf(s.made)
-			if err != nil || written.Tree != out.read.Tree {
+			if err != nil || !sameChange(read, written) {
 				return nil, err
+			}
+			if read.Base != r.BaseCommit {
+				out.before, out.read = read, written
 			}
 			break
 		}
@@ -324,23 +330,20 @@ func (c *change) signing(r *Run) (*signing, error) {
 	return out, nil
 }
 
-// receipt is what the review read, as Jig counts it: the change's own difference from the base, and
-// the knowledge that binds its files as the base has it, a linked file the change edited as it is
-// now.
-func (e *Engine) receipt(ctx context.Context, f reviewFacts) (*jigformat.Receipt, error) {
-	base := f.run.BaseCommit
-	// First, so that a task that is gone costs no work of git.
-	task, err := e.Tasks.Read(f.root, f.run.Task)
+// errOtherDocuments is why no receipt is signed for a change carried to a base on which other
+// documents bind it than its readers had.
+var errOtherDocuments = errors.New("the documents that bind the change are not those its readers had")
+
+// boundTo is the change read on a base, and the knowledge that binds its files as the base has it, a
+// linked file the change edited as it is now: each document with the object a receipt pins.
+func (e *Engine) boundTo(ctx context.Context, root string, task TaskFiles, base string, of artifacts.ChangeContent) (Reading, []string, error) {
+	reading, err := e.Reader.Reading(ctx, root, base, of.Tree, of.Patch)
 	if err != nil {
-		return nil, err
+		return reading, nil, err
 	}
-	reading, err := e.Reader.Reading(ctx, f.root, base, f.sign.read.Tree, f.sign.read.Patch)
+	known, err := e.Source.Knowledge(ctx, root, base)
 	if err != nil {
-		return nil, err
-	}
-	known, err := e.Source.Knowledge(ctx, f.root, base)
-	if err != nil {
-		return nil, err
+		return reading, nil, err
 	}
 	// Jig chooses by what the change left in a document and pins what the base had; a document the
 	// change added it skips.
@@ -352,7 +355,7 @@ func (e *Engine) receipt(ctx context.Context, f reviewFacts) (*jigformat.Receipt
 	}
 	bound, err := knowledge.Bound(known, reading.Files, task.Domains)
 	if err != nil {
-		return nil, err
+		return reading, nil, err
 	}
 	var docs []string
 	for _, doc := range bound {
@@ -369,6 +372,49 @@ func (e *Engine) receipt(ctx context.Context, f reviewFacts) (*jigformat.Receipt
 		docs = append(docs, fmt.Sprintf("%s %s", doc, object))
 	}
 	slices.Sort(docs)
+	return reading, docs, nil
+}
+
+// boundAlike reports whether the same documents bind two changes of a task, each on its own base.
+func (e *Engine) boundAlike(ctx context.Context, root, id string, was, now artifacts.ChangeContent) (bool, error) {
+	task, err := e.Tasks.Read(root, id)
+	if err != nil {
+		return false, err
+	}
+	ctx, done := context.WithTimeout(ctx, readingLimit)
+	defer done()
+	_, had, err := e.boundTo(ctx, root, task, was.Base, was)
+	if err != nil {
+		return false, err
+	}
+	_, has, err := e.boundTo(ctx, root, task, now.Base, now)
+	return slices.Equal(had, has), err
+}
+
+// receipt is what the review read, as Jig counts it: the change's own difference from the base, and
+// the knowledge that binds its files as the base has it, a linked file the change edited as it is
+// now.
+func (e *Engine) receipt(ctx context.Context, f reviewFacts) (*jigformat.Receipt, error) {
+	base := f.run.BaseCommit
+	// First, so that a task that is gone costs no work of git.
+	task, err := e.Tasks.Read(f.root, f.run.Task)
+	if err != nil {
+		return nil, err
+	}
+	reading, docs, err := e.boundTo(ctx, f.root, task, base, f.sign.read)
+	if err != nil {
+		return nil, err
+	}
+	// A receipt never says that readers saw documents they did not.
+	if was := f.sign.before; was.Base != "" {
+		_, had, err := e.boundTo(ctx, f.root, task, was.Base, was)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Equal(had, docs) {
+			return nil, errOtherDocuments
+		}
+	}
 	at := f.sign.at
 	return &jigformat.Receipt{
 		Stage: f.sign.stages[len(f.sign.stages)-1], Stages: f.sign.stages, ReviewedAt: at.Local().Format(time.DateOnly),

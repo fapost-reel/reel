@@ -195,6 +195,11 @@ func migrations() []db.Migration {
 		// When macOS last took a test, so that a refusal from before it is shown no more. An older build does not
 		// know it and would show that refusal again, so it refuses the records.
 		statements("0038_desktop_shown", "alter table machine add column desktop_shown_at text not null default ''"),
+		// A run continued on a newer commit works in a tree of Reel's own whatever its mode. An older build
+		// would take it for one in the checkout, so it refuses the records.
+		statements("0039_own_tree",
+			"alter table runs add column own_tree integer not null default 0 check (own_tree in (0, 1))",
+			"create trigger runs_own_tree_identity before update on runs when new.own_tree is not old.own_tree begin select raise(abort, 'written once'); end"),
 		// A person chooses the models of a project's stages, and a node takes its executor when its first
 		// attempt begins. An older build would run a stage on the model of its route against that choice, so
 		// it refuses the records.

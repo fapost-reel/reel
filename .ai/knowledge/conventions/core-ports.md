@@ -313,6 +313,9 @@ attempt alone.
   run's change, start no copy after its limit of time, and say of each path it did not take why, with no path of this machine.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
+- MUST, in `Put`, put a patch only into a tree of its own making that was neither placed nor worked in, return the hash of the tree as it then stands,
+  and refuse, naming the files, where the tree's commit holds a path of the patch otherwise than the commit it was made from. The difference from the
+  commit has to be the patch byte for byte, in the form of `internal/gitpatch`.
 - MUST NOT put into a tree a person's own settings of Jig, or a folder that holds them, however the path to them is
   written or reached, nor a copy under any name of those that an `.ai` of the tree leads to; what only an `.ai` outside the tree leads to it cannot know. It leaves them out and makes the tree. A link to the root of the repository it refuses, and
   makes no tree.
@@ -395,6 +398,8 @@ attempt alone.
 - MUST give in `Since` what the copy holds now, fetching nothing and asking no forge; count and list from where the commit
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
+- MUST give in `Apart` (the port `Parting`) how many commits each of two commits has that the other lacks, from the checkout and the copy as they are,
+  fetching nothing and writing neither; and fail, never give zero, for a commit that neither has.
 - MUST give in `Titles` what was merged into the branch up to the commit, newest first, from the checkout and the copy as
   they are, fetching nothing and writing neither, with no key in a title.
 
