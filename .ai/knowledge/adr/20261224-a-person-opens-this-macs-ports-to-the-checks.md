@@ -12,7 +12,7 @@ paths:
   - "domain/lead/**"
   - "domain/workspace/**"
 summary: A person's setting of each project, closed by default, opens this Mac's ports but Reel's to its checks, one attempt at a time; what the sandbox refuses is left to CI at the levels Pull request and Merge, by name, and a person is asked before the merge.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-31
 ---
 # A person opens this Mac's ports to a project's checks, and what the sandbox refuses is left to CI
 
@@ -41,7 +41,8 @@ its checks closed and waits longer for CI, any other opens its machine to them.
 - **Nothing that was left is merged unasked.** A green CI does not say that it ran that check, so its names stand in the document, the
   journal, the pull request and the question to the person, who answers for an autopilot run too.
 - **`go test` is judged by package**, so that a fault in one does not hide behind a refusal in another. A package that was refused may
-  hold real faults, and the line says so.
+  hold real faults, and the line says so. A script is judged by check
+  (adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of).
 - **`blocked` stays** for a port that somebody else holds and for a check that was refused and then hung: CI would tell a person less
   than a look does. A risk test that was refused is "not proved".
 - **`~/go/pkg/sumdb/sum.golang.org/latest` can be read beside Go's module cache, by every node.** Without it `go` refuses a newer toolchain.

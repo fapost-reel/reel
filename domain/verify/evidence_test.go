@@ -506,7 +506,7 @@ func TestAScriptOfTheProject(t *testing.T) {
 				t.Errorf("run %d has no %s: %q", i, v, c.Env)
 			}
 		}
-		if !c.Keep.MatchString("own: tests: fail (1 of 2)") {
+		if !c.Keep.MatchString("own: tests: fail (1 of 2)") || !c.Keep.MatchString("own: test:unit: pass") {
 			t.Error("its lines are not kept")
 		}
 	}

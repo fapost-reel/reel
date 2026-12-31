@@ -11,7 +11,7 @@ paths:
   - "domain/process/**"
   - "adapters/runtime/claude-code/**"
 summary: A red go test is repeated in a copy without the change; a package red there with the same lines is blocked and waits for a person instead of spending a repair. Every doubt keeps it failed, and an author may say there is nothing to repair.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-31
 ---
 # A check that is red without the change too is for a person, not for a repair
 
@@ -39,7 +39,8 @@ spent on it, and the person learned at the end only that the verification had no
   the change's own table and one the change broke is red in both; a check in a container, which has no copy beside its tree; and a run begun before this, whose stage has no mark `Compares`.
 - **Every other check is repaired as before**, `go vet`, the other stacks and a project's `verify.sh`. The same output twice proves nothing of them: a script may judge the list of changed files, or print a verdict and leave the reason in a log.
 - **An author may say that there is nothing to repair**, in a section of the report, when a verification sent them back and no change of the tree would mend it. This is the way for those other checks. The word passes nothing: the checks run
-  again, green ones lead on, and a red one waits for the person with that reason instead of the second repair. It counts only when the tree is the one that was there before.
+  again, green ones lead on, and a red one waits for the person with that reason instead of the second repair. It counts only when the tree is the one that was there before. Since 2026-12-31 it counts for the red its author saw alone
+  (adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of).
 
 It narrows, in adr-20261224-reel-runs-the-projects-checks-itself, which red check is the change's to mend.
 

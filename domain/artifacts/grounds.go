@@ -136,6 +136,17 @@ func UnprovenOf(content []byte) (out []Unproven) {
 	return out
 }
 
+// BrokenOf are the criteria the agent of a verification judged broken.
+func BrokenOf(content []byte) (out []string) {
+	rows, _ := rowsOf(content)
+	for _, r := range rows {
+		if r.Word == "broken" {
+			out = append(out, r.What)
+		}
+	}
+	return out
+}
+
 // CIRows are the criteria a verification leaves to a check of the pull request.
 func CIRows(content []byte) (out []CIRow) {
 	rows, _ := rowsOf(content)
