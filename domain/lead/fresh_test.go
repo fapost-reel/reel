@@ -294,3 +294,29 @@ func TestTheTreeOfAContinuedRunIsRemoved(t *testing.T) {
 		}
 	})
 }
+
+// The step of a carried change is talked about on the model that wrote it, not on the one chosen since:
+// its node has no attempt of its own, but a model did answer.
+func TestAConversationAboutACarriedChangeKeepsItsModel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		d.brokenOnce()
+		d.classes()
+		engine := d.engine(d.store)
+		d.choose(engine.SetStageModel(d.ctx, d.project, "implement", claude("opus")))
+		old := d.waitsRed(nodes.Free, process.T1)
+		d.choose(engine.SetStageModel(d.ctx, d.project, "implement", claude("fable")))
+		next, err := d.fresh(old.ID)
+		d.must(err)
+		defer run(d.world, l)()
+		settle()
+		for _, stage := range []string{"implement", process.Ship} {
+			talk, _ := d.discuss(l, next.ID, stage)
+			if got := d.heard().Executor; got != claude("opus") {
+				t.Errorf("about %s: %+v", stage, got)
+			}
+			d.must(talk.Close(d.ctx))
+			settle()
+		}
+	})
+}
