@@ -3,10 +3,12 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Messages from './components/Messages.vue'
 import TopBar from './components/TopBar.vue'
+import { moment } from './format'
 import type { Bot, Messages as Props } from './settings'
 
-const answers = vi.hoisted(() => ({ tell: vi.fn() }))
+const answers = vi.hoisted(() => ({ tell: vi.fn(), reload: vi.fn() }))
 vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), tell: answers.tell }))
+vi.mock('./socket', () => ({ reload: answers.reload }))
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     router: { post: vi.fn() },
@@ -14,6 +16,7 @@ vi.mock('@inertiajs/vue3', () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => {
     vi.mocked(router.post).mockReset()
+    answers.reload.mockReset()
     answers.tell.mockReset().mockResolvedValue({ error: '', chats: [{ id: '7', name: 'Ada, private chat' }] })
 })
 
@@ -76,6 +79,16 @@ describe('the messages of This Mac', () => {
         window.dispatchEvent(new Event('pagehide'))
         await button(again, 'Show a test').trigger('click')
         expect(signals[1]!.aborted).toBe(false)
+    })
+
+    it('dates a refusal of macOS, and asks for it anew after a test that was shown', async () => {
+        const at = '2026-12-26T14:02:00Z'
+        const desktop = { state: 'failed' as const, reason: 'macOS does not allow it', where: 'shop · fix-login', at }
+        const page = mount(Messages, { props: { notices: notices({ desktop }), bot: missing } })
+        expect(page.find('p.tone-fail').text()).toContain(moment(at))
+        await button(page, 'Show a test').trigger('click')
+        await flushPromises()
+        expect(answers.reload).toHaveBeenCalledWith(['notices'])
     })
 
     it('says why nothing is sent', () => {

@@ -192,6 +192,9 @@ func migrations() []db.Migration {
 		// older build knows neither, so it would run the verification again without the person's word and could send
 		// the work without it: it refuses the records.
 		statements("0036_criterion"),
+		// When macOS last took a test, so that a refusal from before it is shown no more. An older build does not
+		// know it and would show that refusal again, so it refuses the records.
+		statements("0038_desktop_shown", "alter table machine add column desktop_shown_at text not null default ''"),
 	}
 }
 

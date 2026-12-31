@@ -32,7 +32,8 @@ type notifications struct {
 	Autopilot bool   `json:"autopilot"`
 	Manual    bool   `json:"manual"`
 	Chat      chat   `json:"chat"`
-	// Telegram and Desktop are the newest message of each channel that did not certainly go out.
+	// Telegram and Desktop are the newest message of each channel that did not certainly go out; Desktop
+	// only until macOS takes a later test.
 	Telegram *frame.Notice `json:"telegram"`
 	Desktop  *frame.Notice `json:"desktop"`
 }
@@ -64,8 +65,13 @@ func (h *Handler) notifications(tx nodes.Tx) (out notifications, err error) {
 	if out.Telegram, err = frame.Undelivered(tx, nodes.ChannelTelegram); err != nil {
 		return out, err
 	}
-	out.Desktop, err = frame.Undelivered(tx, nodes.ChannelMac)
-	return out, err
+	if out.Desktop, err = frame.Undelivered(tx, nodes.ChannelMac); err != nil {
+		return out, err
+	}
+	if out.Desktop != nil && !out.Desktop.At.After(m.DesktopShown) {
+		out.Desktop = nil
+	}
+	return out, nil
 }
 
 func (h *Handler) noMessages() string {

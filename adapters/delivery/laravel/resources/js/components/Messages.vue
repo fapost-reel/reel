@@ -2,8 +2,9 @@
 /** The section of This Mac for the messages to the person: macOS and their own Telegram bot. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell, useAction } from '../actions'
-import { minutes, savedOn } from '../format'
+import { minutes, moment, savedOn } from '../format'
 import type { Bot, Messages } from '../settings'
+import { reload } from '../socket'
 import Icon from './Icon.vue'
 import NoData from './NoData.vue'
 import SettingRow from './SettingRow.vue'
@@ -86,7 +87,10 @@ async function find() {
 
 async function test(path: string, field: string) {
     const answer = await request(path, field)
-    if (answer && !answer.error) done.value = field
+    if (!answer || answer.error) return
+    done.value = field
+    // A refusal from before this test is said no more.
+    if (field === 'mac') await reload(['notices'])
 }
 
 const chosen = computed(() => props.notices.chat.id !== '' && !changing.value)
@@ -107,7 +111,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                     </span>
                     {{ ' ' }}<button type="button" class="btn" :disabled="asking !== ''" @click="test('/machine/mac/test', 'mac')">Show a test</button>
                     <p v-if="done === 'mac'" class="c2" role="status">Given to macOS.</p>
-                    <p v-if="notices.desktop && !failed.mac" class="tone-fail">{{ capital(notices.desktop.reason) }}</p>
+                    <p v-if="notices.desktop && !failed.mac" class="tone-fail">{{ moment(notices.desktop.at) }}. {{ capital(notices.desktop.reason) }}</p>
                     <template #means>A macOS notification when a run waits for you or your review is asked for. The first time macOS asks whether Reel may show them. If the test does not appear, look in System Settings, Notifications.</template>
                 </SettingRow>
 
