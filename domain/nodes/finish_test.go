@@ -30,7 +30,7 @@ func TestJudge(t *testing.T) {
 		"unknown":             {executors.Result{Status: executors.Undetermined}, nodes.AttemptUnknown, executors.Unknown},
 		"a status of its own": {executors.Result{Status: "ok", Kind: artifacts.Specification, Artifact: []byte("x")}, nodes.AttemptUnknown, executors.Unknown},
 	} {
-		status, f := nodes.Judge(stage, c.result, false)
+		status, f := nodes.Judge(stage, c.result, artifacts.Asked{})
 		if status != c.status || f.Kind != c.kind {
 			t.Errorf("%s: %s %q, want %s %q", name, status, f.Kind, c.status, c.kind)
 		}
@@ -79,7 +79,7 @@ func TestJudgeRefusesSecret(t *testing.T) {
 		"in the output":   {Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte("# Spec\n" + key + "\n")},
 		"in the question": {Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(`{"questions":[{"id":"` + key + `"}]}`)},
 	} {
-		status, f := nodes.Judge(stage, res, false)
+		status, f := nodes.Judge(stage, res, artifacts.Asked{})
 		if status != nodes.AttemptFailed || f.Kind != executors.Validation {
 			t.Errorf("%s: %s %q, want failed validation", name, status, f.Kind)
 		}

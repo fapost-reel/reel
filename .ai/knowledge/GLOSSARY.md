@@ -224,7 +224,7 @@ Use in: source code, schema, documentation.
 
 ## Unproven
 
-The result of a verification that found nothing broken and could not prove a criterion on this Mac. Nothing is
+The result of a verification that found nothing broken and could not prove a criterion or a risk the task named on this Mac. Nothing is
 repaired. The run waits for a person and nothing is sent, unless all that is open is proven by a named check of the pull request: then the
 work is sent and merged only once that check passed.
 
@@ -277,7 +277,7 @@ Use in: source code, schema, documentation.
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
 its files, the input artifacts, for a verification the output of the project's checks and scripts and, when the last answer
-of the stage was refused, why, and the languages the person chose for this Mac; a stage that writes what is sent out is also told the titles of
+of the stage was refused, why, for a verification also what may stay open and what a person accepted, and the languages the person chose for this Mac; a stage that writes what is sent out is also told the titles of
 what was merged into the repository lately, where the person chose no language for documents. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
@@ -504,6 +504,14 @@ Use in: source code, documentation.
 What a person confirmed of a conversation about a step: a text the stage is given as an answer when it runs again. Until then it is a draft.
 
 Informal synonyms: outcome, conclusion.
+Use in: source code, schema, documentation.
+
+## Accepted criterion
+
+One criterion or risk a verification left unproven that a person said is proven well enough for them, by a press at the stop (`Pressed`; a decision
+`criterion` of the run) or in an agreement about the verification. The verification says it back as a row `accepted` in their words. An agreement that names it takes a press back.
+
+Informal synonyms: a press (avoid: approval, which is the yes at a gate).
 Use in: source code, schema, documentation.
 
 ## Pause

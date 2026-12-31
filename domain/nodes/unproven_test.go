@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -379,4 +380,41 @@ func TestALoweredLevelWithoutSuchACriterionAsks(t *testing.T) {
 	if got := h.last(); !held || got.Need != nodes.NeedSend {
 		t.Errorf("%v %s %s", held, got.Status, got.Need)
 	}
+}
+
+// The row a verifying agent added of its own in the trial of 2026-12-28.
+const fullSetRow = "- unproven | the full set of checks and `make mac` | left to CI"
+
+// A row open about what no document named is refused, and the next attempt is told the names. Without it
+// the run goes on by itself, the full set left under Not checked.
+func TestTheFullSetLeftToCIDoesNotStopARun(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	r := h.verifying(nodes.Free)
+	h.send(judged("passed", "unproven", leftGo, proofRow, fullSetRow))
+	h.goTo("verify")
+	for _, want := range []string{artifacts.NoGrounds, "## Not checked", `"AC-01: the list"`} {
+		if got := h.toldNext(r.ID, "verify"); !strings.Contains(got, want) {
+			t.Errorf("the next attempt is not told %q: %q", want, got)
+		}
+	}
+	h.send(judged("passed", "passed", leftGo, proofRow+"\n\n## Not checked\n\nThe full set is left to CI."))
+	if got := h.stage(); got == "verify" || h.last().Status != nodes.RunRunning && h.last().Status != nodes.RunReady {
+		t.Errorf("at %s, %s %q", got, h.last().Status, h.last().Reason)
+	}
+}
+
+// A run begun before holds no row to a name.
+func TestARunBegunBeforeNamesTakesAnyRow(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Off)
+	h.source.Proc = processtest.Gated()
+	for i := range h.source.Proc.Routes[process.T1].Stages {
+		h.source.Proc.Routes[process.T1].Stages[i].Named = false
+	}
+	r := h.manual("a")
+	h.end(r.ID, output(artifacts.Specification))
+	h.end(r.ID, changing(1, ""))
+	h.send(byAgent("unproven", fullSetRow))
+	h.waitsOnChecks(nodes.Off, 0)
 }

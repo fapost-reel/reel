@@ -28,7 +28,7 @@ const (
 	// leftAs begins a line of Reel's section that gives a name left to CI as a row writes it.
 	leftAs = "name left to CI: "
 
-	rowForms = "write one row for each criterion, risk, rule or check under `## Judged`: `- proven | <what> | <what proves it>`, " +
+	rowForms = "write one row under `## Judged` for each criterion, risk or rule, and for each check that was run: `- proven | <what> | <what proves it>`, " +
 		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>` or " +
 		"`- ci | <what> | <the name left to CI, as Reel wrote it> | <the check, as Reel lists it>`, and `judged: <n>` in the front matter, n the number of rows"
 )
@@ -196,10 +196,21 @@ func namedChecks(content []byte) (out []string) {
 	return out
 }
 
+// Asked is what the stage of a verification was given, and its rows are held to.
+type Asked struct {
+	// Agreed says that it was given what a person agreed about it in a conversation.
+	Agreed bool
+	// Named holds a row `unproven` or `ci` to one of Names.
+	Named bool
+	// Names are what the documents of the task asked to be proven, as Names reads them.
+	Names []string
+	// Accepted are the criteria a person accepted on the page, each to come back in their words.
+	Accepted []Accepted
+}
+
 // CheckGrounds refuses a verification whose result is not borne out by its rows. framed says that Reel
-// wrote the start of the document: then a failure of its own checks needs no rows. agreed says that the
-// stage was given what a person agreed about it.
-func CheckGrounds(content []byte, framed, agreed bool) error {
+// wrote the start of the document: then a failure of its own checks needs no rows.
+func CheckGrounds(content []byte, framed bool, asked Asked) error {
 	if checks := ChecksOf(content); framed && (checks == "failed" || checks == "blocked") {
 		return nil
 	}
@@ -211,14 +222,16 @@ func CheckGrounds(content []byte, framed, agreed bool) error {
 	case len(rows) == 0:
 		return refuse("`## Judged` holds no row")
 	}
+	// Before the names of CI: their message says to write `unproven`, which what nobody named may not be either.
+	if err := checkNamed(rows, asked); err != nil {
+		return err
+	}
 	var left, seen []string
 	if framed {
 		left, seen = LeftToCI(content), namedChecks(content)
 	}
 	for _, r := range rows {
 		switch {
-		case r.Word == "accepted" && !agreed:
-			return refuse(fmt.Sprintf("the row of %q says accepted, and no person agreed anything about this step", r.What))
 		case r.Word == "ci" && !slices.Contains(left, r.Proof):
 			return refuse(fmt.Sprintf("the row of %q names %q as left to CI, and Reel %s; without such a name write `unproven`", r.What, r.Proof, namesOf("left", left)))
 		case r.Word == "ci" && !slices.Contains(seen, r.Check):

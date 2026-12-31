@@ -6,6 +6,8 @@ import type { Intervention } from './types'
 
 /** The question of the pause a conversation asks, apart from a person's own (domain/nodes, talkQuestion). */
 const talkQuestion = 'Hold the run while you talk about it?'
+/** The question of a record that takes back what a person accepted (domain/nodes, takeBackQuestion). */
+const takeBackQuestion = 'Take the acceptance back?'
 
 /** Whether the decision at i is about holding the run for a conversation, or about letting it go after. */
 export function talked(entries: Intervention[], i: number): boolean {
@@ -31,6 +33,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'pause':
             if (talk) return choice === 'resume' ? 'let the run go on after the conversation' : 'held the run for a conversation'
             return choice === 'resume' ? 'resumed the run' : 'paused the run'
+        case 'criterion':
+            return question === takeBackQuestion ? 'took back the acceptance of “' + choice + '”' : 'accepted “' + choice + '” as proven'
         case 'agreement':
             return choice === 'confirmed' ? 'confirmed what was agreed' : 'dropped what was agreed'
         case 'stop':
@@ -106,7 +110,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
 /** The reason on one line. One that was not named is said to be missing, but for what the page never asks one for. */
 export function why(entry: Intervention, talk = false): string {
     // What was agreed is named by a digest, and a conversation's hold has no reason to give.
-    if (talk || entry.kind === 'agreement') return ''
+    if (talk || entry.kind === 'agreement' || entry.question === takeBackQuestion) return ''
     // A proposal's event says the kind before the agent's reason, and a replaced one names the newer.
     if (entry.kind.startsWith('proposal.')) {
         if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()

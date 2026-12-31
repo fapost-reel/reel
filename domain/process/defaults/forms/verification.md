@@ -14,7 +14,8 @@ judged: 3
 
 ## The rows
 
-The rows under `## Judged` are the one thing Reel reads. Write one for each criterion, risk, rule or check. A row is
+The rows under `## Judged` are the one thing Reel reads. Write one for each criterion, risk or rule, and for each
+check that was run; each criterion that the task still asks for has one. A row is
 one line that begins with `- `, and its first field is one of five words:
 
 ```
@@ -35,10 +36,15 @@ The result follows from the rows, and Reel refuses another:
 - else any `unproven` or `ci`: `unproven`;
 - else: `passed`.
 
-When you cannot tell whether something is broken or only not proven, write `broken`.
+A row `unproven` or `ci` is only of a criterion or a risk that the documents of the task named: take its name, or its
+label such as `AC-02`, from the list Reel gives as what may stay open. When you cannot tell whether such a one is broken
+or only not proven, write `broken`. Anything else that was not checked, and what Reel itself left to CI, gets no row at
+all, `broken` included unless you show a fault: write it under `## Not checked`.
 
-`accepted` is only for what a person agreed about this step, in their words. Without such an agreement among what you
-were given, Reel refuses the row.
+`accepted` is only for what a person agreed about this step, or accepted on the page, in their words. A criterion they
+accepted or withdrew so keeps its row: it says `accepted`, never `proven`, and is not left out. What they agreed about
+an earlier step gives no `accepted` row: a criterion it withdrew has no row and is named under `## Not checked`.
+Without such an agreement or press among what you were given, Reel refuses the row.
 
 `ci` is for a criterion that only a check of CI proves. Write it only when all of this holds:
 
