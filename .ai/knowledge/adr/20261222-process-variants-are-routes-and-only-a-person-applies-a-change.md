@@ -6,9 +6,9 @@ date: 2026-12-22
 domains: []
 paths:
   - "domain/process/**"
-  - "domain/evaluation/**"
   - "adapters/delivery/**"
 summary: A process variant is a different route, baselines come from runs inside Reel, and the evaluation engine only proposes changes that a person applies.
+reviewed_at: 2026-12-31
 ---
 # A process variant is a different route, and the evaluation engine only proposes changes that a person applies
 

@@ -111,16 +111,25 @@ const events = computed<BoardMove[]>(() => {
     return [of('started'), of('opened'), ...(start.value?.stages ?? []).flatMap((s) => [of('waiting', s), of('ended', s)]), of('merged')]
 })
 watch([kind, tracker], () => (place.value = null))
-watch(() => place.value?.id, readFields)
+watch(() => place.value?.id, () => {
+    // Another project or board begins the choices anew, also where its field has the key of the last one.
+    field.value = ''
+    void readFields()
+})
+/** Reads the columns of the chosen place. Read once more, what a person chose stays as far as the columns are still there. */
 async function readFields() {
     fields.value = []
-    field.value = ''
     reading.drop()
     if (!place.value) return
     const got = await reading.step(ask<{ fields: StateField[]; error: string }>(to('/fields', { address: tracker.value, place: place.value.id })))
     if (!got || got.error) return
     fields.value = got.fields
-    if (got.fields.length === 1) field.value = key(got.fields[0])
+    if (!picked.value) {
+        field.value = got.fields.length === 1 ? key(got.fields[0]) : ''
+        return
+    }
+    columns.value = columns.value.filter((c) => known.value.includes(c))
+    leads.value = Object.fromEntries(Object.entries(leads.value).filter(([, to]) => columns.value.includes(to)))
 }
 watch(field, () => {
     // Among those that close an issue are Duplicate and Won't fix: as columns, Reel would lead on a card the team has closed.
@@ -141,7 +150,7 @@ const draft = computed(() => ({
     address: tracker.value, place: place.value?.id ?? '', page: place.value?.page ?? '', field: field.value, columns: columns.value,
     ids: Object.fromEntries(values.value.filter((c) => c.id && columns.value.includes(c.name)).map((c) => [c.name, c.id])), policy: policy.value, moves: events.value.filter((e) => e.column),
 }))
-const ready = computed(() => !!field.value && draft.value.moves.length > 0)
+const ready = computed(() => !!picked.value && draft.value.moves.length > 0)
 
 // What would be sent. Another choice puts it away: a yes is to what is shown.
 const preview = ref<SectionPreview | null>(null)
@@ -201,7 +210,7 @@ function send() {
     <p v-if="unread" class="tone-fail" role="alert">{{ unread }}</p>
     <p v-else-if="!start" class="c2" role="status">Looking whether a board can be set up here. Reel asks git and {{ forge.service }}, which may take a while.</p>
     <p v-if="start?.reason" class="tone-fail" role="alert">{{ start.reason }}</p>
-    <p v-if="start?.byHand" class="c2">The steps below still make the section, for you to put into the file. No project can be created from here until then.</p>
+    <p v-if="start?.byHand" class="c2">The steps below still make the section, for you to put into the file.<template v-if="words?.where"> No {{ words.noun }} can be created from here until then.</template></p>
     <template v-if="which.length">
         <p class="c2">Choose the {{ start!.service }} account.</p>
         <ChooseAccount :logins="which" :busy="false" @choose="(account = $event), (start = null), begin()" />
@@ -226,7 +235,7 @@ function send() {
                 </template>
                 <form v-else class="line" @submit.prevent="save">
                     <input id="board-token" v-model="token" type="password" class="field" placeholder="Token" autocomplete="off" />
-                    <button type="submit" class="btn" :class="{ primary: !field }" :disabled="saving.busy.value || token === ''">Save</button>
+                    <button type="submit" class="btn" :class="{ primary: !picked }" :disabled="saving.busy.value || token === ''">Save</button>
                     <button v-if="replacing" type="button" class="btn" @click="(replacing = false), (token = '')">Keep the old one</button>
                 </form>
                 <template #means>
@@ -243,7 +252,7 @@ function send() {
                 <Dropdown v-else id="board-field" v-model="field" :options="fields.map((f) => ({ value: key(f), name: f.name, note: f.columns.map((c) => c.name).join(', ') }))" placeholder="Choose a field" />
                 <template v-if="fields.length" #means>The field of an issue whose value is the column of its card.</template>
             </SettingRow>
-            <template v-if="field">
+            <template v-if="picked">
                 <SettingRow name="Columns, in their order">
                     <ol class="set-paths">
                         <li v-for="c in columns" :key="c">
@@ -277,9 +286,9 @@ function send() {
         </tbody>
     </table>
     <div v-if="(steps || folder) && !preview" class="set-actions">
-        <button v-if="field" type="button" class="btn primary" :disabled="!ready || looking.busy.value" @click="show">{{ folder ? 'Show the section' : 'Show what is sent' }}</button>
+        <button v-if="picked" type="button" class="btn primary" :disabled="!ready || looking.busy.value" @click="show">{{ folder ? 'Show the section' : 'Show what is sent' }}</button>
         <button type="button" class="btn" @click="emit('close')">Leave the setup</button>
-        <span v-if="field && !ready" class="c3">Lead at least one event to a column.</span>
+        <span v-if="picked && !ready" class="c3">Lead at least one event to a column.</span>
     </div>
     <p v-if="looking.busy.value" class="c2" role="status">Reading what would change. Reel asks git and {{ forge.service }}, which may take a while.</p>
     <p v-if="looking.failed.value" class="tone-fail" role="alert">{{ looking.failed.value }}</p>

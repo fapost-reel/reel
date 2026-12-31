@@ -5,9 +5,9 @@ status: accepted
 date: 2026-12-21
 domains: []
 paths:
-  - "domain/evaluation/**"
   - "domain/journal/**"
 summary: Success only from a checker outside the agent's tree; tokens, time, money and limits kept apart with availability; never zero for missing data.
+reviewed_at: 2026-12-31
 ---
 # A task succeeds when its checker passes, and numbers are kept apart with their availability
 

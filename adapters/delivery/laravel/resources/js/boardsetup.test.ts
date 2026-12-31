@@ -623,7 +623,7 @@ describe('a board of GitLab', () => {
     })
 
     it('is read again once a person has made it, or a list of it, in GitLab', async () => {
-        const { view, choose, press, text, all, to } = await onLab({ '/setup/places': { places: [], more: false, error: '' } })
+        const { view, choose, press, text, all, to, button } = await onLab({ '/setup/places': { places: [], more: false, error: '' } })
         expect(text()).toContain('The project has no board yet.')
         all['/setup/places'] = { places: [development], more: false, error: '' }
         await press('Read again')
@@ -632,8 +632,110 @@ describe('a board of GitLab', () => {
         await choose('board-place', '<b>Development</b>')
         all['/setup/fields'] = lists('Open', 'Doing', 'Review', 'Closed')
         await press('Read again')
-        expect(listed(view)).toEqual(['Open', 'Doing', 'Review', 'Closed'])
+        // The new list is offered and not taken by itself.
+        expect(listed(view)).toEqual(['Open', 'Doing', 'Closed'])
+        expect(button('Add Review')).toBeTruthy()
         expect(to('/setup/places')).toHaveLength(3)
+    })
+
+    it('keeps the columns, their order and what leads to them when it is read again', async () => {
+        const { view, choose, press, button, to } = await onLab({ '/setup/fields': lists('Open', 'Doing', 'Review', 'Closed') })
+        await choose('board-place', '<b>Development</b>')
+        await view.find('[aria-label=\"Remove Open\"]').trigger('click')
+        await press('Add Open')
+        await view.find('[aria-label=\"Remove Review\"]').trigger('click')
+        await choose('board-event-0', 'Doing')
+        await choose('board-event-4', 'Closed')
+        await press('Show what is sent')
+        await press('Read again')
+        // What was shown is of the reading before.
+        expect(button('Send and allow')).toBeUndefined()
+        expect(listed(view)).toEqual(['Doing', 'Closed', 'Open'])
+        expect(button('Add Review')).toBeTruthy()
+        await press('Show what is sent')
+        const [before, after] = to('/setup/preview').map((a) => a.body)
+        expect(after).toEqual(before)
+    })
+
+    it('takes a list that is gone out of the columns and of what led to it', async () => {
+        const { view, choose, press, all, to } = await onLab()
+        await choose('board-place', '<b>Development</b>')
+        await choose('board-event-0', 'Doing')
+        await choose('board-event-4', 'Closed')
+        all['/setup/fields'] = lists('Open', 'Closed')
+        await press('Read again')
+        expect(listed(view)).toEqual(['Open', 'Closed'])
+        expect(view.find('#board-event-0').text()).toBe('No move')
+        expect(view.find('#board-event-4').text()).toBe('Closed')
+        await press('Show what is sent')
+        expect(to('/setup/preview')[0].body).toMatchObject({ columns: ['Open', 'Closed'], moves: [{ event: 'merged', stage: '', column: 'Closed' }] })
+    })
+
+    it('begins anew when another board is chosen, also one whose field has the same key', async () => {
+        const support = { ...development, id: '13', name: 'Support' }
+        const { view, choose } = await onLab({ '/setup/places': { places: [development, support], more: false, error: '' } })
+        await choose('board-place', '<b>Development</b>')
+        await view.find('[aria-label=\"Remove Doing\"]').trigger('click')
+        await choose('board-event-4', 'Closed')
+        await choose('board-place', 'Support')
+        expect(listed(view)).toEqual(['Open', 'Doing', 'Closed'])
+        expect(view.find('#board-event-4').text()).toBe('No move')
+    })
+
+    it('hides the choices while it is read again or could not be, and has them back after', async () => {
+        const { view, choose, press, button, text, all } = await onLab()
+        await choose('board-place', '<b>Development</b>')
+        await view.find('[aria-label=\"Remove Doing\"]').trigger('click')
+        await choose('board-event-4', 'Closed')
+        const hidden = () => {
+            expect(view.find('#board-policy').exists()).toBe(false)
+            expect(button('Show what is sent')).toBeUndefined()
+        }
+        all['/setup/fields'] = null
+        await press('Read again')
+        hidden()
+        all['/setup/fields'] = { fields: [], error: 'GitLab does not answer.' }
+        await press('Read again')
+        expect(text()).toContain('GitLab does not answer.')
+        hidden()
+        all['/setup/fields'] = lists('Open', 'Doing', 'Closed')
+        await press('Try again')
+        expect(listed(view)).toEqual(['Open', 'Closed'])
+        expect(view.find('#board-event-4').text()).toBe('Closed')
+    })
+
+    it('keeps the chosen field of several when it is read again, and nothing of one that is gone', async () => {
+        const [first] = lists('Open', 'Doing', 'Closed').fields
+        const other = { id: 'other', name: 'other', columns: [{ id: '51', name: 'Backlog', resolved: false }, { id: '52', name: 'Closed', resolved: false }], unfit: [] }
+        const { view, choose, press, all } = await onLab({ '/setup/fields': { fields: [first, other], error: '' } })
+        await choose('board-place', '<b>Development</b>')
+        await choose('board-field', 'lists')
+        await view.find('[aria-label=\"Remove Doing\"]').trigger('click')
+        await choose('board-event-4', 'Closed')
+        await press('Read again')
+        expect(view.find('#board-field').text()).toContain('lists')
+        expect(listed(view)).toEqual(['Open', 'Closed'])
+        expect(view.find('#board-event-4').text()).toBe('Closed')
+        // Another field begins anew, though it has a column of the same name.
+        await choose('board-field', 'other')
+        expect(listed(view)).toEqual(['Backlog', 'Closed'])
+        expect(view.find('#board-event-4').text()).toBe('No move')
+        await choose('board-event-4', 'Closed')
+        all['/setup/fields'] = { fields: [first], error: '' }
+        await press('Read again')
+        expect(listed(view)).toEqual(['Open', 'Doing', 'Closed'])
+        expect(view.find('#board-event-4').text()).toBe('No move')
+    })
+
+    it('says that nothing can be created from here only where Reel creates one', async () => {
+        const byHand = { reason: 'Reel cannot add the section board to the end of the file.', byHand: true }
+        const still = 'The steps below still make the section, for you to put into the file.'
+        const lab = await onLab({ '/setup': start({ ...byHand, trackers: [youtrack, gitlab], kept: [] }) })
+        expect(lab.text()).toContain(still)
+        expect(lab.text()).not.toContain('can be created')
+        const track = await setup({ '/setup': start(byHand) })
+        await track.press('Set up a board')
+        expect(track.text()).toContain(still + ' No project can be created from here until then.')
     })
 
     it('is not taken where its lists are of another kind, with the reason in words', async () => {
