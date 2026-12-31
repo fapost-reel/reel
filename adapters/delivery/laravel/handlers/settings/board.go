@@ -27,6 +27,8 @@ type Boards interface {
 	KeepsTrackers() error
 	SaveTracker(ctx context.Context, project, digest string, value []byte) error
 	RemoveTracker(ctx context.Context, address string) error
+	// BoardEffect is what a move of the board does besides moving the card, "" for nothing that is known.
+	BoardEffect(what external.Setup) string
 	// AskTracker is whose the kept token is, secrets.ErrMissing without one.
 	AskTracker(ctx context.Context, project string) (as string, err error)
 }
@@ -50,10 +52,14 @@ type BoardShown struct {
 	Policy string            `json:"policy"`
 	Moves  []boardMove       `json:"moves"`
 	Read   boardCall         `json:"read"`
-	// Item is where a reading says what the move takes in place of the issue, None the column of a card without a value.
-	Item string    `json:"item"`
-	None string    `json:"none"`
-	Move boardCall `json:"move"`
+	// Item is where a reading says what the move takes in place of the issue, None the column of a card without a value,
+	// and ColumnID where the id is that a column is known by.
+	Item     string    `json:"item"`
+	None     string    `json:"none"`
+	ColumnID string    `json:"columnId"`
+	Move     boardCall `json:"move"`
+	// Effect is what a move does besides moving the card, in the words of the tracker.
+	Effect string `json:"effect"`
 }
 
 // boardMove is where an event of a run leads its card: "started", "opened" or "merged", or "waiting" or
@@ -123,7 +129,7 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	}
 	out := &BoardShown{Found: read.Found, Problem: read.Problem}
 	if read.Found && read.Problem == "" {
-		if err := out.Show(read.Setup); err != nil {
+		if err := out.Show(read.Setup, h.Boards); err != nil {
 			return frame.Fail(err)
 		}
 		switch {
@@ -150,9 +156,9 @@ func (h *Handler) ReadBoard(r *web.Request) *web.Response {
 	return web.JSON(answer)
 }
 
-// Show takes the board as it is read back.
-func (b *BoardShown) Show(s external.Setup) (err error) {
-	b.Digest, b.Policy = s.Digest, string(s.Policy)
+// Show takes the board as it is read back, with what the tracker's own words add.
+func (b *BoardShown) Show(s external.Setup, of Boards) (err error) {
+	b.Digest, b.Policy, b.Effect = s.Digest, string(s.Policy), of.BoardEffect(s)
 	b.Command, b.Hosts, b.Reads, b.Columns, b.IDs = s.Server.Command, s.Server.Hosts, s.Server.Reads, s.Columns, s.IDs
 	add := func(event, stage, column string) {
 		if column != "" {

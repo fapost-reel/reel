@@ -17,6 +17,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 // Connector is the port external.Connector. HTTP is the client that moves the cards too, so both keep one distance.
@@ -47,14 +48,16 @@ const (
 // Kind is what the records know a YouTrack by.
 const Kind = "youtrack"
 
-func (*Connector) Words(string, string) external.TrackerWords {
+func (*Connector) Words(forge.Repository) external.TrackerWords {
 	return external.TrackerWords{
 		Kind: Kind, Title: "YouTrack", Name: "YouTrack", Example: "https://team.youtrack.cloud",
 		Rights: "It needs the scope YouTrack, and YouTrack Administration to create a project.",
-		Short:  "BOOK", ShortForm: shortID.String(), ShortSays: "Up to 20 capital Latin letters and digits, a letter first.",
+		Noun:   "project", None: "Your token sees no project.",
+		Short: "BOOK", ShortForm: shortID.String(), ShortSays: "Up to 20 capital Latin letters and digits, a letter first.",
 		Templates: templates,
 		Templated: "YouTrack makes the columns by it. As its help says, Scrum brings two boards, Kanban one, and none brings none: Reel makes no board of its own.",
-		Where:     "at {host}, led by you", Fieldless: "the issues of this project have no state", Closing: true,
+		Where:     "at {host}, led by you", Fieldless: "the issues of this project have no state",
+		Columns: "The values of {field} in the order your cards go through them, at first without those that close an issue.",
 	}
 }
 

@@ -395,6 +395,27 @@ func TestADayOfSilenceIsWrittenOnce(t *testing.T) {
 	}
 }
 
+// A board that answers and gives the card no place is not silent: each of the two begins at its own time.
+func TestACardWithoutAPlaceIsNoSilence(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	b.allow()
+	r := b.begin("FP-1-a")
+	b.must(b.engine.CardUnread(b.ctx, b.look("FP-1", ""), "no answer"))
+	silent := b.card("FP-1").Card.UnreadAt
+	later := b.engine.Now().Add(time.Hour)
+	b.engine.Now = func() time.Time { return later }
+	for range 2 {
+		b.must(b.engine.CardUnclear(b.ctx, b.look("FP-1", ""), "it is in two columns", false))
+	}
+	if c := b.card("FP-1").Card; b.said(r.ID, external.CardUnread) != 2 || !c.Unclear || c.Unread != "it is in two columns" || !c.UnreadAt.After(silent) {
+		t.Errorf("%+v", c)
+	}
+	b.rests("it was put right", "FP-1", "Open", "In Progress")
+	if c := b.card("FP-1").Card; c.Unclear || c.Unread != "" || !c.UnreadAt.IsZero() {
+		t.Errorf("%+v", c)
+	}
+}
+
 // Where a card is says nothing of the run: a question about the merge keeps its age.
 func TestAReadingOfACardIsNoMoveOfTheRun(t *testing.T) {
 	b := newBoard(t, external.Forward)

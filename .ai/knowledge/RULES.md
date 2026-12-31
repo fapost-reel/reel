@@ -53,8 +53,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   environment. Reel writes the token of the person's Telegram bot, their own of Slack and those of trackers, which they type on the page: to the Keychain
   alone, and none is ever shown, sent back or told in an error. That of a tracker goes to the address it was given for alone: that of a text the person allowed, or
   the one they typed themself in the setup of a board, never one of a file they did not see. A board may take the token of `gh` in its place, asked for each time and kept
-  nowhere: it goes to GitHub alone, with requests that Reel itself has written and no other (`TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken`,
-  `TestTheTokenOfAProgramComesBackNowhere`, `adapters/board/githubprojects`).
+  nowhere: it goes to GitHub alone, with requests that Reel itself has written and no other. That of `glab` serves a board of GitLab the same way: it goes to the server `glab` holds it for alone, and, where an account is
+  chosen for the project, only while that server says that the token is of that account (`TestTheTokenOfAProgramGoesOnlyWithASectionThatIsTaken`, `TestTheTokenOfAProgramComesBackNowhere`, `TestTheTokenOfAProgramIsProvenInItsTurn`, `TestTheTokenGoesOnlyWithTheRequestsOfTheSetup`,
+  `adapters/board/githubprojects`, `adapters/board/gitlabboards`).
   Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram`, `adapters/channel/slack`,
   `adapters/board/httpapi`, `adapters/board/youtrack`, `domain/lead` (`TestATokenOfASetupGoesToTheAddressThatWasTyped`), `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
@@ -62,7 +63,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes,
   adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http,
   adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
-  adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh)
+  adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh,
+  adr-20261231-a-board-of-gitlab-moves-between-its-lists-with-the-token-of-glab)
 - Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
   Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
   (adr-20261228-only-the-agent-itself-reaches-claude)

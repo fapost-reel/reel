@@ -166,7 +166,7 @@ describe('the rounds and the card at the stage outside', () => {
         name, kind: 'person', state: 'author', rounds: [{ verdict: 'changes_requested', reviewed: true, review: { from: ago(150), to: ago(minutes), why: '' }, fixes: { from: ago(minutes), to: null, why: '' } }],
     })
     const review = (reviewers: Reviewer[], more: Partial<Review> = {}): Review => ({ read: true, over: false, error: '', unread: '', unreadAt: null, rounds: 2, reviewers, ...more })
-    const card = (more: Partial<Card> = {}): Card => ({ issue: 'FP-1', column: 'QA', byReel: false, at: null, instead: '', left: false, moving: '', order: '', ask: null, unread: '', unreadAt: null, ...more })
+    const card = (more: Partial<Card> = {}): Card => ({ issue: 'FP-1', column: 'QA', byReel: false, at: null, instead: '', left: false, moving: '', order: '', ask: null, unread: '', unreadAt: null, unclear: false, ...more })
     const ship = [stage('ship', node('n1'))]
     const said = (outside: Outside[], more: object) => {
         const page = table(ship, { outside, completed: true, ...more })

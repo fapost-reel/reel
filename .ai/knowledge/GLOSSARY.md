@@ -162,10 +162,10 @@ Use in: source code, documentation.
 
 ## Place in a tracker
 
-Where the cards of a repository stand in a tracker (`external.TrackerPlace`): in YouTrack and in GitHub Projects a project. On the page it is called as the tracker calls it. One that Reel was asked to
+Where the cards of a repository stand in a tracker (`external.TrackerPlace`): in YouTrack and in GitHub Projects a project, in GitLab a board of the repository's project, which a person makes there. On the page it is called as the tracker calls it. One that Reel was asked to
 make (`nodes.TrackerPlace`) is `asked` until it is known how the request ended, then `made`, or it is gone from the records. It is kept by the folder (`nodes.FolderPlace`), which may be no project yet. Not the place where checks run.
 
-Informal synonyms: tracker project.
+Informal synonyms: tracker project, board.
 Use in: source code, schema, documentation.
 
 ## Gate

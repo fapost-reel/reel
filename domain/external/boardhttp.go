@@ -48,7 +48,7 @@ var (
 	authPrefix = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]{0,30} )?$`)
 	authFrom   = regexp.MustCompile(`^([a-z][a-z0-9-]{0,30})?$`)
 	// boardPage is no more than a link needs, so that what a person is shown is where it leads.
-	boardPage = regexp.MustCompile(`^(https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)*)?$`)
+	boardPage = regexp.MustCompile(`^(https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*)?$`)
 	// clientsOwn are headers that the client writes itself, or that say how a request is carried.
 	clientsOwn = regexp.MustCompile(`(?i)^(host|cookie|connection|transfer-encoding|user-agent|accept|te|trailer|upgrade|expect|(content|proxy|accept)-.*)$`)
 	// inPath are the characters a request may hold after the address.
@@ -86,7 +86,7 @@ func (d DeclaredBoard) checkHTTP() error {
 		return fmt.Errorf("http.address: %w", err)
 	}
 	if !boardPage.MatchString(h.Page) {
-		return fmt.Errorf("http.page: %q: write the address a person opens the board at: https://, a host in lower case and a path", h.Page)
+		return fmt.Errorf("http.page: %q: write the address a person opens the board at: https://, a host in lower case, a port where there is one, and a path", h.Page)
 	}
 	if !authFrom.MatchString(h.Auth.From) {
 		return fmt.Errorf("http.auth.from: %q: name the program that holds the token, or leave it out", h.Auth.From)
@@ -98,9 +98,12 @@ func (d DeclaredBoard) checkHTTP() error {
 		return fmt.Errorf(`http.auth.prefix: %q: write one word and a blank, such as "Bearer ", or leave it out`, h.Auth.Prefix)
 	}
 	asks, changes := []string{http.MethodGet, http.MethodPost}, []string{http.MethodPost, http.MethodPut, http.MethodPatch}
-	moved := allMarks
+	moved := slices.Clone(allMarks)
 	if d.Read.Item != "" {
-		moved = append(slices.Clone(allMarks), itemMark)
+		moved = append(moved, itemMark)
+	}
+	if d.Read.ColumnID != "" {
+		moved = append(moved, fromMark)
 	}
 	for _, c := range []struct {
 		name  string
@@ -241,11 +244,14 @@ func (s Setup) ReadRequest(issue string) (Request, error) {
 	return s.request(s.Read.Call, []string{issueMark, issue})
 }
 
-// MoveRequest moves it. item is what Card read, for a tracker that moves that.
-func (s Setup) MoveRequest(issue, item, column string) (Request, error) {
+// MoveRequest moves it from where Card read it to the column.
+func (s Setup) MoveRequest(issue string, from Standing, column string) (Request, error) {
 	values := []string{issueMark, issue, columnMark, column, idMark, s.IDs[column]}
 	if s.item != nil {
-		values = append(values, itemMark, item)
+		values = append(values, itemMark, from.Item)
+	}
+	if s.columnID != nil {
+		values = append(values, fromMark, from.From)
 	}
 	return s.request(s.Move, values)
 }

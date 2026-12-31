@@ -1,6 +1,7 @@
 package external
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -69,12 +71,14 @@ type Call struct {
 
 // Reading is the call that reads a card, and the Place of its column in the answer. Over HTTP, Item is the Place of what
 // the tracker moves in place of the issue: "{item}" stands for it in the move. None is then the column of a card that is
-// on the board and has no value there.
+// on the board and has no value there. ColumnID is the Place of the id of the column, for a tracker that lists its
+// columns and says which holds the card: a column is then known by that id, and "{from_id}" stands for it in the move.
 type Reading struct {
-	Call   `yaml:",inline"`
-	Column string `yaml:"column,omitempty" json:"column"`
-	Item   string `yaml:"item,omitempty" json:"item,omitempty"`
-	None   string `yaml:"none,omitempty" json:"none,omitempty"`
+	Call     `yaml:",inline"`
+	Column   string `yaml:"column,omitempty" json:"column"`
+	Item     string `yaml:"item,omitempty" json:"item,omitempty"`
+	None     string `yaml:"none,omitempty" json:"none,omitempty"`
+	ColumnID string `yaml:"column_id,omitempty" json:"column_id,omitempty"`
 }
 
 // DeclaredBoard is the section as it is written, with exactly one of Server and HTTP. The digest of a yes is made of
@@ -98,6 +102,7 @@ type Setup struct {
 	DeclaredBoard
 	Place     Place
 	who, item Place
+	columnID  Place
 	Digest    string
 	Account   string `json:"-"`
 }
@@ -132,6 +137,8 @@ const (
 	idMark     = "{column_id}"
 	// itemMark means something only where the section reads an item.
 	itemMark = "{item}"
+	// fromMark means something only where the section reads the id of the column.
+	fromMark = "{from_id}"
 )
 
 // BuildBoard checks the section. stages are the external stages the project's process has.
@@ -209,6 +216,10 @@ func BuildBoard(d DeclaredBoard, stages []string) (Setup, error) {
 	if err != nil {
 		return refused("%w", err)
 	}
+	columnID, err := d.checkColumnID()
+	if err != nil {
+		return refused("%w", err)
+	}
 	var who Place
 	if d.HTTP != nil {
 		if who, err = ParsePlace(d.HTTP.Who.Name); err != nil {
@@ -227,12 +238,12 @@ func BuildBoard(d DeclaredBoard, stages []string) (Setup, error) {
 		return refused("%q holds a character that cannot be seen: take it out", text)
 	}
 	sum := sha256.Sum256(append([]byte("board 1\n"), content...))
-	s := Setup{DeclaredBoard: d, Place: place, who: who, item: item, Digest: hex.EncodeToString(sum[:])}
+	s := Setup{DeclaredBoard: d, Place: place, who: who, item: item, columnID: columnID, Digest: hex.EncodeToString(sum[:])}
 	for _, column := range d.Columns {
 		if d.HTTP == nil {
 			break
 		}
-		if _, err := s.MoveRequest("X-1", "x", column); err != nil {
+		if _, err := s.MoveRequest("X-1", Standing{Item: "x", From: "x"}, column); err != nil {
 			return refused("move to %q: %w", column, err)
 		}
 	}
@@ -248,8 +259,7 @@ func (d DeclaredBoard) checkItem() (Place, error) {
 		if d.Read.None != "" {
 			return nil, errors.New("read.none: only read.item tells a card without a value from no card: write that too")
 		}
-		// Inside a longer text it is what it was before there was an item.
-		if content, _ := json.Marshal(d.Move.Body); strings.Contains(string(content), `"`+itemMark+`"`) {
+		if d.moves(itemMark) {
 			return nil, fmt.Errorf("read.item: move holds %q: write where it stands in the answer to read", itemMark)
 		}
 		return nil, nil
@@ -261,6 +271,36 @@ func (d DeclaredBoard) checkItem() (Place, error) {
 		return nil, fmt.Errorf("read.item: %w", err)
 	}
 	return place, nil
+}
+
+// checkColumnID is the place of the id of the column, nil where the section names none.
+func (d DeclaredBoard) checkColumnID() (Place, error) {
+	switch {
+	case d.Read.ColumnID == "":
+		if d.moves(fromMark) {
+			return nil, fmt.Errorf("read.column_id: move holds %q: write where the id of the card's column stands in the answer to read", fromMark)
+		}
+		return nil, nil
+	case d.HTTP == nil:
+		return nil, errors.New("read.column_id is one of http: a server has none")
+	case len(d.IDs) == 0:
+		return nil, errors.New("read.column_id: a column is known by it, so write the id of each under ids")
+	}
+	place, err := ParsePlace(d.Read.ColumnID)
+	if err != nil {
+		return nil, fmt.Errorf("read.column_id: %w", err)
+	}
+	if place.choice() < 0 {
+		return nil, fmt.Errorf("read.column_id: %q: choose the column that holds the card from their list by [key=value]", d.Read.ColumnID)
+	}
+	return place, nil
+}
+
+// moves says whether the move holds a mark that only a section of a later release reads. Inside a longer text it is
+// what it was before there was one.
+func (d DeclaredBoard) moves(mark string) bool {
+	content, _ := json.Marshal(d.Move.Body)
+	return strings.Contains(string(content), `"`+mark+`"`)
 }
 
 // checkCalls says what of the calls of a server cannot be taken.
@@ -312,7 +352,7 @@ func plainArguments(v any, at string) error {
 		}
 		return nil
 	case map[string]any:
-		for _, mark := range append(slices.Clone(allMarks), itemMark) {
+		for _, mark := range append(slices.Clone(allMarks), itemMark, fromMark) {
 			if x, ok := v[strings.Trim(mark, "{}")]; ok && x == nil && len(v) == 1 {
 				return fmt.Errorf("%s: write %q in quotes", at, mark)
 			}
@@ -368,27 +408,99 @@ func holds(v any, mark string) bool {
 	return false
 }
 
-// Card is what an answer to the reading says of a card: the item its move needs, "" where the section reads none, and
-// its column. A card that is on the board without a value stands in the column the section names for that.
-func (s Setup) Card(answer any) (item, column string, err error) {
+// Standing is where a card stands: its column, and what its move needs, "" where the section reads none. Item is what the
+// tracker moves in place of the issue, From the id of the column.
+type Standing struct{ Item, From, Column string }
+
+// Unclear is why an answer that is whole gives a card no place: it stays so until a person puts that right. Board says
+// that this is so for every card of the board.
+type Unclear struct {
+	Why   string
+	Board bool
+}
+
+func (u Unclear) Error() string { return u.Why }
+
+// Card is what an answer to the reading says of a card. One that is on the board without a value stands in the column
+// the section names for that.
+func (s Setup) Card(answer any) (Standing, error) {
+	var at Standing
 	var none nothing
+	var err error
 	if s.item != nil {
-		if item, err = s.item.In(answer); errors.As(err, &none) {
-			return "", "", errors.New("the issue has no card on this board")
+		if at.Item, err = s.item.In(answer); errors.As(err, &none) {
+			return Standing{}, errors.New("the issue has no card on this board")
 		} else if err != nil {
-			return "", "", err
-		} else if !itemID.MatchString(item) {
-			return "", "", errors.New("what stands at read.item is no id of a card")
+			return Standing{}, err
+		} else if !itemID.MatchString(at.Item) {
+			return Standing{}, errors.New("what stands at read.item is no id of a card")
 		}
 	}
-	column, err = s.Place.In(answer)
-	if errors.As(err, &none) && s.Read.None != "" {
-		return item, s.Read.None, nil
+	if s.columnID != nil {
+		at.From, at.Column, err = s.listed(answer)
 	}
+	if err == nil && at.Column == "" {
+		if at.Column, err = s.Place.In(answer); s.columnID != nil && slices.Contains(s.Columns, at.Column) {
+			err = Unclear{Why: "the card stands in another column called " + at.Column + " than the one this section knows: rename it, or set the board up again"}
+		}
+	}
+	if errors.As(err, &none) && s.Read.None != "" {
+		at.Column, err = s.Read.None, nil
+	}
+	if err != nil {
+		return Standing{}, err
+	}
+	return at, nil
+}
+
+// end is what a move takes of an id: its last part, where the answer gives an address of it.
+func end(id string) string { return id[strings.LastIndex(id, "/")+1:] }
+
+// listed finds the one column that holds the card among all those of the answer: from is the end of its id, column its
+// name in the section, "" where the section does not have it.
+func (s Setup) listed(answer any) (from, column string, err error) {
+	last := s.columnID.choice()
+	choice := s.columnID[last]
+	v, at, err := s.columnID[:last].find(answer)
 	if err != nil {
 		return "", "", err
 	}
-	return item, column, nil
+	list, whole := v.([]any)
+	if !whole {
+		return "", "", fmt.Errorf("the answer has no list at %s", at)
+	}
+	names := map[string]string{}
+	for _, name := range s.Columns {
+		names[s.IDs[name]] = name
+	}
+	there, here, unsaid := map[string]bool{}, 0, false
+	for _, element := range list {
+		id, err := s.columnID[last+1:].In(element)
+		if err != nil {
+			return "", "", fmt.Errorf("a column in the answer has no id: %w", err)
+		}
+		name := cmp.Or(names[id], names[end(id)])
+		there[name], unsaid = true, unsaid || choice.of(element) == nil
+		if choice.chooses(element) {
+			here, from, column = here+1, end(id), name
+		}
+	}
+	for _, name := range s.Columns {
+		if !there[name] {
+			return "", "", Unclear{Why: "the board has no column " + name + " under the id this section knows: set the board up again", Board: true}
+		}
+	}
+	switch {
+	case unsaid:
+		return "", "", errors.New("the answer does not say of each column whether the card is in it")
+	case here == 0:
+		return "", "", nothing("the issue has no card on this board")
+	case here > 1:
+		return "", "", Unclear{Why: "the card stands in several columns of the board at once: leave it one of them"}
+	case !itemID.MatchString(from):
+		return "", "", errors.New("what stands at read.column_id is no id of a column")
+	}
+	return from, column, nil
 }
 
 // ReadArguments are those of the call that reads the card of an issue.
@@ -434,17 +546,26 @@ type nothing string
 
 func (n nothing) Error() string { return string(n) }
 
-// chooses says whether an element of a list is the one.
-func (s step) chooses(element any) bool {
+// of is what an element of a list has at the key, nil where it has nothing.
+func (s step) of(element any) any {
 	object, _ := element.(map[string]any)
-	if object[s.key] == s.value {
-		return true
+	if whole, there := object[s.key]; there {
+		return whole
 	}
 	for name := range strings.SplitSeq(s.key, ".") {
 		object, _ := element.(map[string]any)
 		element = object[name]
 	}
-	return element == s.value
+	return element
+}
+
+// chooses says whether an element of a list is the one, by a text or a number.
+func (s step) chooses(element any) bool {
+	v := s.of(element)
+	if n, ok := v.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64) == s.value
+	}
+	return v == s.value
 }
 
 func (s step) String() string {
@@ -492,12 +613,33 @@ func ParsePlace(text string) (Place, error) {
 // In is the text that stands there in an answer. An error names the step that led nowhere, and nothing of
 // the answer.
 func (p Place) In(answer any) (string, error) {
-	at, last := "", 0
-	for i, s := range p {
+	answer, at, err := p.find(answer)
+	if err != nil {
+		return "", err
+	}
+	text, ok := answer.(string)
+	if answer == nil {
+		return "", nothing("what the answer has at " + at + " is no text")
+	}
+	if !ok || strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("what the answer has at %s is no text", at)
+	}
+	return text, nil
+}
+
+// choice is the last step that chooses from a list, -1 where none does.
+func (p Place) choice() int {
+	for i, s := range slices.Backward(p) {
 		if s.key != "" {
-			last = i
+			return i
 		}
 	}
+	return -1
+}
+
+// find is what stands there, and the place as far as it was followed.
+func (p Place) find(answer any) (v any, at string, err error) {
+	last := p.choice()
 	for i, s := range p {
 		if at != "" && s.key == "" {
 			at += "."
@@ -513,22 +655,15 @@ func (p Place) In(answer any) (string, error) {
 			if n := slices.IndexFunc(list, s.chooses); n >= 0 {
 				next, found = list[n], true
 			} else if whole && i == last {
-				return "", nothing("the answer has nothing at " + at)
+				return nil, at, nothing("the answer has nothing at " + at)
 			}
 		}
 		if !found {
-			return "", fmt.Errorf("the answer has nothing at %s", at)
+			return nil, at, fmt.Errorf("the answer has nothing at %s", at)
 		}
 		answer = next
 	}
-	text, ok := answer.(string)
-	if answer == nil {
-		return "", nothing("what the answer has at " + at + " is no text")
-	}
-	if !ok || strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("what the answer has at %s is no text", at)
-	}
-	return text, nil
+	return answer, at, nil
 }
 
 // Board opens the team's board as a person allowed: through a server, or by requests to the tracker.
@@ -567,8 +702,10 @@ type Cards interface {
 // It goes with no section that Takes refuses.
 type Tracker interface {
 	Board
-	// Lend is the token the program holds for the account, "" for the only one, for the caller to clear.
-	Lend(ctx context.Context, program, account string) ([]byte, error)
+	// Lend is the token the program holds for the account at the address of a tracker, "" for the only one, for the
+	// caller to clear. A token of another account is refused: where the program does not say whose it is, the tracker is
+	// asked that in its turn, before the token does anything else.
+	Lend(ctx context.Context, program, address, account string) ([]byte, error)
 	// Takes says why the section may not have the token it asks for, nil where it may. It asks nobody.
 	Takes(what Setup) error
 	// Who is whose the token is, by the name the tracker gives.

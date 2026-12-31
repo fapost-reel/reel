@@ -32,10 +32,12 @@ const (
 	shortRest, longRest = time.Minute, time.Hour
 )
 
-// Program is a program of the person's that holds a token: Token gives that of an account for the caller to clear, and
-// Takes says why it may not go with a section.
+// Program is a program of the person's that holds a token: Token gives that of an account at the address of a tracker for
+// the caller to clear, and Takes says why it may not go with a section. Whose asks the tracker for the login of a token,
+// nil where the program gives none but that of the account.
 type Program struct {
-	Token func(ctx context.Context, account string) ([]byte, error)
+	Token func(ctx context.Context, address, account string) ([]byte, error)
+	Whose func(ctx context.Context, b *Board, address string, token []byte) (string, error)
 	Takes func(what external.Setup) error
 }
 
@@ -75,7 +77,7 @@ func (b *Board) Open(ctx context.Context, what external.Setup, _ []string) (exte
 // token is the one the section asks for, for the caller to clear.
 func (b *Board) token(ctx context.Context, what external.Setup) ([]byte, error) {
 	if from := what.HTTP.Auth.From; from != "" {
-		return b.Lend(ctx, from, what.Account)
+		return b.Lend(ctx, from, what.HTTP.Address, what.Account)
 	}
 	token, err := b.Keys.Read(ctx, secrets.Tracker(what.HTTP.Address))
 	if err != nil {
@@ -105,13 +107,25 @@ func tooOften(address string) *external.TrackerError {
 	return &external.TrackerError{Why: address + " was asked too often: Reel leaves it alone for as long as it says, an hour at the most"}
 }
 
-// Lend is the token a program holds for the account, for the caller to clear.
-func (b *Board) Lend(ctx context.Context, program, account string) ([]byte, error) {
+// Lend is the token a program holds for the account at the address, for the caller to clear.
+func (b *Board) Lend(ctx context.Context, program, address, account string) ([]byte, error) {
 	holds, known := b.Programs[program]
 	if !known {
 		return nil, unknown(program)
 	}
-	return holds.Token(ctx, account)
+	token, err := holds.Token(ctx, address, account)
+	if err != nil || holds.Whose == nil || account == "" {
+		return token, err
+	}
+	login, err := holds.Whose(ctx, b, address, token)
+	if err == nil && !strings.EqualFold(login, account) {
+		err = Unsent(fmt.Sprintf("the token that %s holds for %s is not one of %s: sign in there as %s again", program, address, account, account))
+	}
+	if err != nil {
+		clear(token)
+		return nil, err
+	}
+	return token, nil
 }
 
 // Takes says why a section may not have the token it asks for. One that a person typed goes with what they allowed.
@@ -181,14 +195,15 @@ func Unusable(why string) error {
 type cards struct {
 	board *Board
 	what  external.Setup
-	// token serves the card of issue to the end of what is done with it. item is what moves it, "" until it was read.
-	issue, item string
-	token       []byte
+	// token serves the card of issue to the end of what is done with it. at is where it stands, empty until it was read.
+	issue string
+	at    external.Standing
+	token []byte
 }
 
 // Column returns only when a move may go at once.
 func (c *cards) Column(ctx context.Context, issue string) (string, error) {
-	c.item = ""
+	c.at = external.Standing{}
 	request, err := c.what.ReadRequest(issue)
 	if err != nil {
 		return "", err
@@ -204,25 +219,25 @@ func (c *cards) Column(ctx context.Context, issue string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	item := ""
-	column, err := text(c.what, answer, func(answer any) (column string, err error) {
-		item, column, err = c.what.Card(answer)
-		return column, err
+	var at external.Standing
+	column, err := text(c.what, answer, func(answer any) (_ string, err error) {
+		at, err = c.what.Card(answer)
+		return at.Column, err
 	}, c.token)
 	if err != nil {
 		return "", err
 	}
-	c.item = item
+	c.at = at
 	return column, c.board.wait(ctx, c.what.HTTP.Address, false)
 }
 
 // Move makes the request at once, whatever the tracker asked for since: it is written down already.
 func (c *cards) Move(ctx context.Context, issue, column string) error {
-	request, err := c.what.MoveRequest(issue, c.item, column)
+	request, err := c.what.MoveRequest(issue, c.at, column)
 	if err != nil {
 		return err
 	}
-	if c.issue != issue || len(c.token) == 0 || c.what.Read.Item != "" && c.item == "" {
+	if c.issue != issue || len(c.token) == 0 || c.what.Read.Item != "" && c.at.Item == "" || c.what.Read.ColumnID != "" && c.at.From == "" {
 		return errors.New("the card was not read before it was to be moved")
 	}
 	// Whether the card went only a reading says, so the answer is not looked into.

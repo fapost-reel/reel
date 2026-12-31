@@ -3,6 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Board, BoardHTTP, Card } from './board'
 import BoardSettings from './components/BoardSettings.vue'
+import CardBoard from './components/CardBoard.vue'
 import CardPanel from './components/CardPanel.vue'
 import TrackerTokens from './components/TrackerTokens.vue'
 
@@ -19,7 +20,7 @@ afterEach(() => {
 
 const card = (over: Partial<Card> = {}): Card => ({
     issue: 'FP-12', column: 'In Review', byReel: true, at: '2026-12-27T10:00:00', instead: '', left: false,
-    moving: '', order: '', ask: null, unread: '', unreadAt: null, ...over,
+    moving: '', order: '', ask: null, unread: '', unreadAt: null, unclear: false, ...over,
 })
 const panel = (over: Partial<Card> = {}) => mount(CardPanel, { props: { card: card(over), busy: false } })
 const said = (over: Partial<Card> = {}) => panel(over).text().replace(/\s+/g, ' ')
@@ -77,11 +78,23 @@ describe('the card of a run', () => {
         expect(silent).toContain('By 27 Dec, 11:00 the board had not been read for a day: the program is not found')
         expect(silent).toContain('FP-12 was in In Review')
     })
+
+    it('does not call a board silent that answers and gives the card no place', () => {
+        const at = { unread: 'the card stands in several columns', unreadAt: '2026-12-27T11:00:00', unclear: true }
+        const says = 'Since 27 Dec, 11:00 Reel cannot tell from the board where the card is: the card stands in several columns'
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ board: null, standing: false, error: '' }) })))
+        const onBoard = { ...card(at), run: 'r1', task: 'fp-12-a', idle: false }
+        const all = mount(CardBoard, { props: { address: '/projects/p', board: { allowed: true, error: '', columns: ['In Review'], cards: [onBoard], over: 0, sent: null } } })
+        for (const text of [said(at), all.text().replace(/\s+/g, ' ')]) {
+            expect(text).toContain(says)
+            expect(text).not.toContain('for a day')
+        }
+    })
 })
 
 const board = (over: Partial<Board> = {}): Board => ({
     found: true, problem: '', digest: 'd1', allowed: false, allowedAt: null, command: ['tracker-mcp', '--name', 'my board'],
-    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], http: null, item: '', none: '', ids: null, columns: ['Open', 'In Review', 'Done'], policy: 'forward',
+    hosts: ['tracker.example.com'], reads: ['~/.config/tracker/board.json'], http: null, item: '', none: '', columnId: '', effect: '', ids: null, columns: ['Open', 'In Review', 'Done'], policy: 'forward',
     moves: [{ event: 'opened', stage: '', column: 'In Review' }, { event: 'waiting', stage: 'qa', column: 'Done' }, { event: 'merged', stage: '', column: 'Done' }],
     read: { tool: 'get_issue', request: '', arguments: '{\n  "issueId": "{issue}"\n}', column: 'state' },
     move: { tool: 'update_issue', request: '', arguments: '{\n  "State": "{column}"\n}', column: '' },
@@ -147,7 +160,7 @@ const overHTTP = (token: Partial<BoardHTTP['token']> = {}, over: Partial<Board> 
         token: { state: 'missing', saved: null, reason: '', as: '', others: [], ...token },
     },
     read: { tool: '', request: 'GET /api/issues/{issue}?fields=state', arguments: '', column: 'state.name' },
-    move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{\n  "state": "{column}"\n}', column: '' }, item: '', none: '',
+    move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{\n  "state": "{column}"\n}', column: '' }, item: '', none: '', columnId: '', effect: '',
     ...over,
 })
 const saved = { state: 'saved', saved: '2026-12-29T09:00:00', as: 'olena' } as const
@@ -239,6 +252,18 @@ describe('a board over HTTP', () => {
         expect(lacks.asked.filter((path) => path.endsWith('/board/token'))).toHaveLength(2)
         const next = await tracked(ofGh({}, { state: 'unknown', reason: 'The tokens of trackers stay with the stable Reel.' }), null)
         expect(next.button('Allow these moves')).toBeUndefined()
+    })
+
+    it('says before the yes by what a column is known, and what a move does besides moving the card', async () => {
+        const effect = 'A card led to Closed closes its issue, and one led out of it opens the issue again.'
+        const said = 'A column is known by its id at data.board.lists[issuesCount=1].id, whatever it is called there now.'
+        for (const allowed of [false, true]) {
+            const { text } = await tracked(overHTTP({}, { columnId: 'data.board.lists[issuesCount=1].id', effect, allowed, allowedAt: allowed ? '2026-12-31T09:00:00' : null }), { as: 'ada', error: '' })
+            expect(text()).toContain(said)
+            expect(text()).toContain(effect)
+            expect(text()).not.toContain('The card that a move names')
+        }
+        expect((await tracked(overHTTP(), null)).text()).not.toContain('A column is known by its id')
     })
 
     it('takes no yes where this Reel keeps no tokens', async () => {

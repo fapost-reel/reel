@@ -2,6 +2,7 @@ package lead_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -104,13 +105,17 @@ type overHTTP struct {
 	owners map[string]string
 	// lent are the tokens a program holds, by the account they are asked for as.
 	lent map[string]string
-	// lends counts what a program was asked for.
+	// lends are what a program was asked for: its name, the address of the tracker where that is not the usual one of
+	// these tests, and the account.
 	lends []string
 }
 
-func (o *overHTTP) Lend(_ context.Context, program, account string) ([]byte, error) {
+func (o *overHTTP) Lend(_ context.Context, program, address, account string) ([]byte, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if address != tracked && address != hubAddress {
+		program += " " + address
+	}
 	o.lends = append(o.lends, program+" "+account)
 	if o.lent[account] == "" {
 		return nil, errors.New("gh holds no token for " + account)
@@ -134,7 +139,7 @@ func (o *overHTTP) token(ctx context.Context, what external.Setup) error {
 		if err := o.Takes(what); err != nil {
 			return err
 		}
-		_, err := o.Lend(ctx, program, what.Account)
+		_, err := o.Lend(ctx, program, what.HTTP.Address, what.Account)
 		return err
 	}
 	_, err := o.keys.Read(ctx, secrets.Tracker(what.HTTP.Address))
@@ -419,5 +424,25 @@ func TestABoardOfAProgramTakesNoTypedToken(t *testing.T) {
 	b.over.lent = nil
 	if _, err := l.AskTracker(b.ctx, b.project); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "gh holds no token") {
 		t.Errorf("without one: %v", err)
+	}
+}
+
+// AC-03: a board of GitLab is asked at the address of its section, with the token glab holds for that server, and by
+// the module that knows what such a token lacks.
+func TestABoardOfAProgramAsksItsOwnServer(t *testing.T) {
+	const own = "https://git.acme.com:8443"
+	s := newSettingUp(t)
+	declared := describeHTTP(t, external.Forward).DeclaredBoard
+	declared.HTTP.Address, declared.HTTP.Auth.From, declared.Move.Post = own, "glab", "/cards/{issue}"
+	setup, err := external.BuildBoard(declared, nil)
+	s.must(err)
+	section, err := json.Marshal(declared)
+	s.must(err)
+	s.lands(processFile + "\nboard: " + string(section) + "\n")
+	l := s.setting()
+	s.must(l.AllowBoard(s.ctx, s.project, setup.Digest))
+	as, err := l.AskTracker(s.ctx, s.project)
+	if err != nil || as != "olena" || !slices.Equal(s.over.lends, []string{"glab " + own + " octocat"}) || !slices.Equal(s.gl.calls, []string{"who " + own + " olena"}) || len(s.gh.calls) != 0 {
+		t.Errorf("%q %v, lent %q, asked %q", as, err, s.over.lends, s.gl.calls)
 	}
 }

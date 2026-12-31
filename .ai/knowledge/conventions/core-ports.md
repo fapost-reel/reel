@@ -35,7 +35,7 @@ paths:
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # What the core's ports promise
 
@@ -329,7 +329,8 @@ attempt alone.
 - MAY let through in `Check` an account whose right to write the forge does not show in full; the push then tells.
 - MUST act as the login it is given, whichever is active on the machine, and tell an account that may not (`ErrAccount`)
   from an outcome nobody knows (`ErrUnknown`).
-- MAY give the token of its program to a board of its own host, and of no other, for the caller to clear (`BoardToken` of `adapters/forge/github`).
+- MAY give the token of its program to a board of its own host, and of no other, for the caller to clear (`BoardToken` of `adapters/forge/github` and `adapters/forge/gitlab`). It says for which server, never whose the
+  token is where the program knows but one for each server.
 - MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or
   not.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
@@ -533,6 +534,8 @@ the loop that reads the reviews
   went, since a server gives one of a call that did its work too; start a server in a sandbox alone, with the named hosts and files and nothing of a project, of
   Reel's data or of Claude Code's logins; return nil from `Close` and `Sweep` only when nothing of a server is left; and wait for whatever a move has to wait
   for before `Column` returns, since a move is written down before it is made and one that is cut off is asked about.
+- MUST forget the id of the column with that of the card, and move nothing where the section needs it (`read.column_id`) and none was read; and tell an answer that is whole and gives the card no one place (`external.Unclear`), which
+  is said at once, from a failure, which is said after a day.
 - MUST NOT call another tool, make another request, repeat a move, take one for done, or put a word of the server, of the tracker or of the login into an error.
 
 It is somebody else's system. Whether a card went is said by the next reading alone.
@@ -543,7 +546,8 @@ It is somebody else's system. Whether a card went is said by the next reading al
 - MUST read the token anew for each card, so that one taken away serves the next card no more; send it in the named header, over https, to the allowed address or, where it is asked for a
   setup, to the address it is given; keep a distance between two requests to one address, but before a move, which waits for nothing; and refuse an answer that gives the token back where a column or a name is looked for, before
   the text is cut or cleaned.
-- MUST ask the program a section names (`http.auth.from`) for its token each time (`Lend`), as the account of the project, and keep it nowhere; make no request of a section
+- MUST ask the program a section names (`http.auth.from`) for its token each time (`Lend`), for the address and as the account of the project, and keep it nowhere; ask the tracker whose it is, in the queue of all
+  requests, where the program holds one for a server and not for an account (`httpapi.Program.Whose`) and the project has an account chosen, and let one of somebody else go nowhere; make no request of a section
   that `Takes` refuses, which asks nobody and is asked before a yes, before a card is read and before a token is looked at; and take an answer that holds an error for no answer.
 - MUST NOT follow a redirect, send the token anywhere else, or put it into an error, a column or a name; name a moment in an error, which is kept with a card for
   as long as it is true.
@@ -554,8 +558,9 @@ It runs in Reel's own process, so no sandbox holds what it reaches: the checks o
 
 - MAY refuse a draft it would not ask for, and an answer it cannot read.
 - MAY read once in `Create` before the request that makes, and name in an error the login a token belongs to.
-- MUST give in `Words` all that the page says of its tracker, and in `Numbers` a pattern that knows the number it gives as an example.
-- MUST make one request in each other method, once, or fail before it (`Words`, `Numbers`, `Check`, `Sample` and `Section` ask nothing); send the token to the given address alone, through the client that
+- MUST give in `Words` all that the page says of its tracker, for the repository it is given: the page has no words of its own for what a place is called, for an empty list or for what a move does besides moving the card. An empty `Where` says
+  that Reel makes no place there, and `Check` then refuses. MUST mark a column `Resolved` only where a card is not to be led there at first. MUST give in `Numbers` a pattern that knows the number it gives as an example.
+- MUST make one request in each other method, once, or fail before it, but in `Who` one more for the rights of the token (`Words`, `Numbers`, `Check`, `Sample` and `Section` ask nothing); send the token to the given address alone, through the client that
   moves the cards, so that both keep one distance and one rest; tell a request that certainly never left from any other (`TrackerError.Left`); take an answer to a
   guest for a refusal of the token; give only texts that are fit to be shown (`external.Shown`), and name the values a section cannot hold instead of leaving them out unsaid.
 - MUST know in `Find` a place without a short id by its name and its maker, the newest first, and never give one that is said to be another's.

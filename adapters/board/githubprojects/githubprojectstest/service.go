@@ -4,6 +4,7 @@
 package githubprojectstest
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +12,16 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/fapost-reel/reel/adapters/board/graphqltest"
 )
+
+//go:embed schema.graphql
+var excerpt string
+
+var github = graphqltest.Read(excerpt)
+
+type object = graphqltest.Object
 
 // User is an account, by the token it is known by.
 type User struct {
@@ -148,12 +158,12 @@ func (s *Service) graphql(user User, body []byte) (answer map[string]any) {
 	if err := json.Unmarshal(body, &asked); err != nil {
 		return refused("", err.Error())
 	}
-	d, err := parse(asked.Query, asked.Variables)
+	d, err := github.Parse(asked.Query, asked.Variables)
 	if err != nil {
 		return refused("", err.Error())
 	}
 	scopes := strings.Split(strings.ReplaceAll(user.Scopes, " ", ""), ",")
-	if !slices.Contains(scopes, "project") && (d.root == "Mutation" || !slices.Contains(scopes, "read:project")) && strings.Contains(asked.Query, "roject") {
+	if !slices.Contains(scopes, "project") && (d.Root == "Mutation" || !slices.Contains(scopes, "read:project")) && strings.Contains(asked.Query, "roject") {
 		return refused("INSUFFICIENT_SCOPES", "Your token has not been granted the required scopes")
 	}
 	defer func() {
@@ -165,13 +175,13 @@ func (s *Service) graphql(user User, body []byte) (answer map[string]any) {
 			answer = refused(string(kind), "refused")
 		}
 	}()
-	root := object{"Query", map[string]any{"resource": s.resource, "repository": s.repository, "repositoryOwner": s.ownerCalled, "node": s.node}}
-	if d.root == "Mutation" {
-		root = object{"Mutation", map[string]any{
+	root := object{Kind: "Query", Fields: map[string]any{"resource": s.resource, "repository": s.repository, "repositoryOwner": s.ownerCalled, "node": s.node}}
+	if d.Root == "Mutation" {
+		root = object{Kind: "Mutation", Fields: map[string]any{
 			"createProjectV2":               func(args map[string]any) any { return s.create(user, args["input"].(map[string]any)) },
 			"updateProjectV2ItemFieldValue": func(args map[string]any) any { return s.move(args["input"].(map[string]any)) }}}
 	}
-	return map[string]any{"data": d.answer(d.of, root, asked.Variables)}
+	return map[string]any{"data": d.Answer(root, asked.Variables)}
 }
 
 func (s *Service) site() string { return "https://github.com/" + s.Owner + "/" + s.Repository }
@@ -181,7 +191,7 @@ func (s *Service) owner() object {
 	if s.Person {
 		kind = "User"
 	}
-	return object{kind, map[string]any{"id": "O_" + s.Owner, "login": s.Owner, "projectsV2": s.list(func(*Project) bool { return true })}}
+	return object{Kind: kind, Fields: map[string]any{"id": "O_" + s.Owner, "login": s.Owner, "projectsV2": s.list(func(*Project) bool { return true })}}
 }
 
 func (s *Service) ownerCalled(args map[string]any) any {
@@ -196,7 +206,7 @@ func (s *Service) repository(args map[string]any) any {
 	if called != s.Owner+"/"+s.Repository && (called != s.Was || args["followRenames"] == false) {
 		panic(refusal("NOT_FOUND"))
 	}
-	return object{"Repository", map[string]any{"id": "R_" + s.Repository, "owner": s.owner(), "projectsV2": s.list(func(p *Project) bool { return p.Linked })}}
+	return object{Kind: "Repository", Fields: map[string]any{"id": "R_" + s.Repository, "owner": s.owner(), "projectsV2": s.list(func(p *Project) bool { return p.Linked })}}
 }
 
 // first is how many are asked for: GitHub refuses a list without a bound and one of over a hundred.
@@ -219,7 +229,7 @@ func (s *Service) list(of func(*Project) bool) func(map[string]any) any {
 			}
 		}
 		n := min(first(args), len(found))
-		return object{"ProjectV2Connection", map[string]any{"nodes": found[:n], "pageInfo": object{"PageInfo", map[string]any{"hasNextPage": n < len(found)}}}}
+		return object{Kind: "ProjectV2Connection", Fields: map[string]any{"nodes": found[:n], "pageInfo": object{Kind: "PageInfo", Fields: map[string]any{"hasNextPage": n < len(found)}}}}
 	}
 }
 
@@ -230,28 +240,28 @@ func (s *Service) project(p *Project) object {
 	}
 	var by any
 	if p.By != "" {
-		by = object{"User", map[string]any{"login": p.By}}
+		by = object{Kind: "User", Fields: map[string]any{"login": p.By}}
 	}
-	return object{"ProjectV2", map[string]any{"id": p.ID, "title": p.Title, "number": p.Number, "closed": p.Closed, "template": p.Template,
+	return object{Kind: "ProjectV2", Fields: map[string]any{"id": p.ID, "title": p.Title, "number": p.Number, "closed": p.Closed, "template": p.Template,
 		"viewerCanUpdate": !p.Locked, "creator": by, "url": fmt.Sprintf("https://github.com/%s/%s/projects/%d", site, s.Owner, p.Number),
 		"fields": func(args map[string]any) any {
 			out := []object{}
 			for _, f := range p.Fields[:min(first(args), len(p.Fields))] {
 				out = append(out, f.object())
 			}
-			return object{"ProjectV2FieldConfigurationConnection", map[string]any{"nodes": out}}
+			return object{Kind: "ProjectV2FieldConfigurationConnection", Fields: map[string]any{"nodes": out}}
 		}}}
 }
 
 func (f Field) object() object {
 	if f.Text {
-		return object{"ProjectV2Field", map[string]any{"id": f.ID, "name": f.Name}}
+		return object{Kind: "ProjectV2Field", Fields: map[string]any{"id": f.ID, "name": f.Name}}
 	}
 	options := []object{}
 	for _, o := range f.Options {
-		options = append(options, object{"ProjectV2SingleSelectFieldOption", map[string]any{"id": o.ID, "name": o.Name}})
+		options = append(options, object{Kind: "ProjectV2SingleSelectFieldOption", Fields: map[string]any{"id": o.ID, "name": o.Name}})
 	}
-	return object{"ProjectV2SingleSelectField", map[string]any{"id": f.ID, "name": f.Name, "isIssueField": f.Issue, "options": options}}
+	return object{Kind: "ProjectV2SingleSelectField", Fields: map[string]any{"id": f.ID, "name": f.Name, "isIssueField": f.Issue, "options": options}}
 }
 
 func (s *Service) node(args map[string]any) any {
@@ -268,24 +278,24 @@ func (s *Service) resource(args map[string]any) any {
 	if !ours || !slices.Contains(s.Issues, number) {
 		return nil
 	}
-	return object{"Issue", map[string]any{"projectItems": func(args map[string]any) any {
+	return object{Kind: "Issue", Fields: map[string]any{"projectItems": func(args map[string]any) any {
 		out := []object{}
 		for _, p := range s.Projects {
 			c := p.Cards[number]
 			if c != nil && (!c.Archived || args["includeArchived"] != false) {
-				out = append(out, object{"ProjectV2Item", map[string]any{"id": c.ID, "project": s.project(p), "fieldValues": func(args map[string]any) any {
+				out = append(out, object{Kind: "ProjectV2Item", Fields: map[string]any{"id": c.ID, "project": s.project(p), "fieldValues": func(args map[string]any) any {
 					first(args)
-					values := []object{{"ProjectV2ItemFieldTextValue", map[string]any{"text": "A title", "field": p.Fields[0].object()}}}
+					values := []object{{Kind: "ProjectV2ItemFieldTextValue", Fields: map[string]any{"text": "A title", "field": p.Fields[0].object()}}}
 					for _, f := range p.Fields {
 						if name := c.Values[f.ID]; name != "" {
-							values = append(values, object{"ProjectV2ItemFieldSingleSelectValue", map[string]any{"name": name, "field": f.object()}})
+							values = append(values, object{Kind: "ProjectV2ItemFieldSingleSelectValue", Fields: map[string]any{"name": name, "field": f.object()}})
 						}
 					}
-					return object{"ProjectV2ItemFieldValueConnection", map[string]any{"nodes": values}}
+					return object{Kind: "ProjectV2ItemFieldValueConnection", Fields: map[string]any{"nodes": values}}
 				}}})
 			}
 		}
-		return object{"ProjectV2ItemConnection", map[string]any{"nodes": out[:min(first(args), len(out))]}}
+		return object{Kind: "ProjectV2ItemConnection", Fields: map[string]any{"nodes": out[:min(first(args), len(out))]}}
 	}}}
 }
 
@@ -298,7 +308,7 @@ func (s *Service) create(user User, input map[string]any) any {
 	}
 	p := Made(100+len(s.Projects), input["title"].(string), user.Login)
 	s.Projects = append(s.Projects, p)
-	return object{"CreateProjectV2Payload", map[string]any{"projectV2": s.project(p)}}
+	return object{Kind: "CreateProjectV2Payload", Fields: map[string]any{"projectV2": s.project(p)}}
 }
 
 func (s *Service) move(input map[string]any) any {
@@ -314,7 +324,7 @@ func (s *Service) move(input map[string]any) any {
 				for _, o := range f.Options {
 					if value, _ := input["value"].(map[string]any); f.ID == input["fieldId"] && o.ID == value["singleSelectOptionId"] {
 						c.Values[f.ID] = o.Name
-						return object{"UpdateProjectV2ItemFieldValuePayload", map[string]any{"projectV2Item": object{"ProjectV2Item", map[string]any{"id": c.ID}}}}
+						return object{Kind: "UpdateProjectV2ItemFieldValuePayload", Fields: map[string]any{"projectV2Item": object{Kind: "ProjectV2Item", Fields: map[string]any{"id": c.ID}}}}
 					}
 				}
 			}

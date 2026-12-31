@@ -84,7 +84,7 @@ func TestABoardOverHTTPComesFromTheCommit(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("%v %v", found, err)
 	}
-	if move, err := got.MoveRequest("FP-1", "", "Open"); err != nil || move.Method != "POST" || move.URL != "https://team.youtrack.cloud/api/issues/FP-1" ||
+	if move, err := got.MoveRequest("FP-1", external.Standing{}, "Open"); err != nil || move.Method != "POST" || move.URL != "https://team.youtrack.cloud/api/issues/FP-1" ||
 		string(move.Body) != `{"customFields":[{"$type":"StateIssueCustomField","name":"State","value":{"id":"0123","name":"Open"}}]}` {
 		t.Errorf("%+v %s %v", move, move.Body, err)
 	}

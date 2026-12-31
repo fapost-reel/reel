@@ -25,7 +25,8 @@ const youtrack: TrackerWords = {
     kind: 'youtrack', title: 'YouTrack', name: 'YouTrack', address: '', example: 'https://team.youtrack.cloud', program: '',
     rights: 'It needs the scope YouTrack, and YouTrack Administration to create a project.', short: 'BOOK', shortForm: '^[A-Z][A-Z0-9]{0,19}$', shortSays: 'Capital letters.',
     templates: [{ value: 'scrum', name: 'Scrum' }, { value: 'kanban', name: 'Kanban' }, { value: '', name: 'None' }], templated: 'YouTrack makes the columns by it.',
-    where: 'at {host}, led by you', issues: '', fieldless: 'the issues of this project have no state', closing: true,
+    where: 'at {host}, led by you', issues: '', fieldless: 'the issues of this project have no state',
+    noun: 'project', none: 'Your token sees no project.', site: '', columns: 'The values of {field} in the order your cards go through them, at first without those that close an issue.', effect: '',
 }
 const start = (over: Partial<SetupStart> = {}): SetupStart => ({ reason: '', byHand: false, stages: ['qa'], level: 'pull_request', place: null, kept: [saved as never], trackers: [youtrack], ...over })
 const place = (over: Partial<SetupPlace> = {}): SetupPlace => ({
@@ -37,7 +38,7 @@ const state = { id: '', name: 'State', columns: [{ id: '', name: 'Open', resolve
 const read: Board = {
     found: true, problem: '', digest: 'd9', allowed: false, allowedAt: null, command: [], hosts: [], reads: [], ids: null, columns: ['Open', 'Doing', 'Done'], policy: 'forward',
     http: { address: cloud, page: '', from: '', header: 'Authorization: Bearer <your token>', who: { tool: '', request: 'GET /api/users/me', arguments: '', column: 'login' }, token: { state: 'unknown', saved: null, reason: '', as: '', others: [] } },
-    moves: [{ event: 'started', stage: '', column: 'Doing' }], read: { tool: '', request: 'GET /api/issues/{issue}', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{}', column: '' }, item: '', none: '',
+    moves: [{ event: 'started', stage: '', column: 'Doing' }], read: { tool: '', request: 'GET /api/issues/{issue}', arguments: '', column: 'c' }, move: { tool: '', request: 'POST /api/issues/{issue}', arguments: '{}', column: '' }, item: '', none: '', columnId: '', effect: '',
 }
 const shownWhole = { preview: { old: 'schema: 1\n', new: 'schema: 1\n\nboard:\n', created: false, digest: 'd1', level: 'pull_request', board: read }, section: '', error: '' }
 
@@ -446,7 +447,8 @@ const api = 'https://api.github.com'
 const github: TrackerWords = {
     kind: 'github', title: 'GitHub Projects', name: 'GitHub', address: api, example: '', program: 'gh', rights: '', short: '', shortForm: '', shortSays: '', templates: [], templated: '',
     where: 'of acme, linked to acme/shop', issues: "turn on Auto-add in the project's workflows, or add them yourself",
-    fieldless: 'the project has no field with a single choice', closing: false,
+    fieldless: 'the project has no field with a single choice',
+    noun: 'project', none: 'There is no open project that this account may change.', site: '', columns: 'The values of {field} in the order your cards go through them. GitHub does not say which of these end an issue.', effect: '',
 }
 const both = [youtrack, github]
 const page3 = 'https://github.com/orgs/acme/projects/3'
@@ -579,28 +581,97 @@ describe('a board of GitHub', () => {
     })
 })
 
+const lab = 'https://gitlab.example.com'
+const gitlab: TrackerWords = {
+    ...github, kind: 'gitlab', title: 'GitLab boards', name: 'GitLab', address: lab, program: 'glab', where: '', issues: '', fieldless: 'the board has no lists', noun: 'board', none: 'The project has no board yet.',
+    site: lab + '/acme/web/shop/-/boards', columns: 'The lists of the board, in its order.', effect: 'A card led to Closed closes its issue, and one led out of it opens the issue again.',
+}
+const development = { id: '12', name: '<b>Development</b>', short: '', page: lab + '/acme/web/shop/-/boards/12' }
+const lists = (...names: string[]) => ({ fields: [{ id: 'lists', name: 'lists', columns: names.map((name, i) => ({ id: String(41 + i), name, resolved: false })), unfit: [] }], error: '' })
+async function onLab(over: Record<string, unknown> = {}) {
+    const page = await setup({
+        '/setup': start({ trackers: [youtrack, gitlab], kept: [] }), '/setup/account': { as: 'ada', error: '' }, '/setup/places': { places: [development], more: false, error: '' },
+        '/setup/fields': lists('Open', 'Doing', 'Closed'), ...over,
+    })
+    await page.press('Set up a board')
+    await page.choose('board-tracker', 'GitLab boards')
+    return page
+}
+
+describe('a board of GitLab', () => {
+    it('is chosen among those of the project, and Reel offers to make none', async () => {
+        const { view, text, button, choose } = await onLab()
+        expect(text()).toContain('ada, from glab')
+        expect(text()).toContain('Reel sends it to gitlab.example.com alone')
+        expect(view.findAll('th').map((h) => h.text())).toContain('Board in GitLab')
+        expect(view.find('#board-place').text()).toContain('Choose a board')
+        expect(view.findAll('button').filter((b) => b.text().startsWith('Create'))).toHaveLength(0)
+        expect(view.find('a[href="' + lab + '/acme/web/shop/-/boards"]').text()).toBe('Open the boards in GitLab')
+        await choose('board-place', '<b>Development</b>')
+        expect(view.html()).not.toMatch(/[Pp]roject in|a project|the projects/)
+        expect(button('Read again')).toBeTruthy()
+    })
+
+    it('has its lists for columns, Closed among them, and says what a move to it does', async () => {
+        const { view, choose, press, text, to } = await onLab()
+        await choose('board-place', '<b>Development</b>')
+        expect(listed(view)).toEqual(['Open', 'Doing', 'Closed'])
+        expect(text()).toContain('The lists of the board, in its order. A card led to Closed closes its issue, and one led out of it opens the issue again. Take out what is no step of the way.')
+        await choose('board-event-4', 'Closed')
+        await press('Show what is sent')
+        expect(to('/setup/preview')[0]).toMatchObject({ query: { kind: 'gitlab' }, body: { place: '12', field: 'lists', columns: ['Open', 'Doing', 'Closed'], ids: { Open: '41', Doing: '42', Closed: '43' } } })
+    })
+
+    it('is read again once a person has made it, or a list of it, in GitLab', async () => {
+        const { view, choose, press, text, all, to } = await onLab({ '/setup/places': { places: [], more: false, error: '' } })
+        expect(text()).toContain('The project has no board yet.')
+        all['/setup/places'] = { places: [development], more: false, error: '' }
+        await press('Read again')
+        expect(text()).not.toContain('The project has no board yet.')
+        expect(to('/setup/fields')).toHaveLength(0)
+        await choose('board-place', '<b>Development</b>')
+        all['/setup/fields'] = lists('Open', 'Doing', 'Review', 'Closed')
+        await press('Read again')
+        expect(listed(view)).toEqual(['Open', 'Doing', 'Review', 'Closed'])
+        expect(to('/setup/places')).toHaveLength(3)
+    })
+
+    it('is not taken where its lists are of another kind, with the reason in words', async () => {
+        const said = 'This board has lists by person, milestone, iteration or status. Choose a board whose lists are labels.'
+        const { view, choose, text } = await onLab({ '/setup/fields': { fields: [], error: said } })
+        await choose('board-place', '<b>Development</b>')
+        expect(text()).toContain(said)
+        expect(view.find('#board-policy').exists()).toBe(false)
+        expect(view.findAll('th').map((h) => h.text())).toContain('Columns')
+        expect(text()).not.toMatch(/field of/i)
+    })
+})
+
 describe('a tracker the page knows nothing of', () => {
     it('is set up in its own words', async () => {
         const other: TrackerWords = {
             ...youtrack, kind: 'other', title: 'Other', name: 'Other', example: 'https://other.example.com', short: 'eng', shortForm: '^[a-z]{2,5}$', shortSays: 'Two to five small letters.',
-            templates: [{ value: 'c1', name: 'Cycles' }, { value: 'f1', name: 'Flow' }], templated: 'Other makes the columns by it.',
+            templates: [{ value: 'c1', name: 'Cycles' }, { value: 'f1', name: 'Flow' }], templated: 'Other makes the columns by it.', noun: 'space', none: 'Other shows no space.',
         }
-        const { view, press, text, to, button } = await setup({ '/setup': start({ trackers: [other] }), '/setup/create': end() })
+        const { view, press, text, to, button } = await setup({ '/setup': start({ trackers: [other] }), '/setup/create': end(), '/setup/places': { places: [], more: false, error: '' } })
         await press('Set up a board')
         expect(view.find('#board-address').attributes('placeholder')).toBe('https://other.example.com')
         await view.find('#board-address').setValue(cloud)
         await flushPromises()
-        await press('Create a project')
+        expect(view.findAll('th').map((h) => h.text())).toContain('Space in Other')
+        expect(text()).toContain('Other shows no space.')
+        await press('Create a space')
         await view.find('#board-new-name').setValue('Shelf')
         await view.find('#board-new-short').setValue('Books')
-        expect(button('Create the project in Other')!.attributes('disabled')).toBeDefined()
+        expect(button('Create the space in Other')!.attributes('disabled')).toBeDefined()
         expect(text()).toContain('as eng-1. Two to five small letters.')
         await view.find('#board-new-short').setValue('books')
         expect(text()).toContain('as books-1.')
         await view.find('#board-new-template').trigger('click')
         expect(view.findAll('[role="option"]').map((o) => o.text())).toEqual(['Cycles', 'Flow'])
-        await press('Create the project in Other')
+        expect(text()).toContain('Other will have a new space Shelf (books) at')
+        await press('Create the space in Other')
         expect(to('/setup/create').map((a) => a.body)).toEqual([{ address: cloud, name: 'Shelf', short: 'books', template: 'c1' }])
-        expect(view.html()).not.toMatch(/YouTrack|Scrum|Kanban|BOOK/)
+        expect(view.html()).not.toMatch(/YouTrack|Scrum|Kanban|BOOK|[Pp]roject in|a project/)
     })
 })

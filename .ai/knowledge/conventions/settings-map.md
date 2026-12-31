@@ -25,8 +25,8 @@ same change.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
   person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice). The token for a
   board over HTTP is the person's, typed in the settings of a project or while its folder is connected, and kept in the Keychain, one for an address on the whole machine
-  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http), or that of `gh` where the section says so (`http.auth.from`), which is kept nowhere
-  (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh). Where there is no section, the page sets a board of YouTrack or of GitHub Projects up and sends it, or puts it into the commit that connects
+  (adr-20261228-a-trackers-setup-writes-the-board-and-one-adapter-speaks-http), or that of `gh` or `glab` where the section says so (`http.auth.from`), which is kept nowhere
+  (adr-20261230-a-board-of-github-projects-moves-with-the-token-of-gh, adr-20261231-a-board-of-gitlab-moves-between-its-lists-with-the-token-of-glab). Where there is no section, the page sets a board of YouTrack, of GitHub Projects or of GitLab up and sends it, or puts it into the commit that connects
   the folder; the project of the tracker that Reel was asked to make is in the database by its folder (`tracker_places`), and in no file (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text,
   adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
 - The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
@@ -211,6 +211,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/board/httpapi/httpapi.go` | `answerTime` 30 s for one answer, `longest` 4 MiB of it; `distance` 700 ms between two requests to one address; a tracker that was asked too often is left alone until the time it names, `shortRest` 1 min where it names none and `longRest` 1 h at the most, also where it says so in an answer of 200 or 403 |
 | `adapters/board/youtrack/youtrack.go` | `listed` 50 projects shown at once, the others by a search; a short id Reel asks for is a capital Latin letter and up to 19 more letters and digits (`shortID`), for YouTrack names no limit of its own |
 | `adapters/board/githubprojects/githubprojects.go` | 50 projects of the repository and 50 of its owner shown at once, the others by a search; 100 newest projects looked through for the one Reel made; 100 fields of a project, 100 boards of an issue and 100 values of its card, the most GitHub gives; an id has at most 100 characters (`nodeID`), as has the title of a project |
+| `adapters/board/gitlabboards/gitlabboards.go` | The first 100 boards of a project and the first 100 lists of a board, the most GitLab gives at once; a board and a list are known by a number of at most 19 digits (`number`) |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
@@ -270,7 +271,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
 | `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200; the first 2000 of a text are searched for paths |
-| `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands; that a board is not read is said once in 24 h for a whole project |
+| `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands; that a board is not read is said once in 24 h for a whole project, and so is, counted apart, that it lacks a column of the section |
 | `adapters/channel/slack/slack.go` | One request within 10 s; 256 KiB of an answer, 8 MiB of a page of messages; one page of 200 messages is read, so more replies are not counted; a name is cut at 80 |
 | `adapters/channel/telegram/telegram.go` | One request within 10 s; 64 KiB of an answer to a message, 1 MiB of the updates a chat is found in |
 | `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, 10 s when started by a press, and 10 min while macOS asks the person for permission |

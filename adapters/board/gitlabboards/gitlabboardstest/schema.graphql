@@ -1,0 +1,68 @@
+# What the requests of Reel touch of the public schema of GitLab, docs.gitlab.com/api/graphql/reference as it was on
+# 2026-12-31. BoardID is an ID that a variable has to be declared as.
+
+type Query {
+  project(fullPath: ID!): Project
+}
+
+type Mutation {
+  issueMoveList(input: IssueMoveListInput!): IssueMoveListPayload
+}
+
+type Project {
+  id: ID!
+  fullPath: ID!
+  board(id: BoardID!): Board
+  boards(id: BoardID, after: String, before: String, first: Int, last: Int): BoardConnection
+}
+
+type BoardConnection {
+  nodes: [Board]
+  pageInfo: PageInfo!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+}
+
+type Board {
+  id: ID!
+  name: String
+  webPath: String!
+  webUrl: String!
+  hideBacklogList: Boolean
+  hideClosedList: Boolean
+  lists(id: ListID, issueFilters: BoardIssueInput, after: String, before: String, first: Int, last: Int): BoardListConnection
+}
+
+type BoardListConnection {
+  nodes: [BoardList]
+  pageInfo: PageInfo!
+}
+
+type BoardList {
+  id: ID!
+  title: String!
+  listType: String!
+  position: Int
+  issuesCount: Int
+}
+
+input BoardIssueInput {
+  iids: [String!]
+}
+
+input IssueMoveListInput {
+  boardId: BoardID!
+  projectPath: ID!
+  iid: String!
+  fromListId: ID
+  toListId: ID
+  moveBeforeId: ID
+  moveAfterId: ID
+  positionInList: Int
+}
+
+type IssueMoveListPayload {
+  errors: [String!]!
+}

@@ -121,7 +121,7 @@ func (b *BoardShown) showHTTP(s external.Setup) (err error) {
 		whose = "<the token of " + h.Auth.From + ">"
 	}
 	b.HTTP = &boardHTTP{Address: h.Address, Page: h.Page, From: h.Auth.From, Header: h.Auth.Header + ": " + h.Auth.Prefix + whose}
-	b.Item, b.None = s.Read.Item, s.Read.None
+	b.Item, b.None, b.ColumnID = s.Read.Item, s.Read.None, s.Read.ColumnID
 	if b.HTTP.Who, err = requested(h.Who.Call, h.Who.Name); err != nil {
 		return err
 	}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { asks, goes, type Card } from '../board'
+import { asks, goes, unread, type Card } from '../board'
 import { moment } from '../format'
 import Icon from './Icon.vue'
 
@@ -14,7 +14,7 @@ defineEmits<{ answer: [data: { ask: number; leave: boolean }] }>()
         <h2>Card</h2>
         <p v-if="card.unread" class="banner quiet">
             <Icon name="unknown" />
-            <span class="banner-text">By {{ moment(card.unreadAt!) }} the board had not been read for a day: {{ card.unread }}</span>
+            <span class="banner-text">{{ unread(card) }}</span>
         </p>
         <p v-if="card.column">
             <b>{{ card.issue }}</b> {{ card.unread ? 'was' : 'is' }} in <b>{{ card.column }}</b><template v-if="card.byReel">, moved by Reel</template>

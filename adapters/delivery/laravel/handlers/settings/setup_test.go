@@ -21,6 +21,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -54,8 +55,8 @@ func (s *steps) SaveSetupTracker(_ context.Context, at lead.BoardAt, address str
 func (s *steps) StartBoard(_ context.Context, at lead.BoardAt) (lead.BoardStart, error) {
 	s.at = append(s.at, at)
 	return lead.BoardStart{Stages: []string{"qa"}, Level: reach.PullRequest, Trackers: []external.TrackerWords{{Kind: "k1", Title: "k2", Name: "k3", Host: "k4",
-		Address: "k5", Example: "k6", Program: "k7", Rights: "k8", Short: "k13", ShortForm: "k14", ShortSays: "k15",
-		Templates: []external.PlaceTemplate{{Value: "k16", Name: "k17"}}, Templated: "k9", Where: "k10", Issues: "k11", Fieldless: "k12", Closing: true}}}, s.ask("start")
+		Address: "k5", Example: "k6", Program: "k7", Rights: "k8", Noun: "k18", None: "k19", Site: "k20", Short: "k13", ShortForm: "k14", ShortSays: "k15",
+		Templates: []external.PlaceTemplate{{Value: "k16", Name: "k17"}}, Templated: "k9", Where: "k10", Issues: "k11", Fieldless: "k12", Columns: "k21", Effect: "k22"}}}, s.ask("start")
 }
 
 func (s *steps) SetupAccount(_ context.Context, at lead.BoardAt) (string, error) {
@@ -98,6 +99,8 @@ func (s *steps) PreviewBoard(_ context.Context, at lead.BoardAt, d external.Sect
 	s.at = append(s.at, at)
 	return lead.BoardPreview{Old: "a", New: "b", Created: true, Digest: "d1", Setup: s.setup, Level: reach.Merge}, s.ask("preview %+v", d)
 }
+
+func (s *steps) BoardEffect(what external.Setup) string { return "closes by " + what.Digest }
 
 func (s *steps) SendBoard(_ context.Context, at lead.BoardAt, d external.SectionDraft, digest string) (nodes.FileChange, error) {
 	s.at = append(s.at, at)
@@ -206,7 +209,7 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 		"start": {func(out any) { p.answer(to(""), out) }, "start",
 			`{"accounts":[],"byHand":false,"kept":[{"address":"` + tracked + `","as":"olena","projects":[],"reason":"","saved":"*","state":"saved"}],"level":"pull_request",` +
 				`"place":{"address":"` + tracked + `","id":"","kind":"youtrack","login":"olena","name":"Bookshelf","named":"BOOK","owner":"","page":"","short":"BOOK","state":"asked"},"reason":"","service":"","stages":["qa"],` +
-				`"trackers":[{"address":"k5","closing":true,"example":"k6","fieldless":"k12","issues":"k11","kind":"k1","name":"k3","program":"k7","rights":"k8","short":"k13","shortForm":"k14","shortSays":"k15","templated":"k9","templates":[{"name":"k17","value":"k16"}],"title":"k2","where":"k10"}]}`},
+				`"trackers":[{"address":"k5","columns":"k21","effect":"k22","example":"k6","fieldless":"k12","issues":"k11","kind":"k1","name":"k3","none":"k19","noun":"k18","program":"k7","rights":"k8","short":"k13","shortForm":"k14","shortSays":"k15","site":"k20","templated":"k9","templates":[{"name":"k17","value":"k16"}],"title":"k2","where":"k10"}]}`},
 		"account": {func(out any) { p.answer(to("/account"), out) }, "account", `{"as":"octocat","error":""}`},
 		"places": {func(out any) { p.answer(to("/places", "search=book+shelf", address), out) }, "places " + tracked + " book shelf",
 			`{"error":"","more":true,"places":[{"id":"0-7","name":"<b>Bookshelf</b>","page":"https://it.example.com/3","short":"BOOK"}]}`},
@@ -246,6 +249,7 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 			Created                 bool
 			Board                   struct {
 				Digest string
+				Effect string
 				Moves  []struct{ Event, Column string }
 				HTTP   *struct{ Address, Header string }
 				Move   boardCall
@@ -254,7 +258,7 @@ func answersEachStep(t *testing.T, p *page, s *steps, folder, at, setup, of stri
 		Section, Error string
 	}
 	p.told(at, to("/preview"), `{`+drafted+`}`, &shown)
-	if got := shown.Preview; got == nil || got.Old != "a" || got.New != "b" || got.Digest != "d1" || got.Level != "merge" || !got.Created || got.Board.Digest != s.setup.Digest ||
+	if got := shown.Preview; got == nil || got.Old != "a" || got.New != "b" || got.Digest != "d1" || got.Level != "merge" || !got.Created || got.Board.Digest != s.setup.Digest || got.Board.Effect != "closes by "+s.setup.Digest ||
 		got.Board.HTTP == nil || got.Board.HTTP.Address != tracked || len(got.Board.Moves) != 2 || got.Board.Move.Request != "PATCH /api/move/{issue}" || shown.Error != "" {
 		t.Errorf("%+v", shown)
 	}
@@ -482,14 +486,14 @@ func TestTheBoardSaysWhetherOneCanBeSetUp(t *testing.T) {
 type connector struct {
 	external.Connector
 	*asking
-	// program holds the token for the one address there is then.
-	program, address string
+	// program holds the token for the one address there is then, and effect is what a move does there.
+	program, address, effect string
 	// went are the addresses the token went to.
 	went []string
 }
 
-func (c *connector) Words(string, string) external.TrackerWords {
-	return external.TrackerWords{Kind: "youtrack", Name: "YouTrack", Program: c.program, Address: c.address}
+func (c *connector) Words(forge.Repository) external.TrackerWords {
+	return external.TrackerWords{Kind: "youtrack", Name: "YouTrack", Program: c.program, Address: c.address, Effect: c.effect}
 }
 
 func (*connector) Numbers(string) external.Numbers { return external.Numbers{} }
@@ -598,9 +602,15 @@ func tokenOfASetup(t *testing.T, ofFolder bool) {
 // AC-05: a token that a program holds goes to the tracker alone. Whose it is and what it lacks is said, on the page of the
 // setup and beside an allowed board, and nobody can type one in its place.
 func TestTheTokenOfAProgramComesBackNowhere(t *testing.T) {
-	setup := lentOver(t)
+	for _, setup := range []external.Setup{lentOver(t), listedOver(t)} {
+		t.Run(setup.HTTP.Auth.From, func(t *testing.T) { tokenOfAProgram(t, setup) })
+	}
+}
+
+func tokenOfAProgram(t *testing.T, setup external.Setup) {
+	program := setup.HTTP.Auth.From
 	p, branch, keys, _ := tracking(t, setup)
-	service := &connector{asking: &asking{lends: trackerToken}, program: "gh", address: tracked}
+	service := &connector{asking: &asking{lends: trackerToken}, program: program, address: tracked}
 	d := p.Deps()
 	d.Tokens = keys
 	leader := &lead.Leader{Engine: p.Engine, Bases: branch, BoardSource: branch, Publisher: offline{}, Tracker: service.asking, BoardSetup: []external.Connector{service}, Keys: keys, Keeper: keys}
@@ -610,7 +620,7 @@ func TestTheTokenOfAProgramComesBackNowhere(t *testing.T) {
 	p.Must(p.Engine.AllowBoard(p.Ctx, p.Project.ID, setup))
 	var texts []string
 	for _, step := range []string{"/board/setup/account?kind=youtrack", "/board/token"} {
-		for _, fails := range []string{"", "gh holds no right to projects for olena"} {
+		for _, fails := range []string{"", program + " holds no right to projects for olena"} {
 			service.fails = fails
 			var got struct{ As, Error string }
 			texts = append(texts, p.answer(at+step, &got))
@@ -631,7 +641,7 @@ func TestTheTokenOfAProgramComesBackNowhere(t *testing.T) {
 		"/board/setup/token?kind=youtrack": `{"address":"` + tracked + `","password":"` + trackerToken + `"}`,
 		"/board/token":                     `{"digest":"` + setup.Digest + `","password":"` + trackerToken + `"}`,
 	} {
-		if said := underField(p, p.Post(at, at+path, body), "tracker_token"); !strings.Contains(said, "gh holds the token") || service.asked != before || len(keys.all) != 0 {
+		if said := underField(p, p.Post(at, at+path, body), "tracker_token"); !strings.Contains(said, program+" holds the token") || service.asked != before || len(keys.all) != 0 {
 			t.Errorf("%s: %q, %d questions, %d kept", path, said, service.asked-before, len(keys.all))
 		}
 	}

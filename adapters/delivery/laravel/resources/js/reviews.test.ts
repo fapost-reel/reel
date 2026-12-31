@@ -35,7 +35,7 @@ const pull = (more: Partial<OpenPull> = {}): OpenPull => ({
     waits: [{ name: 'team-review', signal: 'approved', wait: 4, span: { from: ago(9), to: ago(0), open: true, outcome: '' }, stuck: '' }], ...more,
 })
 const card = (issue: string, column: string, more: Partial<BoardCard> = {}): BoardCard => ({
-    issue, column, byReel: false, at: null, instead: '', left: false, moving: '', order: '', ask: null, unread: '', unreadAt: null, run: 'run-' + issue, task: issue + '-a', idle: false, ...more,
+    issue, column, byReel: false, at: null, instead: '', left: false, moving: '', order: '', ask: null, unread: '', unreadAt: null, unclear: false, run: 'run-' + issue, task: issue + '-a', idle: false, ...more,
 })
 const nothing: Read = {
     held: false, requests: { read: true, silent: [], items: [], done: 0 }, pulls: [], board: { allowed: true, error: '', columns: ['Open', 'In Review'], cards: [], over: 0 },

@@ -246,7 +246,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   board is counted for it; only words of silence that were said already are read back.
 - A question about a card keeps no run waiting, and a run that goes on or asks about its merge shows both. It is told once; that a board is not read once a day
   for the project, not for each card. The day of silence begins with the first failure, that of reading the default branch included, and goes on over restarts
-  of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day. A reading ends the count at once, whatever comes of the move after
+  of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day. Where the board answered and gives the card no one place, that is no silence: it is
+  said at the first look, also right after a move of Reel's own, and leaves the count of silence as an answer does. It is the same event `card.unread`, marked `unclear`, and every text about it says that the board answers: the person is told
+  of each such card for itself, and once a day for the project of what is so for every card, a column that is gone. The message leaves the reason to the page, since it names columns. A reading ends the count at once, whatever comes of the move after
   it, and so does a time in which nothing led the card.
 - Why a card or the reviews are not read is said in the words of the last failure: "no token is saved" is false once one is, though something else fails by then.
   They are written again only when they differ. The words a service counts by are left out of that, the number of a request, a port or a time, and so is the last word

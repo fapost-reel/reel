@@ -235,13 +235,13 @@ function send() {
                     <span v-if="kept?.projects.length"> There is one token for each address, so another one serves these projects too: {{ kept.projects.join(', ') }}.</span>
                 </template>
             </SettingRow>
-            <BoardPlace v-if="words && (words.program ? as : kept)" :key="kind + tracker + (kept?.saved ?? as)" v-model="place" :to="to" :words="words" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand" />
-            <SettingRow v-if="place && (reading.busy.value || reading.failed.value || fields.length !== 1)" name="Field of the column" field="board-field" :refusal="reading.failed.value">
+            <BoardPlace v-if="words && (words.program ? as : kept)" :key="kind + tracker + (kept?.saved ?? as)" v-model="place" :to="to" :words="words" :tracker="tracker" :made="start.place" :ended="ended" :creates="!start.byHand && !!words.where" @again="readFields" />
+            <SettingRow v-if="place && (reading.busy.value || reading.failed.value || fields.length !== 1)" :name="fields.length ? 'Field of the column' : 'Columns'" field="board-field" :refusal="reading.failed.value">
                 <p v-if="reading.busy.value" class="c2" role="status">Reading the columns</p>
                 <button v-else-if="reading.failed.value" type="button" class="btn" @click="readFields">Try again</button>
                 <p v-else-if="!fields.length">None: {{ words!.fieldless }}, so Reel cannot move them.</p>
                 <Dropdown v-else id="board-field" v-model="field" :options="fields.map((f) => ({ value: key(f), name: f.name, note: f.columns.map((c) => c.name).join(', ') }))" placeholder="Choose a field" />
-                <template #means>The field of an issue whose value is the column of its card.</template>
+                <template v-if="fields.length" #means>The field of an issue whose value is the column of its card.</template>
             </SettingRow>
             <template v-if="field">
                 <SettingRow name="Columns, in their order">
@@ -256,8 +256,7 @@ function send() {
                         <button v-for="c in left" :key="c" type="button" class="btn small" @click="columns = [...columns, c]">Add {{ c }}</button>
                     </span>
                     <template #means>
-                        The values of {{ picked?.name }} in the order your cards go through them<template v-if="words!.closing">, at first without those that close an issue</template>.
-                        <template v-if="!words!.closing">{{ words!.name }} does not say which of these end an issue. </template>Take out what is no step of the way. One that you add, or lead an event to, stands last.
+                        {{ words!.columns.replace('{field}', () => picked?.name ?? '') }}{{ words!.effect && ' ' + words!.effect }} Take out what is no step of the way. One that you add, or lead an event to, stands last.
                         <span v-if="unfit.length">Reel cannot name these in a section, so it leaves their cards alone: {{ unfit.join(', ') }}.</span>
                     </template>
                 </SettingRow>

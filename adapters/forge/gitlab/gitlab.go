@@ -314,6 +314,29 @@ func (f *Forge) token(ctx context.Context, host, account string) ([]byte, error)
 	return nil, noAccount(none)
 }
 
+// BoardToken is the token glab holds for the server at the address, for the caller to clear. No account is the one login
+// glab has there. The server is not asked whose the token is: who takes it asks that before anything else.
+func (f *Forge) BoardToken(ctx context.Context, address, account string) ([]byte, error) {
+	host, ok := strings.CutPrefix(address, "https://")
+	if !ok || !plainHost.MatchString(host) {
+		return nil, failed(executors.Configuration, "the address of the board is no server of GitLab")
+	}
+	if account == "" {
+		logins, err := f.Accounts(ctx, forge.Repository{Host: host})
+		switch {
+		case err != nil:
+			return nil, err
+		case len(logins) == 0:
+			return nil, noAccount("glab is signed in to " + host + " as nobody; sign in with: " + signInWith + host)
+		}
+		account = logins[0]
+	}
+	if !plainLogin.MatchString(account) {
+		return nil, noAccount("the account is not a login of GitLab")
+	}
+	return f.token(ctx, host, account)
+}
+
 // base is where the server of the repository is.
 func (f *Forge) base(r forge.Repository) (string, error) {
 	base := strings.TrimSuffix(cmp.Or(f.BaseURL, "https://"+r.Host), "/")

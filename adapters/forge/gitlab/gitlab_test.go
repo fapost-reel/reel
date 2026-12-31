@@ -180,6 +180,50 @@ func TestTheTokenGoesToItsOwnServerAlone(t *testing.T) {
 	}
 }
 
+// AC-03: a board has the token glab holds for its own server and for no other, and never a login through the browser.
+// Whose it is the client of the board asks, so the server is asked nothing here.
+func TestTheTokenOfABoardIsThatOfItsServer(t *testing.T) {
+	t.Parallel()
+	f, s, glab := client(t)
+	glab.Set("host", host+":8443")
+	for _, account := range []string{"ada", ""} {
+		token, err := f.BoardToken(ctx, "https://"+host+":8443", account)
+		if err != nil || string(token) != gitlabtest.Token {
+			t.Errorf("%q: %q %v", account, token, err)
+		}
+	}
+	for _, address := range []string{"https://" + host, "https://elsewhere.example:8443"} {
+		for _, account := range []string{"ada", ""} {
+			if token, err := f.BoardToken(ctx, address, account); !errors.Is(err, forge.ErrAccount) || token != nil || !strings.Contains(err.Error(), "glab auth login --hostname "+strings.TrimPrefix(address, "https://")) {
+				t.Errorf("%s as %q: %q %v", address, account, token, err)
+			}
+		}
+	}
+	asked := glab.Seen()
+	for _, address := range []string{"", "http://" + host + ":8443", "https://", "https://" + host + ":8443/gitlab", "https://a b", "https://" + host + ":8443\nusername=root"} {
+		if token, err := f.BoardToken(ctx, address, "ada"); err == nil || token != nil {
+			t.Errorf("%q: %q %v", address, token, err)
+		}
+	}
+	for _, account := range []string{"-x", "a b", "a\nb"} {
+		if token, err := f.BoardToken(ctx, "https://"+host+":8443", account); !errors.Is(err, forge.ErrAccount) || token != nil {
+			t.Errorf("%q: %q %v", account, token, err)
+		}
+	}
+	if glab.Seen() != asked {
+		t.Error("glab was asked about what is no server or no login")
+	}
+	glab.Set("oauth", "true")
+	for _, account := range []string{"ada", ""} {
+		if token, err := f.BoardToken(ctx, "https://"+host+":8443", account); !errors.Is(err, forge.ErrAccount) || token != nil || !strings.Contains(err.Error(), "through the browser") {
+			t.Errorf("a login through the browser: %q %v", token, err)
+		}
+	}
+	if len(s.Requests) != 0 {
+		t.Errorf("the server was asked: %+v", s.Requests)
+	}
+}
+
 func TestABrowserLoginIsRefused(t *testing.T) {
 	t.Parallel()
 	f, s, glab := client(t)

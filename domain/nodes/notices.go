@@ -112,6 +112,7 @@ const (
 	noticeOutside       = "outside"
 	noticeCardAsks      = "card_asks"
 	noticeCardUnread    = "card_unread"
+	noticeCardUnclear   = "card_unclear"
 	noticeMessageAsks   = "message_asks"
 	noticeChannelUnread = "channel_unread"
 	noticeIncoming      = "incoming"
@@ -119,7 +120,7 @@ const (
 
 // onMac are the kinds a person is waited for in: macOS tells of these alone.
 var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
-	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread,
+	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread, noticeCardUnclear,
 	noticeMessageAsks, noticeChannelUnread, noticeIncoming}
 
 const suspendedEvent = "autopilot.suspended"
@@ -495,8 +496,8 @@ func scriptKind(tx Tx, e journal.Event) (kind, moment string, err error) {
 	return "", moment, nil
 }
 
-// cardKind is what an event of a card says. A board that is not read is said once a day for the whole
-// project, not for each of its cards.
+// cardKind is what an event of a card says. A board that is not read, or gives no card a place, is said once a day for
+// the whole project, not for each of its cards. A card that alone has no place is said for itself.
 func cardKind(tx Tx, r Run, e journal.Event) (string, error) {
 	p, err := tx.Project(r.Project)
 	if err != nil || p.BoardDigest == "" {
@@ -512,21 +513,26 @@ func cardKind(tx Tx, r Run, e journal.Event) (string, error) {
 		}
 		return "", nil
 	}
-	// Another reason for a silence that was told is on the page alone.
-	again := func(e journal.Event) bool {
-		r, err := external.ReadCard(e)
-		return err == nil && r.Same
+	// Another reason for what was told is on the page alone.
+	said, err := external.ReadCard(e)
+	if err != nil || card.Unread == "" || card.Unclear != said.Unclear || said.Same {
+		return "", err
 	}
-	if card.Unread == "" || again(e) {
-		return "", nil
+	kind := noticeCardUnread
+	if said.Unclear {
+		kind = noticeCardUnclear
+	}
+	if said.Unclear && !said.Board {
+		return kind, nil
 	}
 	before, err := tx.RunEvents(EventFilter{Every: true, Types: []string{external.CardUnread}, Before: e.Seq})
 	if err != nil || slices.ContainsFunc(before, func(x journal.Event) bool {
-		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour && !again(x)
+		was, _ := external.ReadCard(x)
+		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour && !was.Same && was.Unclear == said.Unclear && was.Board == said.Board
 	}) {
 		return "", err
 	}
-	return noticeCardUnread, nil
+	return kind, nil
 }
 
 // SelectNotices reads a part of the journal after the cursor, writes the messages it asks for and moves
@@ -860,7 +866,7 @@ const askedUnread = "A stage asks you a question"
 var marks = map[string]string{
 	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
 	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸", noticeOutside: "⏸",
-	noticeCardAsks: "⏸", noticeCardUnread: "⏸", noticeMessageAsks: "⏸", noticeChannelUnread: "⏸", noticeIncoming: "⏸",
+	noticeCardAsks: "⏸", noticeCardUnread: "⏸", noticeCardUnclear: "⏸", noticeMessageAsks: "⏸", noticeChannelUnread: "⏸", noticeIncoming: "⏸",
 	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
 }
 
@@ -956,6 +962,9 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			m.Body = external.Asked{Why: record.Why}.Said(r.Issue)
 		case noticeCardUnread:
 			m.Body = "The team's board has not been read for a day, the card of " + r.Issue + " on it"
+		case noticeCardUnclear:
+			// The reason holds names of columns, so it stays on the page.
+			m.Body = "The team's board answers, but Reel cannot tell from it where the card of " + r.Issue + " is. The page of the run says why"
 		case noticeMessageAsks:
 			m.Body = "A message to the team waits for your yes"
 		case noticeChannelUnread:

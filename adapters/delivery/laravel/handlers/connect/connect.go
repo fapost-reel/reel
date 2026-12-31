@@ -278,7 +278,7 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 		out.State, out.Plan = statePlan, planned(*seen.Plan)
 		out.Plan.Described = seen.Branch.Board
 		if noBoard = cmp.Or(noBoard, seen.Plan.NoBoard); noBoard == nil && seen.Plan.Board != nil {
-			out.Plan.Board, noBoard = shownBoard(*seen.Plan.Board)
+			out.Plan.Board, noBoard = h.shownBoard(*seen.Plan.Board)
 		}
 		if noBoard != nil {
 			out.Plan.NoBoard = plain(noBoard)
@@ -298,9 +298,9 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	return out
 }
 
-func shownBoard(b attach.AddedBoard) (*plannedBoard, error) {
+func (h *Handler) shownBoard(b attach.AddedBoard) (*plannedBoard, error) {
 	out := &plannedBoard{Old: visible(b.Old), New: visible(b.New), Created: !b.Had, Board: settings.BoardShown{Found: true}}
-	return out, out.Board.Show(b.Setup)
+	return out, out.Board.Show(b.Setup, h.Boards)
 }
 
 func commits(all []attach.Commit) []commit {

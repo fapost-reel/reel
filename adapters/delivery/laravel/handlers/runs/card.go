@@ -22,11 +22,13 @@ type Card struct {
 	Instead string `json:"instead"`
 	Left    bool   `json:"left"`
 	// Moving is where a move that has not ended leads, Order where the person said to move it; "" for none.
-	Moving string     `json:"moving"`
-	Order  string     `json:"order"`
-	Ask    *CardAsk   `json:"ask"`
-	Unread string     `json:"unread"`
-	Since  *time.Time `json:"unreadAt"`
+	Moving string   `json:"moving"`
+	Order  string   `json:"order"`
+	Ask    *CardAsk `json:"ask"`
+	// Unclear says that the board answered and gave the card no place: Unread is the reason then, and not that of a silence.
+	Unread  string     `json:"unread"`
+	Since   *time.Time `json:"unreadAt"`
+	Unclear bool       `json:"unclear"`
 }
 
 // CardAsk is a question about the card; Seq names it for the answer.
@@ -60,7 +62,7 @@ func CardOf(issue string, card external.Card) *Card {
 			card.Column, card.ByReel, card.At = open.Column, false, time.Time{}
 		}
 	}
-	out := &Card{Issue: issue, Column: card.Column, ByReel: card.ByReel, Instead: card.Instead, Left: card.Left, Unread: card.Unread}
+	out := &Card{Issue: issue, Column: card.Column, ByReel: card.ByReel, Instead: card.Instead, Left: card.Left, Unread: card.Unread, Unclear: card.Unclear}
 	if !card.At.IsZero() {
 		out.At = &card.At
 	}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
 )
@@ -128,14 +128,14 @@ func (l *Leader) AskTracker(ctx context.Context, project string) (as string, err
 // askLent is AskTracker for a board whose token a program holds. The module of its tracker says what the token lacks.
 func (l *Leader) askLent(ctx context.Context, setup external.Setup) (as string, err error) {
 	from := setup.HTTP.Auth.From
-	token, err := l.Tracker.Lend(ctx, from, setup.Account)
+	token, err := l.Tracker.Lend(ctx, from, setup.HTTP.Address, setup.Account)
 	if err != nil {
 		return "", refusedBy(err)
 	}
 	defer clear(token)
-	if at := slices.IndexFunc(l.BoardSetup, func(c external.Connector) bool { return c.Words("", "").Program == from }); at >= 0 {
+	if a, known := l.holding(from); known {
 		var who external.Asker
-		who, err = l.BoardSetup[at].Who(ctx, external.TrackerAt{Address: setup.HTTP.Address, Token: token})
+		who, err = a.Who(ctx, external.TrackerAt{Address: setup.HTTP.Address, Token: token})
 		as = who.Login
 	} else {
 		as, err = l.Tracker.Who(ctx, setup, token)
@@ -146,6 +146,26 @@ func (l *Leader) askLent(ctx context.Context, setup external.Setup) (as string, 
 	// It may have got a right since the cards were read last.
 	l.newTracker.Store(true)
 	return as, nil
+}
+
+// holding is the tracker whose token the program holds. The text of a section has no other name of it.
+func (l *Leader) holding(program string) (a asking, known bool) {
+	for _, c := range l.BoardSetup {
+		if words := c.Words(forge.Repository{}); words.Program == program {
+			return asking{Connector: c, words: words}, true
+		}
+	}
+	return asking{}, false
+}
+
+// BoardEffect is what a move of a board does besides moving the card, in the words of its tracker, "" for nothing and
+// where Reel cannot tell. It belongs with every section a person is shown to say yes to.
+func (l *Leader) BoardEffect(setup external.Setup) string {
+	if setup.HTTP == nil || setup.HTTP.Auth.From == "" {
+		return ""
+	}
+	a, _ := l.holding(setup.HTTP.Auth.From)
+	return a.words.Effect
 }
 
 // trackerToken is the kept token of the address, for the caller to clear. Without one the error is secrets.ErrMissing.

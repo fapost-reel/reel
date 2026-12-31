@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/board/githubprojects/githubprojectstest"
 	"github.com/fapost-reel/reel/adapters/board/httpapi"
 	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 const (
@@ -447,8 +448,8 @@ func TestTheNumbersAreThoseOfTheRepository(t *testing.T) {
 	if n := asks().Numbers(""); n.Example != "1" || n.Pattern != "[0-9]+" {
 		t.Errorf("%+v", n)
 	}
-	w := asks().Words("acme", "shop")
-	if content, _ := json.Marshal(w); w.Kind != Kind || w.Program != Program || w.Host != "github.com" || w.Short != "" || w.Closing || !strings.Contains(string(content), "acme/shop") || !strings.Contains(w.Issues, "Auto-add") {
+	w := asks().Words(forge.Repository{Host: "github.com", Owner: "acme", Name: "shop"})
+	if content, _ := json.Marshal(w); w.Kind != Kind || w.Program != Program || w.Host != "github.com" || w.Short != "" || !strings.HasSuffix(w.Columns, "{field} in the order your cards go through them. GitHub does not say which of these end an issue.") || !strings.Contains(string(content), "acme/shop") || !strings.Contains(w.Issues, "Auto-add") {
 		t.Errorf("%+v", w)
 	}
 }
