@@ -60,9 +60,9 @@ func (h *talker) agree(run, stage, text string) string {
 	return h.talkOf(run).Draft
 }
 
-func (h *talker) confirm(run, stage, text string) {
+func (h *talker) confirm(run, stage, text string, takeBack ...string) {
 	h.Helper()
-	h.must(h.engine.ConfirmAgreement(h.ctx, run, h.agree(run, stage, text), text))
+	h.must(h.engine.ConfirmAgreement(h.ctx, run, h.agree(run, stage, text), text, append([]string{}, takeBack...)))
 }
 
 func (h *harness) latest(run, stage string) (found nodes.Node) {
@@ -271,7 +271,7 @@ func TestAnAgreementRunsTheStageAgain(t *testing.T) {
 	if redo.Why != "" || redo.Stage != "analyze" || redo.Stops || len(redo.Then) != 0 {
 		t.Fatalf("%+v", redo)
 	}
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, "  "+agreed+" Edited.\n"))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, "  "+agreed+" Edited.\n", nil))
 	h.is(r.ID, nodes.RunRunning, nodes.NeedNothing)
 	now := h.node(r.ID)
 	if now.Stage != "analyze" || now.From != old.ID || !h.hasAgreement(now, agreed+" Edited.") || !slices.Contains(now.Inputs, old.Output) || !slices.Contains(now.Inputs, r.Brief) {
@@ -294,13 +294,13 @@ func TestAnAgreementRunsTheStageAgain(t *testing.T) {
 func TestAnAgreementIsTakenOnce(t *testing.T) {
 	h, r := analysed(t)
 	draft := h.agree(r.ID, "analyze", agreed)
-	if err := h.engine.ConfirmAgreement(h.ctx, r.ID, artifacts.Digest([]byte("older")), agreed); !refused(err) {
+	if err := h.engine.ConfirmAgreement(h.ctx, r.ID, artifacts.Digest([]byte("older")), agreed, nil); !refused(err) {
 		t.Errorf("a draft that is not there: %v", err)
 	}
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed, nil))
 	count := len(h.nodesOf(r.ID))
 	for name, err := range map[string]error{
-		"twice": h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed),
+		"twice": h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed, nil),
 		"drop":  h.engine.DropAgreement(h.ctx, r.ID, draft),
 	} {
 		if !refused(err) {
@@ -321,11 +321,11 @@ func TestAnAgreementHoldsNoSecret(t *testing.T) {
 	secret := "use ghp_" + strings.Repeat("a1B2", 9)
 	draft := h.agree(r.ID, "analyze", agreed)
 	for name, text := range map[string]string{"a secret": secret, "too long": strings.Repeat("я", 4001), "nothing": " \n"} {
-		if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text); !refused(err) {
+		if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, text, nil); !refused(err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, strings.Repeat("я", 4000)))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, strings.Repeat("я", 4000), nil))
 	// A draft of the agent with a key is not kept, and the run waits for the person.
 	h.open(r.ID, "analyze")
 	h.close(r.ID, nodes.TalkDrafted, secret)
@@ -361,7 +361,7 @@ func TestAnAgreementOutlivesALateStop(t *testing.T) {
 			if !redo.Stops {
 				t.Errorf("%+v", redo)
 			}
-			h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed))
+			h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed, nil))
 			asked, err := h.engine.StopRequested(h.ctx, a.ID)
 			h.must(err)
 			if !asked || len(h.nodesOf(r.ID)) != 2 {
@@ -438,7 +438,7 @@ func TestNothingIsRedoneOnceShipBegan(t *testing.T) {
 		if !strings.Contains(redo.Why, want) {
 			t.Errorf("%q, want %q", redo.Why, want)
 		}
-		if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed); !refused(err) {
+		if err := h.engine.ConfirmAgreement(h.ctx, r.ID, draft, agreed, nil); !refused(err) {
 			t.Errorf("redone: %v", err)
 		}
 	}
@@ -497,7 +497,7 @@ func TestAClassWaitsForTheTalk(t *testing.T) {
 
 	h, r = asks(t)
 	h.close(r.ID, nodes.TalkDrafted, agreed)
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, agreed))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, agreed, nil))
 	if now := h.node(r.ID); now.Stage != "analyze" || !h.hasAgreement(now, agreed) || h.last().ID != r.ID {
 		t.Fatalf("%+v", now)
 	}
@@ -568,7 +568,7 @@ func TestAYesOfReelDoesNotOutliveTheAgreement(t *testing.T) {
 	h.must(h.engine.Finish(h.ctx, a.ID, fronted(artifacts.PlanCheck, "findings: 0")))
 	h.goTo("implement")
 	h.close(r.ID, nodes.TalkDrafted, agreed)
-	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, agreed))
+	h.must(h.engine.ConfirmAgreement(h.ctx, r.ID, h.talkOf(r.ID).Draft, agreed, nil))
 	h.onward()
 	h.goTo("design")
 	h.send(designed(asked + "\nReworked.\n"))

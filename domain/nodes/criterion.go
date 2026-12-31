@@ -33,8 +33,8 @@ func AcceptedOf(tx Tx, r Run) ([]Pressed, error) {
 	return out, err
 }
 
-// pressesOf are those that stand, and the artifacts of those that do not any more, which no stage is given.
-func pressesOf(tx Tx, r Run) (out []Pressed, gone []string, err error) {
+// pressesOf are those that stand, and those that do not any more, whose artifacts no stage is given.
+func pressesOf(tx Tx, r Run) (out, gone []Pressed, err error) {
 	runs, err := chain(tx, r)
 	if err != nil {
 		return nil, nil, err
@@ -49,7 +49,7 @@ func pressesOf(tx Tx, r Run) (out []Pressed, gone []string, err error) {
 				continue
 			}
 			if i := slices.IndexFunc(out, func(x Pressed) bool { return x.What == d.Choice }); i >= 0 {
-				gone = append(gone, out[i].Artifact)
+				gone = append(gone, out[i])
 				out = slices.Delete(out, i, i+1)
 			}
 			if d.Question != takeBackQuestion {
@@ -61,23 +61,44 @@ func pressesOf(tx Tx, r Run) (out []Pressed, gone []string, err error) {
 	return out, gone, nil
 }
 
+// takenBackPresses are those of gone whose criterion has no press that stands: one made again has the last word, in
+// the very words of the former one too.
+func takenBackPresses(stands, gone []Pressed) []Pressed {
+	return slices.DeleteFunc(slices.Clone(gone), func(p Pressed) bool { return standing(stands, p.What) })
+}
+
 // standing says that what has a press that was not taken back.
 func standing(pressed []Pressed, what string) bool {
 	return slices.ContainsFunc(pressed, func(p Pressed) bool { return p.What == what })
 }
 
-// takeBack records that a confirmed agreement about a verification takes back every press whose criterion it
-// names. Nothing else does: an agreement about another criterion leaves them standing.
-func (c *change) takeBack(r *Run, n *Node, text, agreement string) error {
+// Revocable are the standing presses a conversation about the node may take back: none but where its stage
+// writes the verification. The page lists them and the confirmation holds the person's answer to them.
+func Revocable(tx Tx, r Run, n Node) ([]Pressed, error) {
 	if s, _ := r.Route.Stage(n.Stage); s.Output != artifacts.Verification {
-		return nil
+		return nil, nil
 	}
-	pressed, err := AcceptedOf(c, *r)
+	return AcceptedOf(tx, r)
+}
+
+// takeBack records that the person, as they confirmed an agreement, took back the presses they named. The words
+// of the agreement decide nothing: they can name a criterion that is to stay, and miss one that is not. A nil
+// list beside standing presses is of a page that showed none of them.
+func (c *change) takeBack(r *Run, n *Node, names []string, agreement string) error {
+	pressed, err := Revocable(c, *r, *n)
 	if err != nil {
 		return err
 	}
+	if names == nil && len(pressed) > 0 {
+		return fmt.Errorf("%w: the confirmation does not say what becomes of what you accepted: load the page again, then confirm", ErrRefused)
+	}
+	for _, name := range names {
+		if !standing(pressed, name) {
+			return fmt.Errorf("%w: %q is not something you accepted that this conversation can take back: load the page again, then confirm", ErrRefused, name)
+		}
+	}
 	for _, p := range pressed {
-		if !artifacts.Mentions(text, p.What) {
+		if !slices.Contains(names, p.What) {
 			continue
 		}
 		if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: criterionDecision, Question: takeBackQuestion,

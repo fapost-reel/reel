@@ -53,7 +53,7 @@ const talk = (part: Partial<Talk> = {}): Talk => ({
     name: 'talk-1', node: 'n2', stage: 'implement', live: false, started: at, ended: '', how: '', holds: false,
     before: '', note: '', draft: null, ...part,
 })
-const draft = { digest: 'd-agreed', text: 'Leave the database <b>as it is</b>.', node: 'n2', stage: 'implement' }
+const draft = { digest: 'd-agreed', text: 'Leave the database <b>as it is</b>.', node: 'n2', stage: 'implement', accepted: [] }
 const agreed = (part: Partial<Talk> = {}) => talk({ how: 'agreement', holds: true, ended: at, draft, ...part })
 const waiting = (part: Partial<Waiting> = {}): Waiting => ({
     need: 'discussed', reason: '', stage: 'verify', error: '', node: 'n2', stop: 3, raised: '', higher: false, questions: [], ...part,
@@ -318,6 +318,62 @@ describe('what was agreed', () => {
         expect(text(held()).element.value).toBe('My own words.')
     })
 
+    describe('with criteria accepted before', () => {
+        const words = 'Proven well enough for me, I accept it.'
+        const accepted = [{ what: 'AC-01', words, named: false }, { what: 'AC-02', words: words + ' Seen.', named: true }]
+        const about = () => agreed({ stage: 'verify', draft: { ...draft, stage: 'verify', accepted } })
+        const listed = (more: Partial<Discuss> = {}) =>
+            show({ run: { status: 'waiting', need: 'discussed' }, waiting: waiting(), talk: about(), node: node({ discuss: discuss(more) }) })
+        const boxes = (page: Page) => page.findAll<HTMLInputElement>('.agreement input[type="checkbox"]')
+        const ticks = (page: Page) => boxes(page).map((b) => b.element.checked)
+
+        it('lists them, ticked where the text names them', () => {
+            const page = listed()
+            const list = page.find('.agreement fieldset')
+            expect(list.find('legend').text()).toBe('You accepted these as proven. A ticked one is taken back, and verify has to prove it again.')
+            expect(list.findAll('label').map((l) => l.text())).toEqual(['Take back “AC-01”' + words, 'Take back “AC-02”' + words + ' Seen.'])
+            expect(ticks(page)).toEqual([false, true])
+        })
+
+        it('takes back what is ticked, not what the text says', async () => {
+            const page = listed()
+            await text(page).setValue('AC-01 goes, AC-02 stays.')
+            expect(ticks(page)).toEqual([false, true])
+            await press(page, 'Run verify again')
+            expect(sent().at(-1)![1]).toEqual({ draft: 'd-agreed', text: 'AC-01 goes, AC-02 stays.', take_back: ['AC-02'] })
+            expect(boxes(page).every((b) => b.element.disabled)).toBe(true)
+            await answered({ action: 'Load the page again.' })
+            await boxes(page)[1].setValue(false)
+            await press(page, 'Run verify again')
+            expect(sent().at(-1)![1]).toMatchObject({ take_back: [] })
+        })
+
+        it('keeps the ticks of the person through a refusal, a refresh and a reload, until it is done', async () => {
+            const page = listed()
+            await boxes(page)[0].setValue(true)
+            await boxes(page)[1].setValue(false)
+            await press(page, 'Run verify again')
+            await answered({ action: 'No agreement of that text waits.' })
+            await page.setProps({ talk: about() })
+            expect(ticks(page)).toEqual([true, false])
+            page.unmount()
+            const again = listed()
+            expect(ticks(again)).toEqual([true, false])
+            await press(again, 'Run verify again')
+            await answered()
+            again.unmount()
+            expect(ticks(listed())).toEqual([false, true])
+        })
+
+        it('shows no list where the stage cannot run again', () => {
+            expect(listed({ ask: 'The run is being cancelled.' }).find('.agreement fieldset').exists()).toBe(false)
+        })
+    })
+
+    it('shows no list where nothing was accepted', () => {
+        expect(held().find('.agreement fieldset').exists()).toBe(false)
+    })
+
     it('can be discussed further or dropped', async () => {
         const page = held()
         await press(page, 'Drop it')
@@ -352,7 +408,7 @@ describe('what was agreed', () => {
 const gate: Gate = { digest: 'g1', documents: [{ kind: 'design', node: 'n7', text: '# Design', changes: null }], questions: [] }
 const atGate = waiting({ need: 'gate', stage: 'design', node: 'n2', gate })
 const designed: Partial<Run> = { class: 'T3', status: 'waiting', need: 'gate', stages: [brief('design', 'n7')] }
-const fromTalk = agreed({ stage: 'design', node: 'n7', draft: { digest: 'd-agreed', text: 'Notes are searched too.', node: 'n7', stage: 'design' } })
+const fromTalk = agreed({ stage: 'design', node: 'n7', draft: { digest: 'd-agreed', text: 'Notes are searched too.', node: 'n7', stage: 'design', accepted: [] } })
 
 describe('at a gate', () => {
     const atDesign = (given: Given = {}) => show({ run: designed, waiting: atGate, node: null, ...given })

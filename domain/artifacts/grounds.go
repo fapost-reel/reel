@@ -217,6 +217,8 @@ type Asked struct {
 	Names []string
 	// Accepted are the criteria a person accepted on the page, each to come back in their words.
 	Accepted []Accepted
+	// TakenBack are those they accepted and took back since: no row says accepted in those words.
+	TakenBack []Accepted
 }
 
 // CheckGrounds refuses a verification whose result is not borne out by its rows. framed says that Reel

@@ -154,8 +154,9 @@ func (c *change) waitingDraft(run, digest string) (Talk, error) {
 
 // ConfirmAgreement is a person's word on the draft of that digest, with the text as they left it.
 // The step's stage runs again with it: at once, or when the attempt under way has been stopped, or
-// by Repeat when nobody knows how an attempt ended.
-func (e *Engine) ConfirmAgreement(ctx context.Context, run, draft, text string) error {
+// by Repeat when nobody knows how an attempt ended. takeBack names the accepted criteria they take
+// back with it: empty for none, nil only where the page had none to list.
+func (e *Engine) ConfirmAgreement(ctx context.Context, run, draft, text string, takeBack []string) error {
 	text, err := agreementText(text)
 	if err != nil {
 		return err
@@ -196,7 +197,7 @@ func (e *Engine) ConfirmAgreement(ctx context.Context, run, draft, text string) 
 			return err
 		}
 		// Before the stage runs again, so that it is given only what still stands.
-		if err := c.takeBack(&r, &n, text, id); err != nil {
+		if err := c.takeBack(&r, &n, takeBack, id); err != nil {
 			return err
 		}
 		if !e.talking(run) {
@@ -308,7 +309,9 @@ func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	inputs = slices.DeleteFunc(slices.Clone(inputs), func(id string) bool { return slices.Contains(gone, id) })
+	inputs = slices.DeleteFunc(slices.Clone(inputs), func(id string) bool {
+		return slices.ContainsFunc(gone, func(p Pressed) bool { return p.Artifact == id })
+	})
 	if reader || stage.Output == artifacts.Change {
 		for _, p := range pressed {
 			if !slices.Contains(inputs, p.Artifact) {

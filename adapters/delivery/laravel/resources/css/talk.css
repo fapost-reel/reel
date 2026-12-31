@@ -16,6 +16,12 @@
 .stale .conversation { opacity: .5; }
 
 .agreed { flex: none; max-width: 68ch; min-height: 6rem; }
+/* A fieldset is as wide as its longest word unless told otherwise. */
+.takes-back { min-width: 0; max-width: 68ch; margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+.takes-back legend { padding: 0; }
+.takes-back label { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; }
+.takes-back label > span { min-width: 0; }
+.takes-back .c3 { display: block; }
 .node-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .talk-cost { flex-wrap: wrap; }
 .discuss-gate { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

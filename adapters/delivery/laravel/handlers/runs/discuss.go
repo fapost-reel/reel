@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -52,6 +53,15 @@ type TalkDraft struct {
 	Text   string `json:"text"`
 	Node   string `json:"node"`
 	Stage  string `json:"stage"`
+	// Accepted are the criteria the person accepted which confirming it may take back.
+	Accepted []TalkAccepted `json:"accepted"`
+}
+
+// TalkAccepted is one of them. Named says that the text names it, so the page ticks it beforehand.
+type TalkAccepted struct {
+	What  string `json:"what"`
+	Words string `json:"words"`
+	Named bool   `json:"named"`
 }
 
 // Discuss is what can be done about talking of a step, and what was.
@@ -93,7 +103,16 @@ func loadTalk(tx nodes.Tx, run nodes.Run, l loaded) (*Talk, error) {
 	out := &Talk{Name: t.Name, Node: t.Node, Stage: stage(t.Node), Started: stamp(t.Started), Ended: stamp(t.Ended),
 		How: string(t.End), Holds: t.Holds}
 	if t.Draft != "" {
-		out.Draft = &TalkDraft{Digest: t.Draft, Node: t.DraftNode, Stage: stage(t.DraftNode)}
+		out.Draft = &TalkDraft{Digest: t.Draft, Node: t.DraftNode, Stage: stage(t.DraftNode), Accepted: []TalkAccepted{}}
+		if i := slices.IndexFunc(l.nodes, func(n nodes.Node) bool { return n.ID == t.DraftNode }); i >= 0 {
+			pressed, err := nodes.Revocable(tx, run, l.nodes[i])
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range pressed {
+				out.Draft.Accepted = append(out.Draft.Accepted, TalkAccepted{What: p.What, Words: p.Words})
+			}
+		}
 	}
 	if run.Status.Finished() || len(l.nodes) == 0 {
 		return out, nil
@@ -163,6 +182,9 @@ func (h *Handler) withTalk(ctx context.Context, run string, t *Talk) *Talk {
 			t.Note = "The agreement cannot be read: its file was changed or removed outside Reel. Drop it, then discuss again."
 		} else {
 			t.Draft.Text = string(content)
+			for i, a := range t.Draft.Accepted {
+				t.Draft.Accepted[i].Named = artifacts.Mentions(t.Draft.Text, a.What)
+			}
 		}
 	}
 	return t
@@ -250,6 +272,8 @@ func (h *Handler) lifts(ctx context.Context, run string) error {
 type draftForm struct {
 	Draft string `json:"draft"`
 	Text  string `json:"text"`
+	// TakeBack stays nil where the page sent none, which the core refuses beside a standing press.
+	TakeBack []string `json:"take_back"`
 }
 
 func (h *Handler) onDraft(r *web.Request, do func(context.Context, string, draftForm) error) *web.Response {
@@ -267,7 +291,7 @@ func (h *Handler) ConfirmTalk(r *web.Request) *web.Response {
 		if err := h.Acts.Stands(ctx, run); err != nil {
 			return err
 		}
-		return h.Engine.ConfirmAgreement(ctx, run, form.Draft, form.Text)
+		return h.Engine.ConfirmAgreement(ctx, run, form.Draft, form.Text, form.TakeBack)
 	})
 }
 

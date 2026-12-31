@@ -12,7 +12,7 @@ paths:
   - "adapters/delivery/laravel/handlers/runs/**"
   - "adapters/delivery/laravel/resources/js/**"
 summary: How a conversation about a step is held, ended, remembered and carried out, and the orders of calls that must not be turned round.
-reviewed_at: 2026-12-30
+reviewed_at: 2027-01-01
 ---
 # A conversation about a step of a run
 
@@ -50,7 +50,8 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
   system prompt holds only what is true for all.
 - The words of `talkQuestion` in `domain/nodes/discuss.go` and of `takeBackQuestion` in `domain/nodes/criterion.go` are matched by `resources/js/history.ts`.
 - A press that accepts a criterion is refused while somebody talks or a draft waits: with the last one a new node of the stage begins, and a draft about the old one could never be confirmed.
-- Confirming an agreement about the verification takes back the presses its text names, in the same write and before the stage runs again (`takeBack`). A press never counts in `unmet`.
+- Confirming an agreement about the verification takes back the presses the person left ticked, in the same write and before the stage runs again (`takeBack`). The page and the confirmation ask one function which can be (`Revocable`).
+  The page sends the list whenever it showed one, an empty one too: none at all beside a standing press is refused. A press never counts in `unmet`.
 
 ## Known limits
 

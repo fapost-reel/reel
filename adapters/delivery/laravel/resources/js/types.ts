@@ -518,6 +518,8 @@ export interface Agreed {
     text: string
     node: string
     stage: string
+    /** The accepted criteria confirming it may take back; named are ticked beforehand. */
+    accepted: { what: string; words: string; named: boolean }[]
 }
 
 export interface JournalEvent {
