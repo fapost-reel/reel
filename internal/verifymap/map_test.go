@@ -1,6 +1,7 @@
-// Package verifymap holds .ai/verify/go.map to the imports of the code: the map says which packages a
-// narrowed `jig verify` tests, so a rule that falls behind would test too little, or everything. It also
-// holds the Makefile's lists of the heavy tests, which the map leaves to `make mac`, to the tree.
+// Package verifymap holds .ai/verify/go.map to the packages of the tree: the map says which packages a
+// narrowed `jig verify` tests, so a rule that falls behind would test too little, or too much. It also
+// holds the Makefile's lists of the heavy tests to the tree, and CI and the checks to what a narrowed
+// run leaves to CI.
 package verifymap
 
 import (
@@ -29,14 +30,6 @@ const (
 	// test it, and only this test says so.
 	self = "internal/verifymap"
 )
-
-// readers are packages whose tests read the files of another they do not import.
-var readers = map[string][]string{
-	"adapters/delivery/tools/mcp":  {"adapters/delivery/tools"},
-	"adapters/runtime":             {"domain/artifacts"},
-	"adapters/runtime/claude-code": {"adapters/runtime", "domain/artifacts"},
-	"domain/jigformat":             {"adapters/project/git"},
-}
 
 // held are the rules of the files that are no package's: the scripts that run the checks, and what
 // says how they are run.
@@ -85,23 +78,14 @@ func macTests(t *testing.T) []string {
 }
 
 type pkg struct {
-	files   []string
-	imports map[string]bool
-	tested  bool
+	files  []string
+	tested bool
 }
 
 // packages reads every package from the tree itself: build constraints are ignored, so that Linux
 // and macOS give one answer.
 func packages(t *testing.T) map[string]*pkg {
 	t.Helper()
-	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	module := regexp.MustCompile(`(?m)^module (\S+)$`).FindSubmatch(gomod)
-	if module == nil {
-		t.Fatal("go.mod names no module")
-	}
 	found := map[string]*pkg{}
 	for _, top := range []string{"adapters", "cmd", "domain", "internal"} {
 		err := filepath.WalkDir(filepath.Join(root, top), func(file string, d fs.DirEntry, err error) error {
@@ -119,10 +103,6 @@ func packages(t *testing.T) map[string]*pkg {
 			if !strings.HasSuffix(name, ".go") || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 				return nil
 			}
-			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
-			if err != nil {
-				return err
-			}
 			rel, err := filepath.Rel(root, file)
 			if err != nil {
 				return err
@@ -130,20 +110,11 @@ func packages(t *testing.T) map[string]*pkg {
 			rel = filepath.ToSlash(rel)
 			p := found[path.Dir(rel)]
 			if p == nil {
-				p = &pkg{imports: map[string]bool{}}
+				p = &pkg{}
 				found[path.Dir(rel)] = p
 			}
 			p.files = append(p.files, rel)
 			p.tested = p.tested || strings.HasSuffix(name, "_test.go")
-			for _, spec := range parsed.Imports {
-				imported, err := strconv.Unquote(spec.Path.Value)
-				if err != nil {
-					return err
-				}
-				if dir, ok := strings.CutPrefix(imported, string(module[1])+"/"); ok {
-					p.imports[dir] = true
-				}
-			}
 			return nil
 		})
 		if err != nil {
@@ -180,20 +151,10 @@ func rules(t *testing.T) []rule {
 	return out
 }
 
-// wanted are the filters of a package's rule: itself, its direct importers and readers that have
-// tests and are not heavy, and this test. Each ends in a slash, or Jig adds every package that depends on it.
-func wanted(dir string, all map[string]*pkg, heavy []string) []string {
+// wanted are the filters of a package's rule: itself and this test, and nothing that depends on it,
+// which CI runs. Each ends in a slash, or Jig adds every package that depends on it.
+func wanted(dir string) []string {
 	out := []string{"./" + dir + "/"}
-	for _, other := range slices.Sorted(maps.Keys(all)) {
-		p := all[other]
-		// The importers left to `make mac`, and cmd/*, are not run. An edit inside one still runs it.
-		if other == dir || other == self || !p.tested || strings.HasPrefix(other, "cmd/") || slices.Contains(heavy, other) {
-			continue
-		}
-		if p.imports[dir] || slices.Contains(readers[dir], other) {
-			out = append(out, "./"+other+"/")
-		}
-	}
 	if dir != self {
 		out = append(out, "./"+self+"/")
 	}
@@ -207,14 +168,14 @@ func glob(dir string) string {
 	return dir + "/**"
 }
 
-func TestTheMapFollowsTheImports(t *testing.T) {
-	all, mapped, heavy := packages(t), rules(t), macTests(t)
+func TestEveryPackageRunsItsOwnTests(t *testing.T) {
+	all, mapped := packages(t), rules(t)
 	first := func(file string) int {
 		return slices.IndexFunc(mapped, func(r rule) bool { return r.match.MatchString(file) })
 	}
 	used := map[int]bool{}
 	for _, dir := range slices.Sorted(maps.Keys(all)) {
-		want := wanted(dir, all, heavy)
+		want := wanted(dir)
 		line := glob(dir) + "  " + strings.Join(want, " ")
 		for _, file := range all[dir].files {
 			i := first(file)
@@ -418,6 +379,7 @@ var otherWays = []struct {
 	{"domain/attach/begin_test.go", "TestTheKitIsJigsOwn", 1, true, "needs Jig's own installation: a short check on a Mac runs it"},
 	{"internal/foldergit/foldergit_test.go", "TestAHookNamedInTheSettingsDoesNotRun", 2, false, "CI's git is new enough"},
 	{"internal/foldergit/foldergit_test.go", "TestOrdinaryFoldersAreReadAsGitReadsThem", 1, false, "CI's git has reftable"},
+	{"internal/verifymap/ci_test.go", "TestCIRunsWhatANarrowedCheckLeaves", 1, false, "CI has node"},
 	{"internal/verifymap/map_test.go", "built", 1, false, "asks for both systems"},
 }
 

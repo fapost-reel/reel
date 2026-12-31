@@ -11,15 +11,22 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-30
+reviewed_at: 2026-12-31
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
 ## Practice
 
-- While working, `.ai/scripts/jig verify --files <files>`, or `scripts/in-turn go test ./<package>/` (add `-run <Test>`
-  for one test). Never a bare `go test`: it takes every core at full priority. Run another heavy command
-  through `scripts/in-turn` too.
+- **While the code still changes, run one named test:** `scripts/in-turn go test ./<package>/ -run '<Test>'`, and
+  nothing wider. Never a bare `go test`: it takes every core at full priority. Run another heavy command through
+  `scripts/in-turn` too.
+- **`jig verify --files` has two uses:** to show a new risk test red without the code, one risk file in a run, or Jig
+  does not count it; and once at the end to show them all green, all files in one run. Do not run a test with `go test`
+  and at once again with `jig verify` to have it recorded: go straight to the run that counts. To Go one test and its
+  whole package are different runs, so the second starts anew.
+- **Before shipping, `jig verify` once.** On a Mac it runs `go vet` of everything and the tests of the changed
+  packages; what only depends on them is left to CI, which runs everything on the pull request and must be green before
+  the merge. Go keeps the results, so a package that passed on this code is not run again.
 - The heavy tests are `MAC` in the `Makefile`. Do not run them while working, but for the package you edit.
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
@@ -58,8 +65,8 @@ reviewed_at: 2026-12-30
 
 ## Example
 
-After an edit in `domain/nodes`: `jig verify --files domain/nodes/access.go`. When the task is done: `make mac`, then
-`jig task ship`.
+While editing `domain/nodes`: `scripts/in-turn go test ./domain/nodes/ -run '<Test>'`. When the task is done:
+`jig verify`, `make mac`, then `jig task ship`.
 
 ## Rationale
 
@@ -84,3 +91,8 @@ price: a break in a heavy test that Linux also has is found by CI, not before th
 `cmd/reel` no longer meet, on any Mac or in CI with the Mac's wiring, an edit of a package that only the Mac build has,
 until `make stable`, which runs `make mac ALL=1`. After a pass, the other tests of a heavy package that use a changed
 helper are left to CI.
+
+The same code was tested up to four times: by its author after each edit, by `jig verify`, by `make mac` and by CI. A
+change in `domain/notices` ran 7 packages in 3 min 05 s, `domain/lead` alone 155 s. So `jig verify` here leaves the
+packages that depend on the change to CI. The price, accepted by the owner, 2026-12-30: a break in a package that
+depends on the changed one is found 5-8 minutes later, by CI, and does not reach `main`.

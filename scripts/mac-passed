@@ -242,8 +242,8 @@ decide() {
 		while IFS= read -r file; do
 			case $file in *_test.go | \"*) continue ;; *.go) ;; *) continue ;; esac
 			# Without the listing of CI's build each package is taken for one that it builds.
-			# So is what is not looked into by the deadline taken for code of macOS.
-			if [ $SECONDS -ge $deadline ] || { { [ -z "$listed" ] || builds_on_linux "$(dirname "$file")"; } && of_macos "$file"; }; then
+			# What is not looked into 10 s after the deadline is taken for code of macOS.
+			if [ $SECONDS -ge $((deadline + 10)) ] || { { [ -z "$listed" ] || builds_on_linux "$(dirname "$file")"; } && of_macos "$file"; }; then
 				darwin=1
 				break
 			fi
