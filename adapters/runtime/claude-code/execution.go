@@ -32,6 +32,8 @@ type attempt struct {
 	// does not move it.
 	root   *os.Root
 	stream *transcript
+	// alternates are folders of objects git reads beside the tree's own, set for a put-back.
+	alternates []string
 
 	// events is never waited on: what does not fit while nobody reads is dropped.
 	events    chan executors.Event
@@ -213,6 +215,13 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 		return err
 	}
 	a.result.TreeHash = before
+	// A stage with checks may need a person after a cut; the others keep the objects of their start
+	// where taking the change does not remove them. Set aside before the tree is told to anybody.
+	if a.request.Checks == nil {
+		if err := a.root.Rename("git/objects", startObjects); err != nil {
+			return err
+		}
+	}
 	a.emit("tree", before)
 
 	if a.request.Checks != nil {

@@ -1,12 +1,14 @@
 package lead_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -96,6 +98,12 @@ type agent struct {
 	// hashing runs while a tree is named, and hashErr is how that fails.
 	hashing func(context.Context)
 	hashErr error
+	// patch is what Unfinished takes of a tree, taken and put count the calls of it and of PutBack, which
+	// fail as unfinishedErr and putErr say; taking and putting run while they are at work.
+	patch                 []byte
+	taken, put            int
+	unfinishedErr, putErr error
+	taking, putting       func()
 	// files are what every tree is listed to differ in from its base, listed counts the listings.
 	files  map[string]string
 	listed int
@@ -157,6 +165,47 @@ func (a *agent) TreeHash(ctx context.Context, _ executors.Request) (string, erro
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.tree, errors.Join(ctx.Err(), a.hashErr)
+}
+
+// Unfinished refuses what the runtime of Claude Code refuses of a patch.
+func (a *agent) Unfinished(ctx context.Context, _ executors.Request) ([]byte, error) {
+	a.mu.Lock()
+	a.taken++
+	taking := a.taking
+	a.mu.Unlock()
+	if taking != nil {
+		taking()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if named := artifacts.NameSecrets(a.patch); named != "" {
+		return nil, fmt.Errorf("the unfinished change %s: %s", artifacts.HoldsSecret, named)
+	}
+	return bytes.Clone(a.patch), errors.Join(ctx.Err(), a.unfinishedErr)
+}
+
+// PutBack writes nothing for a request that is over, and finishes what it began.
+func (a *agent) PutBack(ctx context.Context, _ executors.Request, hash string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.put++
+	putting := a.putting
+	a.mu.Unlock()
+	if putting != nil {
+		putting()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if hash == "" {
+		return errors.New("no tree to put back")
+	}
+	if a.putErr != nil {
+		return a.putErr
+	}
+	a.tree = hash
+	return nil
 }
 
 func (a *agent) Discard(_ context.Context, attempt string) error {
@@ -274,6 +323,7 @@ type trees struct {
 	main, restoreErr error
 	changes          []string
 	list             []workspace.Tree
+	listErr          error
 	restored, kept   []string
 	removed          []string
 	// created are the trees made for the queue, each from the commit in from; createErr makes one fail.
@@ -369,7 +419,7 @@ func (t *trees) List(context.Context) ([]workspace.Tree, error) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.Clone(t.list), nil
+	return slices.Clone(t.list), t.listErr
 }
 
 func (t *trees) Restore(_ context.Context, _ string, patch []byte, keep []string) error {
@@ -762,6 +812,8 @@ func (c *contents) Get(ctx context.Context, d string) ([]byte, error) {
 
 // world is one machine: what survives a daemon, and what stands for the outside.
 type world struct {
+	// logged is what the daemons wrote to their log, to be read once they stopped.
+	logged  bytes.Buffer
 	t       *testing.T
 	ctx     context.Context
 	store   *nodestest.Memory
@@ -832,7 +884,7 @@ func (w *world) leader(store nodes.Store) *lead.Leader {
 		Sandbox:  w.box, Trees: w.trees, Parting: w, Outbox: w.outbox, Containers: w.containers, Programs: w.programs, ChecksClosed: w.closed,
 		Head: func(context.Context, string) (string, error) { return cmp.Or(w.checkedOut, head), nil },
 		Base: func(context.Context, string) (string, error) { return base, nil },
-		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),
+		Log:  slog.New(slog.NewTextHandler(io.MultiWriter(w.t.Output(), &w.logged), nil)),
 	}
 }
 

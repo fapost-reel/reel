@@ -51,10 +51,12 @@ func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err er
 	if _, err := git("cat-file", "-e", a.request.BaseCommit+"^{tree}"); err != nil {
 		return "", nil, fmt.Errorf("git does not find the base commit: %w", err)
 	}
-	if _, err := git("add", "-A"); err != nil {
+	// What was in no commit has to outlive a power cut: a put-back reads it.
+	kept := []string{"-c", "core.fsync=loose-object", "-c", "core.fsyncMethod=fsync"}
+	if _, err := git(append(kept, "add", "-A")...); err != nil {
 		return "", nil, fmt.Errorf("%w: %w", errTree, err)
 	}
-	out, err := git("write-tree")
+	out, err := git(append(kept, "write-tree")...)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", errTree, err)
 	}
@@ -74,7 +76,7 @@ func (a *attempt) gitIn(ctx context.Context, program string, limits workspace.Li
 	env := override(a.env(), "xcrun_db="+filepath.Join(dir, "xcrun_db"),
 		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
 		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+strings.Join(append([]string{filepath.Join(a.limits.Tree, ".git", "objects")}, a.alternates...), ":"))
 	// Nor any tool of the home folder: one removed while the agent worked must not cost what it left.
 	limits, limits.Tools = limits.Offline(), nil
 	return func(args ...string) ([]byte, error) {

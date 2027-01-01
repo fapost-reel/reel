@@ -80,7 +80,7 @@ func TestAStartThatFails(t *testing.T) {
 	t.Parallel()
 	left, broken := errors.New("a process is left"), errors.New("cannot start")
 	treeFails := func(_ context.Context, args []string) error {
-		if args[0] == "add" {
+		if slices.Contains(args, "add") {
 			return errors.New("error: 'x' does not have a commit checked out")
 		}
 		return nil

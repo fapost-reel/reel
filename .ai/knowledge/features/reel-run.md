@@ -60,6 +60,17 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   every mode.
 - At a start, and before every claim, each lost attempt in the run's tree is proved stopped, once (`attempt.gone`). Not knowing means waiting
   (adr-20261225-a-person-pauses-a-run-and-stops-a-stage).
+- A start puts the tree of a lost attempt back only for a repeat that is due (`Engine.WouldRepeat`, the facts of `lost`): the process proved
+  stopped, the change kept (`change.kept`), the files put back, and only then the attempt written as unknown. Until that last write the attempt is
+  active, so a crash in between spends no repeat and the next start goes on. A change already kept is never kept again: the
+  tree may be half put back. If that cannot be finished, the reason says that the files may be a mixture.
+- "As the stage found it" is what git sees. An ignored file that the attempt moved or deleted does not come back, and where it removed a `.gitignore` that
+  ignores itself, the files that one hid are taken for the attempt's: they are in the kept change and not in the tree.
+- Whose a file is, the disk says and not a list of git: before a put-back every path it would write is looked at on the disk, and what lies there has to be in the
+  kept change by that very name and byte for byte. A snapshot of git goes through the filters of `.gitattributes` and passes over some files. So where a
+  repository has `eol=crlf` or `ident`, a changed file of that kind is not put back and the run waits for a person.
+- The contents of the attempt's start that are in no commit lie in `start` of its state directory, which `Discard` removes last. Its agent could write
+  there, so only the name counted from the files is believed.
 - Each attempt has a context of its own under that of its run, so a stop of a stage ends it alone. A stop recorded between the claim and
   that context is found by asking once more right after it is made.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.

@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -182,5 +183,172 @@ func TestARaisedClassAfterACrash(t *testing.T) {
 				t.Errorf("state %s, events %v, want %s and %s", h.files["a"].Class, got, c.class, c.event)
 			}
 		})
+	}
+}
+
+// The question asked before the files of a lost attempt are touched and the decision made after it
+// read the same records, whatever stands in them.
+func TestWouldRepeatAgreesWithRecover(t *testing.T) {
+	facts := []string{"acts outside", "one attempt", "repeated once", "cancelled", "stopped", "paused", "with stops"}
+	for _, position := range []nodes.Switch{nodes.Off, nodes.Stops, nodes.Free} {
+		for mask := range 1 << len(facts) {
+			var name []string
+			has := map[string]bool{}
+			for i, f := range facts {
+				if mask&(1<<i) != 0 {
+					has[f], name = true, append(name, f)
+				}
+			}
+			h := newHarness(t, position)
+			route := h.source.Proc.Routes["T1"]
+			route.Stages[0].ActsOutside = has["acts outside"]
+			if has["one attempt"] {
+				route.Stages[0].MaxAttempts = 1
+			}
+			start := h.auto
+			if position == nodes.Off {
+				start = h.manual
+			}
+			r := start("a")
+			a := h.claim(r.ID)
+			if has["repeated once"] {
+				h.must(h.engine.Recover(h.ctx, proven))
+				if h.run(r.ID).Status != nodes.RunRunning {
+					continue // nothing repeated it, so there is no second attempt
+				}
+				a = h.claim(r.ID)
+			}
+			if has["with stops"] {
+				if position != nodes.Free {
+					continue
+				}
+				h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotStop))
+			}
+			if has["paused"] {
+				h.must(h.engine.Pause(h.ctx, r.ID, "later"))
+			}
+			if has["stopped"] {
+				h.must(h.engine.Stop(h.ctx, r.ID, a.ID, "wrong way"))
+			}
+			if has["cancelled"] {
+				h.must(h.engine.Cancel(h.ctx, r.ID, "not wanted"))
+			}
+			would, err := h.engine.WouldRepeat(h.ctx, a.ID)
+			h.must(err)
+			before := h.retries(r.ID)
+			h.must(h.engine.Recover(h.ctx, proven))
+			if did := h.retries(r.ID) > before; did != would {
+				t.Errorf("%s %v: the question says %t, the recovery %t", position, name, would, did)
+			}
+			if again, err := h.engine.WouldRepeat(h.ctx, a.ID); err != nil || again {
+				t.Errorf("%s %v: a finished attempt: %t %v", position, name, again, err)
+			}
+		}
+	}
+}
+
+// retries counts the repeats the records decided on for a run.
+func (h *harness) retries(run string) (n int) {
+	h.Helper()
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+		list, err := tx.Decisions(run)
+		for _, d := range list {
+			if d.Kind == "retry" {
+				n++
+			}
+		}
+		return err
+	}))
+	return n
+}
+
+func (h *harness) kept(run, attempt string) (digest, tree string, found bool) {
+	h.Helper()
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) {
+		digest, tree, found, err = nodes.KeptChange(tx, run, attempt)
+		return err
+	}))
+	return digest, tree, found
+}
+
+func TestKeepChange(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	a := h.claim(r.ID)
+	if _, _, found := h.kept(r.ID, a.ID); found {
+		t.Fatal("kept before anything was")
+	}
+	h.must(h.engine.KeepChange(h.ctx, a.ID, "sha256:first", "tree-one"))
+	// A tree that is half put back is not the change any more.
+	h.must(h.engine.KeepChange(h.ctx, a.ID, "sha256:second", "tree-two"))
+	digest, tree, found := h.kept(r.ID, a.ID)
+	if !found || digest != "sha256:first" || tree != "tree-one" {
+		t.Fatalf("%q %q %t", digest, tree, found)
+	}
+	// It is no output of the stage.
+	if n := h.node(r.ID); n.Output != "" {
+		t.Errorf("the node has an output: %s", n.Output)
+	}
+	h.must(h.engine.Recover(h.ctx, proven))
+	if _, _, found := h.kept(r.ID, h.claim(r.ID).ID); found {
+		t.Error("the next attempt has the change of the last one")
+	}
+	// A stage that gave everything back has a tree and no change.
+	h = newHarness(t, nodes.Free)
+	r = h.auto("a")
+	a = h.claim(r.ID)
+	h.must(h.engine.KeepChange(h.ctx, a.ID, "", "tree-one"))
+	if digest, tree, found := h.kept(r.ID, a.ID); !found || digest != "" || tree != "tree-one" {
+		t.Errorf("%q %q %t", digest, tree, found)
+	}
+}
+
+// Between the question and the record a person may have stopped, cancelled or changed the mode: then
+// nothing is kept and the files stay.
+func TestKeepChangeAsksAgain(t *testing.T) {
+	for name, meanwhile := range map[string]func(*harness, nodes.Run, nodes.Attempt){
+		"stopped":   func(h *harness, r nodes.Run, a nodes.Attempt) { h.must(h.engine.Stop(h.ctx, r.ID, a.ID, "no")) },
+		"cancelled": func(h *harness, r nodes.Run, _ nodes.Attempt) { h.must(h.engine.Cancel(h.ctx, r.ID, "no")) },
+		"with stops": func(h *harness, r nodes.Run, _ nodes.Attempt) {
+			h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotStop))
+		},
+		"over": func(h *harness, _ nodes.Run, _ nodes.Attempt) { h.must(h.engine.Recover(h.ctx, proven)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, nodes.Free)
+			r := h.auto("a")
+			a := h.claim(r.ID)
+			meanwhile(h, r, a)
+			if err := h.engine.KeepChange(h.ctx, a.ID, "sha256:x", "tree"); !refused(err) {
+				t.Errorf("%v", err)
+			}
+			if _, _, found := h.kept(r.ID, a.ID); found {
+				t.Error("kept all the same")
+			}
+		})
+	}
+}
+
+// The wait says what the probe found, and a daemon that stops while it asks leaves the attempt for
+// the next start.
+func TestRecoverTellsWhyAndStopsWithTheDaemon(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	a := h.claim(r.ID)
+	ctx, cancel := context.WithCancel(h.ctx)
+	err := h.engine.Recover(ctx, func(nodes.Run, nodes.Attempt) nodes.Proof {
+		cancel()
+		return nodes.Proof{ProcessStopped: true}
+	})
+	var got nodes.Attempt
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { got, err = tx.Attempt(a.ID); return err }))
+	if !errors.Is(err, context.Canceled) || got.Status.Finished() {
+		t.Fatalf("%v, the attempt is %s", err, got.Status)
+	}
+	h.must(h.engine.Recover(h.ctx, func(nodes.Run, nodes.Attempt) nodes.Proof {
+		return nodes.Proof{ProcessStopped: true, Why: "The files could not be put back."}
+	}))
+	if run := h.run(r.ID); run.Need != nodes.NeedUnknown || run.Reason != "The files could not be put back." {
+		t.Errorf("%s %q", run.Need, run.Reason)
 	}
 }

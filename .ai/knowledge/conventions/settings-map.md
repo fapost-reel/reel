@@ -185,7 +185,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
 | `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
-| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |

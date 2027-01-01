@@ -156,6 +156,7 @@ const kinds: Record<string, Row> = {
     'attempt.cancelled': plain('line', 'The attempt was stopped', 'cancelled'),
     'attempt.unknown': line('Nobody knows how the attempt ended', 'unknown', 'unknown'),
     'attempt.gone': plain('line', 'The process of the attempt is gone'),
+    'change.kept': plain('line', 'Reel kept the unfinished change'),
     'artifact.published': head(),
     'decision.repair': head(),
     'decision.stop': head(),

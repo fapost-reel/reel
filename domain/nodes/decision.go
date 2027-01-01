@@ -157,7 +157,7 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		return c.moveRun(r, RunFailed, reason)
 	case Retry:
 		c.by = journal.Autopilot
-		return c.decide(Decision{Scope: nodeScope(r, n), Kind: "retry", Question: "The outcome of an attempt is unknown. Repeat it?", Options: []string{"retry", "wait"}, Choice: "retry", Reason: "the old process is stopped, the tree is clean and the stage works only there"})
+		return c.decide(Decision{Scope: nodeScope(r, n), Kind: "retry", Question: "The outcome of an attempt is unknown. Repeat it?", Options: []string{"retry", "wait"}, Choice: "retry", Reason: "the old process is stopped, the files are as the stage found them and the stage works only there"})
 	}
 	return fmt.Errorf("%w: unknown action %q", ErrRefused, action)
 }

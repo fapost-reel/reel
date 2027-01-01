@@ -7,6 +7,7 @@ domains: []
 paths:
   - "domain/nodes/**"
 summary: A project's autopilot is off, with stops or without; manual runs use the main checkout outside its limit; one decision point; what suspends it and when an unknown outcome is repeated once.
+reviewed_at: 2027-01-01
 ---
 # Autopilot is a switch of the project with two modes, and one point decides whether a run waits
 
@@ -36,8 +37,12 @@ Decided with the owner at the gate of the core model.
   run out or a stage asks for the third time.
 - An attempt of unknown outcome waits for a person, with one exception to
   adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes: without stops it is repeated **once**,
-  when the old process is known to be stopped, the tree is clean and the stage works only in its own tree. A stage
+  when the old process is known to be stopped, the tree is as the stage found it and the stage works only in its own tree. A stage
   that acts outside (push, pull request) is never repeated by itself.
+- Where a lost attempt left the tree changed, as a power cut in the middle of the code does, Reel keeps the unfinished
+  change in the records, puts the files back to where the attempt began and then repeats it (since 2027-01-01; before, such a run
+  waited for a person). It does so only when that repeat is due, and only in a tree it made. A change that cannot be kept, as one with a secret,
+  leaves the files as they are and the run waiting. The repeat takes an ordinary attempt of the stage, so with `max_attempts: 1` there is none.
 - A configuration or authentication failure waits for the person in every mode, spends no further attempt, and
   suspends the project's autopilot. Three failed autopilot runs in a row suspend it too; a run that
   waits because its attempts ran out or its outcome is unknown counts as failed, a run a person cancelled does not.
@@ -55,6 +60,10 @@ Decided with the owner at the gate of the core model.
   than the stage that asked. The answer is an artifact either way, so it can be added.
 - Never repeating an unknown outcome — rejected for the mode without stops: a crash at night would leave every
   started task waiting, and a repeat in a sandboxed tree costs only tokens.
+- Going on in the changed tree after a crash — rejected: a power cut may leave files half written.
+- Rebuilding the start from the base and the last change — rejected: it loses a start that is no recorded change, as
+  after a person's "Repeat". The tree goes back to the name the attempt gave it, and that name is checked after.
+- Giving the unfinished change to the next attempt — rejected: a stage gets its stage request alone.
 - Answering again a question the autopilot has answered — put off until forks: a finished run is frozen, and a
   running one may have passed later stages.
 
@@ -62,6 +71,9 @@ Decided with the owner at the gate of the core model.
 
 - Several crashes of the daemon in one night can suspend the autopilot without a fault of the tasks; the person
   lifts it. That is the price of not going through the whole queue with a runtime that always breaks off.
+- What the lost attempt cost is paid, and its work is kept and not used. An ordinary failure of the repeat closes the run.
+- A change of a `.gitignore`, a check in a container while Docker is not up, and a cut before the attempt named its tree still
+  wait for a person.
 - Whoever probes a lost attempt must be sure that its process is stopped; not knowing means waiting.
 - A new kind of stop is added to the one decision point, with its row in the tests.
 - The limit is checked in the transaction that makes a run run, so the scheduler needs no lock of its own.
