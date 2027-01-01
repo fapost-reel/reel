@@ -326,25 +326,51 @@ func TestAPowerCutInTheMiddleOfTheCodeGoesOn(t *testing.T) {
 }
 
 // A repeat is one: the second cut of a stage waits for a person, with the files as they are.
-func TestASecondCutWaits(t *testing.T) {
+func TestACutBeyondTheAttemptsWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.unasked()
 		r := w.auto("a", nodes.Free)
 		w.cut(r)
-		// The repeat is cut too.
-		w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
-		second := &mortal{Store: w.store}
-		stop := w.daemon(second)
-		settle()
-		second.kill()
-		stop()
-		w.half()
-		stop = w.daemon(w.store)
+		// Both repeats are cut too: the first cut was one over the limit, and the next one had an attempt left.
+		for range 2 {
+			w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
+			next := &mortal{Store: w.store}
+			stop := w.daemon(next)
+			settle()
+			next.kill()
+			stop()
+			w.half()
+		}
+		stop := w.daemon(w.store)
 		defer stop()
 		settle()
-		if got := w.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || w.agent.taken != 1 || w.agent.put != 1 || w.tree() != "half-written" {
+		// With no attempt left and the tree not put back, closing the run would lose the unfinished change.
+		if got := w.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || w.agent.taken != 2 || w.agent.put != 2 || w.tree() != "half-written" {
 			t.Errorf("taken %d, put %d, tree %s: %s", w.agent.taken, w.agent.put, w.tree(), w.state(r.ID))
+		}
+	})
+}
+
+// The same cuts of a stage that wrote nothing close the run: nothing would be lost.
+func TestACutBeyondTheAttemptsOfACleanTreeClosesTheRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.unasked()
+		w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
+		r := w.auto("a", nodes.Free)
+		for range 3 {
+			next := &mortal{Store: w.store}
+			stop := w.daemon(next)
+			settle()
+			next.kill()
+			stop()
+		}
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.run(r.ID); got.Status != nodes.RunFailed {
+			t.Error(w.state(r.ID))
 		}
 	})
 }
@@ -655,10 +681,17 @@ func TestAStoppedDaemonGoesOn(t *testing.T) {
 					t.Errorf("%d measurements, want the stopped attempt's too", spent)
 				}
 
-				// Stopped again, it has no attempt left and waits, whoever leads it.
-				stop = w.daemon(w.store)
-				settle()
-				stop()
+				// Stopped again, it has no attempt left and waits, whoever leads it. Without stops the first
+				// break-off is one over the limit, so that takes a third.
+				rounds := 1
+				if mode == nodes.Free {
+					rounds = 2
+				}
+				for range rounds {
+					stop = w.daemon(w.store)
+					settle()
+					stop()
+				}
 				if got := w.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedAttempts {
 					t.Fatal(w.state(r.ID))
 				}

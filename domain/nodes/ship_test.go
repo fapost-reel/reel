@@ -83,6 +83,10 @@ func TestStoppedWithTheDaemon(t *testing.T) {
 		if got := h.run(r.ID); got.Status != nodes.RunRunning {
 			t.Fatalf("%s: %s %s", position, got.Status, got.Need)
 		}
+		// Without stops the first break-off is one over the limit.
+		if position == nodes.Free {
+			h.end(r.ID, stopped)
+		}
 		h.end(r.ID, stopped)
 		if got := h.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedAttempts {
 			t.Errorf("%s: %s %s, want a person", position, got.Status, got.Need)

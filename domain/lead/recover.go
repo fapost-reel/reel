@@ -117,12 +117,13 @@ func (l *Leader) restart(ctx context.Context, run nodes.Run, a nodes.Attempt, ke
 	if kept {
 		mixed = mixedFiles + "."
 	}
-	// Where nothing is repeated the files are not looked at.
-	would, err := l.Engine.WouldRepeat(ctx, a.ID)
+	does, err := l.Engine.WouldDo(ctx, a.ID)
 	if err != nil {
-		l.log().Error("whether a lost attempt is to be repeated cannot be told", "attempt", a.ID, "error", err)
+		l.log().Error("what comes of a lost attempt cannot be told", "attempt", a.ID, "error", err)
 	}
-	if !would {
+	// Where the run waits anyway, the files are not looked at. One with no attempt left is closed without
+	// stops, which is right only where nothing is lost with it: the files are compared.
+	if does == nodes.Wait || does != nodes.Retry && kept {
 		return false, mixed
 	}
 	var node nodes.Node
@@ -138,6 +139,8 @@ func (l *Leader) restart(ctx context.Context, run nodes.Run, a nodes.Attempt, ke
 		return false, mixed
 	case now == saw:
 		return true, ""
+	case does != nodes.Retry:
+		return false, mixed
 	}
 	own, err := l.ownTree(ctx, run)
 	switch {

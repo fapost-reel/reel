@@ -19,17 +19,24 @@ func TestDecideOnAnUnknownOutcome(t *testing.T) {
 	if got := nodes.Decide(nodes.AutopilotFree, all); got != nodes.Retry {
 		t.Fatalf("every condition met: %s, want one repeat", got)
 	}
-	for name, without := range map[string]func(*nodes.Situation){
-		"the old process may run": func(s *nodes.Situation) { s.ProcessStopped = false },
-		"the tree is not clean":   func(s *nodes.Situation) { s.CleanTree = false },
-		"the stage acts outside":  func(s *nodes.Situation) { s.OwnTreeOnly = false },
-		"repeated once already":   func(s *nodes.Situation) { s.RetriedBefore = true },
-		"no attempt left":         func(s *nodes.Situation) { s.AttemptsLeft = false },
+	for name, c := range map[string]struct {
+		without func(*nodes.Situation)
+		want    nodes.Action
+	}{
+		"the old process may run": {func(s *nodes.Situation) { s.ProcessStopped = false }, nodes.Wait},
+		"the tree is not clean":   {func(s *nodes.Situation) { s.CleanTree = false }, nodes.Wait},
+		"the stage acts outside":  {func(s *nodes.Situation) { s.OwnTreeOnly = false }, nodes.Wait},
+		"no attempt left":         {func(s *nodes.Situation) { s.AttemptsLeft = false }, nodes.Fail},
+		"a reader with none left": {func(s *nodes.Situation) { s.AttemptsLeft, s.Reader = false, true }, nodes.GoOn},
+		// A run that is closed would lose an unfinished change that nothing kept.
+		"none left, dirty":   {func(s *nodes.Situation) { s.AttemptsLeft, s.CleanTree = false, false }, nodes.Wait},
+		"none left, may run": {func(s *nodes.Situation) { s.AttemptsLeft, s.ProcessStopped = false, false }, nodes.Wait},
+		"none left, outside": {func(s *nodes.Situation) { s.AttemptsLeft, s.OwnTreeOnly = false, false }, nodes.Wait},
 	} {
 		s := all
-		without(&s)
-		if got := nodes.Decide(nodes.AutopilotFree, s); got != nodes.Wait {
-			t.Errorf("%s: %s, want a person", name, got)
+		c.without(&s)
+		if got := nodes.Decide(nodes.AutopilotFree, s); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
 	}
 	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
@@ -84,10 +91,12 @@ func TestRecover(t *testing.T) {
 				return
 			}
 			h.must(err)
-			// The repeat breaks too: one repeat is all.
+			// The repeats break too: the first break-off was one over the limit, and then the run is closed.
 			h.must(h.engine.Recover(h.ctx, c.probe))
-			if got := h.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown {
-				t.Errorf("lost twice: %s %s, want a person", got.Status, got.Need)
+			h.claim(r.ID)
+			h.must(h.engine.Recover(h.ctx, c.probe))
+			if got := h.run(r.ID); got.Status != nodes.RunFailed {
+				t.Errorf("no attempt left: %s %s, want it closed", got.Status, got.Need)
 			}
 		})
 	}
@@ -188,7 +197,7 @@ func TestARaisedClassAfterACrash(t *testing.T) {
 
 // The question asked before the files of a lost attempt are touched and the decision made after it
 // read the same records, whatever stands in them.
-func TestWouldRepeatAgreesWithRecover(t *testing.T) {
+func TestWouldDoAgreesWithRecover(t *testing.T) {
 	facts := []string{"acts outside", "one attempt", "repeated once", "cancelled", "stopped", "paused", "with stops"}
 	for _, position := range []nodes.Switch{nodes.Off, nodes.Stops, nodes.Free} {
 		for mask := range 1 << len(facts) {
@@ -233,15 +242,16 @@ func TestWouldRepeatAgreesWithRecover(t *testing.T) {
 			if has["cancelled"] {
 				h.must(h.engine.Cancel(h.ctx, r.ID, "not wanted"))
 			}
-			would, err := h.engine.WouldRepeat(h.ctx, a.ID)
+			does, err := h.engine.WouldDo(h.ctx, a.ID)
+			would := does == nodes.Retry
 			h.must(err)
 			before := h.retries(r.ID)
 			h.must(h.engine.Recover(h.ctx, proven))
 			if did := h.retries(r.ID) > before; did != would {
 				t.Errorf("%s %v: the question says %t, the recovery %t", position, name, would, did)
 			}
-			if again, err := h.engine.WouldRepeat(h.ctx, a.ID); err != nil || again {
-				t.Errorf("%s %v: a finished attempt: %t %v", position, name, again, err)
+			if again, err := h.engine.WouldDo(h.ctx, a.ID); err != nil || again != nodes.Wait {
+				t.Errorf("%s %v: a finished attempt: %s %v", position, name, again, err)
 			}
 		}
 	}
@@ -377,10 +387,12 @@ func TestLostWhySaysThatReelStopped(t *testing.T) {
 	}
 	h.claim(r.ID)
 	h.must(h.engine.Recover(h.ctx, proven))
+	h.claim(r.ID)
+	h.must(h.engine.Recover(h.ctx, func(nodes.Run, nodes.Attempt) nodes.Proof { return nodes.Proof{ProcessStopped: true} }))
 	stopped := "Reel itself stopped while " + h.node(r.ID).Stage + " was under way."
-	want := stopped + " The stage had already been repeated once after an attempt whose end nobody knows."
+	want := stopped + " The stage had already been repeated 2 times after attempts whose end nobody knows."
 	if said := why(h, r.ID); said != want {
-		t.Errorf("the second cut: %q", said)
+		t.Errorf("the third cut: %q", said)
 	}
 
 	// A person's press is not Reel's repeat.
@@ -400,4 +412,60 @@ func TestLostWhySaysThatReelStopped(t *testing.T) {
 	if said := why(o, own.ID); o.run(own.ID).Need != nodes.NeedUnknown || said != "" {
 		t.Errorf("the agent's own loss (%s): %q", o.run(own.ID).Need, said)
 	}
+}
+
+// Without stops an attempt that Reel broke off is one over the limit, and only one.
+func TestTheFirstBreakOffIsOneOverTheLimit(t *testing.T) {
+	for name, broken := range map[string]func(h *harness, run string){
+		"lost with the daemon": func(h *harness, _ string) { h.must(h.engine.Recover(h.ctx, proven)) },
+		"stopped with the daemon": func(h *harness, run string) {
+			list := h.attempts(run)
+			h.must(h.engine.Finish(h.ctx, list[len(list)-1].ID, executors.Result{Status: executors.Stopped, Usage: executors.Unused()}))
+		},
+	} {
+		for _, mode := range []nodes.Switch{nodes.Free, nodes.Stops} {
+			h := newHarness(t, mode)
+			h.source.Proc.Routes["T1"].Stages[0].MaxAttempts = 1
+			r := h.auto("a")
+			h.claim(r.ID)
+			broken(h, r.ID)
+			got := h.run(r.ID)
+			if mode == nodes.Stops {
+				if got.Status != nodes.RunWaiting {
+					t.Errorf("%s, with stops: %s %s", name, got.Status, got.Need)
+				}
+				continue
+			}
+			if got.Status != nodes.RunRunning {
+				t.Fatalf("%s: %s %s", name, got.Status, got.Need)
+			}
+			h.claim(r.ID)
+			broken(h, r.ID)
+			want := nodes.RunFailed // a lost one is closed, a stopped one is the person's, as before
+			if name == "stopped with the daemon" {
+				want = nodes.RunWaiting
+			}
+			if got := h.run(r.ID); got.Status != want {
+				t.Errorf("%s, the second: %s %s, want %s", name, got.Status, got.Need, want)
+			}
+		}
+	}
+}
+
+func (h *harness) attempts(run string) (list []nodes.Attempt) {
+	h.Helper()
+	node := h.node(run).ID
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { list, err = tx.Attempts(node); return err }))
+	return list
+}
+
+// A break-off that was forgiven stays forgiven for the claim when a person changes the run's mode.
+func TestAForgivenBreakOffDoesNotHangARunWhoseModeChanges(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	h.source.Proc.Routes["T1"].Stages[0].MaxAttempts = 1
+	r := h.auto("a")
+	h.claim(r.ID)
+	h.must(h.engine.Recover(h.ctx, proven))
+	h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotStop))
+	h.claim(r.ID)
 }

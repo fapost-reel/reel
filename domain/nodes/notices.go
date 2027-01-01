@@ -180,7 +180,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 	var since int64
 	switch e.Type {
 	case "run." + string(RunWaiting), "run." + string(RunFailed), "run." + string(RunCancelled), "run." + string(RunCompleted),
-		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded:
+		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded, sendingLeft:
 	case "decision.answer", "decision." + gateDecision, "decision." + classDecision, "decision.retry":
 		if e.Actor != journal.Autopilot {
 			return out, false, nil
@@ -209,7 +209,19 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			return out, false, nil
 		}
 	}
+	// While Reel sends again by itself nobody is told: once it leaves that, sendingLeft speaks for the stop.
+	if quiet, err := resendingNow(tx, r, e); err != nil || quiet {
+		return out, false, err
+	}
 	switch e.Type {
+	case sendingLeft:
+		last, err := stoppedAt(tx, r.ID)
+		if err != nil {
+			return out, false, err
+		}
+		if r.Status == RunWaiting && last.Seq < e.Seq {
+			kind, since = noticeStop, last.Seq
+		}
 	case "run." + string(RunWaiting):
 		// A pause and a stopped stage are the person's own doing.
 		if r.Status != RunWaiting || r.Need == NeedPaused || r.Need == NeedStopped {

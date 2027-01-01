@@ -6,7 +6,7 @@ date: 2026-12-22
 domains: []
 paths:
   - "domain/nodes/**"
-summary: A project's autopilot is off, with stops or without; manual runs use the main checkout outside its limit; one decision point; what suspends it and when an unknown outcome is repeated once.
+summary: A project's autopilot is off, with stops or without; manual runs use the main checkout outside its limit; one decision point; what suspends it and when an unknown outcome is repeated.
 reviewed_at: 2027-01-01
 ---
 # Autopilot is a switch of the project with two modes, and one point decides whether a run waits
@@ -39,11 +39,13 @@ Decided with the owner at the gate of the core model.
 - An attempt of unknown outcome waits for a person, with one exception to
   adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes: without stops it is repeated **once**,
   when the old process is known to be stopped, the tree is as the stage found it and the stage works only in its own tree. A stage
-  that acts outside (push, pull request) is never repeated by itself.
+  that acts outside (push, pull request) is never repeated by itself. Since 2027-01-01 it is repeated while the stage has attempts, and a sending after a look at
+  the forge (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - Where a lost attempt left the tree changed, as a power cut in the middle of the code does, Reel keeps the unfinished
   change in the records, puts the files back to where the attempt began and then repeats it (since 2027-01-01; before, such a run
   waited for a person). It does so only when that repeat is due, and only in a tree it made. A change that cannot be kept, as one with a secret,
   leaves the files as they are and the run waiting. The repeat takes an ordinary attempt of the stage, so with `max_attempts: 1` there is none.
+  Since 2027-01-01 the first such attempt of a node is forgiven, so there is one (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - A configuration or authentication failure waits for the person in every mode, spends no further attempt, and
   suspends the project's autopilot. Three failed autopilot runs in a row suspend it too; a run that
   waits because its attempts ran out or its outcome is unknown counts as failed, a run a person cancelled does not.
