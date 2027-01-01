@@ -29,8 +29,10 @@ type Machine interface {
 	// nodes.ErrTaskSaved.
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
 	// StartBreakage creates the task of a breakage and starts a run of it in a tree of its own, taking
-	// hold around making the task and the run. An error after the task was made is nodes.ErrTaskSaved.
-	StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error)
+	// hold around making the task and the run. Under it the form is held to at before anything is made,
+	// and the run that waits is told of the task before a run of it starts, so that a task left without a
+	// run is named too: the caller writes no link. An error after the task was made is nodes.ErrTaskSaved.
+	StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() func()) (nodes.Run, error)
 	// StartFix is of the agent's small_fix (acts.Machine).
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
 	// ContinueOnFresh continues a run on the newest commit of the default branch (acts.Machine).

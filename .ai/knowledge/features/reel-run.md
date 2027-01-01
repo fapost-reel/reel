@@ -22,7 +22,7 @@ paths:
   - adapters/delivery/acts/defect.go
   - adapters/delivery/laravel/handlers/runs/defect.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # How the daemon carries a run
 
@@ -42,19 +42,23 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Constraints
 
-- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
+- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, but for one with no
+  unfinished attempt once the gate is shut, and what is counted in
   memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a message to the team, a merge, an update of a branch, the
   sending of a change, the connecting of a folder, a project being made in a tracker). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
   `Enter`, `MayBegin` and the write of a run's row also ask whether the person trusts the project (`ErrUntrusted`, adr-20270101-a-person-says-once-whether-they-trust-a-project): the autopilot passes over one without a yes in silence.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
   Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, messages to the team, connecting a folder, making a project in a tracker and whatever would set a waiting manual run
-  going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
+  going are refused with the reason, and so are the next stage of a running run and a script after a merge; merges, updates and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
   writes it running (`domain/nodes/gatekeeper.go`), which every write of a run's row passes. The end of work under way is never
   refused: the end of a conversation is written, and a manual run it held stays held while the gate is shut. A refusal is
   `ErrShut`, sets no task aside and suspends nothing. A gate that opens again writes no event, so whoever was refused has to look
-  again by itself (`lookLater`). A wait for a merge is not stretched by a closed gate, which is closed only
+  again by itself (`lookLater`). No stage begins while the gate is shut: the claim of an attempt asks it in the write that would
+  insert it, so nothing is spent. A run between its stages keeps its goroutine, which looks at the gate by itself (`follow`):
+  a run let go would stand for ever, since no event would bring it back, and the shared timer of `lookLater` could fire while the run is
+  still led. It holds nothing in memory that a restart needs. A script that is due stays due. A wait for a merge is not stretched by a closed gate, which is closed only
   for as long as a switch takes.
 - A run held by a red check is continued on a newer commit by `domain/lead/fresh.go`, on the request of the page and not from the loop: the tree
   has no run until it is written, so nothing is made before the sweep of a start is over. The checkout of the old run is taken back after the
@@ -145,7 +149,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (adr-20261223-a-raised-version-waits-for-a-person), of a run that left a check to CI
   (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) and of one whose work Reel did not check itself
   (adr-20261226-work-reel-did-not-check-waits-for-a-person) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
-  counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
+  counts from ship until they are asked, and from their yes, "Check again" or a look of Reel's own after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - Without stops only a raised version is asked about. The rest is merged once its checks have passed, after `merge.unchecked` has named what did not
   run here, and a question of before is taken back by `pull.unasked`
@@ -223,11 +227,11 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`), and right before the merge the default branch is read anew: when it no longer holds what the
   person saw, the pull request stays open (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does).
-- "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
+- "Check again" and, without stops, a look of Reel's own (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left) write `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
   one is there: `PullOf`, `PullTalks`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
   the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
-  new tasks waiting, also while a person is asked about a raise of the version, but for one without stops that is asked.
+  new tasks waiting, also while a person is asked about a raise of the version, but for one without stops that is asked or that Reel looks at again by itself.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
   default branch is decided by a repository that has the forge's present tip. The setting `reel.from` in a copy's git config says which
   repository and branch it was fetched from; without a match its last ref counts for nothing.
@@ -490,7 +494,7 @@ the run, asks for no severity or place, and takes it from a person alone.
     autopilot's run is resolved by another run (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request);
   - it cannot send work into an epic, and refuses a manual run of such a task.
 - A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
-  later a person presses "Check again".
+  later a person presses "Check again": a red check is no reason Reel looks at again by itself.
 - A branch that somebody deletes in the moment between the last look and the push of an update is made anew by that push.
 - How GitHub lists attempts, runs and jobs was read on GitHub on 2026-12-23. An update of a branch was tried against git and a
   server that answers so, not on GitHub.
@@ -510,7 +514,7 @@ the run, asks for no severity or place, and takes it from a person alone.
 - "Do not merge" or a lower level that comes while Reel reads the forge for the last time before a merge, up to two minutes on GitLab, comes too late.
   So does a change of the default branch under a change of the team's file, of decisions on knowledge, of roadmap edits or of the section `board`.
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
-  left is tried again only after "Check again".
+  left is tried again only after "Check again" or, without stops, a look of Reel's own, which "Do not merge" ends too.
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.

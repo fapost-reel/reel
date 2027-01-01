@@ -1,0 +1,168 @@
+---
+title: Queue
+description: The tasks of a project that wait to be done, in the order Reel takes them.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Queue.vue
+  - adapters/delivery/laravel/resources/js/components/QueueBoard.vue
+  - adapters/delivery/laravel/resources/js/components/QueueCard.vue
+  - adapters/delivery/laravel/resources/js/components/QueueRow.vue
+  - adapters/delivery/laravel/resources/js/components/QueueWaits.vue
+  - adapters/delivery/laravel/resources/js/queue.ts
+  - adapters/delivery/laravel/handlers/queue/queue.go
+---
+
+## What this page is for
+
+The queue holds the tasks of a project with their priority, their order and what each one waits for. When the
+autopilot is on, Reel takes tasks from here by itself, the most urgent first. Here you arrange them, pause
+them and start one by hand.
+
+The order binds the autopilot, not you: you can start any task that has not started.
+
+## What you see
+
+At the top, next to **Queue**, you choose how to look at it: **Board** (columns) or **List** (groups by
+priority). The browser remembers your choice. Board is shown first.
+
+Above the tasks Reel shows what needs your attention:
+
+- **An agent asks for your yes**: an agent proposes to take a task out of the queue or to turn the autopilot
+  on. The button names exactly what it does, for example **Take … out of the queue** or
+  **Turn the autopilot on — with stops**. **Dismiss** declines it.
+- A message that a task **is a hotfix and runs alone**. Nothing else starts until it ends.
+- **Nothing can start now**, with the reason and the tasks that need you.
+- **Cannot be run by hand now**, with the reason. **Open the run** leads to the run that holds it, where there
+  is one. **Check again** asks once more.
+
+### Board
+
+Each task is a card in one of these columns:
+
+| Column | Which tasks |
+| --- | --- |
+| **Waiting for you** | Tasks that need a decision or an answer from you |
+| **In progress** | Tasks that have started |
+| **Review** | Their pull request into staging waits for a review |
+| **On staging** | They are tried on staging |
+| **Backlog** | Tasks that have not started |
+| **Paused** | Tasks that are paused, or for which a pause was asked |
+
+**Review** and **On staging** are there only in a project that uses Jig's staging flow. Reel starts no run in
+such a project.
+
+Click the name of a column to fold it into a narrow strip, and click it again to unfold it. The browser
+remembers that. You can drop a card on a folded column too.
+
+A card shows the id of the task with a button that copies it, its title or goal, its priority (**P0** to
+**P5**, **No priority** or **Not in the queue**), its class (T0 to T4) once it has one, its epic, **Goes next**
+on the task the autopilot takes next, why it stands where it does, and what it comes **After**.
+
+Click the id of a task that has a run to open the run. Click the id of a task that has not started and has no
+run to see its goal and what it waits for.
+
+### List
+
+**Under way** holds the tasks that have started. Each says who leads it: **Autopilot**, **Manual** or **Jig**.
+Below it are the groups **P0** to **P5**, from the most urgent, then **No priority** where there are such
+tasks. Tasks of an epic stand in a group of their own, and Reel does not take them yet.
+
+Each row shows the task, how it stands, why, what it **Waits for** and why, and which tasks it is
+**Needed by**.
+
+### Below the tasks
+
+- How many active tasks are not in the queue. The autopilot does not take them.
+- **Finished and still in the queue**, with the button **Clear finished**.
+
+## What you can do
+
+### Start a task now
+
+Only on the Board. Press **Run** on a card, or drag the card to
+**In progress**. Reel starts a manual run in your checkout of the project, and you stay on the page. Starting
+takes a few seconds.
+
+Reel asks **Run … now?** first when the start would pass something over: the task waits for another one, it
+has no goal yet, or a hotfix runs alone. **Run it anyway** starts it, **Cancel** does nothing. Otherwise Reel
+does not ask. Where it does not know which account to use, it asks you to **Choose an account**.
+
+A started run does not go back to the backlog from this page. Pause it here, or open the run.
+
+### Pause and resume
+
+Press **Pause** on a task, or on the Board drag its card to **Paused**. Reel does not ask. The List has no
+buttons for the tasks under way: pause and resume those on the Board.
+
+- A task that has not started keeps its place in the order, and the autopilot skips it.
+- A running task finishes the stage it is in, and then waits.
+- A task that a session of Jig works on is paused by that session.
+
+**Resume** takes the pause back. On the Board you can also drag the card out of **Paused** to another column.
+Dropped on **In progress**, a task that has not started is also started. A task that was
+paused in Jig has no button: the page shows the command that brings it back.
+
+### Change the order and the priority
+
+- **Move up** and **Move down** move a task by one place. In the List, moving past the edge of a group gives the
+  task the priority of the next group. On the Board, a task moves among the tasks of its column, and takes the
+  priority of the task it passes.
+- In the List you can drag a task by its handle onto another task or onto the name of a group. While you drag,
+  Reel shows the change of priority, for example **P2 → P1**.
+- On the Board you can drag the card of a task that has not started onto another such card of the same column.
+
+A task of an epic moves only among the tasks of its epic. Reel does not ask and has no undo button: move the
+task back.
+
+### Say what a task waits for
+
+In the List press **What it waits for** or the id of the task. On the Board click the id of a task that has
+not started and has no run. You see its goal and the list **Waits for**.
+
+- To add a wait, choose the **Task to wait for**, write **Why it waits** and press **Add**. Reel does not
+  offer a task that would make two tasks wait for each other.
+- **Remove** takes a wait away. Reel does not ask. To get it back, add it again with its reason.
+- A wait that comes with an epic cannot be removed.
+
+### Clear finished
+
+**Clear finished** takes the finished tasks out of the queue. Reel does not ask, and the page has no way to put
+them back. The button is not there while a file of a task cannot be read.
+
+### Add a task
+
+When the queue is empty, **New task** opens the form for a new task.
+
+## States
+
+In the List each task has one of these marks:
+
+| Mark | What it means |
+| --- | --- |
+| **Goes next** | The autopilot takes this one next |
+| **Can start** | Nothing holds it |
+| **Running** | Somebody works on it |
+| **Waiting for you** | It needs your decision or answer |
+| **Waits** | It waits for another task, for a hotfix, or Reel will look again by itself |
+| **Paused** | It is paused |
+| **Held** | Something else holds it. The words beside it say what |
+| **Cannot be read** | Its file cannot be read. The other tasks go on |
+
+**Goes next** does not mean that it starts by itself: when the autopilot is off or suspended, the task says so.
+
+An empty queue says **The queue is empty**. An empty column says what it is for, for example
+**Nothing needs you.**
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **Nothing was changed: the queue was changed elsewhere in the meantime.** | The page shows the queue as it is now. Make your change again if you still want it |
+| **Nothing was changed: that task is not there any more.** | Nothing to do. The page shows the queue as it is now |
+| **They would wait for each other. Choose another task.** | Choose a task that does not already wait for this one |
+| **Choose the task it waits for.** or **Say why it waits.** | Fill in both fields before you press **Add** |
+| **Nothing was started: Reel waits to switch to another build.** | Start the task after the switch |
+| **Cannot be run by hand now** | Read the reason. Open the run it names, or mend the cause and press **Check again** |
+| **The queue cannot be read** | The message names the cause. Mend it, then reload the page |
+| **It has no goal yet.** | Write the goal in the task's `task.md` |
+
+A button **Run** that you cannot press means that the project is not trusted yet.

@@ -351,7 +351,7 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, "autopilot.switched", string(to))
+		return c.event(journal.Scope{Project: p.ID}, autopilotSwitched, string(to))
 	})
 }
 
@@ -411,7 +411,7 @@ func (e *Engine) SetReach(ctx context.Context, project string, level reach.Level
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, "project.reach", string(level))
+		return c.event(journal.Scope{Project: p.ID}, reachChanged, string(level))
 	})
 }
 

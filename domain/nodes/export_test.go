@@ -22,6 +22,9 @@ func (e *Engine) Update(ctx context.Context, r Run) error {
 	return e.write(ctx, journal.Reel, func(c *change) error { return c.UpdateRun(r) })
 }
 
+// Resolutions is resolutions.
+var Resolutions = resolutions
+
 // SettleFindings closes findings on the lines of a consolidation's report that wrote the documents.
 func (e *Engine) SettleFindings(ctx context.Context, run Run, node Node, report string, edited ...string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {

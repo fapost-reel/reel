@@ -28,11 +28,14 @@ func TestAForgeThatIsStillMerging(t *testing.T) {
 		// lasts is how long the forge merges; the wait's limit is 30 minutes.
 		lasts time.Duration
 		want  string
+		// again is how often Reel looked again by itself meanwhile, and so how many ends more there are.
+		again int
 	}{
-		"it ends within the limit":  {lasts: 5 * time.Minute},
-		"it ends past the limit":    {lasts: 35 * time.Minute},
-		"the level is lowered":      {lower: true, lasts: 5 * time.Minute},
-		"it does not end":           {lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there"},
+		"it ends within the limit": {lasts: 5 * time.Minute},
+		"it ends past the limit":   {lasts: 35 * time.Minute},
+		"the level is lowered":     {lower: true, lasts: 5 * time.Minute},
+		// Without stops Reel looks again at what the forge was still merging, and gives it up again.
+		"it does not end":           {lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there", again: 1},
 		"it is held":                {held: true, lasts: 35 * time.Minute},
 		"it is held and lowered":    {held: true, lower: true, lasts: 5 * time.Minute},
 		"held, it does not end":     {held: true, lower: true, lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there"},
@@ -70,7 +73,7 @@ func TestAForgeThatIsStillMerging(t *testing.T) {
 				}
 				time.Sleep(c.lasts)
 				synctest.Wait()
-				if left := w.events(r.ID, lead.PullLeft); c.want != "" && (len(left) != 1 || left[0].Reason != c.want || len(w.events(r.ID, lead.PullMerged)) != 0) {
+				if left := w.events(r.ID, lead.PullLeft); c.want != "" && (len(left) != 1+c.again || left[len(left)-1].Reason != c.want || len(w.events(r.ID, lead.PullMerged)) != 0) {
 					t.Errorf("before it ends: %+v", w.events(r.ID, "pull."))
 				}
 				w.outbox.set(func(o *outbox) { o.stateErr, o.state.Merged = nil, true })

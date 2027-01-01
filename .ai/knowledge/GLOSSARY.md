@@ -417,7 +417,7 @@ Use in: source code, documentation.
 A place for one running autopilot run. A project has as many as its person sets, and the machine has a limit over all
 projects. A run that waits for a person holds none; one whose pull request waits to be merged keeps its place in the
 project from new tasks, and none of the machine. Without stops it gives that place up while a person is asked about
-the merge.
+the merge or Reel looks again by itself at a pull request it left.
 
 Informal synonyms: worker, parallel.
 Use in: source code, API, documentation.

@@ -11,6 +11,7 @@ import (
 
 type leftShown struct {
 	Reason, Do   string
+	Here         string
 	Waits, Again bool
 	End          int64
 }
@@ -33,6 +34,9 @@ func TestTheRunPageIsSentTheLeftPullRequest(t *testing.T) {
 	got := read()
 	if p := got.PullLeft; p == nil || p.Reason != "a check failed" || p.Do == "" || !p.Waits || !p.Again || p.End == 0 {
 		t.Fatalf("%+v", p)
+	}
+	if here := got.PullLeft.Here; here == "" || strings.Contains(here, "on the page of its run") {
+		t.Errorf("the advice on the run's own page: %q", here)
 	}
 	if len(got.Runs) != 1 || got.Runs[0].PullLeft == nil || *got.Runs[0].PullLeft != *got.PullLeft {
 		t.Errorf("the list of the task's runs: %+v", got.Runs)

@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/reading.ts
   - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # The New task page
 
@@ -58,7 +58,9 @@ everything that can be known is asked first, and a refusal leaves the form as it
 - `?breakage=<run>` fills the form for a breakage, kept under a draft of its own, so the person's unfinished task is not touched. The address
   carries the run alone, never the output (adr-20261231-a-breakage-is-mended-beside-the-run-that-waits). The id is suggested by the
   server, the title in lower case with the first free number: the title is made of the names of the checks alone, so it is the same each time.
-  It does not begin with `mend-<task>` of the run that waits, for that names what a task broke.
+  It does not begin with `mend-<task>` of the run that waits, for that names what a task broke. The form carries the task the run waited for
+  (`mending`) and whether that task was merged when the form was filled in (`merged`): the press is refused where the task named for the red check,
+  or its merge, has changed since, and the draft is kept apart by `mending`.
 - `?defect=<run>&mark=<number>` fills the form to mend a defect of a merged run, also under a draft of its own, with a title
   and a goal of Reel's words and the person's after them; the address never carries the text. Depth and priority stay the
   person's. The task goes the ordinary way, started or queued, and is linked to the mark once whichever it is. The form is

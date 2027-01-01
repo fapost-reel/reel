@@ -55,6 +55,7 @@ place is where a red commit once could be merged, so what is not known holds.
   anew by the same rules: its limit and the count of updates start at the press, and a yes or a no from before answers nothing, so
   who was to be asked is asked again. The commits Reel made for the branch stay known. It is shown only beside a
   pull request, and refused when the page shows another end of the wait, when the level of the project is not Merge now or was not when the work was sent, and when the task has a later run.
+  Since 2027-01-01 Reel does it by itself without stops where the reason may pass (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 
 It replaces, of adr-20261222-reel-ships-the-work-itself, that a merge takes only the commit that was sent (now that one, or the last
 update Reel made of it), that what is pushed was all verified in the run (the default branch's part is proved by the checks
@@ -92,7 +93,7 @@ tells the agent to try again; here it is a button.
   takes "Check again".
 - "Check again" helps while the branch holds the commit Reel sent or made. A fix or a merge that somebody pushed ends the wait again.
 - An autopilot run that is looked at again takes its place in the project again, also beyond the number of places, and no new
-  task starts until it has ended.
+  task starts until it has ended. A look of Reel's own takes none (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - Each look asks for the workflow runs too, and for the jobs of a run that was run again.
 - git 2.38 or newer is needed for an update (`git merge-tree --write-tree`).
 - A change of the team's file is not updated: it stays open, with the reason.

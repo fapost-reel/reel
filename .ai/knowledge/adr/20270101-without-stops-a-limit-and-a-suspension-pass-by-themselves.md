@@ -9,6 +9,7 @@ paths:
   - "domain/lead/**"
   - "adapters/runtime/claude-code/**"
 summary: Without stops a provider's limit and a lost network use up no attempt and no task, and a suspension is tried again after 30 min, 1, 2 and 4 h with the run or the look that failed; the times stand in the journal, and files of git that changed still wait for a person.
+reviewed_at: 2027-01-02
 ---
 # Without stops a limit of the provider, a lost network and a suspension pass by themselves
 
@@ -64,7 +65,7 @@ authentication failure spends no further attempt; of adr-20261223-a-project-has-
 
 ## Consequences
 
-- A weekly limit can hold a run, and its place, for days. A switch of builds waits for running runs, this one too; a pause lets it go.
+- A weekly limit can hold a run, and its place, for days. A switch of builds that waits does not wait for such a run, which has no attempt under way: its time stands in the journal. A switch asked for at once still names it as under way.
 - A fault that has no status of HTTP is taken for a lost network. If it never goes, the run waits with a try every half hour, which the page shows.
 - A configuration that is broken for one run alone, as in the commit it began with, keeps the project suspended until a person cancels that run.
 - What a real subscription limit prints was not recorded: the form of the event is that of a recorded success and of the CLI's own description (2.1.358).

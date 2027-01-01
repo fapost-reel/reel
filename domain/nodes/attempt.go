@@ -58,6 +58,11 @@ func (c *change) claimable(node string) (r Run, n Node, before []Attempt, err er
 }
 
 func (c *change) claim(r *Run, n *Node, before []Attempt) (Attempt, error) {
+	// No stage begins while Reel waits to switch. Asked here, in the write that inserts the attempt:
+	// either CloseIfIdle sees it, or it is refused and nothing is spent.
+	if err := c.way.may(WorkRun); err != nil {
+		return Attempt{}, err
+	}
 	if n.Status == NodePending {
 		if err := c.choose(r, n); err != nil {
 			return Attempt{}, err

@@ -27,12 +27,18 @@ func (f *fixture) record(run nodes.Run, kind, reason string) {
 }
 
 // sent is a run of the task whose stages are over and that sent a pull request, unless url is "".
-func (f *fixture) sent(task, url string) nodes.Run {
+func (f *fixture) sent(task, url string) nodes.Run { f.Helper(); return f.sentAs(task, url, "") }
+
+// sentAs is sent by a run of the mode, "" for a manual one.
+func (f *fixture) sentAs(task, url string, mode nodes.Mode) nodes.Run {
 	f.Helper()
 	f.file(f.ctx, task)
 	_, err := f.acts.Start(f.ctx, f.project, task)
 	f.must(err)
 	run := f.runs(task)[0]
+	if mode != "" {
+		run.Mode = mode
+	}
 	run.Status = nodes.RunCompleted
 	f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error { return tx.UpdateRun(run) }))
 	if url != "" {
@@ -208,5 +214,73 @@ func TestALeftPullRequestGoesByItself(t *testing.T) {
 	f.must(f.engine.Unwatch(f.ctx, closed.ID, "the pull request was closed"))
 	if item, there := f.leftOf(closed); there {
 		t.Errorf("closed: %+v", item)
+	}
+}
+
+// The run's page is not sent to itself. The lists, which lead to it, say what they said.
+func TestTheAdviceOnTheRunsOwnPage(t *testing.T) {
+	const here = `Once the reason is gone, press "Check again": Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
+	const moved = `Press "Add them to the notes" on the page of the release.`
+	const seeFirst = "See first whether it was merged. "
+	for name, c := range map[string]struct {
+		reason   string
+		lowered  bool
+		do, here string
+	}{
+		"checked again":     {reason: "a check failed", do: leftAgain, here: here},
+		"may be merged":     {reason: "GitHub" + nodes.LeftStillMerging, do: seeFirst + leftAgain, here: seeFirst + here},
+		"no check again":    {reason: "a check failed", lowered: true, do: leftAlone, here: leftAlone},
+		"notes left behind": {reason: nodes.LeftMoved, do: moved, here: moved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			run := f.sent("a", leftURL)
+			f.leave(run, c.reason)
+			if c.lowered {
+				f.must(f.engine.SetReach(f.ctx, f.project, reach.PullRequest))
+			}
+			f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+				r, err := tx.Run(run.ID)
+				if err != nil {
+					return err
+				}
+				p, err := nodes.PullOf(tx, r.ID)
+				if err != nil {
+					return err
+				}
+				left, err := acts.ReadLeft(tx, r, p)
+				if err == nil && (left == nil || left.Do != c.do || left.Here != c.here) {
+					t.Errorf("%+v", left)
+				}
+				return err
+			}))
+		})
+	}
+}
+
+// Without stops Reel looks again by itself: nobody is waited for, and the page says when.
+func TestReelSaysThatItLooksAgainByItself(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.engine.SetReach(f.ctx, f.project, reach.Merge))
+	f.must(f.engine.SetAutopilot(f.ctx, f.project, nodes.Free))
+	run := f.sentAs("a", leftURL, nodes.AutopilotFree)
+	read := func() (left *acts.Left) {
+		f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+			p, err := nodes.PullOf(tx, run.ID)
+			if err != nil {
+				return err
+			}
+			left, err = acts.ReadLeft(tx, run, p)
+			return err
+		}))
+		return left
+	}
+	f.leave(run, nodes.LeftTooLate+"30 min")
+	if _, there := f.leftOf(run); there {
+		t.Error("the person is waited for")
+	}
+	if left := read(); !left.Looks || !strings.HasPrefix(left.Do, "Reel looks at it again by itself after ") ||
+		!strings.HasPrefix(left.Here, "Reel looks at it again by itself after ") || strings.Contains(left.Here, "page of its run") {
+		t.Errorf("%+v", left)
 	}
 }

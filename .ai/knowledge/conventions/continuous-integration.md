@@ -15,7 +15,7 @@ paths:
   - "internal/verifymap/**"
   - ".ai/profiles/interface/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check goes into a profile and into the workflow.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Continuous integration
 
@@ -25,6 +25,10 @@ reviewed_at: 2027-01-01
   `main`: `go vet ./...` and `go test ./...`, and for the interface `npm run types`, `npm run test` and
   `npm run build`, each a step of its own that runs though an earlier check failed. It calls neither Jig nor a
   profile.
+  Its `go test` also holds `docs/` to the code, against the first parent of the merge commit
+  (convention-documentation-follows-the-code).
+- `.github/workflows/docs.yml` builds the site and checks its links when `docs/` changed. It is no profile and no part of
+  `checks`: an outage of npm or Mintlify must not hold every pull request and the release.
 - **A new check goes into a profile of `.ai/profiles` and also as a step of the workflow**, so a developer and CI
   run the same checks; on a Mac they are narrowed to the change. `internal/verifymap/ci_test.go` refuses a check
   of a profile that has no step, and a step it does not name.

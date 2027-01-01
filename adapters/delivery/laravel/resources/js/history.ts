@@ -100,7 +100,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'pull.hold':
             return entry.by === 'reel' ? 'kept the ' + request + ' from being merged' : 'asked not to merge the ' + request
         case 'pull.again':
-            return 'asked to check the ' + request + ' again'
+            return (entry.by === 'autopilot' ? 'looked at the ' + request : 'asked to check the ' + request) + ' again'
         case 'pull.merged':
             // Also one that somebody else merged: the record does not say who.
             return 'recorded that the ' + request + ' is merged'

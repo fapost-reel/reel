@@ -67,8 +67,12 @@ type breakageDraft struct {
 	Run string `json:"run"`
 	// The stop it waits at: what is filled in is of that one.
 	Named
-	Title string `json:"title"`
-	Goal  string `json:"goal"`
+	// Mending is the task the run waits for now, "" for none, and Merged says that it is merged: the
+	// press is held to both.
+	Mending string `json:"mending"`
+	Merged  bool   `json:"merged"`
+	Title   string `json:"title"`
+	Goal    string `json:"goal"`
 	// ID is one no task has yet, "" where none was found.
 	ID       string `json:"id"`
 	Depth    string `json:"depth"`
@@ -124,7 +128,7 @@ func (h *Handler) breakage(ctx context.Context, project, run string) (*breakageD
 	if run == "" {
 		return nil, ""
 	}
-	node, stop, content, err := h.Engine.MayNameBreakage(ctx, project, run)
+	at, content, err := h.Engine.MayNameBreakage(ctx, project, run)
 	if err != nil {
 		h.Log.Info("no task of a breakage is filled in", "project", project, "run", run, "error", err)
 		return nil, "Nothing is filled in. " + said(err)
@@ -133,7 +137,7 @@ func (h *Handler) breakage(ctx context.Context, project, run string) (*breakageD
 	if !ok {
 		return nil, "Nothing is filled in: the verification of the run names no red check."
 	}
-	return &breakageDraft{Run: run, Named: Named{Node: node, Stop: stop}, Title: title, Goal: goal,
+	return &breakageDraft{Run: run, Named: Named{Node: at.Node, Stop: at.Stop}, Mending: at.Mending, Merged: at.Merged, Title: title, Goal: goal,
 		ID: h.mendingID(ctx, project, strings.Trim(notOfID.ReplaceAllString(strings.ToLower(title), "-"), "-")), Depth: string(process.Hotfix)}, ""
 }
 
@@ -201,7 +205,7 @@ func (h *Handler) nameBreakage(ctx context.Context, form newTaskForm, task strin
 		return
 	}
 	// A start takes long enough for whoever asked to leave.
-	if err := h.Engine.NameBreakage(context.WithoutCancel(ctx), run, form.Node, form.Stop, task); err != nil {
+	if err := h.Engine.NameBreakage(context.WithoutCancel(ctx), form.breakageAt(), task); err != nil {
 		h.Log.Warn("a run was not told which task mends what holds it", "run", run, "task", task, "error", err)
 	}
 }
@@ -292,8 +296,16 @@ type newTaskForm struct {
 	// Defect is the merged run whose Mark this task is to mend, "" for none.
 	Defect string `json:"defect"`
 	Mark   int64  `json:"mark"`
-	// Mending is the task the mark had when the form was filled in, "" for none.
+	// Mending is the task that the mark, or the run held by a red check, had when the form was filled
+	// in, "" for none.
 	Mending string `json:"mending"`
+	// Merged says that the task of a breakage was merged already when the form was filled in.
+	Merged bool `json:"merged"`
+}
+
+// breakageAt is what the form of a breakage was filled in for.
+func (f newTaskForm) breakageAt() nodes.BreakageAt {
+	return nodes.BreakageAt{Run: f.Breakage, Node: f.Node, Stop: f.Stop, Mending: f.Mending, Merged: f.Merged}
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -426,11 +438,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 		return frame.Fail(other)
 	}
 	if form.Breakage != "" {
-		node, stop, _, err := h.Engine.MayNameBreakage(r, id, form.Breakage)
-		if err == nil && form.Named != (Named{Node: node, Stop: stop}) {
-			err = fmt.Errorf("%w: the run has moved on since this form was filled in: open the run and file the task from there", nodes.ErrRefused)
-		}
-		if other := reasons.sort(err, task); other != nil {
+		if other := reasons.sort(h.Engine.MayFileBreakage(r, id, form.breakageAt()), task); other != nil {
 			return frame.Fail(other)
 		}
 	}
@@ -454,10 +462,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
 	// The task of a breakage starts in a tree of its own and takes the lock of the starts itself.
 	if form.Breakage != "" && form.Start {
-		run, err := h.Machine.StartBreakage(r, id, task, h.Acts.Starting)
-		if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
-			h.nameBreakage(r, form, task.ID)
-		}
+		run, err := h.Machine.StartBreakage(r, id, task, form.breakageAt(), h.Acts.Starting)
 		// A hotfix is filed at priority 0, whatever was chosen.
 		priority := *form.Priority
 		if task.Depth == process.Hotfix {
@@ -467,14 +472,19 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 	// Under the lock of a start, so that of two presses the second finds what the first made.
 	defer h.Acts.Starting()()
-	// Asked again under it: another press may have named a task for the mark since.
+	// Asked again under it: another press may have named a task since.
+	if form.Breakage != "" {
+		if other := reasons.sort(h.Engine.MayFileBreakage(r, id, form.breakageAt()), task); other != nil {
+			return frame.Fail(other)
+		}
+	}
 	if form.Defect != "" {
 		if other := reasons.sort(h.mayMend(r, id, form), task); other != nil {
 			return frame.Fail(other)
 		}
-		if len(reasons) > 0 {
-			return reasons.response()
-		}
+	}
+	if len(reasons) > 0 {
+		return reasons.response()
 	}
 	if !form.Start {
 		// What holds a run is waited for on its page, and what a run broke is shown on its own.

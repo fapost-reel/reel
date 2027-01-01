@@ -147,7 +147,8 @@ func PlacesTaken(tx Tx, project string) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			if p.Waits() {
+			// Nor does a look that Reel takes again by itself.
+			if p.Waits() || p.Again {
 				continue
 			}
 		}
