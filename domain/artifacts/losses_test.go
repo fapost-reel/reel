@@ -264,28 +264,31 @@ func TestTwoDaysOfAReviewAreNoLoss(t *testing.T) {
 // Where a line stands, what brackets or quotes it, or a sign that is no word may be all an edit was.
 func TestAnEditThatChangesNoWordIsAsked(t *testing.T) {
 	t.Parallel()
-	for name, two := range map[string][2]string{
-		"indent": {"        return total", "    return total"}, "quotes": {"version: 1.10", "version: \"1.10\""},
-		"brackets": {"(a + b) * c", "a + (b * c)"}, "ini": {";extension=curl", "extension=curl"},
-	} {
-		was, is := two[0], two[1]
-		both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{was, "limit = 5"}, []string{was, "limit = 6"}), Main: patchOf("a.go", []string{was, "limit = 5"}, []string{is, "limit = 5"})}
-		lost := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{is, "limit = 5"}, []string{was, "limit = 6"})))
-		if len(lost) != 1 || lost[0].Sure {
-			t.Errorf("%s: %+v", name, lost)
-		}
-		if kept := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{is, "limit = 5"}, []string{is, "limit = 6"}))); len(kept) != 0 {
-			t.Errorf("%s, kept: %+v", name, kept)
-		}
-		// The task's own such edit is dropped.
-		both = artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{was, "limit = 5"}, []string{is, "limit = 5"}), Main: patchOf("a.go", []string{was, "limit = 5"}, []string{was, "limit = 6"})}
-		if lost := artifacts.Losses(conflictOf(both), resolved("")); len(lost) == 0 {
-			t.Errorf("%s: the task's is not named", name)
-		}
+	// The patches hold only what changed: a line a side left alone is in none of them.
+	hunk := func(lines ...string) string {
+		return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,9 +1,9 @@\n" + strings.Join(lines, "\n") + "\n"
 	}
-	// The task goes on in the very line main put in quotes.
-	both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{"the word is old"}, []string{"the word is old and short"}), Main: patchOf("a.go", []string{"the word is old"}, []string{`the "word" is old`})}
-	if got := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{`the "word" is old`}, []string{"the word is old and short"}))); len(got) != 1 || got[0].Sure {
-		t.Errorf("in one line: %+v", got)
+	const five, six = "-limit = 5", "+limit = 6"
+	for name, c := range map[string][3]string{
+		"an indent": {"        return total", "    return total", "        return total + tax"}, "quotes": {"version: 1.10", `version: "1.10"`, "version: 1.10 beta"},
+		"brackets": {"(a + b) * c", "a + (b * c)", "(a + b) * c + d"}, "a sign": {";extension=curl", "extension=curl", ";extension=curl.so"},
+	} {
+		was, signs, other := c[0], c[1], c[2]
+		for where, x := range map[string]struct {
+			task, main, result string
+			asked              bool
+		}{
+			"main's is dropped":                 {hunk(five, six), hunk("-"+was, "+"+signs), hunk("-"+signs, "+"+was, five, six), true},
+			"main's is dropped in one line":     {hunk("-"+was, "+"+other), hunk("-"+was, "+"+signs), hunk("-"+signs, "+"+other), true},
+			"the task's is dropped":             {hunk("-"+was, "+"+signs), hunk(five, six), "", true},
+			"the task's is dropped in one line": {hunk("-"+was, "+"+signs, five, six), hunk("-"+was, "+"+other), hunk(five, six), true},
+			"main's stands":                     {hunk(five, six), hunk("-"+was, "+"+signs), hunk(five, six), false},
+			"the task's stands":                 {hunk("-"+was, "+"+signs), hunk(five, six), hunk("-"+was, "+"+signs), false},
+		} {
+			got := artifacts.Losses(conflictOf(artifacts.BothChanged{Path: "a.go", Task: x.task, Main: x.main}), resolved(x.result))
+			if len(got) > 0 != x.asked {
+				t.Errorf("%s, %s: %+v", name, where, got)
+			}
+		}
 	}
 }

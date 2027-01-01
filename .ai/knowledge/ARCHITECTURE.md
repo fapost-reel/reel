@@ -131,7 +131,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
   the records of green runs of the checks. It runs
-  the project's checks and its scripts at the gates too, for ship through the port `Gates`
+  the project's checks and its scripts at the gates too, for ship and for the knowledge stage of a resolving run through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it, whether
