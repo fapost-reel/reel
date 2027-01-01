@@ -77,6 +77,26 @@ func TestSealed(t *testing.T) {
 			t.Errorf("%v %q", err, out)
 		}
 	})
+	// A package may bring such a file: an install takes it away, and can make none.
+	t.Run("packages", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		const shipped = "node_modules/p/.claude/settings.local.json"
+		write(t, filepath.Join(f.tree, shipped), was)
+		write(t, filepath.Join(f.outside, shipped), was)
+		l := sealed(f)
+		for _, script := range []string{
+			`echo x > ` + shipped, `mkdir -p vendor/q && echo x > vendor/q/settings.local.json`,
+			`rm -f '` + f.outside + `/` + shipped + `'`,
+		} {
+			if out, err := f.inside(l, script); err == nil {
+				t.Errorf("%s: not refused: %s", script, out)
+			}
+		}
+		if out, err := f.inside(l, `rm -r node_modules/p`); err != nil {
+			t.Errorf("%v %s", err, out)
+		}
+	})
 	t.Run("unsafe names", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)

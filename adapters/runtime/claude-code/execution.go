@@ -215,8 +215,11 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 		}
 	}
 	// The hash of the tree as it was is what a recovery compares it with.
-	before, _, err := a.snapshot(ctx)
+	before, git, err := a.snapshot(ctx)
 	if err != nil {
+		return err
+	}
+	if err := a.closeIgnored(git); err != nil {
 		return err
 	}
 	a.result.TreeHash = before

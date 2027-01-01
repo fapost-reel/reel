@@ -49,13 +49,19 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   manual run they are the person's own, run outside the sandbox, and no diff shows that they changed.
   - A rule on the path is not enough: a folder with the file in it is built under another name and moved, or linked, to `.claude`. So no process makes such a file
     anywhere, and a project's test that writes one into a temporary folder is refused under Reel. A template such as `settings.local.json.example` is free.
-  - `.claude/settings.local.json` and `.husky/_` are closed by path too, so that the folder is not moved away. Not where a link is on the path: the attempt would be
-    refused. husky sets git's config first, which is closed, so its install gives up before it writes there and ends well.
+  - **Packages bring such files too** (`lib0` ships a `.claude/settings.local.json`), and an install that cannot take the old one away fails. So in `node_modules` and
+    `vendor` they may be removed, and still not made: a folder made there could be moved. npm leaves the file out with a warning; `unzip`, which composer uses, ends
+    with an error on such an archive.
+  - `.claude/settings.local.json` and husky's `.husky/_`, down to two folders deep, are closed by their path too, where they really lie, so that the folder is not
+    moved away and a file that the person linked is not written by its other name. husky sets git's config first, which is closed, so its install gives up before it
+    writes there and ends well.
+  - **What teams sometimes share is closed only where git ignores it as the attempt begins** (`ignorable`, `closeIgnored`): `.idea/workspace.xml`, `.idea/watcherTasks.xml`,
+    `.vscode/tasks.json`, `.vscode/settings.json`, `.lefthook-local`, `config.local.toml` of mise. Shared, a change of them is seen in the diff.
   - Seatbelt folds the case of letters as the disk does, `ſ` for `s` included.
   - Reel's own copies of a tree are made without the rule.
-  - A file joins the list when git as a rule ignores it and a program runs what it says with no new question. Not closed: `.envrc`, which direnv asks about after each
-    change; the folders of editors, Cursor and Codex, which are as a rule in git, so that the diff shows them; installed packages and virtual environments, which an
-    install has to write; and a file that the project itself names and includes.
+  - A file joins the lists when git as a rule ignores it and a program runs what it says with no new question. Not closed: `.envrc`, which direnv asks about after each
+    change; a folder of an editor, or a `.husky`, that is not there when the attempt begins; `mise.<env>.local.toml`; a second hard link that the person made; installed
+    packages and virtual environments, which an install has to write; and a file that the project itself names and includes.
   - A check in a container does not pass through this sandbox, so what it runs can still write them (adr-20261225-checks-run-in-the-container-a-person-allowed).
 - **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
   id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a

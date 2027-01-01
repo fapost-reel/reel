@@ -3,6 +3,7 @@ package claudecode
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,32 @@ func TestALinkedClaudeFolderStartsAndStaysSealed(t *testing.T) {
 	}
 	sealedRun(t, f)
 	unchanged(t, f.request.Tree, own)
+}
+
+// What the person linked is closed where it lies, husky's hooks in a folder of the repository too, and the
+// settings of editors where git ignores them.
+func TestThePersonsPlacesAreClosedWhereTheyLie(t *testing.T) {
+	t.Parallel()
+	closed := []string{"shared/mine.json", "web/.husky/_/pre-commit", "apps/api/hooks/_/pre-commit", ".idea/workspace.xml", ".vscode/tasks.json"}
+	f := scripted(t, `
+		echo hello > hello.txt
+		for name in `+strings.Join(closed, " ")+`; do echo x > $name && echo x > marker; done
+		mv web/.husky web/moved && echo x > marker
+		echo '{"a": 1}' > .vscode/settings.json || exit 1
+		echo "Adds a greeting." > "$out/change.md"`)
+	tree := f.request.Tree
+	for _, name := range closed {
+		write(t, filepath.Join(tree, name), "of-the-person\n")
+	}
+	write(t, filepath.Join(tree, ".vscode", "settings.json"), "{}\n")
+	write(t, filepath.Join(tree, ".git", "info", "exclude"), "_/\nmine.json\nsettings.local.json\n.idea/\n.vscode/tasks.json\n")
+	if err := errors.Join(os.Mkdir(filepath.Join(tree, ".claude"), 0o755),
+		os.Symlink("../shared/mine.json", filepath.Join(tree, ".claude", "settings.local.json")),
+		os.Symlink("hooks", filepath.Join(tree, "apps", "api", ".husky"))); err != nil {
+		t.Fatal(err)
+	}
+	sealedRun(t, f)
+	unchanged(t, tree, closed...)
 }
 
 // The copy for a test without the change is Reel's own, and holds the person's files too.

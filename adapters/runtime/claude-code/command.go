@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -139,22 +140,82 @@ var sealed = []string{
 	".envrc.local", ".envrc.private",
 }
 
-// frozen is what of the tree is not written. The person's own places are among it so that their folder
-// is not moved away, each only where no link is on its path: the sandbox refuses an attempt that
-// names one through a link.
+// ignorable are such files too where git ignores them: teams share some of them, and a change of a shared
+// one is seen.
+var ignorable = []string{
+	".idea/workspace.xml", ".idea/watcherTasks.xml", ".vscode/tasks.json", ".vscode/settings.json",
+	".lefthook-local", ".mise/config.local.toml", ".config/mise/config.local.toml",
+}
+
+// frozen is what of the tree is not written. The person's own places are closed by their path too, so
+// that their folder is not moved away and a file they linked is not written by its other name.
 func frozen(tree string) []string {
 	paths := []string{".ai/workspace", ".reel"}
-	for _, name := range []string{".claude/settings.local.json", ".husky/_"} {
-		dir, err := os.Lstat(filepath.Join(tree, filepath.Dir(name)))
-		if err != nil || !dir.IsDir() {
-			continue
+	names := []string{".claude/settings.local.json"}
+	// husky stands in the root or in a folder of a repository of several packages.
+	for _, pattern := range []string{".husky", "*/.husky", "*/*/.husky"} {
+		found, _ := fs.Glob(os.DirFS(tree), pattern)
+		for _, dir := range found {
+			if !strings.HasPrefix(dir, "node_modules/") && !strings.HasPrefix(dir, "vendor/") {
+				names = append(names, dir+"/_")
+			}
 		}
-		if leaf, err := os.Lstat(filepath.Join(tree, name)); err == nil && leaf.Mode()&fs.ModeSymlink != 0 {
-			continue
+	}
+	for _, name := range names {
+		if at := lies(tree, name); at != "" && !slices.Contains(paths, at) {
+			paths = append(paths, at)
 		}
-		paths = append(paths, name)
 	}
 	return paths
+}
+
+// lies is where a file of the tree really lies, or would, with no link on its path: the sandbox refuses
+// an attempt that names one through a link. It is "" where the folder is not there, where it is outside
+// the tree, and for a link that leads nowhere.
+func lies(tree, name string) string {
+	path := filepath.Join(tree, name)
+	at, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(path); err == nil {
+			return ""
+		}
+		at, err = filepath.EvalSymlinks(filepath.Dir(path))
+		at = filepath.Join(at, filepath.Base(path))
+		if err != nil {
+			return ""
+		}
+	} else if err != nil {
+		return ""
+	}
+	in, err := filepath.Rel(tree, at)
+	if err != nil || in == "." || !filepath.IsLocal(in) {
+		return ""
+	}
+	return in
+}
+
+// closeIgnored closes those of ignorable that git ignores as the attempt begins.
+func (a *attempt) closeIgnored(git gitRun) error {
+	args := []string{"-c", "core.quotePath=false", "check-ignore", "--"}
+	named := len(args)
+	for _, name := range ignorable {
+		if at := lies(a.limits.Tree, name); at != "" {
+			args = append(args, at)
+		}
+	}
+	if len(args) == named {
+		return nil
+	}
+	out, err := git(args...)
+	var exit *exec.ExitError
+	// 1 says that it ignores none.
+	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+		return fmt.Errorf("%w: %w", errTree, err)
+	}
+	for at := range strings.Lines(string(out)) {
+		a.limits.Frozen = append(a.limits.Frozen, strings.TrimSuffix(at, "\n"))
+	}
+	return nil
 }
 
 // limits are what the CLI and everything it starts may touch, but for the provider's hosts, which are

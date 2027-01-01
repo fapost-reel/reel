@@ -245,10 +245,11 @@ func TestTheFrozenPlacesOfThePerson(t *testing.T) {
 	}{
 		"no folder":      {},
 		"plain folders":  {dirs: []string{".claude", ".husky"}, want: []string{claude, husky}},
-		"linked folders": {dirs: []string{"x"}, links: []string{".claude", ".husky"}},
-		"linked leaves":  {dirs: []string{".claude", ".husky"}, links: []string{claude, husky}},
+		"linked folders": {dirs: []string{"x"}, links: []string{".claude", ".husky"}, want: []string{"x/settings.local.json", "x/_"}},
+		"packages":       {dirs: []string{"web", "web/.husky", "node_modules", "node_modules/p", "node_modules/p/.husky"}, want: []string{"web/.husky/_"}},
+		"broken links":   {dirs: []string{".claude", ".husky"}, links: []string{claude, husky}},
 	} {
-		tree := t.TempDir()
+		tree := realDir(t)
 		for _, dir := range c.dirs {
 			if err := os.Mkdir(filepath.Join(tree, dir), 0o755); err != nil {
 				t.Fatal(err)

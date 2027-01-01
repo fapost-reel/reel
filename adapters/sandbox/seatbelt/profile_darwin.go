@@ -108,6 +108,13 @@ const logins = `\.npmrc|npmrc|\.yarnrc|\.yarnrc\.yml|\.netrc|_netrc|\.pypirc|pip
 	`credentials\.toml|credentials\.json|\.env|\.env\.[^/]*|\.[^/]*_history|[^/]*\.keychain|[^/]*\.keychain-db|` +
 	`\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.config`
 
+// sealed closes the files of a name. Packages bring such files too, and an install has to take them away
+// again: that alone is allowed, where packages lie.
+const sealed = `(deny file-write* (regex #"/%[1]s$"))
+(allow file-write-unlink (require-all (require-any (subpath (param "TREE")) (subpath (param "STATE")))
+  (regex #"/%[1]s$") (regex #"/(node_modules|vendor)/")))
+`
+
 // profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
 // the text.
 func profile(l workspace.Limits) (string, []string, error) {
@@ -167,6 +174,18 @@ func profile(l workspace.Limits) (string, []string, error) {
 	for i, path := range l.Tools {
 		fmt.Fprintf(&text, tool, define(fmt.Sprint("TOOL", i), path))
 	}
+	// Before the rules of Hidden and Frozen, which hold over what this allows.
+	// Seatbelt folds the case of letters in a regex, as the disk of a Mac does in a name.
+	for _, name := range l.Sealed {
+		if !fileName.MatchString(name) {
+			return "", nil, fmt.Errorf("seatbelt: %q is not the name of a file", name)
+		}
+		extension := ""
+		if strings.HasSuffix(name, ".") {
+			extension = "[^/.]+"
+		}
+		fmt.Fprintf(&text, sealed, regexp.QuoteMeta(name)+extension)
+	}
 	var above []string
 	for i, rule := range []struct {
 		paths []string
@@ -187,17 +206,6 @@ func profile(l workspace.Limits) (string, []string, error) {
 	slices.Sort(above)
 	for i, dir := range slices.Compact(above) {
 		fmt.Fprintf(&text, "(deny file-write-unlink (literal %s))\n", define(fmt.Sprint("ABOVE", i), dir))
-	}
-	// Seatbelt folds the case of letters in a regex, as the disk of a Mac does in a name.
-	for _, name := range l.Sealed {
-		if !fileName.MatchString(name) {
-			return "", nil, fmt.Errorf("seatbelt: %q is not the name of a file", name)
-		}
-		extension := ""
-		if strings.HasSuffix(name, ".") {
-			extension = "[^/.]+"
-		}
-		fmt.Fprintf(&text, "(deny file-write* (regex #\"/%s%s$\"))\n", regexp.QuoteMeta(name), extension)
 	}
 	return text.String(), params, nil
 }
