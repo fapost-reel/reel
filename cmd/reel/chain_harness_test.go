@@ -606,7 +606,15 @@ func addTask(t *testing.T, v *visitor, repo repository, task, title, goal string
 // shownFirst is what a run that waits to be seen says it would send.
 type shownFirst struct {
 	Error, Title, Body, Branch, Base, Digest, Repository, Account string
-	Files                                                         []string
+	Changes                                                       []struct{ Path string }
+}
+
+// files are the names of what would be sent.
+func (s shownFirst) files() (out []string) {
+	for _, c := range s.Changes {
+		out = append(out, c.Path)
+	}
+	return out
 }
 
 // preview reads what the run of the address would send.

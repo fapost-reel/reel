@@ -119,6 +119,12 @@ func byID(b Base, id string) (document, error) {
 	return document{}, refusal("knowledge: no document with id: " + id + hint)
 }
 
+// Holds reports whether a document declares the id.
+func (b Base) Holds(id string) bool {
+	_, err := byID(b, id)
+	return err == nil
+}
+
 // unique is the ids without repeats, in the order first given.
 func unique(ids []string) []string {
 	var out []string

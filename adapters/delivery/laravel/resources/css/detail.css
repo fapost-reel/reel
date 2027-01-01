@@ -144,6 +144,16 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .remark-on, .gate-unread { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .send-title { font-weight: 600; }
+.sent-files { display: flex; flex-direction: column; gap: 8px; }
+.sent-files > li { display: flex; flex-direction: column; gap: 4px; }
+.sent-files summary { cursor: pointer; }
+.sent-files summary code { display: inline; }
+.sent-files summary > * + * { margin-left: 8px; }
+.sent-files .diff { margin-top: 4px; max-height: 60vh; overflow: auto; background: var(--pane); }
+.sent-files + .actions { align-items: center; margin-top: 8px; }
+.send-back { display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+/* Focused, it does not stay under the buttons that do. */
+.send-back .field { scroll-margin-bottom: 120px; }
 
 /* The findings a stop may dismiss, each with its reason. */
 .dismissals { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }

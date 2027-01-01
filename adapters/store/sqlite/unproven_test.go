@@ -35,6 +35,17 @@ func TestABuildFromBeforeThePressRefusesTheRecords(t *testing.T) {
 	}
 }
 
+// A build that does not know what a person left out could write that document again and send it, so it does not
+// open the records.
+func TestABuildFromBeforeLeavingOutRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0043_leave_out" })
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}
+
 // The mark that holds an open row to what the documents named is kept with the route of its run.
 func TestTheNamedMarkIsStored(t *testing.T) {
 	t.Parallel()

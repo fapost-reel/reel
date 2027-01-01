@@ -264,17 +264,25 @@ func AgreementsOf(tx Tx, run string) (out []Agreement, err error) {
 		return nil, err
 	}
 	for _, d := range list {
-		if d.Kind != agreementDecision || d.Choice != agreementConfirmed {
-			continue
-		}
-		_, id, _ := strings.Cut(d.Reason, " ")
-		n, err := tx.Node(d.Node)
+		a, confirmed, err := agreementOf(tx, d)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Agreement{n.Stage, id})
+		if confirmed {
+			out = append(out, a)
+		}
 	}
 	return out, nil
+}
+
+// agreementOf reads a decision as an agreement, which it is where confirmed is true.
+func agreementOf(tx Tx, d Decision) (a Agreement, confirmed bool, err error) {
+	if d.Kind != agreementDecision || d.Choice != agreementConfirmed {
+		return a, false, nil
+	}
+	_, id, _ := strings.Cut(d.Reason, " ")
+	n, err := tx.Node(d.Node)
+	return Agreement{n.Stage, id}, err == nil, err
 }
 
 // agreedOn reports whether a node was given an agreement about its own stage.
@@ -309,24 +317,33 @@ func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string,
 	if err != nil {
 		return nil, err
 	}
+	// What a person left out of the sent work is told the same way.
+	left, back, err := wordsOf(c, *r, leaveOutDecision)
+	if err != nil {
+		return nil, err
+	}
+	pressed, gone = append(pressed, left...), append(gone, back...)
 	inputs = slices.DeleteFunc(slices.Clone(inputs), func(id string) bool {
 		return slices.ContainsFunc(gone, func(p Pressed) bool { return p.Artifact == id })
 	})
-	if reader || stage.Output == artifacts.Change {
-		for _, p := range pressed {
-			if !slices.Contains(inputs, p.Artifact) {
-				inputs = append(slices.Clip(inputs), p.Artifact)
-			}
-		}
-	}
+	// In the order it was said, whatever its kind: a stage reads the later word over the former.
 	for _, run := range runs {
-		list, err := AgreementsOf(c, run.ID)
+		list, err := c.Decisions(run.ID)
 		if err != nil {
 			return nil, err
 		}
-		for _, a := range list {
-			if (reader || a.Stage == stage.Name) && !slices.Contains(inputs, a.Artifact) {
-				inputs = append(slices.Clip(inputs), a.Artifact)
+		for _, d := range list {
+			a, confirmed, err := agreementOf(c, d)
+			if err != nil {
+				return nil, err
+			}
+			id, told := a.Artifact, confirmed && (reader || a.Stage == stage.Name)
+			if !confirmed && (reader || stage.Output == artifacts.Change) {
+				id, _, _ = strings.Cut(d.Reason, " ")
+				told = slices.ContainsFunc(pressed, func(p Pressed) bool { return p.Artifact == id })
+			}
+			if told && !slices.Contains(inputs, id) {
+				inputs = append(slices.Clip(inputs), id)
 			}
 		}
 	}

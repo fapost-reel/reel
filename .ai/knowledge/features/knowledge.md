@@ -67,6 +67,11 @@ written into the run's tree, since the gate of a sending holds the tree to what 
 those files is no longer the one judged, or is reached through a link, none is written, and the first line of
 `knowledge.settled` says so. The stage is also told the lines of `jig knowledge paths`.
 
+What is left after a person leaves documents out is judged by the same `Settle`, against the same base. `Unrelated` names the documents the page marks
+"Not for this change": only `paths`, and the day of the review, was changed, and no glob that came or went matches a file of the change outside the knowledge.
+It is a hint, measured on this repository alone, so nothing may be left out by it without the person's press
+(adr-20270101-a-person-leaves-a-document-out-and-sends-other-work-back).
+
 Where it differs from Jig:
 
 - Only a failure the run's base did not have sends the stage back; Jig shows every one.

@@ -35,6 +35,11 @@ func AcceptedOf(tx Tx, r Run) ([]Pressed, error) {
 
 // pressesOf are those that stand, and those that do not any more, whose artifacts no stage is given.
 func pressesOf(tx Tx, r Run) (out, gone []Pressed, err error) {
+	return wordsOf(tx, r, criterionDecision)
+}
+
+// wordsOf are a person's words of a kind on named things, each thing by its last record.
+func wordsOf(tx Tx, r Run, kind string) (out, gone []Pressed, err error) {
 	runs, err := chain(tx, r)
 	if err != nil {
 		return nil, nil, err
@@ -45,7 +50,7 @@ func pressesOf(tx Tx, r Run) (out, gone []Pressed, err error) {
 			return nil, nil, err
 		}
 		for _, d := range list {
-			if d.Kind != criterionDecision {
+			if d.Kind != kind {
 				continue
 			}
 			if i := slices.IndexFunc(out, func(x Pressed) bool { return x.What == d.Choice }); i >= 0 {

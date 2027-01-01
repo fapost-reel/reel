@@ -8,21 +8,22 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 // preview is what a run would send, word for word, or why that cannot be said.
 type preview struct {
-	Error      string   `json:"error"`
-	Repository string   `json:"repository"`
-	Account    string   `json:"account"`
-	Branch     string   `json:"branch"`
-	Base       string   `json:"base"`
-	Title      string   `json:"title"`
-	Body       string   `json:"body"`
-	Files      []string `json:"files"`
-	LeftOut    []string `json:"leftOut"`
+	Error      string       `json:"error"`
+	Repository string       `json:"repository"`
+	Account    string       `json:"account"`
+	Branch     string       `json:"branch"`
+	Base       string       `json:"base"`
+	Title      string       `json:"title"`
+	Body       string       `json:"body"`
+	Changes    []fileChange `json:"changes"`
+	LeftOut    []string     `json:"leftOut"`
 	// Digest names all of the above; the yes sends it back.
 	Digest string `json:"digest"`
 	// To is how far a yes would take the run now. It may be nearer than when the run stopped: a
@@ -35,6 +36,18 @@ type preview struct {
 	Words    words  `json:"words"`
 	Own      string `json:"own"`
 	Reworded bool   `json:"reworded"`
+}
+
+// fileChange is what would be sent of one file (forge.FileChange).
+type fileChange struct {
+	Path    string `json:"path"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Lines   string `json:"lines"`
+	Unshown string `json:"unshown"`
+	// Leavable says that the person may leave it out, Unrelated that it was not changed for this work.
+	Leavable  bool `json:"leavable"`
+	Unrelated bool `json:"unrelated"`
 }
 
 type words struct {
@@ -60,7 +73,7 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 
 // preview answers with what the run would send now.
 func (h *Handler) preview(r *web.Request, id string) *web.Response {
-	out := preview{Files: []string{}, LeftOut: []string{}}
+	out := preview{Changes: []fileChange{}, LeftOut: []string{}}
 	if h.Machine == nil {
 		out.Error = h.noMachine()
 		return web.JSON(out)
@@ -80,7 +93,16 @@ func (h *Handler) preview(r *web.Request, id string) *web.Response {
 		return web.JSON(out)
 	}
 	out.Repository, out.Account, out.Branch, out.Base, out.Title, out.Body, out.Digest = p.Repository, p.Account, p.Branch, p.Base, p.Title, p.Body, p.Digest
-	out.Files, out.LeftOut = append(out.Files, p.Files...), append(out.LeftOut, p.LeftOut...)
+	out.LeftOut = append(out.LeftOut, p.LeftOut...)
+	leaves, err := h.Engine.LeavesOut(r, id)
+	if err != nil {
+		// What is sent is shown all the same; only the offer is missing.
+		h.Log.Info("whether a document can be left out is not known", "run", id, "error", err)
+	}
+	for _, c := range p.Changes {
+		out.Changes = append(out.Changes, fileChange{Path: c.Path, Added: c.Added, Removed: c.Removed, Lines: c.Lines, Unshown: c.Unshown,
+			Leavable: leaves && c.AfterChecks, Unrelated: c.Unrelated})
+	}
 	out.Words, out.Own, out.Reworded = words(p.Words), p.Own, p.Reworded
 	return web.JSON(out)
 }
@@ -104,7 +126,7 @@ func (h *Handler) Wording(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	refused := func(why string) *web.Response {
-		return web.JSON(preview{Error: why, Files: []string{}, LeftOut: []string{}})
+		return web.JSON(preview{Error: why, Changes: []fileChange{}, LeftOut: []string{}})
 	}
 	// Words name their stop: without one they would fit whatever the run does by now.
 	if form.Named == (Named{}) {
@@ -147,6 +169,52 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 		return web.Invalid("action", movedOn)
 	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest, form.Merge) })
+}
+
+type leaveOutForm struct {
+	Named
+	Documents []string `json:"documents"`
+}
+
+// LeaveOut takes documents of the knowledge stage out of what would be sent.
+func (h *Handler) LeaveOut(r *web.Request) *web.Response {
+	form, err := r.Bind[leaveOutForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.atSend(r, form.Named, func(ctx context.Context, run string) error { return h.Engine.LeaveOut(ctx, run, form.Documents) })
+}
+
+type sendBackForm struct {
+	Named
+	// Kind is what is sent back, the change or the knowledge.
+	Kind  string `json:"kind"`
+	Words string `json:"words"`
+}
+
+// SendBack has the work that was shown done again, with the person's words.
+func (h *Handler) SendBack(r *web.Request) *web.Response {
+	form, err := r.Bind[sendBackForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.atSend(r, form.Named, func(ctx context.Context, run string) error {
+		return h.Engine.SendBack(ctx, run, artifacts.Kind(form.Kind), form.Words)
+	})
+}
+
+// atSend changes what was shown before it is sent. As with a yes, the word names its stop.
+func (h *Handler) atSend(r *web.Request, at Named, do func(context.Context, string) error) *web.Response {
+	if at == (Named{}) {
+		return web.Invalid("action", movedOn)
+	}
+	return h.act(r, &at, "", func(ctx context.Context, run string) error {
+		// A manual run works in the checkout, where another commit may stand by now.
+		if err := h.Acts.Stands(ctx, run); err != nil {
+			return err
+		}
+		return do(ctx, run)
+	})
 }
 
 type mergeForm struct {

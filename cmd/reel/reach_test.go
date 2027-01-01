@@ -149,8 +149,7 @@ func TestTheChainShownFirst(t *testing.T) {
 		t.Errorf("shown %+v, opened %+v", shown, opened)
 	}
 	files := strings.Fields(gitOut(t, repo.bare, nil, "diff", "--name-only", repo.base, pull.Commit))
-	slices.Sort(shown.Files)
-	if !slices.Equal(files, shown.Files) || shown.Repository != "github.com/owner/name" || shown.Account != "ada" {
+	if listed := slices.Sorted(slices.Values(shown.files())); !slices.Equal(files, listed) || shown.Repository != "github.com/owner/name" || shown.Account != "ada" {
 		t.Errorf("shown %+v, sent %v", shown, files)
 	}
 }

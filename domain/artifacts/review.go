@@ -434,7 +434,7 @@ func ForReader(change []byte) ([]byte, error) {
 // ChangedBetween are the files two patches treat differently, one that stands in only one of them
 // included, sorted.
 func ChangedBetween(before, after string) []string {
-	a, b := byFile(before), byFile(after)
+	a, b := ByFile(before), ByFile(after)
 	var out []string
 	for name := range a {
 		if a[name] != b[name] {
@@ -450,8 +450,8 @@ func ChangedBetween(before, after string) []string {
 	return out
 }
 
-// byFile is a patch of git cut at its files.
-func byFile(patch string) map[string]string {
+// ByFile is a patch of git cut at its files.
+func ByFile(patch string) map[string]string {
 	out := map[string]string{}
 	var one strings.Builder
 	end := func() {

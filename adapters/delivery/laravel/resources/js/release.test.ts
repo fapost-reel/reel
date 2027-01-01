@@ -7,7 +7,7 @@ import underWay from './release-run.fixture.json?raw'
 import type { Choice, Read, ReleaseRun, Start, Task } from './release'
 import Release from './pages/Release.vue'
 import Rail from './components/Rail.vue'
-import type { Forge } from './types'
+import type { FileChange, Forge, Preview } from './types'
 
 // What a press would meet is asked apart from the readings, which a test counts.
 const server = vi.hoisted(() => ({ ask: vi.fn(), start: vi.fn(), connection: undefined as unknown as Ref<string> }))
@@ -432,7 +432,9 @@ describe('the release page', () => {
         const under = (more: Partial<ReleaseRun> = {}, read: Partial<Read> = {}) => {
             answer = { ...(JSON.parse(underWay) as Read), ...read, run: run(more) }
         }
-        const preview = { error: '', files: ['VERSION', 'CHANGELOG.md'], digest: 'd1', to: 'merge', merges: true }
+        const change = (path: string): FileChange => ({ path, added: 1, removed: 0, lines: '@@ -1 +1 @@\n+x\n', unshown: '', leavable: false, unrelated: false })
+        const preview: Pick<Preview, 'error' | 'changes' | 'digest' | 'to' | 'merges'> =
+            { error: '', changes: [change('VERSION'), change('CHANGELOG.md')], digest: 'd1', to: 'merge', merges: true }
         beforeEach(() => {
             under()
             server.ask.mockImplementation(async (path: string) => structuredClone(path.endsWith('/preview') ? preview : answer))
@@ -528,7 +530,8 @@ describe('the release page', () => {
             expect(page.text()).toContain('Lead a project by conversation.')
             expect(page.text()).toContain('Nobody notices it.')
             expect(page.text()).toContain('Tag: vX.Y.Z by a person')
-            expect(page.text()).toContain('CHANGELOG.md')
+            expect(page.text()).toContain('What the pull request changes 2 files')
+            expect(page.findAll('li.rel-line code').map((c) => c.text())).toEqual(['VERSION', 'CHANGELOG.md'])
             expect(dock(page).text()).toContain('Release 0.2.0 with these notes?')
             expect(acts(page)).toEqual(['Release 0.2.0', 'Cancel the run'])
             expect(blue(page)).toEqual(['Release 0.2.0'])
