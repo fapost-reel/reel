@@ -27,15 +27,26 @@ const route = computed(() => props.flow.routes.find((r) => r.class === classOf.v
 const open = ref('')
 const stage = computed(() => route.value?.stages.find((s) => s.name === open.value && s.kind === 'stage'))
 /** Whose the model is, in the words of the block. */
-const owners = { Reel: 'set by Reel', Project: 'set by the project', Yours: 'your choice', '': '' }
+function owner(who: FlowStage['owner']): string {
+    const own = route.value?.class === 'release' ? 'a release' : route.value?.class
+    return { Reel: 'set by Reel', Project: 'set by the project', General: 'your general model', Every: 'your choice for every class', Class: 'your choice for ' + own, '': '' }[who]
+}
+const tabName = (kind: string) => (kind === 'release' ? 'Release' : kind || 'No class')
+/** Which kinds of route a choice for every class does not reach. */
+function apart(kinds: string[]): string {
+    const names = kinds.map((k) => (k === 'release' ? 'a release' : k))
+    const said = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) + ' have a choice of their own.' : names[0] + ' has a choice of its own.'
+    return said.charAt(0).toUpperCase() + said.slice(1)
+}
 const said = (s: FlowStage) => (s.kind === 'gate' ? 'your yes' : s.kind === 'external' ? 'outside Reel' : s.kind === 'ship' ? 'by Reel itself' : s.executor.model)
 
 const { busy, refusal, post } = useAction()
 const refused = ref('')
-/** Saves one choice; a zero executor takes it back. */
-function save(what: 'general' | 'stage' | 'conversations', name: string, e: FlowExecutor) {
+/** Saves one choice; a zero executor takes it back. A choice of the class is for the route that is open. */
+function save(what: 'general' | 'stage' | 'class' | 'conversations', name: string, e: FlowExecutor) {
     refused.value = ''
-    post(address('/flow/model'), { for: what, stage: name, runtime: e.runtime, provider: e.provider, model: e.model }, {
+    const kind = what === 'class' ? { class: route.value?.class ?? '' } : {}
+    post(address('/flow/model'), { for: what, ...kind, stage: name, runtime: e.runtime, provider: e.provider, model: e.model }, {
         onError: (errors) => (refused.value = errors.model ?? ''),
     })
 }
@@ -65,7 +76,7 @@ const fields = { depth: depth.value, memory: memory.value }
                 <p v-if="flow.problem" class="tone-fail" role="alert">{{ flow.problem }}</p>
                 <template v-else>
                     <div class="seg" role="group" aria-label="Class of the task">
-                        <button v-for="r in flow.routes" :key="r.class" type="button" :aria-pressed="r.class === route?.class" @click="(classOf = r.class), (open = '')">{{ r.class || 'No class' }}</button>
+                        <button v-for="r in flow.routes" :key="r.class" type="button" :aria-pressed="r.class === route?.class" @click="(classOf = r.class), (open = '')">{{ tabName(r.class) }}</button>
                     </div>
                     <ol class="flow">
                         <li v-for="s in route?.stages ?? []" :key="s.name">
@@ -76,17 +87,36 @@ const fields = { depth: depth.value, memory: memory.value }
                                 </span>
                                 <span class="flow-who c3">{{ said(s) }}</span>
                                 <span v-if="s.name === 're-review'" class="flow-more">reads the repairs</span>
-                                <span class="flow-foot"><span class="flow-said">{{ owners[s.owner] }}</span></span>
+                                <span class="flow-foot"><span class="flow-said" :title="owner(s.owner)">{{ owner(s.owner) }}</span></span>
                             </div>
                             <Icon name="chevron" class="flow-arrow" />
                         </li>
                     </ol>
+                    <div v-if="route?.unshown.length" class="flow-unshown">
+                        <h3>Also chosen for {{ route.class === 'release' ? 'a release' : route.class }}, not in the route shown</h3>
+                        <div v-for="u in route.unshown" :key="u.name" class="model-choice">
+                            <span>{{ u.name }}</span>
+                            <span class="c3">{{ u.executor.model }}</span>
+                            <button type="button" class="btn" :disabled="busy" @click="save('class', u.name, template)">Use the template</button>
+                        </div>
+                    </div>
                     <div v-if="stage" :key="stage.name" class="flow-choice">
                         <h3>{{ stage.name }}</h3>
-                        <ModelChoice id="stage" :providers="flow.providers" :current="stage.chosen ? stage.executor : null" :running="stage.executor" :placeholder="stage.executor.model + ', ' + owners[stage.owner]" :disabled="busy" @choose="save('stage', stage.name, $event)" />
-                        <button v-if="stage.chosen" type="button" class="btn" :disabled="busy" @click="save('stage', stage.name, template)">Use the template</button>
+                        <div v-if="route?.class" class="flow-choice" role="group" aria-labelledby="flow-here">
+                            <h4 id="flow-here">{{ route.class === 'release' ? 'Only in a release' : 'Only in ' + route.class }}</h4>
+                            <ModelChoice id="here" :providers="flow.providers" :current="stage.here" :running="stage.executor" :placeholder="stage.executor.model + ', ' + owner(stage.owner)" :disabled="busy" @choose="save('class', stage.name, $event)" />
+                            <button v-if="stage.here" type="button" class="btn" :disabled="busy" @click="save('class', stage.name, template)">Use the template</button>
+                        </div>
+                        <div class="flow-choice" role="group" :aria-labelledby="route?.class ? 'flow-every' : undefined">
+                            <h4 v-if="route?.class" id="flow-every">In every class</h4>
+                            <ModelChoice id="stage" :providers="flow.providers" :current="stage.chosen ? stage.every : null" :running="stage.every" :placeholder="stage.every.model + ', ' + owner(stage.everyOwner)" :disabled="busy" @choose="save('stage', stage.name, $event)" />
+                            <button v-if="stage.chosen" type="button" class="btn" :disabled="busy" @click="save('stage', stage.name, template)">Use the template</button>
+                            <p v-if="stage.classes.length" class="set-note c3">{{ apart(stage.classes) }}</p>
+                        </div>
                         <p class="set-note c3">
-                            The choice holds in every route that has this stage.<template v-if="flow.general"> Your general model on the tab Process holds for stages with no choice of their own, over the model the project names.</template>
+                            <template v-if="route?.class">A choice for one class or for a release comes before the choice for every class.</template>
+                            <template v-else>The choice holds in every route that has this stage.</template>
+                            <template v-if="flow.general"> Your general model on the tab Process holds for stages with no choice of their own, over the model the project names.</template>
                         </p>
                     </div>
                 </template>

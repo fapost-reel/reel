@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 func claude(model string) executors.Executor {
@@ -140,19 +142,19 @@ func TestTheOrderOfTheChoices(t *testing.T) {
 	h.must(h.engine.SetConversationModel(h.ctx, h.project, fable))
 	m := h.models()
 	for stage, want := range map[string]executors.Executor{"implement": opus, "analyze": haiku} {
-		if got := m.Executor(stage, template); got != want {
+		if got := m.Executor("", stage, template); got != want {
 			t.Errorf("%s: %+v, want %+v", stage, got, want)
 		}
 	}
 	reel := executors.Executor{Runtime: executors.Reel}
-	if got := m.Executor(process.Ship, reel); got != reel {
+	if got := m.Executor("", process.Ship, reel); got != reel {
 		t.Errorf("ship got a model: %+v", got)
 	}
 	if got := m.Conversation(template); got != fable {
 		t.Errorf("a conversation: %+v", got)
 	}
 	h.ofStage("implement", executors.Executor{})
-	if got := h.models().Executor("implement", template); got != haiku {
+	if got := h.models().Executor("", "implement", template); got != haiku {
 		t.Errorf("after the stage's reset: %+v", got)
 	}
 	h.ofStage("classify", opus)
@@ -230,6 +232,243 @@ func TestTheChoicesAreInTheJournal(t *testing.T) {
 	}))
 	want := []string{"person general claude-code/subscription/opus", "person stage implement claude-code/subscription/haiku",
 		"person conversations claude-code/subscription/fable", "person stage implement template", "person all template"}
+	if !slices.Equal(said, want) {
+		t.Errorf("the journal says %q", said)
+	}
+}
+
+// ofKind chooses the model of one stage in one kind of route.
+func (h *harness) ofKind(kind nodes.RouteKind, stage string, e executors.Executor) {
+	h.Helper()
+	h.must(h.engine.SetClassModel(h.ctx, h.project, kind, stage, e))
+}
+
+// A choice for one class holds in that class alone: implement of a T1 and of a T4 each begin on
+// their own.
+func TestEachClassTakesItsOwnModel(t *testing.T) {
+	choose := func(h *harness) {
+		h.ofStage("implement", fable)
+		h.ofKind("T1", "implement", haiku)
+		h.ofKind("T4", "implement", opus)
+	}
+	local := newHarness(t, nodes.Off)
+	choose(local)
+	r := local.manual("a")
+	local.end(r.ID, output(artifacts.Specification))
+	local.takes(r.ID, haiku)
+
+	critical := newHarness(t, nodes.Off)
+	choose(critical)
+	r, _ = critical.atThree(nodes.Off)
+	critical.approve()
+	critical.goTo("implement")
+	critical.takes(critical.last().ID, opus)
+}
+
+// The routes of a release carry T2, and take what was chosen for a release, not for T2.
+func TestAReleaseTakesItsOwnModel(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.ofKind("T2", "analyze", haiku)
+	h.ofKind(nodes.ReleaseKind, "analyze", opus)
+	r := h.releasing()
+	if got := h.run(r.ID); got.Class != process.T2 || got.Kind() != nodes.ReleaseKind {
+		t.Fatalf("a release of class %s is of kind %s", got.Class, got.Kind())
+	}
+	h.takes(r.ID, opus)
+
+	// A choice for a release alone leaves a T2 on the template, and one for T2 alone the release.
+	for _, c := range []struct {
+		kind    nodes.RouteKind
+		release bool
+	}{{nodes.ReleaseKind, false}, {"T2", true}} {
+		h := newHarness(t, nodes.Off)
+		h.ofKind(c.kind, "analyze", opus)
+		var run nodes.Run
+		if c.release {
+			run = h.releasing()
+		} else {
+			h.source.Proc = processtest.Classes()
+			run = h.classed(nodes.Off, process.T2, process.Full)
+		}
+		h.takes(run.ID, template)
+	}
+}
+
+// The first found holds: the class and the stage, the stage, the general one, the process. A reset
+// gives the next of them back.
+func TestAChoiceForAClassComesFirst(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.general(haiku)
+	h.ofStage("implement", opus)
+	h.ofKind("T4", "implement", fable)
+	takes := func(kind nodes.RouteKind, stage string, want executors.Executor) {
+		t.Helper()
+		if got := h.models().Executor(kind, stage, template); got != want {
+			t.Errorf("%q %s: %+v, want %+v", kind, stage, got, want)
+		}
+	}
+	takes("T4", "implement", fable)
+	takes("T1", "implement", opus)
+	takes("", "implement", opus)
+	takes("T4", "analyze", haiku)
+	reel := executors.Executor{Runtime: executors.Reel}
+	if got := h.models().Executor("T4", process.Ship, reel); got != reel {
+		t.Errorf("ship got a model: %+v", got)
+	}
+	h.ofKind("T4", "implement", executors.Executor{})
+	takes("T4", "implement", opus)
+	h.ofStage("implement", executors.Executor{})
+	takes("T4", "implement", haiku)
+	h.general(executors.Executor{})
+	takes("T4", "implement", template)
+	h.ofKind("T4", "implement", fable)
+	takes("T4", "implement", fable)
+	h.must(h.engine.ResetModels(h.ctx, h.project))
+	takes("T4", "implement", template)
+}
+
+// A record without a choice for a class is of form 1, byte for byte what it always was.
+func TestARecordOfTheFirstFormStaysAsItWas(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.general(opus)
+	h.ofStage("implement", haiku)
+	want := `{"schema":1,"general":{"runtime":"claude-code","provider":"subscription","model":"opus"},` +
+		`"stages":{"implement":{"runtime":"claude-code","provider":"subscription","model":"haiku"}}}`
+	if got := h.projectNow().Models; got != want {
+		t.Errorf("the record is %s", got)
+	}
+	m, err := nodes.ModelsOf(want)
+	h.must(err)
+	if m.General != opus || m.Stages["implement"] != haiku {
+		t.Errorf("read %+v", m)
+	}
+}
+
+// A choice for a class takes the record to form 2, which an older build refuses; taking the last
+// one back gives the record it was. A kind nobody knows makes it unreadable.
+func TestARecordHoldingAClassIsOfTheSecondForm(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.general(opus)
+	before := h.projectNow().Models
+	h.ofKind("T4", "implement", haiku)
+	want := `{"schema":2,"general":{"runtime":"claude-code","provider":"subscription","model":"opus"},` +
+		`"classes":{"T4":{"implement":{"runtime":"claude-code","provider":"subscription","model":"haiku"}}}}`
+	if got := h.projectNow().Models; got != want {
+		t.Errorf("the record is %s", got)
+	}
+	if m := h.models(); m.Classes["T4"]["implement"] != haiku {
+		t.Errorf("read %+v", m)
+	}
+	h.ofKind("T4", "implement", executors.Executor{})
+	if got := h.projectNow().Models; got != before {
+		t.Errorf("after the last reset %s, want %s", got, before)
+	}
+
+	// A lone choice for a class is kept too.
+	h.general(executors.Executor{})
+	h.ofKind(nodes.ReleaseKind, "verify", haiku)
+	if m := h.models(); m.Classes[nodes.ReleaseKind]["verify"] != haiku {
+		t.Errorf("a lone choice: %q", h.projectNow().Models)
+	}
+
+	unknown := `{"schema":2,"general":{"runtime":"claude-code","provider":"subscription","model":"opus"},` +
+		`"classes":{"T5":{"implement":{"runtime":"claude-code","provider":"subscription","model":"haiku"}}}}`
+	m, err := nodes.ModelsOf(unknown)
+	if !errors.Is(err, nodes.ErrRefused) || m.General != (executors.Executor{}) || len(m.Classes) != 0 {
+		t.Errorf("an unknown kind reads as %+v, %v", m, err)
+	}
+}
+
+// Over lays on each route what was chosen for its kind, at every depth; the routes of a release
+// take the release's, though they carry T2.
+func TestTheProcessShownTakesEachKindsChoice(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	proc := processtest.Critical()
+	proc.Release, proc.ReleaseAgain = processtest.Shipping(process.T2), processtest.Shipping(process.T2)
+	proc.ReleaseAgain.Stages = proc.ReleaseAgain.Stages[1:]
+	h.source.Proc = proc
+	kinds := map[nodes.RouteKind]executors.Executor{"T1": haiku, "T2": opus, "T4": fable, nodes.ReleaseKind: claude("opus-4")}
+	for kind, e := range kinds {
+		h.ofKind(kind, "implement", e)
+		h.ofKind(kind, process.ReReview, e)
+	}
+	shown, err := h.engine.Process(h.ctx, h.project, "abc")
+	h.must(err)
+	check := func(what string, route process.Route, kind nodes.RouteKind) {
+		t.Helper()
+		if len(route.Stages) == 0 {
+			t.Fatalf("no route %s", what)
+		}
+		want := cmp.Or(kinds[kind], template)
+		if s, at := route.Stage("implement"); at >= 0 && s.Executor != want {
+			t.Errorf("%s implement: %+v, want %+v", what, s.Executor, want)
+		}
+		if route.HasReReview() && route.ReReview.Executor != want {
+			t.Errorf("%s re-review: %+v, want %+v", what, route.ReReview.Executor, want)
+		}
+	}
+	for class, route := range shown.Routes {
+		check(string(class), route, nodes.ClassKind(class))
+	}
+	for depth, routes := range shown.Depths {
+		for class, route := range routes {
+			check(string(class)+" "+string(depth), route, nodes.ClassKind(class))
+		}
+	}
+	check("release", shown.Release, nodes.ReleaseKind)
+	check("release again", shown.ReleaseAgain, nodes.ReleaseKind)
+}
+
+// The choice for a class is no part of a route either.
+func TestAChoiceForAClassStaysOutOfTheRoute(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.ofKind("T1", "analyze", opus)
+	r := h.manual("a")
+	route := h.source.Proc.Routes[process.T1]
+	if r.Route.Version != route.Version || r.Route.Stages[0].Executor != template {
+		t.Errorf("the run's route: %s %+v", r.Route.Version, r.Route.Stages[0].Executor)
+	}
+	p, err := h.engine.Process(h.ctx, h.project, "abc")
+	h.must(err)
+	if got := p.Routes[process.T1].Version; got != route.Version {
+		t.Errorf("the version shown is %s, want %s", got, route.Version)
+	}
+}
+
+// An agent chooses no model for a class, and what cannot be chosen is refused; a change is in the
+// journal.
+func TestAChoiceForAClassIsAPersons(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	agent := nodes.As(h.ctx, journal.Who{Actor: journal.Agent, Conversation: "c-1", Client: "claude-code"})
+	for what, err := range map[string]error{
+		"an agent":         h.engine.SetClassModel(agent, h.project, "T4", "implement", haiku),
+		"ship":             h.engine.SetClassModel(h.ctx, h.project, "T4", process.Ship, haiku),
+		"no stage's name":  h.engine.SetClassModel(h.ctx, h.project, "T4", "Not A Stage", haiku),
+		"an unknown class": h.engine.SetClassModel(h.ctx, h.project, "T5", "implement", haiku),
+		"no kind":          h.engine.SetClassModel(h.ctx, h.project, "", "implement", haiku),
+		"another provider": h.engine.SetClassModel(h.ctx, h.project, "T4", "implement", executors.Executor{Runtime: "claude-code", Provider: "openrouter", Model: "opus"}),
+	} {
+		if !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if got := h.projectNow().Models; got != "" {
+		t.Errorf("chosen %q", got)
+	}
+	h.ofKind("T4", "implement", opus)
+	h.ofKind("T4", "implement", opus)
+	h.ofKind("T4", "implement", executors.Executor{})
+	var said []string
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+		events, err := tx.Events(0, 0)
+		for _, ev := range events {
+			if ev.Type == "project.models" {
+				said = append(said, string(ev.Actor)+" "+ev.Reason)
+			}
+		}
+		return err
+	}))
+	want := []string{"person stage T4/implement claude-code/subscription/opus", "person stage T4/implement template"}
 	if !slices.Equal(said, want) {
 		t.Errorf("the journal says %q", said)
 	}

@@ -504,7 +504,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			s.Executor = Executor(e)
 		}
 		if unread == nil && !s.Before && !run.Status.Finished() {
-			s.Executor = Executor(chosen.Executor(stage.Name, stage.Executor))
+			s.Executor = Executor(chosen.Executor(run.Kind(), stage.Name, stage.Executor))
 		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))
@@ -517,7 +517,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			// panel of the node is told it too.
 			carried := l.Continues != "" && j == 0
 			if len(l.attempts[n.ID]) == 0 && !carried && unread == nil && !run.Status.Finished() {
-				n.Executor = chosen.Executor(stage.Name, stage.Executor)
+				n.Executor = chosen.Executor(run.Kind(), stage.Name, stage.Executor)
 				l.nodes[j].Executor = n.Executor
 			}
 			if len(l.attempts[n.ID]) > 0 || carried || !run.Status.Finished() {

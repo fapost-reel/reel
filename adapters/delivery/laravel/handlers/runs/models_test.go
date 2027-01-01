@@ -117,3 +117,39 @@ func TestTheRunPageNamesTheModelOfAStageAnotherOneDidBefore(t *testing.T) {
 		t.Errorf("after the lowering: %+v", run.Stages)
 	}
 }
+
+// The page names what the run will begin on: the choice for its class, over that for every class,
+// and none made for another class. So does the panel of a node that waits to begin anew.
+func TestTheRunPageNamesTheModelChosenForItsClass(t *testing.T) {
+	e, r := routed(t, process.T1, "")
+	e.Serve(e.Deps())
+	chosen := func(model string) executors.Executor {
+		return executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: model}
+	}
+	for _, stage := range []string{"analyze", "implement"} {
+		e.Must(e.Engine.SetStageModel(e.Ctx, e.Project.ID, stage, chosen("opus")))
+		e.Must(e.Engine.SetClassModel(e.Ctx, e.Project.ID, "T1", stage, chosen("haiku")))
+		e.Must(e.Engine.SetClassModel(e.Ctx, e.Project.ID, "T4", stage, chosen("fable")))
+	}
+	begun := e.Claim(r.ID)
+	e.Must(e.Engine.Finish(e.Ctx, begun.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "no"}}))
+	e.Must(e.Engine.Repeat(e.Ctx, r.ID))
+	var run struct {
+		Stages []struct {
+			Name     string
+			Executor struct{ Model string }
+		}
+	}
+	var node struct{ Executor struct{ Model string } }
+	got := e.Get("/projects/" + e.Project.ID + "/runs/" + r.ID)
+	got.Prop(e, "run", &run)
+	got.Prop(e, "node", &node)
+	for _, s := range run.Stages {
+		if (s.Name == "analyze" || s.Name == "implement") && s.Executor.Model != "haiku" {
+			t.Errorf("%s: %q", s.Name, s.Executor.Model)
+		}
+	}
+	if len(run.Stages) == 0 || node.Executor.Model != "haiku" {
+		t.Errorf("%+v, the node %q", run.Stages, node.Executor.Model)
+	}
+}

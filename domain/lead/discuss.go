@@ -156,7 +156,7 @@ func speaker(s subject, models nodes.Models, silent map[string]bool) executors.E
 		if !silent[n.ID] || at < 0 {
 			return n.Executor
 		}
-		return models.Executor(n.Stage, stage.Executor)
+		return models.Executor(s.run.Kind(), n.Stage, stage.Executor)
 	}
 	if s.node.Executor.Runtime != executors.Reel {
 		return own(s.node)
@@ -168,7 +168,7 @@ func speaker(s subject, models nodes.Models, silent map[string]bool) executors.E
 	}
 	for _, stage := range s.run.Route.Stages {
 		if stage.Output == artifacts.Change {
-			return models.Executor(stage.Name, stage.Executor)
+			return models.Executor(s.run.Kind(), stage.Name, stage.Executor)
 		}
 	}
 	return s.node.Executor

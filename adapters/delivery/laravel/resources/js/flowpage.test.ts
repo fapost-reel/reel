@@ -22,7 +22,8 @@ const frame = {
 }
 const on = (model: string, provider = 'subscription') => ({ runtime: 'claude-code', provider, model })
 const stage = (name: string, more: Partial<FlowStage> = {}): FlowStage =>
-    ({ name, kind: 'stage', owner: 'Reel', executor: on('sonnet'), chosen: false, ...more })
+    ({ name, kind: 'stage', owner: 'Reel', executor: on('sonnet'), chosen: false, here: null, classes: [],
+        every: more.executor ?? on('sonnet'), everyOwner: more.owner ?? 'Reel', ...more })
 const flow = (more: Partial<FlowProps> = {}): FlowProps => ({
     providers: [
         { title: 'Claude', runtime: 'claude-code', provider: 'subscription', models: [{ name: 'opus', note: '' }, { name: 'sonnet', note: '' }, { name: 'fable', note: 'May use credits.' }] },
@@ -32,11 +33,12 @@ const flow = (more: Partial<FlowProps> = {}): FlowProps => ({
     conversations: null,
     classify: on('sonnet'),
     routes: [
-        { class: '', stages: [stage('classify')] },
+        { class: '', stages: [stage('classify')], unshown: [] },
         {
             class: 'T3',
             stages: [stage('design', { owner: 'Project', executor: on('opus') }), stage('gate', { kind: 'gate', owner: '', executor: on('') }),
-                stage('implement', { owner: 'Yours', executor: on('fable'), chosen: true }), stage('ship', { kind: 'ship', owner: '', executor: { runtime: 'reel', provider: '', model: '' } })],
+                stage('implement', { owner: 'Every', executor: on('fable'), chosen: true }), stage('ship', { kind: 'ship', owner: '', executor: { runtime: 'reel', provider: '', model: '' } })],
+            unshown: [],
         },
     ],
     depth: 'full',
@@ -74,7 +76,7 @@ describe('the page Flow', () => {
         expect(block(page, 'design').text()).toContain('opus')
         expect(block(page, 'design').text()).toContain('set by the project')
         expect(block(page, 'implement').text()).toContain('fable')
-        expect(block(page, 'implement').text()).toContain('your choice')
+        expect(block(page, 'implement').text()).toContain('your choice for every class')
         expect(page.text()).toContain('Holds from the next stage that starts. A running stage finishes on its model.')
         for (const fixed of ['gate', 'ship']) expect(block(page, fixed).find('button').exists()).toBe(false)
     })
@@ -139,6 +141,64 @@ describe('the page Flow', () => {
         expect(page.text()).toContain('bad YAML')
         await press(page, 'Process')
         expect(page.find('#general-model').exists()).toBe(true)
+    })
+
+    it('saves the choice for the class that is open apart from that for every class', async () => {
+        const page = show()
+        await press(page, 'T3')
+        await open(page, 'design')
+        const headings = page.findAll('.flow-choice h4').map((h) => h.text())
+        expect(headings).toEqual(['Only in T3', 'In every class'])
+        await put(page, '#here-model', 'fable')
+        await put(page, '#stage-model', 'sonnet')
+        expect(sent()).toEqual([
+            ['/projects/p/flow/model', { for: 'class', class: 'T3', stage: 'design', runtime: 'claude-code', provider: 'subscription', model: 'fable' }],
+            post('stage', 'design', 'sonnet'),
+        ])
+    })
+
+    it('has a route of a release with its own choice, and none where the process gives none', async () => {
+        expect(show().findAll('button').map((b) => b.text())).not.toContain('Release')
+        const routes = [...flow().routes, { class: 'release', unshown: [], stages: [stage('implement', { owner: 'Class', executor: on('opus'), every: on('sonnet'), everyOwner: 'Reel', here: on('opus'), classes: ['release'] })] }]
+        const page = show({ routes })
+        await press(page, 'Release')
+        expect(block(page, 'implement').text()).toContain('your choice for a release')
+        await open(page, 'implement')
+        expect(page.findAll('.flow-choice h4')[0]!.text()).toBe('Only in a release')
+        await press(page, 'Use the template')
+        expect(sent()).toEqual([['/projects/p/flow/model', { for: 'class', class: 'release', stage: 'implement', runtime: 'claude-code', provider: 'subscription', model: '' }]])
+    })
+
+    it('says whose each model is, and which classes have a choice of their own', async () => {
+        const own = (name: string, classes: string[]) => stage(name, { owner: 'Class', here: on('opus'), executor: on('opus'), every: on('sonnet'), everyOwner: 'General', classes })
+        const routes = [{ class: 'T4', unshown: [], stages: [own('design', ['T4']), own('implement', ['T1', 'T4', 'release'])] }]
+        const page = show({ routes })
+        expect(block(page, 'design').text()).toContain('your choice for T4')
+        await open(page, 'design')
+        const every = () => page.find('[aria-labelledby="flow-every"]').text()
+        expect(every()).toContain('T4 has a choice of its own.')
+        expect(page.find('#stage-model').text()).toContain('sonnet, your general model')
+        await open(page, 'implement')
+        expect(every()).toContain('T1, T4 and a release have a choice of their own.')
+    })
+
+    it('has one choice on the route of a task with no class', async () => {
+        const page = show()
+        await press(page, 'No class')
+        await open(page, 'classify')
+        expect(page.find('#here-model').exists()).toBe(false)
+        expect(page.findAll('.flow-choice h4')).toEqual([])
+    })
+
+    it('shows a choice for a stage off your depth, and takes it back', async () => {
+        const routes = [{ class: 'T2', stages: [stage('implement')], unshown: [{ name: 'plan', executor: on('opus') }] }]
+        const page = show({ routes })
+        const row = page.find('.flow-unshown')
+        expect(row.text().replace(/\s+/g, ' ')).toContain('Also chosen for T2, not in the route shown')
+        expect(row.text()).toContain('plan')
+        expect(row.text()).toContain('opus')
+        await press(page, 'Use the template')
+        expect(sent()).toEqual([['/projects/p/flow/model', { for: 'class', class: 'T2', stage: 'plan', runtime: 'claude-code', provider: 'subscription', model: '' }]])
     })
 
     it('has its section in the rail after Queue', () => {
