@@ -19,10 +19,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 
@@ -417,6 +420,13 @@ func holdsGit(path string) bool {
 	return false
 }
 
+// mainNamedLimit is how many files the refusal of Main names: it is read as one line of a start.
+const mainNamedLimit = 5
+
+// ignoredHint explains a new file the person does not know of: git here runs without their settings.
+const ignoredHint = " (a new file that your own git status does not show is ignored by your own git settings alone," +
+	" which Reel does not read: name it in .git/info/exclude, or in .gitignore and commit that)"
+
 // Main checks that the main checkout stands clean at the commit. Git runs in the sandbox, because a
 // repository nested in the checkout may name programs in its configuration, and a node wrote there.
 func (t *Trees) Main(ctx context.Context, run, repo, commit string) (tree workspace.Tree, err error) {
@@ -432,14 +442,23 @@ func (t *Trees) Main(ctx context.Context, run, repo, commit string) (tree worksp
 		if head := strings.TrimSpace(head); head != commit {
 			return fmt.Errorf("apfs: %s is at %s and not at %s: %w", repo, head, commit, workspace.ErrBusy)
 		}
-		changes, err := main.changes()
+		edited, fresh, err := main.changes()
 		if err != nil {
 			return err
 		}
-		if len(changes) > 0 {
-			return fmt.Errorf("apfs: %s: %w", repo, workspace.ErrBusy)
+		// New files go first, so that one the hint speaks of is among those named.
+		changes := append(fresh, edited...)
+		if len(changes) == 0 {
+			return nil
 		}
-		return nil
+		for i, path := range changes {
+			changes[i] = oneLine(path)
+		}
+		hint := ""
+		if len(fresh) > 0 {
+			hint = ignoredHint
+		}
+		return fmt.Errorf("apfs: %s: %w: %s%s", repo, workspace.ErrBusy, named(changes, mainNamedLimit), hint)
 	})
 	if err != nil {
 		return workspace.Tree{}, err
@@ -454,20 +473,32 @@ type mainGit struct {
 	ask func(env []string, args ...string) (string, error)
 }
 
-// changes are the paths that differ from the commit, new ones included.
-func (m mainGit) changes() ([]string, error) {
+// oneLine is a path as a refusal shows it: quoted where it would break the line, turn it round or not
+// be text.
+func oneLine(path string) string {
+	if !utf8.ValidString(path) || strings.ContainsFunc(path, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return strconv.Quote(path)
+	}
+	return path
+}
+
+// changes are the paths that differ from the commit: those git tracks, and new ones.
+func (m mainGit) changes() (edited, fresh []string, err error) {
 	out, err := m.ask(nil, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var paths []string
 	for entry := range strings.SplitSeq(out, "\x00") {
 		// Two letters of status and a space stand before the path.
-		if len(entry) > 3 {
-			paths = append(paths, entry[3:])
+		switch {
+		case len(entry) <= 3:
+		case strings.HasPrefix(entry, "??"):
+			fresh = append(fresh, entry[3:])
+		default:
+			edited = append(edited, entry[3:])
 		}
 	}
-	return paths, nil
+	return edited, fresh, nil
 }
 
 // inMain runs do with git in the sandbox, the main checkout as its tree, so that .git stays as it
@@ -583,7 +614,9 @@ func (t *Trees) Changes(ctx context.Context, repo string) (paths []string, err e
 		return nil, err
 	}
 	err = t.inMain(ctx, repo, func(main mainGit) error {
-		paths, err = main.changes()
+		edited, fresh, err := main.changes()
+		// The order of git status: new files last.
+		paths = append(edited, fresh...)
 		return err
 	})
 	return paths, err
