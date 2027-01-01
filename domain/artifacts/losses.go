@@ -238,19 +238,20 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 		said[sure] = append(said[sure], fmt.Sprintf("these words do not stand as often as both sides make them: %q", strings.Join(rest, " ")))
 	}
 	// An edit that changes no word, such as where a line stands or what brackets it, is asked about where
-	// its very line stands in the result less often than both sides make it.
+	// its very line stands in the result less often than both sides make it. Of lines alike that move
+	// together git names only the first and the last, so what the result took away is looked at too.
 	line := func(l string) []string { return []string{l} }
 	both := fileLines{added: slices.Concat(main.added, task.added), removed: slices.Concat(main.removed, task.removed)}
 	made, there, since := wordCount(both, line), wordCount(main, line), wordCount(result, line)
 	was := map[string][]string{}
-	for _, r := range both.removed {
+	for _, r := range slices.Concat(both.removed, result.added) {
 		w := strings.Join(read(r.line), " ")
 		was[w] = append(was[w], r.line)
 	}
-	for _, a := range both.added {
+	for _, a := range slices.Concat(both.added, result.removed) {
 		w := strings.Join(read(a.line), " ")
 		if w != "" && there[a.line]+since[a.line] < made[a.line] && slices.ContainsFunc(was[w], func(r string) bool { return r != a.line }) {
-			said[false] = append(said[false], fmt.Sprintf("a side changed only the signs or the place of this line, and it does not stand so in the result: %q", strings.TrimSpace(a.line)))
+			said[false] = append(said[false], fmt.Sprintf("this line stands in the result with other signs or in another place than the sides make it: %q", strings.TrimSpace(a.line)))
 		}
 	}
 	for _, sure := range []bool{true, false} {

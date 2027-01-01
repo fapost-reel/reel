@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +43,18 @@ func wrote1(line string) executors.Result {
 		panic(err)
 	}
 	c.Patch = lineEdit(mainLine, line)
+	res.Artifact, _ = artifacts.EncodeChange(c)
+	return res
+}
+
+// beside is a resolution that also adds a file, so that it is another change than the one before.
+func beside(res executors.Result, i int) executors.Result {
+	c, err := artifacts.ParseChange(res.Artifact)
+	if err != nil {
+		panic(err)
+	}
+	c.Tree = fmt.Sprintf("%040d", 9000+i)
+	c.Patch += fmt.Sprintf("diff --git a/new.go b/new.go\nnew file mode 100644\n--- /dev/null\n+++ b/new.go\n@@ -0,0 +1 @@\n+try %d\n", i)
 	res.Artifact, _ = artifacts.EncodeChange(c)
 	return res
 }
@@ -114,8 +127,7 @@ func TestALostEditIsNotSent(t *testing.T) {
 	h, old := waitingMerge(t, nodes.Free, process.T1)
 	next := h.oneLine(old.ID)
 	for i := range 3 {
-		res := wrote1(taskLine + strings.Repeat(" ", i))
-		h.send(res)
+		h.send(beside(wrote1(taskLine), i))
 		h.goTo(process.ReReview)
 		h.send(clean())
 		h.onward()
@@ -270,7 +282,7 @@ func TestAReadersFindingIsNotTakenOver(t *testing.T) {
 	h.goTo(process.ReReview)
 	h.send(reviewed([]string{"P0 | a.go | it divides by zero"}))
 	h.goTo("implement")
-	h.send(wrote1(taskLine + " "))
+	h.send(beside(wrote1(taskLine), 1))
 	h.goTo(process.ReReview)
 	found := slices.DeleteFunc(h.findings(), func(f nodes.Finding) bool { return f.FoundBy == "count" })
 	if len(found) != 1 || found[0].Severity != "P0" || found[0].Summary != "it divides by zero" || len(h.lossesOf()) != 1 {
@@ -388,7 +400,7 @@ func TestTheKnowledgeOfAResolutionIsWhatWasRead(t *testing.T) {
 			if len(found) != 1 || found[0].Severity != "P1" || !strings.Contains(found[0].Summary, "b.md") {
 				t.Fatalf("%+v", found)
 			}
-			h.send(wrote1(bothLine + " "))
+			h.send(beside(wrote1(bothLine), 1))
 			h.goTo(process.ReReview)
 			h.send(judging(found[0].ID, "repaired"))
 			h.goTo("verify")

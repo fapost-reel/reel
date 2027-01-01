@@ -311,6 +311,10 @@ func TestASignIsAskedOfEachOfTwoLinesAlike(t *testing.T) {
 		"the task's second is dropped":    {moved, hunk(limit...), hunk("-"+r8, "+"+r12), true},
 		"one of two the same, main's":     {hunk(limit...), twice, hunk(append([]string{"-" + r12, "+" + r8}, limit...)...), true},
 		"one of two the same, the task's": {twice, hunk(limit...), hunk("-"+r8, "+"+r12), true},
+		// git names no change of the line in the middle.
+		"main's, beside each other":       {hunk(limit...), hunk("+"+r12, " "+r8, "-"+r4), hunk(append([]string{"-" + r8, "+" + r4}, limit...)...), true},
+		"the task's, beside each other":   {hunk("+"+r12, " "+r8, "-"+r4), hunk(limit...), hunk("-"+r8, "+"+r12), true},
+		"main's stand, beside each other": {hunk(limit...), hunk("+"+r12, " "+r8, "-"+r4), hunk(limit...), false},
 		"both of main stand":              {hunk(limit...), moved, hunk(limit...), false},
 		"both of the task stand":          {moved, hunk(limit...), moved, false},
 		"both of the two the same stand":  {twice, hunk(limit...), twice, false},
