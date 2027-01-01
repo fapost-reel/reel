@@ -32,6 +32,7 @@ Only for a run without stops in a project without stops. Every other run behaves
 - **Only a reason that may pass is looked at again**: the time ran out, the forge could not be asked or was still merging, or the branch fell behind again after its
   updates. A failed check, a conflict, a review the repository asks for, a closed or draft pull request and another commit are not.
 - **What became the person's comes back to Reel by "Check again" alone.** Nothing else that happens, and no state that is as it was before, begins a look.
+  The end of a conversation that held the merge is no press either: it lets the merge go on, but not where one of these things happened since the hold. Then the page says that the pull request stays open.
 - **A person's word is never looked past.** "Leave open", a hold, and a level or an autopilot that was lowered are theirs. A switch of the autopilot, a change of the level, a trust
   given or withdrawn and a disconnection since the end put it in the person's hands for good, also where it was changed back: what stands then is a new word, and it was not said of this pull
   request. So do a later run of the task and a conversation about the run that broke off, whatever came after it, and changed files of git, also once
@@ -40,7 +41,7 @@ Only for a run without stops in a project without stops. Every other run behaves
   left open that the merge went through, the new one says so too, and the person is told.
 - **That Reel means to look again is written with the end** (`pull.looks`), and only where it may. An end of before this rule has no such event and stays the person's, who was told so.
 - **It keeps no place of the autopilot**, neither between the looks nor during one, so the queue goes on.
-- **The person is told once**, when the last look has failed or has found what does not pass, when a conversation broke off, or when it is found merged. Meanwhile the page says when Reel looks again. Who takes the autopilot, the level or the
+- **The person is told once**, when the last look has failed or has found what does not pass, when a conversation broke off, when files of git changed, or when it is found merged. Meanwhile the page says when Reel looks again. Who takes the autopilot, the level or the
   trust back is not told of what they did; the page lists the pull request as theirs from then on.
 - A look of Reel's own begins no new count of the conflicts that runs resolve; only a person's press does.
 

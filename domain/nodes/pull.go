@@ -263,6 +263,16 @@ func (e *Engine) BeginWatch(ctx context.Context) error {
 // CheckAgain is a person's word to look again at the pull request of a run that was left open: the
 // wait begins anew, by the same rules. left is the number of the end they were shown.
 func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
+	return e.checkAgain(ctx, run, left, false)
+}
+
+// LetGo is CheckAgain at the end of a conversation that held the merge. That is no press: without stops it is
+// refused where something else made the pull request the person's since the hold.
+func (e *Engine) LetGo(ctx context.Context, run string, left int64) error {
+	return e.checkAgain(ctx, run, left, true)
+}
+
+func (e *Engine) checkAgain(ctx context.Context, run string, left int64, talked bool) error {
 	refused := func(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
@@ -278,6 +288,15 @@ func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
 		}
 		if !p.Left || p.End != left {
 			return refused("the pull request was not left open as it was shown")
+		}
+		if talked && r.Mode == AutopilotFree {
+			held, _, err := eventOf(c, run, pullHeld)
+			if err != nil {
+				return err
+			}
+			if theirs, err := theirsSince(c, r, held.Seq); err != nil || theirs {
+				return errors.Join(err, refused("something else than the conversation held the merge meanwhile"))
+			}
 		}
 		ends, err := c.RunEvents(EventFilter{Run: run, Types: []string{PullLeft}, Limit: 1})
 		if err != nil {
@@ -404,6 +423,19 @@ func looksSince(tx Tx, run string, end int64) (bool, error) {
 	return len(said) > 0, err
 }
 
+// theirsSince reports whether anything since the event made the pull request of a run the person's. What was
+// once theirs comes back to Reel by "Check again" alone, so the records are asked, and not how things stand
+// now: a switch, a level or a trust that was taken back and given again, files of git that changed, a
+// conversation that broke off.
+func theirsSince(tx Tx, r Run, event int64) (bool, error) {
+	said, err := tx.RunEvents(EventFilter{Types: []string{autopilotSwitched, reachChanged, projectTrusted, projectUntrusted, projectDisconnected, gitChanged}, After: event})
+	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return e.Project == r.Project }) {
+		return err == nil, err
+	}
+	said, err = tx.RunEvents(EventFilter{Run: r.ID, Types: []string{talkEnded}, After: event})
+	return slices.ContainsFunc(said, func(e journal.Event) bool { return strings.HasSuffix(e.Reason, " "+string(TalkBroke)) }), err
+}
+
 // mayLook is when Reel may look again by itself at a pull request it left, zero when it may not: only
 // without stops, while a person would be waited for, and while nothing they said of the project or the
 // run since the end could mean no. It is after 30 min, 1 h and 2 h since a person last had it looked at.
@@ -419,15 +451,7 @@ func mayLook(tx Tx, r Run, p PullStanding, left LeftPull) (at time.Time, talked 
 	if takes, err := TakesCheckAgain(tx, r, left.Reason); err != nil || !takes {
 		return at, false, err
 	}
-	// What was once the person's comes back to Reel by "Check again" alone. So all that made it theirs since
-	// the end is asked of the records, and not only of how things stand now: a switch, a level or a
-	// trust that was taken back and given again, files that were looked at, a conversation that broke off.
-	said, err := tx.RunEvents(EventFilter{Types: []string{autopilotSwitched, reachChanged, projectTrusted, projectUntrusted, projectDisconnected, GitLooked}, After: left.End})
-	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return e.Project == r.Project }) {
-		return at, false, err
-	}
-	said, err = tx.RunEvents(EventFilter{Run: r.ID, Types: []string{talkEnded}, After: left.End})
-	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return strings.HasSuffix(e.Reason, " "+string(TalkBroke)) }) {
+	if theirs, err := theirsSince(tx, r, left.End); err != nil || theirs {
 		return at, false, err
 	}
 	talk, _, err := newestTalk(tx, r.ID)

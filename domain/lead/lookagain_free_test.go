@@ -348,6 +348,12 @@ func TestAnEndInThePauseIsTold(t *testing.T) {
 		"found merged": {merging: true, kind: "merged", end: func(w *world, _ string) {
 			w.outbox.set(func(o *outbox) { o.stateErr, o.state.Merged = nil, true })
 		}},
+		"files of git changed": {kind: "left", end: func(w *world, _ string) {
+			var path string
+			w.read(func(tx nodes.Tx) error { p, err := tx.Project(w.project); path = p.Path; return err })
+			w.must(w.engine(w.store).HoldGit(w.ctx, path, []string{".git/config"}))
+			w.must(w.engine(w.store).Looked(w.ctx, w.project))
+		}},
 		"held in doubt": {merging: true, kind: "maybe_merged", end: func(w *world, run string) { w.must(w.engine(w.store).HoldMerge(w.ctx, run, "no")) }},
 	} {
 		synctest.Test(t, func(t *testing.T) {
@@ -415,4 +421,46 @@ func TestAConflictInResolutionIsNotLookedAtAgain(t *testing.T) {
 			t.Errorf("looked %d times, merged %v, %v, next %s", p.looksByReel(r.ID), p.outbox.merged, p.events(r.ID, "pull."), p.state(next.ID))
 		}
 	})
+}
+
+// The end of a conversation that held the merge is no press: what else made the pull request the person's
+// meanwhile stands, without stops. With stops it is as it was.
+func TestTheEndOfAConversationIsNoPress(t *testing.T) {
+	level := func(d *dialogs) { d.reach(reach.PullRequest); settle(); d.reach(reach.Merge) }
+	for name, c := range map[string]struct {
+		mode      nodes.Switch
+		meanwhile func(d *dialogs)
+		merged    int
+	}{
+		"nothing happened": {mode: nodes.Free, meanwhile: func(*dialogs) {}, merged: 1},
+		"level":            {mode: nodes.Free, meanwhile: level},
+		"level with stops": {mode: nodes.Stops, meanwhile: level, merged: 1},
+		"files of git": {mode: nodes.Free, meanwhile: func(d *dialogs) {
+			d.must(d.engine(d.store).HoldGit(d.ctx, d.projectNow().Path, []string{".git/config"}))
+			settle()
+			d.must(d.engine(d.store).Looked(d.ctx, d.project))
+		}},
+		"autopilot": {mode: nodes.Free, meanwhile: func(d *dialogs) { d.autopilot(nodes.Off); settle(); d.autopilot(nodes.Free) }},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			d, l := newTalks(t)
+			d.reach(reach.Merge)
+			d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+			r := d.auto("a", c.mode)
+			defer run(d.world, l)()
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			_, talk := d.discuss(l, r.ID, "implement")
+			d.outbox.set(green)
+			settle()
+			c.meanwhile(d)
+			settle()
+			d.must(l.EndTalk(d.ctx, r.ID, talk))
+			time.Sleep(12 * time.Hour)
+			synctest.Wait()
+			if len(d.outbox.merged) != c.merged || (l.TalkNote(r.ID) != "") != (c.merged == 0) {
+				t.Errorf("%s: merged %v, says %q, %v", name, d.outbox.merged, l.TalkNote(r.ID), d.events(r.ID, "pull."))
+			}
+		})
+	}
 }
