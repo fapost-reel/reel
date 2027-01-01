@@ -495,4 +495,12 @@ type KnowledgeKeeper interface {
 	// into the run's tree; inTree is false when a file there was not the judged one.
 	Settle(ctx context.Context, root, tree string, change, written artifacts.ChangeContent,
 		judge func(after knowledge.Base, outside []string) (knowledge.Edits, error)) (finished artifacts.ChangeContent, inTree bool, err error)
+	// LeaveOut returns written without what it did to the documents: each is as the base has it, in its
+	// tree and patch and then in the run's tree. The report stays as it is.
+	// It refuses with ErrRefused, and writes nothing, a document that is none of the knowledge, one that
+	// written did not change or change did, and one whose file in the run's tree is not what written
+	// left; and it gives back judge's error on what remains as it is. Called again after it was cut off
+	// it finishes what it began.
+	LeaveOut(ctx context.Context, root, tree string, change, written artifacts.ChangeContent, documents []string,
+		judge func(after knowledge.Base) error) (finished artifacts.ChangeContent, err error)
 }

@@ -1,9 +1,12 @@
 package artifacts
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
 // What is read of the reports for the text of a pull request.
@@ -55,6 +58,83 @@ func Outside(summary string) string {
 		}
 	}
 	return said(all)
+}
+
+// WithoutKnowledge is a report of the knowledge that no longer speaks, where the text of a pull request is
+// taken from, of documents that were left out since: by their path under the knowledge, their file name
+// or the id they declare. A heading goes with what stands under it, an item with what is set in under it.
+// The field that says what was written down goes whole.
+func WithoutKnowledge(summary string, documents, ids []string) string {
+	names := naming(documents, ids)
+	report := jigformat.ParseDocument([]byte(summary))
+	for _, field := range []string{"title", "goal", "why", "knowledge"} {
+		if value, ok := report.Get(field); ok && (field == "knowledge" || names.MatchString(value)) {
+			// What is not one line is not read for the pull request either.
+			_ = report.Set(field, "")
+		}
+	}
+	lines := markdown(string(report.Bytes()))
+	var out []textLine
+	// A heading stands above every line of text, and one of a lower level above it. What is deeper than
+	// gone goes with it.
+	const all = -10
+	in, gone, going := false, 0, false
+	for from := 0; from < len(lines); {
+		to := from + 1
+		for to < len(lines) && !begins(lines[to-1], lines[to]) {
+			to++
+		}
+		block := lines[from:to]
+		from = to
+		level, title := block[0].heading()
+		if level == 2 && (title == "left for a person" || slices.Contains(formSections, title)) {
+			in, going = title != "supersedes" && title != "repairs", false
+			out = append(out, block...)
+			continue
+		}
+		depth := len(block[0].text) - len(strings.TrimLeft(block[0].text, " \t"))
+		if level > 0 {
+			depth = all + level
+		}
+		if !going || depth <= gone {
+			gone, going = depth, in && names.MatchString(join(block))
+		}
+		if !going {
+			out = append(out, block...)
+		}
+	}
+	return join(out)
+}
+
+// begins says that a line starts another paragraph, item, row or heading than the line before it
+// stands in. An empty line belongs to what it ends.
+func begins(before, line textLine) bool {
+	empty := func(l textLine) bool { return !l.fenced && strings.TrimSpace(l.text) == "" }
+	level, _ := line.heading()
+	above, _ := before.heading()
+	return !empty(line) && (level > 0 || above > 0 || empty(before) ||
+		!line.fenced && (bullet.MatchString(strings.TrimLeft(line.text, " \t")) || strings.HasPrefix(strings.TrimSpace(line.text), "|")))
+}
+
+// naming matches a text that names one of the documents.
+func naming(documents, ids []string) *regexp.Regexp {
+	const root = ".ai/knowledge/"
+	var names []string
+	for _, p := range documents {
+		p = strings.TrimPrefix(p, root)
+		shown := []string{p}
+		// A domain has a file of the same name as the whole project's.
+		if base := path.Base(p); !slices.Contains([]string{"RULES.md", "GLOSSARY.md", "ARCHITECTURE.md"}, base) {
+			shown = append(shown, base)
+		}
+		for _, name := range shown {
+			names = append(names, `(?:^|[^\w/-]|\./|\.ai/knowledge/)`+regexp.QuoteMeta(name)+`\b`)
+		}
+	}
+	for _, id := range ids {
+		names = append(names, `(?:^|[^\w-])`+regexp.QuoteMeta(id)+`(?:$|[^\w-])`)
+	}
+	return regexp.MustCompile("(?m)" + strings.Join(names, "|"))
 }
 
 // formSections are the headings of level two that the form of the knowledge report names besides the

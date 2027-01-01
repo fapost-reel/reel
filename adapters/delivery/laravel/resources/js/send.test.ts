@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const preview: Preview = {
     base: 'main', error: '', repository: 'github.com/o/n', account: 'ada', branch: 'reel/a-1', title: '<img src=x onerror=alert(1)>',
-    body: '<script>alert(2)</script>', files: ['a.go'], leftOut: ['coverage.out'], digest: 'a'.repeat(64), to: 'pull_request',
+    body: '<script>alert(2)</script>', changes: [{ path: 'a.go', added: 1, removed: 0, lines: '@@ -0,0 +1 @@\n+x\n', unshown: '', leavable: false, unrelated: false }], leftOut: ['coverage.out'], digest: 'a'.repeat(64), to: 'pull_request',
 }
 const waiting: Waiting = {
     need: 'send', reason: 'send', stage: 'ship', node: 'n5', stop: 40, raised: '', higher: false, questions: [], error: '',

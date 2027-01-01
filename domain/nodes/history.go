@@ -93,6 +93,9 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			if d.Question == talkQuestion {
 				i.Reason = ""
 			}
+		case leaveOutDecision:
+			// It names an artifact, which tells a person nothing.
+			i.Reason = ""
 		case criterionDecision:
 			// A press says the person's words; the taking back of one is told by its question.
 			_, i.Reason, _ = strings.Cut(d.Reason, " ")
@@ -155,5 +158,6 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	for _, d := range decisions {
 		out = append(out, told(d))
 	}
-	return out, nil
+	// A person's own words are told by the sending back they came with.
+	return slices.DeleteFunc(out, func(i Intervention) bool { return i.Kind == agreementDecision && i.Question == ownWordsQuestion }), nil
 }

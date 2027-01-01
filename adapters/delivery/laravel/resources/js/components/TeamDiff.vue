@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { diff } from '../diff'
+import { diff, ready } from '../diff'
 
 /** The lines a change adds and removes, with what stands around them; the whole of a new file. */
-const props = defineProps<{ old: string; new: string }>()
+// Of two versions, or of a patch that git made.
+const props = defineProps<{ old: string; new: string; patch?: undefined } | { patch: string; old?: undefined; new?: undefined }>()
 
-const lines = computed(() => diff(props.old, props.new))
+const lines = computed(() => (props.patch === undefined ? diff(props.old ?? '', props.new ?? '') : ready(props.patch)))
 const marks = { same: ' ', add: '+', del: '−', gap: '⋯' }
 const words = { same: '', add: 'Added: ', del: 'Removed: ', gap: 'Unchanged lines left out' }
 </script>

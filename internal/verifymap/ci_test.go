@@ -18,6 +18,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
+	"github.com/fapost-reel/reel/internal/prepared"
 )
 
 // inCI are the checks of the profiles as the job "checks" runs them, by the label of each check, in the
@@ -252,6 +253,10 @@ func withJig(t *testing.T) string {
 		}
 	}
 	git(project, "init", "-q", "-b", "main")
+	// Else git packs so many new files in the background, while the test removes the folder.
+	if err := prepared.Quiet(filepath.Join(project, ".git")); err != nil {
+		t.Fatal(err)
+	}
 	git(project, "add", "-A")
 	git(project, "commit", "-q", "--no-verify", "-m", "the repository with Jig")
 	return project

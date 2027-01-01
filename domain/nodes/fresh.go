@@ -302,24 +302,8 @@ func (c *change) carry(r *Run, wrote Node, digest string, size int) error {
 			inputs = append(inputs, id)
 		}
 	}
-	if err := c.newNode(r, stage, inputs, wrote.ID); err != nil {
-		return err
-	}
-	n, err := c.lastNode(r.ID)
-	if err != nil {
-		return err
-	}
-	id, err := c.publish(nodeScope(r, &n), artifacts.Change, artifacts.Producer{Actor: journal.Reel, Node: n.ID}, n.Inputs, digest, size)
-	if err != nil {
-		return err
-	}
-	n.Output = id
-	// No attempt of its own chooses it: what the writer ran on stays with the change.
-	n.Executor = wrote.Executor
-	if err := c.moveNode(r, &n, NodeRunning, ""); err != nil {
-		return err
-	}
-	return c.moveNode(r, &n, NodeCompleted, "carried from "+wrote.ID)
+	_, err := c.stand(r, stage, inputs, wrote, artifacts.Change, digest, size, "carried from "+wrote.ID)
+	return err
 }
 
 // readsAnew reports whether the change has to be read once more: it was read, its route has a reader

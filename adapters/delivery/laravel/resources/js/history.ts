@@ -8,6 +8,8 @@ import type { Intervention } from './types'
 const talkQuestion = 'Hold the run while you talk about it?'
 /** The question of a record that takes back what a person accepted (domain/nodes, takeBackQuestion). */
 const takeBackQuestion = 'Take the acceptance back?'
+/** The question of knowledge that is sent back (domain/nodes/leaveout.go). */
+const knowledgeBackQuestion = 'Send the knowledge back?'
 
 /** Whether the decision at i is about holding the run for a conversation, or about letting it go after. */
 export function talked(entries: Intervention[], i: number): boolean {
@@ -57,7 +59,9 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return 'ran the stage again'
         case 'rework':
         case 'repair':
-            return 'sent the change back'
+            return question === knowledgeBackQuestion ? 'sent the knowledge back' : 'sent the change back'
+        case 'leave_out':
+            return 'left ' + choice + ' out of what is sent'
         case 'fresh_base':
             return 'continued the run on a newer commit'
         case 'breakage':
@@ -132,7 +136,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
 /** The reason on one line. One that was not named is said to be missing, but for what the page never asks one for. */
 export function why(entry: Intervention, talk = false): string {
     // What was agreed is named by a digest, and a conversation's hold has no reason to give.
-    if (talk || entry.kind === 'agreement' || entry.kind === 'breakage' || entry.question === takeBackQuestion) return ''
+    if (talk || ['agreement', 'breakage', 'leave_out'].includes(entry.kind) || entry.question === takeBackQuestion) return ''
     // A proposal's event says the kind before the agent's reason, and a replaced one names the newer.
     if (entry.kind.startsWith('proposal.')) {
         if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()
