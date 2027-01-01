@@ -84,7 +84,7 @@ func TestAnAgentDoesNotMarkADefect(t *testing.T) {
 		"mark":      h.engine.MarkDefect(agent, r.ID, "two"),
 		"take back": h.engine.TakeDefectBack(agent, r.ID, list[0].Mark),
 		"may":       may,
-		"name":      h.engine.NameDefectTask(agent, r.ID, list[0].Mark, "mend"),
+		"name":      h.engine.NameDefectTask(agent, r.ID, list[0].Mark, "", "mend"),
 	} {
 		if !errors.Is(err, nodes.ErrRefused) {
 			t.Errorf("%s: %v", name, err)
@@ -147,7 +147,7 @@ func TestAMarkIsTakenBackByItsNumber(t *testing.T) {
 	if _, _, err := h.engine.MayMendDefect(h.ctx, h.project, r.ID, first); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("a task of a mark taken back: %v", err)
 	}
-	if err := h.engine.NameDefectTask(h.ctx, r.ID, first, "mend"); !errors.Is(err, nodes.ErrRefused) {
+	if err := h.engine.NameDefectTask(h.ctx, r.ID, first, "", "mend"); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("a task named for it: %v", err)
 	}
 	got := told(h.history(r.ID))
@@ -180,19 +180,34 @@ func TestTheTaskOfADefectIsToldAsItStands(t *testing.T) {
 	if _, _, err := h.engine.MayMendDefect(h.ctx, "another", r.ID, mark); !errors.Is(err, nodes.ErrNotFound) {
 		t.Errorf("another project: %v", err)
 	}
-	h.must(h.engine.NameDefectTask(h.ctx, r.ID, mark, "mend"))
+	h.must(h.engine.NameDefectTask(h.ctx, r.ID, mark, "", "mend"))
 	if _, list = h.defects(r); list[0].Task == nil || *list[0].Task != (nodes.DefectTask{Task: "mend"}) {
 		t.Fatalf("queued: %+v", list[0].Task)
 	}
 	mending := h.manual("again")
-	h.must(h.engine.NameDefectTask(h.ctx, r.ID, mark, "again"))
+	// A task filed for the mark meanwhile is not replaced by one that did not know of it.
+	if err := h.engine.NameDefectTask(h.ctx, r.ID, mark, "", "again"); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("beside a task the form did not know of: %v", err)
+	}
+	h.must(h.engine.NameDefectTask(h.ctx, r.ID, mark, "mend", "again"))
 	if _, list = h.defects(r); *list[0].Task != (nodes.DefectTask{Task: "again", Run: mending.ID, Open: true}) {
 		t.Fatalf("under way: %+v", list[0].Task)
 	}
+	refused := func(state string) {
+		t.Helper()
+		_, _, may := h.engine.MayMendDefect(h.ctx, h.project, r.ID, mark)
+		for _, err := range []error{may, h.engine.NameDefectTask(h.ctx, r.ID, mark, "again", "third")} {
+			if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "again") || !strings.Contains(err.Error(), state) {
+				t.Errorf("a second task beside one that is %s: %v", state, err)
+			}
+		}
+	}
+	refused("under way")
 	h.must(h.engine.Landed(h.ctx, mending.ID, h.engine.Now()))
 	if _, list = h.defects(r); !list[0].Task.Merged {
 		t.Errorf("merged: %+v", list[0].Task)
 	}
+	refused("merged")
 	want := "person defect_task again |500 on the login page"
 	if got := told(h.history(r.ID)); !slices.Contains(got, want) {
 		t.Errorf("the history lacks %q: %q", want, got)

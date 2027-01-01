@@ -44,19 +44,22 @@ func TestTheChecksOfARunAreRecorded(t *testing.T) {
 	for i := range many {
 		many[i] = "job " + strconv.Itoa(100+i)
 	}
+	long := strings.Repeat("x", 100)
 	for i, c := range []struct {
 		seen forge.State
 		said string
 		how  journal.Availability
 	}{
-		{forge.State{Head: "one", Passed: 1, Pending: 1, Took: took}, "no check failed; 1 not ended; took 1m30s", journal.Estimated},
+		{forge.State{Head: "one", Passed: 1, Pending: 1, Took: took}, "no check failed; 1 not ended; took 1m30s so far, estimated", journal.Estimated},
 		{forge.State{Head: "one", Passed: 2, Took: took}, "no check failed; took 1m30s", journal.Measured},
-		{forge.State{Head: "two", Failed: 3, Red: []string{"a"}, Unnamed: 2}, "failed: a, 2 more", journal.Unavailable},
+		{forge.State{Head: "two", Failed: 3, Red: []string{"a"}, Unnamed: 2}, "failed: a, 2 more; time: no data", journal.Unavailable},
 		// Two checks of one name are both named by it: nothing is left untold.
-		{forge.State{Head: "twice", Failed: 2, Red: []string{"test"}}, "failed: test", journal.Unavailable},
-		{forge.State{Head: "three", Failed: 1, Unnamed: 1}, "1 failed", journal.Unavailable},
+		{forge.State{Head: "twice", Failed: 2, Red: []string{"test"}}, "failed: test; time: no data", journal.Unavailable},
+		{forge.State{Head: "three", Failed: 1, Unnamed: 1}, "1 failed; time: no data", journal.Unavailable},
 		// A forge may count in larger parts than it names.
-		{forge.State{Head: "four", Failed: 1, Red: many}, "failed: " + strings.Join(many[:20], ", ") + ", 10 more", journal.Unavailable},
+		{forge.State{Head: "four", Failed: 1, Red: many}, "failed: " + strings.Join(many[:20], ", ") + ", 10 more; time: no data", journal.Unavailable},
+		// Two names that are one once cut are two checks: the one not named is counted.
+		{forge.State{Head: "five", Failed: 2, Red: []string{long + "a", long + "b"}}, "failed: " + long + ", 1 more; time: no data", journal.Unavailable},
 	} {
 		h.must(h.engine.SawChecks(h.ctx, r.ID, c.seen))
 		h.must(h.engine.SawChecks(h.ctx, r.ID, c.seen))
@@ -87,7 +90,7 @@ func TestTheNameOfACheckIsKeptHarmless(t *testing.T) {
 	said, _ := h.checksOf(r.ID)
 	got := said[0]
 	if strings.ContainsAny(got, "\n\x1b\u202e\u200b") || strings.Contains(got, secret) ||
-		!strings.Contains(got, "line one") || !strings.HasSuffix(got, ", 1 more") || !strings.Contains(got, strings.Repeat("я", 100)) || strings.Contains(got, strings.Repeat("я", 101)) {
+		!strings.Contains(got, "line one") || !strings.HasSuffix(got, ", 1 more; time: no data") || !strings.Contains(got, strings.Repeat("я", 100)) || strings.Contains(got, strings.Repeat("я", 101)) {
 		t.Errorf("%q", got)
 	}
 }

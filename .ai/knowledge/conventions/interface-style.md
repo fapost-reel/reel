@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-28
+reviewed_at: 2027-01-01
 ---
 # How the interface looks
 
@@ -82,8 +82,8 @@ chose light or dark, which the browser keeps (`theme.ts`).
 ### Type
 
 - `--font-ui`: 'Roboto Condensed', 'Arial Narrow', sans-serif; weights 400, 500, 600, 700.
-- `--font-mono`: 'Roboto Mono', ui-monospace, monospace; weights 400, 500; only for events, digests, paths and the
-  terminal.
+- `--font-mono`: 'Roboto Mono', ui-monospace, monospace; weights 400, 500; only for events, digests, paths, patches and
+  the terminal.
 - Both are served by Reel itself, with Latin and Cyrillic. No page loads anything from the internet.
 - Digits have one width everywhere (`tabular-nums`); numbers in a column are aligned right.
 

@@ -39,7 +39,7 @@ defineProps<{ node: Node; project?: string }>()
                 <p v-else-if="!attempt.unfinished.digest" class="c2">The files differed in nothing from that commit.</p>
                 <p v-else-if="attempt.unfinished.binary" class="c2">The content is not UTF-8 text.</p>
                 <template v-else>
-                    <pre class="artifact-text">{{ attempt.unfinished.text }}</pre>
+                    <pre class="patch" tabindex="0">{{ attempt.unfinished.text }}</pre>
                     <p v-if="attempt.unfinished.truncated" class="c3">Only the first 200 KB are shown.</p>
                 </template>
             </details>

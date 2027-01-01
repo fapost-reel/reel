@@ -69,6 +69,8 @@
 .attempts { display: flex; flex-direction: column; gap: 12px; }
 .attempts li { display: flex; flex-direction: column; gap: 8px; }
 .attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A kept change is a patch: its lines are not wrapped, and it scrolls sideways by itself, not the page. */
+.patch { max-width: none; margin: 0; overflow-x: auto; white-space: pre; tab-size: 4; font: 400 12.5px/1.6 var(--font-mono); }
 
 .journal-raw li { display: grid; grid-template-columns: 58px 146px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
 /* A row is one button over its two columns: pressed, its cut text stands whole. */
@@ -129,6 +131,7 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .option[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .question.active h2 { text-decoration: underline; text-underline-offset: 4px; }
 .own { max-width: 68ch; }
+.dock .dropdown { max-width: 68ch; }
 .own.chosen { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .why { display: block; }
 .option .c3 { flex: none; }
@@ -157,6 +160,8 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 /* The rounds of the review on the forge. A narrow window scrolls the table, not the page. */
 .review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--card-pad); }
 .review .banner { padding: 8px; border: 0; overflow-wrap: anywhere; }
+.defect-mark { display: flex; flex-direction: column; gap: 8px; }
+.defect-mark + .defect-mark { padding-top: 12px; border-top: 1px solid var(--line); }
 .review-note { display: flex; gap: 8px; }
 .review-note > .icon { flex: none; margin-top: 3px; }
 .review-scroll { overflow-x: auto; }

@@ -79,6 +79,10 @@ type defectDraft struct {
 	Mark  int64  `json:"mark"`
 	Title string `json:"title"`
 	Goal  string `json:"goal"`
+	// ID is one no task has yet, "" where none was found.
+	ID string `json:"id"`
+	// Mending is the task the mark has now, "" for none, which the press is held to.
+	Mending string `json:"mending"`
 }
 
 // New is the page of a new task.
@@ -108,7 +112,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
 	breakage, gone := h.breakage(r, id, query.Get("breakage"))
 	defect, why := h.defect(r, id, query.Get("defect"), query.Get("mark"))
-	props["breakage"], props["defect"], props["breakageGone"] = breakage, defect, cmp.Or(gone, why)
+	props["breakage"], props["defect"], props["mendsGone"] = breakage, defect, cmp.Or(gone, why)
 	return inertia.Render("NewTask", props)
 }
 
@@ -143,7 +147,35 @@ func (h *Handler) defect(ctx context.Context, project, run, mark string) (*defec
 		return nil, "Nothing is filled in. " + said(err)
 	}
 	title, goal := artifacts.Defect(found.ID, found.Task, d.Text)
-	return &defectDraft{Run: run, Mark: d.Mark, Title: title, Goal: goal}, ""
+	return &defectDraft{Run: run, Mark: d.Mark, Title: title, Goal: goal, ID: h.mendingID(ctx, project, found.Task), Mending: d.Mending()}, ""
+}
+
+// mendingTries is how many numbers are tried for the id of a task that mends a defect of a task.
+const mendingTries = 100
+
+// mendingID is an id no task of the project has for one that mends what the task broke, "" where every
+// one tried is taken. It is lower case, or a pattern of issue numbers would read the broken task's card off
+// it, and fits the 64 characters of an id.
+func (h *Handler) mendingID(ctx context.Context, project, task string) string {
+	stem := "mend-" + strings.ToLower(task)
+	for n := 1; n <= mendingTries; n++ {
+		number := "-" + strconv.Itoa(n)
+		id := strings.TrimRight(stem[:min(len(stem), 64-len(number))], ".-_") + number
+		// Whatever else the check says is of a form that is not filled in yet.
+		if !errors.Is(h.Engine.CheckTask(ctx, project, nodes.NewTask{ID: id}), nodes.ErrTaskExists) {
+			return id
+		}
+	}
+	return ""
+}
+
+// mayMend refuses the form of a defect that no task may be filed for, or no longer as it was filled in.
+func (h *Handler) mayMend(ctx context.Context, project string, form newTaskForm) error {
+	_, d, err := h.Engine.MayMendDefect(ctx, project, form.Defect, form.Mark)
+	if err != nil {
+		return err
+	}
+	return d.FilledFor(form.Mending)
 }
 
 // nameDefect writes down which task mends what the form says. The task stands whether or not it can.
@@ -151,7 +183,7 @@ func (h *Handler) nameDefect(ctx context.Context, form newTaskForm, task string)
 	if form.Defect == "" {
 		return
 	}
-	if err := h.Engine.NameDefectTask(context.WithoutCancel(ctx), form.Defect, form.Mark, task); err != nil {
+	if err := h.Engine.NameDefectTask(context.WithoutCancel(ctx), form.Defect, form.Mark, form.Mending, task); err != nil {
 		h.Log.Warn("a run was not told which task mends what it broke", "run", form.Defect, "task", task, "error", err)
 	}
 }
@@ -254,6 +286,8 @@ type newTaskForm struct {
 	// Defect is the merged run whose Mark this task is to mend, "" for none.
 	Defect string `json:"defect"`
 	Mark   int64  `json:"mark"`
+	// Mending is the task the mark had when the form was filled in, "" for none.
+	Mending string `json:"mending"`
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -395,7 +429,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 		}
 	}
 	if form.Defect != "" {
-		_, _, err := h.Engine.MayMendDefect(r, id, form.Defect, form.Mark)
+		err := h.mayMend(r, id, form)
 		if form.Breakage != "" {
 			err = fmt.Errorf("%w: one task mends a breakage or a defect, not both: open the form from one of them", nodes.ErrRefused)
 		}
@@ -427,6 +461,15 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 	// Under the lock of a start, so that of two presses the second finds what the first made.
 	defer h.Acts.Starting()()
+	// Asked again under it: another press may have named a task for the mark since.
+	if form.Defect != "" {
+		if other := reasons.sort(h.mayMend(r, id, form), task); other != nil {
+			return frame.Fail(other)
+		}
+		if len(reasons) > 0 {
+			return reasons.response()
+		}
+	}
 	if !form.Start {
 		// What holds a run is waited for on its page, and what a run broke is shown on its own.
 		if run := cmp.Or(form.Breakage, form.Defect); run != "" {

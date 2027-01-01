@@ -471,6 +471,13 @@ describe('the release page', () => {
             expect(dock(page).find('[role="alert"]').text()).toBe('The run has moved on.')
         })
 
+        it('says that why a run stopped is not in the record', async () => {
+            under({ need: 'unknown', stage: 'implement', reason: '', number: '', section: '', lines: [] })
+            const page = await show()
+            expect(dock(page).text()).toContain('Why it stopped: no data')
+            expect(dock(page).find('.nod').attributes('title')).toBe('The record does not say why.')
+        })
+
         it('says why a run stopped, and leads to its page', async () => {
             under({ need: 'attempts', stage: 'analyze', reason: 'An input is of no known kind.', number: '', section: '', lines: [] })
             const page = await show()

@@ -98,9 +98,9 @@ together. A run is an entity of its own because one task may pass a route more t
   several lines, and never 0 for unknown.
   Each row names the source and the version of that method: a build that takes or divides the time another way raises the version. The scripts at the gate of ship are not recorded.
 - What the checks of a pull request said (`pull.checks`, with the observation `ci.time`) is recorded only where Reel waits for them to merge, at the looks that
-  decide something: a pull request it merely watches has no record. The names of red checks are words of others: cut to 20 of 100 characters, cleaned and redacted.
+  decide something: a pull request it merely watches has no record. The names of red checks are words of others: cut to 20 of 100 characters, cleaned and redacted. Two names that only the cut makes one are counted in "N more".
   The time runs to the last end the forge names, on GitHub from the first start of a check, on GitLab from the making of the first pipeline, the wait for a runner
-  included. A pause before something is run again is part of it on both. It is `estimated` while a check has not ended. The reason is a record, which `nodes.ChecksSaid`
+  included. A pause before something is run again is part of it on both. It is `estimated` while a check has not ended, and then said as "took … so far, estimated"; none is said as "time: no data". The reason is a record, which `nodes.ChecksSaid`
   puts into words. Such a reading is no move of the run. It came without a migration: an older build writes over none of it and at worst takes it for a release's last
   move, which holds the project's other merges for one more wait, while an empty migration would close the way back to that build.
 - How many events of an attempt were lost is the observation `events.lost`: what the full queue of a runtime dropped and what could not be written. A

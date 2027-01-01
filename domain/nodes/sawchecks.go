@@ -44,9 +44,9 @@ type checksRecord struct {
 // The same as the run's last record writes nothing.
 func (e *Engine) SawChecks(ctx context.Context, run string, seen forge.State) error {
 	record := checksRecord{Schema: checksSchema, Commit: seen.Head, Failed: seen.Failed, Pending: seen.Pending}
-	names, empty := checkSaid(seen.Red)
+	names, untold := checkSaid(seen.Red)
 	record.Names = names[:min(len(names), checkNames)]
-	record.More = len(names) - len(record.Names) + empty + seen.Unnamed
+	record.More = len(names) - len(record.Names) + untold + seen.Unnamed
 	took := journal.Measurement{Metric: "ci.time", Unit: "s", Source: "forge", Availability: journal.Unavailable, MethodVersion: "1"}
 	if said := seen.Took.Said(); !said.Done.IsZero() {
 		seconds := said.Done.Sub(said.Began).Seconds()
@@ -77,8 +77,9 @@ func (e *Engine) SawChecks(ctx context.Context, run string, seen forge.State) er
 }
 
 // checkSaid are the names as they are kept: each on one line, without what could hide or move other
-// text, with no secret, short, sorted and each once. empty counts those of which nothing is left.
-func checkSaid(names []string) (out []string, empty int) {
+// text, with no secret, short, sorted and each once. untold counts the checks no name stands for: those
+// of which nothing is left, and those whose names the cut made one with another's.
+func checkSaid(names []string) (out []string, untold int) {
 	for _, name := range names {
 		name = oneLine(strings.Map(func(r rune) rune {
 			if !unicode.IsSpace(r) && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
@@ -87,15 +88,22 @@ func checkSaid(names []string) (out []string, empty int) {
 			return r
 		}, strings.ToValidUTF8(name, "\ufffd")))
 		// Before the cut, which could leave a part of a secret that no longer looks like one.
-		runes := []rune(string(artifacts.Redact([]byte(name))))
-		if len(runes) == 0 {
-			empty++
+		if name = string(artifacts.Redact([]byte(name))); name == "" {
+			untold++
 			continue
 		}
-		out = append(out, string(runes[:min(len(runes), checkName)]))
+		out = append(out, name)
 	}
 	slices.Sort(out)
-	return slices.Compact(out), empty
+	// Several checks may have one name. Two names that only the cut makes one are still two.
+	out = slices.Compact(out)
+	for i, name := range out {
+		runes := []rune(name)
+		out[i] = string(runes[:min(len(runes), checkName)])
+	}
+	whole := len(out)
+	out = slices.Compact(out)
+	return out, untold + whole - len(out)
 }
 
 // ChecksSaid is what an event of the checks says in words; every other one says its reason.
@@ -117,8 +125,13 @@ func ChecksSaid(e journal.Event) string {
 	if r.Pending > 0 {
 		said += fmt.Sprintf("; %d not ended", r.Pending)
 	}
-	if r.Seconds != nil {
-		said += "; took " + (time.Duration(*r.Seconds) * time.Second).String()
+	if r.Seconds == nil {
+		return said + "; time: no data"
+	}
+	said += "; took " + (time.Duration(*r.Seconds) * time.Second).String()
+	// A check that has not ended may end later than all that have.
+	if r.Pending > 0 {
+		said += " so far, estimated"
 	}
 	return said
 }

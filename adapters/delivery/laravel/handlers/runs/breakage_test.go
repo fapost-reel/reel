@@ -102,7 +102,7 @@ func TestAQueuedBreakageIsWaitedFor(t *testing.T) {
 	var form *breakageForm
 	var gone string
 	moved.Prop(t, "breakage", &form)
-	moved.Prop(t, "breakageGone", &gone)
+	moved.Prop(t, "mendsGone", &gone)
 	if form != nil || gone == "" {
 		t.Fatalf("%+v %q", form, gone)
 	}

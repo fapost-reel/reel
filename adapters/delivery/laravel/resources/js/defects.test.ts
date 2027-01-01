@@ -47,6 +47,18 @@ describe('the defects of a merged run', () => {
         expect(page.find('.primary').exists()).toBe(false)
     })
 
+    it('says after the only mark was taken back that none stands and where it is, never that nobody said so', () => {
+        const page = card({ ...marks(), takenBack: [mark({ takenBackAt: at })] })
+        expect(page.text()).toContain('no mark stands')
+        expect(page.text()).toContain('taken back and is in the history')
+        expect(page.text()).not.toContain('nobody has said')
+        expect(page.text()).not.toContain('500 on')
+    })
+
+    it('parts one mark from another', () => {
+        expect(card(marks(mark(), mark({ mark: 9, text: 'two' }))).findAll('.defect-mark')).toHaveLength(2)
+    })
+
     it('shows each mark as words, and files a task only by a press of its own', () => {
         const page = card(marks(mark(), mark({ mark: 9, text: 'the list is empty' })))
         expect(page.text()).toContain('500 on <b>login</b>')
@@ -147,7 +159,7 @@ describe('the history of a mark', () => {
 })
 
 const routes: Routes = { error: '', classes: [] }
-const defect: DefectDraft = { run: 'r1', mark: 5, title: 'Mend what a broke: 500', goal: 'Mend it.' }
+const defect: DefectDraft = { run: 'r1', mark: 5, title: 'Mend what a broke: 500', goal: 'Mend it.', id: 'mend-a-1', mending: '' }
 const breakage: BreakageDraft = { run: 'r1', node: 'n1', stop: 7, title: 'Mend the red check', goal: 'Checks are red.', depth: 'hotfix', priority: 0 }
 
 describe('the form of a defect', () => {
@@ -182,6 +194,27 @@ describe('the form of a defect', () => {
         expect(title(show())).toBe('My half-written task')
     })
 
+    it('puts the suggested id into the form and sends back the task the mark had', async () => {
+        const first = show({ defect })
+        expect(await add(first)).toMatchObject({ id: 'mend-a-1', mending: '' })
+        await first.find('[name="title"]').setValue('Edited')
+        first.unmount()
+        // The mark has a task by now: what was kept of the older form would send its taken id again.
+        const next = show({ defect: { ...defect, id: 'mend-a-2', mending: 'mend-a-1' } })
+        expect(title(next)).toBe(defect.title)
+        expect(await add(next)).toMatchObject({ id: 'mend-a-2', mending: 'mend-a-1' })
+    })
+
+    it('puts the id that is free now into a draft kept with an older suggestion, and leaves the words', async () => {
+        const first = show({ defect })
+        await first.find('[name="title"]').setValue('Edited')
+        first.unmount()
+        // A task of another mark of the run has taken the id since.
+        const next = show({ defect: { ...defect, id: 'mend-a-2' } })
+        expect(title(next)).toBe('Edited')
+        expect(await add(next)).toMatchObject({ id: 'mend-a-2', title: 'Edited' })
+    })
+
     // The page stays on the screen after it, so the next task must not be taken for the one it mended.
     for (const [kind, filled] of [['defect', { defect }], ['breakage', { breakage }]] as const) {
         for (const how of ['onSuccess', 'onError'] as const) {
@@ -192,7 +225,7 @@ describe('the form of a defect', () => {
                 await page.find('[name="title"]').setValue('An unrelated task')
                 await page.find('[name="goal"]').setValue('Something else.')
                 const next = await add(page)
-                for (const key of ['defect', 'mark', 'breakage', 'node', 'stop']) expect(next).not.toHaveProperty(key)
+                for (const key of ['defect', 'mark', 'mending', 'breakage', 'node', 'stop']) expect(next).not.toHaveProperty(key)
             })
         }
     }

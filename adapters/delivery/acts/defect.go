@@ -25,11 +25,10 @@ type Defects struct {
 
 // Defect is one mark. Its text is a person's words.
 type Defect struct {
-	Mark   int64     `json:"mark"`
-	Text   string    `json:"text"`
-	By     string    `json:"by"`
-	Client string    `json:"client,omitempty"`
-	At     time.Time `json:"at"`
+	Mark int64     `json:"mark"`
+	Text string    `json:"text"`
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
 	// TakenBackAt is when it was withdrawn, null while it stands.
 	TakenBackAt *time.Time `json:"takenBackAt,omitempty"`
 	// Task is the newest task filed to mend it, null where none was.
@@ -52,7 +51,7 @@ func ReadDefects(tx nodes.Tx, run nodes.Run) (*Defects, error) {
 	}
 	out := &Defects{State: NotMarked, Marks: []Defect{}, TakenBack: []Defect{}}
 	for _, d := range list {
-		shown := Defect{Mark: d.Mark, Text: d.Text, By: string(d.By), Client: ClientName(d.Client), At: d.At, TakenBackAt: d.TakenBack}
+		shown := Defect{Mark: d.Mark, Text: d.Text, By: string(d.By), At: d.At, TakenBackAt: d.TakenBack}
 		if d.Task != nil {
 			shown.Task = new(DefectTask(*d.Task))
 		}

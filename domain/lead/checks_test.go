@@ -188,7 +188,7 @@ func TestARedCheckOfAPullRequestIsRecorded(t *testing.T) {
 					t.Fatal("the journal says nothing of the checks")
 				}
 				last := checks[len(checks)-1]
-				if got := nodes.ChecksSaid(last); got != "failed: lint, test unit" || last.Seq > left[0].Seq {
+				if got := nodes.ChecksSaid(last); got != "failed: lint, test unit; time: no data" || last.Seq > left[0].Seq {
 					t.Errorf("%q %+v", got, checks)
 				}
 				if times := w.measured(r.ID, "ci.time"); len(times) != len(checks) || times[0].Availability != journal.Unavailable {

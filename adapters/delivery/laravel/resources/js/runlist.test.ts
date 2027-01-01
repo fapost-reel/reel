@@ -165,6 +165,16 @@ describe('the runs of a task on the page of one', () => {
         expect(rows[2].text()).toContain('out of attempts')
     })
 
+    it('never shows the need as the reason, and says of an unknown stop that why it stopped is not in the record', () => {
+        const at = (id: string, need: string) => ({ ...task[0], id, status: 'waiting', need, reason: need })
+        const rows = shown('r3', [at('r3', 'unknown'), at('r2', 'attempts')]).findAll('li')
+        expect(rows[0].text()).toContain('Why it stopped: no data')
+        expect(rows[0].find('.nod').attributes('title')).toBe('The record does not say why.')
+        expect(rows[0].text()).not.toContain('unknown')
+        expect(rows[1].text()).not.toContain('attempts')
+        expect(rows[1].text()).not.toContain('Why it stopped')
+    })
+
     it('says nothing of a task with one run', () => {
         expect(shown('r3', task.slice(0, 1)).find('details').exists()).toBe(false)
     })

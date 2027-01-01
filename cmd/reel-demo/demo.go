@@ -90,7 +90,15 @@ stages:
 	if err != nil {
 		return err
 	}
+	garden, err := d.repository("garden")
+	if err != nil {
+		return err
+	}
 	for _, scene := range []func() error{
+		func() error { return d.cutTwice(garden) },
+		func() error { return d.leftOpen(garden) },
+		func() error { return d.brokeLater(garden) },
+		func() error { return d.notStarted(garden) },
 		func() error { return d.askedAndAnswered(shop) },
 		func() error { return d.leftRunning(shop) },
 		func() error { return d.leftAsking(shop) },

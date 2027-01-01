@@ -18,6 +18,9 @@ paths:
   - domain/nodes/trackers.go
   - domain/nodes/defect.go
   - adapters/delivery/laravel/resources/js/components/Defects.vue
+  - domain/artifacts/defect.go
+  - adapters/delivery/acts/defect.go
+  - adapters/delivery/laravel/handlers/runs/defect.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2027-01-01
 ---
@@ -230,8 +233,11 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   a completed run whose pull request is open takes no mark. No agent and no tool marks, takes back or names a task; the tools
   show the marks. Nothing waits for a mark, and it files nothing by itself.
 - The records are decisions of the run: `defect` (`marked`, `taken_back`) and `defect_task`. A mark is named by the number of
-  its decision, and the records after it begin their reason with that number. The newest task of a mark holds.
-- "Not marked" is said of a merged run without a standing mark. It is never "no defects": nobody may have looked.
+  its decision, and the records after it begin their reason with that number. The newest task of a mark holds, and takes the
+  place of another only knowingly: none is filed while the mark's task is under way or merged, nor by a form filled in when
+  the mark had another one.
+- "Not marked" is said of a merged run without a standing mark. It is never "no defects": nobody may have looked. Where a
+  mark was taken back the card says so, not that nobody said the run broke anything.
 - The task that mends a mark is filed from the page's form and then goes the ordinary way (feature-new-task-page). One whose link
   could not be written stands all the same: the page offers to file one again, and the daemon's log has the fault.
 
