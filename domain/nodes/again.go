@@ -69,7 +69,7 @@ func RulesCorrectable(tx Tx, r Run) (asked string, err error) {
 			return list[len(list)-1].Output, nil
 		}
 	}
-	return "", fmt.Errorf("%w: the rules of a release are corrected only while its run waits for its number", ErrRefused)
+	return "", fmt.Errorf("%w: the rules of a release are corrected only while its run waits for its number: reload the page to see where it is now", ErrRefused)
 }
 
 // MergeUnknown reports whether the last word on the run's request leaves it open that it was merged.

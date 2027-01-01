@@ -293,7 +293,7 @@ async function askRules() {
     try {
         got = await ask('/projects/' + props.project.id + '/release/rules?run=' + encodeURIComponent(run.value!.id))
     } catch {
-        got = { why: 'Reel does not answer, so the rules cannot be changed now.', choices: [] }
+        got = { why: 'Reel does not answer, so the rules cannot be changed now. Reload the page.', choices: [] }
     }
     if (mine === askedRules) rules.value = got
 }
@@ -496,7 +496,7 @@ const heldSaid = computed(() => {
                         <div class="actions">
                             <template v-if="correcting">
                                 <button type="button" class="btn primary" :disabled="busy || !differs" @click="startAgain">Start again with these rules</button>
-                                <button type="button" class="btn" :disabled="busy" @click="keepRules">Keep these rules</button>
+                                <button type="button" class="btn" :disabled="busy" @click="keepRules">Leave the rules as they were</button>
                             </template>
                             <template v-else-if="cancelling">
                                 <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>

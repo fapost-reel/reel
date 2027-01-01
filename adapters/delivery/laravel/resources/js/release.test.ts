@@ -579,7 +579,7 @@ describe('the release page', () => {
                 await button(page, 'Change').trigger('click')
                 await flushPromises()
                 await button(page, 'Only in the tag').trigger('click')
-                await button(page, 'Keep these rules').trigger('click')
+                await button(page, 'Leave the rules as they were').trigger('click')
                 expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
                 await button(page, 'Change').trigger('click')
                 await flushPromises()
@@ -604,7 +604,7 @@ describe('the release page', () => {
                 under({ ...asksNumber, document, id: 'run-2', stop: 1 })
                 await page.setProps({ now: '2026-12-25T09:06:00Z' })
                 await flushPromises()
-                expect(button(page, 'Keep these rules')).toBeUndefined()
+                expect(button(page, 'Leave the rules as they were')).toBeUndefined()
                 expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
             })
 
@@ -617,10 +617,10 @@ describe('the release page', () => {
                 expect(dock(page).find('[role="alert"]').text()).toBe('The project has rules of its own by now.')
                 expect(button(page, 'Start again with these rules').attributes('disabled')).toBeDefined()
                 server.rules.mockRejectedValue(new Error('gone'))
-                await button(page, 'Keep these rules').trigger('click')
+                await button(page, 'Leave the rules as they were').trigger('click')
                 await button(page, 'Change').trigger('click')
                 await flushPromises()
-                expect(dock(page).find('[role="alert"]').text()).toBe('Reel does not answer, so the rules cannot be changed now.')
+                expect(dock(page).find('[role="alert"]').text()).toBe('Reel does not answer, so the rules cannot be changed now. Reload the page.')
             })
 
             it('are changed here neither where the project wrote them nor where the number was given before', async () => {

@@ -51,7 +51,7 @@ func TestTheRulesOfAReleaseAreFoundInTheProject(t *testing.T) {
 			artifacts.ReleaseRules{Number: "package.json", Notes: "CHANGELOG.md", Tag: "vX.Y.Z by a person"}},
 		"CI tags": {releaseBase{"VERSION": "1.0.0\n", workflow: "on:\n  push:\n    branches: [main]\njobs:\n  tag:\n    steps:\n      - run: git tag \"v$(cat VERSION)\" && git push --tags\n"},
 			artifacts.ReleaseRules{Number: "VERSION", Tag: "vX.Y.Z by CI, after the merge"}},
-		"GitLab tags": {releaseBase{"VERSION": "1.0.0\n", ".gitlab-ci.yml": "release:\n  script:\n    - curl --data tag_name=v1 \"$API/releases\"\n"},
+		"GitLab tags": {releaseBase{"VERSION": "1.0.0\n", ".gitlab-ci.yml": "release:\n  script:\n    - curl --data tag_name=v$V \"$API/releases\"\n"},
 			artifacts.ReleaseRules{Number: "VERSION", Tag: "vX.Y.Z by CI, after the merge"}},
 		"a tag of an image and a comment are none": {releaseBase{"VERSION": "1.0.0\n",
 			workflow: "# git tag is a person's\njobs:\n  build:\n    steps:\n      - run: docker tag app app:latest # then tag it\n      - run: docker build --tag app .\n      - with:\n          tag: latest\n"},
@@ -182,6 +182,16 @@ func TestWhatIsUnclearInTheRulesIsChosen(t *testing.T) {
 		})
 	}
 
+	// With no number known yet only a manifest's own line declares it.
+	for name, text := range map[string]string{
+		"pyproject.toml": "[tool.black]\ntarget-version = [\"py311\"]\n",
+		"Cargo.toml":     "[workspace.dependencies]\nserde = { version = \"1.0\" }\n",
+		"composer.json":  "{\n  \"version\": \"0.1.0\",\n  \"extra\": {\n    \"version\": \"2.0.0\"\n  }\n}\n",
+	} {
+		p = found(t, false, releaseBase{name: text, "CHANGELOG.md": ""})
+		p.refusedRules(lead.ReleaseAsk{}, "Which file holds the number")
+	}
+
 	p = found(t, false, releaseBase{"VERSION": "0.1.0\n"})
 	p.refusedRules(lead.ReleaseAsk{}, "no tag yet")
 	run, err = p.prepare(lead.ReleaseAsk{Answers: map[string]string{"tag": "none"}})
@@ -224,9 +234,38 @@ func TestALineOfCIIsJudgedByWhatItDoes(t *testing.T) {
 		"a:\n  script:\n    - 'echo \"Tagging\"'\n":                                                                                     person,
 		run(`./release.sh --push "$TAG"`):                                                                                               asked,
 		run(`gh api "repos/$REPO/git/refs" -f ref="refs/tags/v$V"`):                                                                     asked,
-		"on: push\njobs:\n  a:\n    steps:\n      - run: 'git tag -l v1 || git tag v1'\n":                                               ci,
+		"on: push\njobs:\n  a:\n    steps:\n      - run: 'git tag -l \"v$V\" || git tag \"v$V\"'\n":                                     ci,
 		"on: push\njobs:\n  a:\n    if: >\n      github.event_name == 'push' &&\n      contains(github.ref, 'refs/tags/')\n":            person,
 		"on: push\njobs:\n  a:\n    steps:\n      - if: |\n          contains(github.ref, 'refs/tags/')\n        run: git tag latest\n": asked,
+		// A ref of a tag that is handed on.
+		run(`npm version patch && git push origin main "refs/tags/*"`):         asked,
+		"a:\n  script: [ \"git push origin HEAD:refs/tags/v$V\" ]\n":           ci,
+		run(`echo "{\"ref\":\"refs/tags/v$V\"}" | curl -d @- "$API/git/refs"`): asked,
+		run(`echo "tag_name=v$V" >> "$GITHUB_OUTPUT"`):                         asked,
+		run(`echo "version=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"`):     person,
+		run(`echo "Release #$N" && git tag "v$V"`):                             ci,
+		// A tag of its own name is not that of each release.
+		run(`git tag -f nightly && git push -f origin nightly`):           asked,
+		run(`git tag -fa v1 -m "Move to $V"`):                             asked,
+		run(`git tag -a -m "Release $V" "v$V"`):                           ci,
+		run(`git tag -d "$OLD"`):                                          asked,
+		run(`git tag -v "v$V"`):                                           person,
+		run(`gh release create nightly --prerelease --notes "Of $DATE"`):  asked,
+		run(`gh release create --title "Release" --generate-notes "v$V"`): ci,
+		run(`git push origin ":refs/tags/$OLD"`):                          asked,
+		"on: push\njobs:\n  a:\n    steps:\n      - uses: softprops/action-gh-release@v2\n        with:\n          tag_name: nightly\n": asked,
+		// A release a person publishes sets the tag.
+		"on:\n  release:\n    types: [published]\njobs:\n  a:\n    steps:\n      - run: git tag \"v${V%%.*}\"\n": asked,
+		"on: release\njobs:\n  a:\n    steps:\n      - run: git tag \"v${V%%.*}\"\n":                             asked,
+		"on: push\njobs:\n  release:\n    steps:\n      - run: git tag \"v$V\"\n":                                ci,
+		// A tool that sets one of its own accord, and words that only hold the letters.
+		run(`./scripts/create-tag.sh "$V"`):                                                 asked,
+		run(`npx lerna version --yes`):                                                      asked,
+		"on: push\njobs:\n  a:\n    steps:\n      - uses: changesets/action@v1\n":           asked,
+		"on: push\njobs:\n  a:\n    uses: org/repo/.github/workflows/create-tag.yml@main\n": asked,
+		"on: push\njobs:\n  a:\n    steps:\n      - uses: my-org/deploy-staging@v1\n":       person,
+		run(`docker pull ghcr.io/org/staging@sha256:abc`):                                   person,
+		run(`curl -s "$API/releases/latest" | grep tag_name | cut -d : -f 2`):               person,
 	} {
 		t.Run(text, func(t *testing.T) {
 			p := found(t, true, releaseBase{"VERSION": "1.0.0\n", ".github/workflows/release.yml": text})

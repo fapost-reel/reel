@@ -55,7 +55,7 @@ dependencies, the files named like a changelog, and the
 form of the last tag with whether a line of the CI files sets one. What these show in two ways, or not at all (several files, one that only mentions the number, a CI that
 both sets a tag and runs on one, a CI file that cannot be read, no tag yet), is chosen among ready answers before the release begins,
 and nothing is guessed: a file settles the number only by a line that declares it and no second number, and CI sets the tag only by a command that
-does. That a person sets it goes without a question only where every mention of a tag in CI is a known look at one; any other mention, a plain `git tag` among them, is asked about. What raises which part is "as in the earlier releases", or the usual rule for a first one. The person
+does, as far as its line shows a name made anew for each release: `git tag nightly` is asked about. That a person sets it goes without a question only where every mention of a tag in CI is a known look at one; any other mention, a plain `git tag` among them, is asked about. What raises which part is "as in the earlier releases", or the usual rule for a first one. The person
 confirms the rules beside the number, and the document goes out with the release after its whole text was shown. Files that leave no doubt
 may still mislead Reel, so until a number is given the person can pick another ready answer for any line there. Another run then takes the
 place of the one that waits, is told the corrected rules and reads the changes anew: what a run was told never changes, and the number it

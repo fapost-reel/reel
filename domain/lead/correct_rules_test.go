@@ -128,15 +128,18 @@ func TestARefusedCorrectionLeavesTheRunWaiting(t *testing.T) {
 		break_  func(*preparing)
 		answers map[string]string
 		why     string
+		// Before the press the look says the same.
+		looks bool
 	}{
-		"the branch has rules by now":     {func(p *preparing) { p.files[artifacts.ReleaseRulesFile] = releaseRules }, nil, "has rules of its own"},
-		"the branch has unreadable rules": {func(p *preparing) { p.files[artifacts.ReleaseRulesFile] = "somebody's words\n" }, nil, "cannot be followed"},
-		"the file is not offered":         {nil, map[string]string{"number": "README.md"}, "choose again"},
-		"a line nobody knows":             {nil, map[string]string{"colour": "red"}, "choose again"},
-		"the rules name no place":         {nil, map[string]string{"number": "", "tag": "none"}, "tags nothing"},
-		"the work cannot be sent":         {func(p *preparing) { p.outbox.refuse = errNoToken }, nil, errNoToken.Error()},
-		"the branch cannot be read":       {func(p *preparing) { p.origin.err = errors.New("no network") }, nil, "no network"},
-		"the level moved meanwhile":       {func(p *preparing) { p.trees.creating = func() { p.reach(reach.Branch) } }, nil, "level"},
+		"the branch has rules by now":     {func(p *preparing) { p.files[artifacts.ReleaseRulesFile] = releaseRules }, nil, "has rules of its own", true},
+		"the branch has unreadable rules": {func(p *preparing) { p.files[artifacts.ReleaseRulesFile] = "somebody's words\n" }, nil, "cannot be followed", true},
+		"a secret was merged meanwhile":   {func(p *preparing) { p.origin.since.Commits[1].Body = "Use " + secretTitle }, nil, "the title of the commit ddddddd", true},
+		"the file is not offered":         {nil, map[string]string{"number": "README.md"}, "choose again", false},
+		"a line nobody knows":             {nil, map[string]string{"colour": "red"}, "choose again", false},
+		"the rules name no place":         {nil, map[string]string{"number": "", "tag": "none"}, "tags nothing", false},
+		"the work cannot be sent":         {func(p *preparing) { p.outbox.refuse = errNoToken }, nil, errNoToken.Error(), false},
+		"the branch cannot be read":       {func(p *preparing) { p.origin.err = errors.New("no network") }, nil, "no network", true},
+		"the level moved meanwhile":       {func(p *preparing) { p.trees.creating = func() { p.reach(reach.Branch) } }, nil, "level", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -148,6 +151,9 @@ func TestARefusedCorrectionLeavesTheRunWaiting(t *testing.T) {
 				answers := c.answers
 				if answers == nil {
 					answers = map[string]string{"tag": byCI}
+				}
+				if _, err := l.RulesToCorrect(p.ctx, p.project, r.ID); c.looks != (err != nil) || err != nil && !strings.Contains(err.Error(), c.why) {
+					t.Errorf("the look: want %q: %v", c.why, err)
 				}
 				_, err := l.CorrectRules(p.ctx, p.project, r.ID, answers, nil)
 				if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.why) {
@@ -209,7 +215,7 @@ func TestWhatIsNotCorrectedBesideTheNumber(t *testing.T) {
 			p, r, _, l, stop := askingRelease(t, nil, foundRules)
 			defer stop()
 			next := p.correct(l, r, map[string]string{"tag": byCI})
-			refused(p, l, r.ID, "waits for its number")
+			refused(p, l, r.ID, "waits for its number: reload the page")
 			p.must(p.engine(p.store).Cancel(p.ctx, next.ID, "not now"))
 			refused(p, l, next.ID, "waits for its number")
 		})

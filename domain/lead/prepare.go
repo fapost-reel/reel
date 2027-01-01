@@ -357,7 +357,14 @@ func (l *Leader) RulesToCorrect(ctx context.Context, project, run string) ([]Rel
 	if err != nil {
 		return nil, err
 	}
-	return at.choices, old.refuses(at)
+	if err := old.refuses(at); err != nil {
+		return nil, err
+	}
+	content, err := l.releaseContent(ctx, p, at, ask.From, old)
+	if err != nil {
+		return nil, err
+	}
+	return at.choices, nodes.ReleaseTellable(content)
 }
 
 // CorrectRules puts another run in the place of run, which waits for its number, told the rules
