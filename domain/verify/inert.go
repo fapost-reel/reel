@@ -68,8 +68,8 @@ func (c *checks) unread(ctx context.Context, names []string) (out *result, whole
 	if whole, err = c.plan(ctx, names, false, false); err != nil || !inert(narrowed, whole) {
 		return nil, whole, err
 	}
-	text := "verify: no check reads what changed: " + listed(c.req.Changed)
-	return &result{profile: "verify", unread: true, lines: []line{{state: "pass", text: text}}}, nil, nil
+	note := "no check reads what changed: " + listed(c.req.Changed)
+	return &result{profile: "verify", unread: true, lines: []line{{state: "pass", text: "verify: " + note, note: note}}}, nil, nil
 }
 
 // inert says whether the two plans prove the change unread: the narrowed one starts nothing, leaves

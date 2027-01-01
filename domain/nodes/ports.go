@@ -153,6 +153,11 @@ type Tx interface {
 	Observations(run string) ([]journal.Observation, error)
 	// ProjectObservations are the observations of a project that are of no run, oldest first.
 	ProjectObservations(project string) ([]journal.Observation, error)
+	// AppendCheckResult adds how one check of an attempt ended; CheckResults are those of a run in the
+	// order they were added. No rows means "not recorded" (a run from before, an attempt without
+	// checks, one broken off before they ended) and never "all passed".
+	AppendCheckResult(journal.CheckResult) error
+	CheckResults(run string) ([]journal.CheckResult, error)
 	AppendDecision(Decision) error
 	Decisions(run string) ([]Decision, error)
 

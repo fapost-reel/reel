@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/verify"
 )
 
@@ -108,6 +109,9 @@ func TestAChangeNoCheckReadsIsOneLine(t *testing.T) {
 			want := unreadStart + "`README.md`, `docs/a.md`, `.ai/knowledge/adr/x.md`\n"
 			if report.Section() != want || report.Verdict != verify.Passed || len(p.ran) != 0 || len(told) != 0 {
 				t.Errorf("%s %s: %s, ran %q, told %q\n%s", name, full, report.Verdict, p.ran, told, report.Section())
+			}
+			if got := report.CheckResults(); len(got) != 1 || got[0].Check != "" || got[0].Availability != journal.NotApplicable {
+				t.Errorf("%s %s: results %+v", name, full, got)
 			}
 			if document := verify.Document(report, nil); artifacts.ChecksOf(document) != "passed" {
 				t.Errorf("%s %s:\n%s", name, full, document)

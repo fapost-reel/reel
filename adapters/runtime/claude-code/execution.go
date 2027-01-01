@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
@@ -39,6 +40,8 @@ type attempt struct {
 	done      chan struct{}
 	// report is what the checks said, nil for an attempt without them.
 	report *verify.Report
+	// ran are how the checks and scripts of the attempt ended, for its result.
+	ran []journal.CheckEnd
 	// Both are written before done is closed.
 	result  executors.Result
 	stopErr error
@@ -163,6 +166,8 @@ func (a *attempt) background(follow func()) {
 			close(a.events)
 		}()
 		follow()
+		// Here alone, however the attempt ended.
+		a.result.CheckResults = a.ran
 	}()
 }
 

@@ -1179,7 +1179,7 @@ func (l *Leader) finish(ctx context.Context, run, attempt string, res executors.
 	ctx, done := context.WithTimeout(ctx, finishing)
 	defer done()
 	if err := l.Engine.Finish(ctx, attempt, res); err != nil {
-		return "", l.broke(ctx, run, attempt, nil, fmt.Errorf("the result cannot be recorded: %w", err), res.Usage...)
+		return "", l.broke(ctx, run, attempt, nil, fmt.Errorf("the result cannot be recorded: %w", err), res)
 	}
 	// What was sent says how far it goes by itself; Jig's state says it beside.
 	if res.Status == executors.Completed && res.Kind == artifacts.PullRequest {
@@ -1193,7 +1193,7 @@ func (l *Leader) finish(ctx context.Context, run, attempt string, res executors.
 // broke ends an attempt that Reel itself failed on: its outcome is written as unknown, so that it
 // waits for a person, for a repeat would spend tokens and meet the same fault. It reports whether
 // the run may be taken further, which it may only when the attempt had ended after all.
-func (l *Leader) broke(ctx context.Context, run, attempt string, execution executors.Execution, cause error, usage ...journal.Measurement) bool {
+func (l *Leader) broke(ctx context.Context, run, attempt string, execution executors.Execution, cause error, had ...executors.Result) bool {
 	l.log().Error("an attempt broke inside Reel", "run", run, "attempt", attempt, "error", cause)
 	// A time of its own: what broke may have used up the caller's.
 	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), finishing)
@@ -1210,9 +1210,12 @@ func (l *Leader) broke(ctx context.Context, run, attempt string, execution execu
 	if finished {
 		return true
 	}
-	err = l.Engine.Finish(ctx, attempt, executors.Result{
-		Status: executors.Undetermined, Failure: executors.Failure{Kind: executors.Unknown, Message: cause.Error()}, Usage: usage,
-	})
+	lost := executors.Result{Status: executors.Undetermined, Failure: executors.Failure{Kind: executors.Unknown, Message: cause.Error()}}
+	// What was spent and how the checks ended is known all the same.
+	for _, res := range had {
+		lost.Usage, lost.CheckResults = res.Usage, res.CheckResults
+	}
+	err = l.Engine.Finish(ctx, attempt, lost)
 	if err != nil {
 		l.log().Error("not even that could be written, the run is left alone until a restart", "run", run, "error", err)
 		l.mu.Lock()

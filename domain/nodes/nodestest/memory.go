@@ -32,6 +32,7 @@ type records struct {
 	artifacts    []artifacts.Envelope
 	events       []journal.Event
 	observations []journal.Observation
+	checks       []journal.CheckResult
 	decisions    []nodes.Decision
 	accepted     map[string]nodes.Acceptance
 	machine      nodes.Machine
@@ -52,6 +53,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.projects, next.tasks, next.runs = slices.Clone(m.projects), slices.Clone(m.tasks), slices.Clone(m.runs)
 	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
 	next.team, next.findings = slices.Clone(m.team), slices.Clone(m.findings)
+	next.checks = slices.Clone(m.checks)
 	next.notices = slices.Clone(m.notices)
 	next.proposals = slices.Clone(m.proposals)
 	next.connections = slices.Clone(m.connections)
@@ -296,6 +298,17 @@ func (r *records) AppendObservation(o journal.Observation) error {
 }
 func (r *records) Observations(run string) ([]journal.Observation, error) {
 	return keep(r.observations, func(o journal.Observation) bool { return o.Run == run }), nil
+}
+func (r *records) AppendCheckResult(c journal.CheckResult) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	c.Seq = int64(len(r.checks) + 1)
+	r.checks = append(r.checks, c)
+	return nil
+}
+func (r *records) CheckResults(run string) ([]journal.CheckResult, error) {
+	return keep(r.checks, func(c journal.CheckResult) bool { return c.Run == run }), nil
 }
 func (r *records) AppendDecision(d nodes.Decision) error {
 	d.Seq = int64(len(r.decisions) + 1)

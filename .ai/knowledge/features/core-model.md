@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-29
+reviewed_at: 2027-01-01
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -91,6 +91,14 @@ together. A run is an entity of its own because one task may pass a route more t
   of the first form, and a newer form is not guessed at (`keptForm`). What is kept by its digest is written once more after its form changed.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
   the database of every project.
+- How each check of an attempt ended (`check_results`) is written with the attempt's result, not from events, which may
+  be dropped, nor from a document, which checks that did not finish do not leave. No rows means "not recorded" (a run from
+  before, an attempt without checks, one broken off before they ended) and never "all passed". A time is what the commands
+  of a check took since the line before it: none where no command ran, `unavailable` where one command or script gave
+  several lines, and never 0 for unknown.
+  Each row names the source and the version of that method: a build that takes or divides the time another way raises the version. The scripts at the gate of ship are not recorded.
+- The files `streams/<attempt>.jsonl` are the only source of the models, helpers, turns, context size and share of the
+  subscription limit of an attempt: whoever cleans that folder reads these out first.
 - Every event names the version of Reel that wrote it, or the migration. Evaluators and trust boundaries have no records
   yet; they come with the tasks that produce them.
 

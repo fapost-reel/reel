@@ -197,6 +197,7 @@ func (a *attempt) guard() {
 	}()
 	report := verify.Report{Verdict: verify.Passed}
 	err := a.gate(ctx, &report, a.result.Artifact, a.emit)
+	a.ran = append(a.ran, a.ends(report)...)
 	agent := a.result
 	end := a.ended(ctx, &report, err)
 	if end == nil {

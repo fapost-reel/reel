@@ -28,7 +28,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
     its patch, and the search for secrets;
-  - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
+  - **journal** (`domain/journal`) — events, observations and how each check of an attempt ended, a number always with unit, source, availability and method version;
   - **executors** (`domain/executors`) — the executor contract, the error taxonomy, and the one list of the providers and models a person chooses
     from on the page "Flow" (adr-20261231-a-stage-takes-the-persons-model-as-it-starts);
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, findings, every move between statuses,

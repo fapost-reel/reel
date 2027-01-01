@@ -64,6 +64,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
+- MUST give in `CheckResults` how the checks of a run ended, in the order they were added, change and remove none, and refuse what
+  `CheckEnd.Validate` refuses and nothing more. No rows means "not recorded", never "all passed".
 - MUST keep a `Silence` until it is dropped, over a restart too: by it a day without an answer is known.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST keep a proposal as it was written and give each a number of its own; of one that exists it writes only the state,
@@ -153,6 +155,9 @@ only grows too.
   stop what it ran under the request's `Attempt`, and leave no process and no directory; fail rather than give a part.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
+- MUST give with its result how each check it ran ended, the project's scripts of a gate among them but for those of
+  ship, which are not recorded: also when the checks did not finish, and with every other end of the attempt after a report
+  was made.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
 - MUST clear known secrets before anything reaches the disk or the journal.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.

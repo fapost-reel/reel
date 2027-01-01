@@ -210,6 +210,9 @@ func migrations() []db.Migration {
 				or new.from_node is not old.from_node or new.created_at is not old.created_at
 				or old.status <> 'pending' and (new.runtime is not old.runtime or new.provider is not old.provider or new.model is not old.model)
 				begin select raise(abort, 'written once'); end`),
+		// How each check of an attempt ended, and the time of it, is written with the attempt's result, since it
+		// cannot be had later. An older build does not know the records, so it refuses them.
+		statements("0042_check_results", checkRecords...),
 	}
 }
 
@@ -379,6 +382,22 @@ var findingRecords = []string{
 	"create index findings_of_task on findings (project_id, task_id, seq)",
 	"create trigger findings_kept before delete on findings begin select raise(abort, 'nothing is deleted'); end",
 	"create trigger findings_frozen before update on findings begin select raise(abort, 'the record is only appended'); end",
+}
+
+// checkRecords are how the checks of the attempts ended, only appended. Its constraints are what
+// journal.CheckEnd.Validate refuses, and no more: a row it takes must not fail the result it is written with.
+var checkRecords = []string{
+	`create table check_results (
+		seq integer primary key autoincrement, project_id text not null, task_id text not null,
+		run_id text not null, node_id text not null, attempt_id text not null, profile text not null check (profile <> ''),
+		check_name text not null, state text not null check (state in ('pass', 'fail', 'blocked', 'incomplete', 'skip', 'left', 'waived')),
+		reason text not null, seconds real check (seconds >= 0), source text not null check (source <> ''),
+		availability text not null check (availability in ('measured', 'estimated', 'unavailable', 'not_applicable')),
+		method_version text not null check (method_version <> ''), occurred_at text not null, recorded_at text not null,
+		check ((seconds is not null) = (availability in ('measured', 'estimated')))) strict`,
+	"create index check_results_of_run on check_results (run_id, seq)",
+	"create trigger check_results_kept before delete on check_results begin select raise(abort, 'nothing is deleted'); end",
+	"create trigger check_results_frozen before update on check_results begin select raise(abort, 'the record is only appended'); end",
 }
 
 // trackerRecords are what a person allows of a project's tracker, and the issue of a run, written

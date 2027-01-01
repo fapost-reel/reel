@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/verify"
 )
 
@@ -35,6 +36,10 @@ func TestAGreenRunIsCarried(t *testing.T) {
 		report, _ := p.judged(t, carrying(c.since...), changed, "go")
 		if !slices.Equal(report.Lines(), []string{c.want}) || len(p.ran) > 0 || !report.Carried() || report.Green() || report.Verdict != verify.Passed {
 			t.Errorf("%s: %s, ran %q\n%s", name, report.Verdict, p.ran, report.Section())
+		}
+		note := strings.TrimPrefix(c.want, "verify: ")
+		if got := report.CheckResults(); len(got) != 1 || got[0].Check != "" || got[0].Reason != note || got[0].Availability != journal.NotApplicable {
+			t.Errorf("%s: results %+v", name, got)
 		}
 		if document := verify.Document(report, nil); artifacts.ChecksOf(document) != "passed" || strings.Contains(report.Section(), "verify: 0 profiles") {
 			t.Errorf("%s:\n%s", name, document)

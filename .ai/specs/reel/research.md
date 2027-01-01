@@ -70,6 +70,42 @@ user rights, execution profiles and trust boundaries.
 - Tools to study before choosing evaluator tooling: Harbor, Inspect AI, SWE-bench, OpenAI Evals,
   Promptfoo, OpenTelemetry GenAI conventions.
 
+## What an evaluation can be made of (2027-01-01)
+
+Which figures Reel has for the engine, read in the code at `fcb94a4c`. *Kept*: a record holds it. *Derived*: it can be
+worked out of the records, afterwards too. *Recorded from now*: runs before migration 0042 lack it for good. *None*:
+neither a figure nor what to make it of.
+
+| Figure | State | Where, or why not |
+|---|---|---|
+| Tokens in, out and of the cache, cost, time of the agent, for each attempt | kept | `observations`; the cost is an estimate at list price |
+| Cost of an accepted change, of retries and repairs | derived | attempts, decisions `repair` and `retry`, `pull.merged` |
+| Models and helpers that spent, turns, context at the start and at its peak, share of the subscription limit | derived | `streams/<attempt>.jsonl` alone: Reel deletes none, but they lie outside the database |
+| Output tokens of an attempt that was cut off | none | the CLI tells them only in its last line |
+| How each check ended, why, and how long it took | recorded from now | `check_results`; before, a check that did not finish left one short message and no check its time |
+| A verification as a whole, the proof of a risk test | kept | the artifact of the verification |
+| Findings: severity, place, round, how each was settled | kept | `findings` |
+| First pass, rounds, returns to a stage | derived | nodes, `run.repair`; why a stage was returned to is text |
+| Who gave a verdict, and on what | derived | the node's model, instruction and inputs, `findings`, `decisions` |
+| False findings of a review; the ones it missed | derived; none | dismissed findings; the missed need reference tasks (phase 8) |
+| Route, class, settings, cause of a failed attempt | kept | `runs`, `nodes`, `attempts`, events of the settings |
+| Wait for a place, wait for a person, how often a person stepped in | derived | events and decisions |
+| Time a person was really at work | none | nothing is recorded; watching a person is the owner's decision |
+| Instruction word for word, knowledge given | kept | by digest; `knowledge.given` |
+| What the agent read and ran | derived | the stream; the events of an attempt may miss some |
+| Merge, its time, reviews on the forge | kept | `pull.*` |
+| Which check of the forge was red, how long it ran | derived | the forge, by the commit, for as long as it keeps them; the journal says only "a check failed" |
+| A defect found after the merge and the run that brought it | none | only a person knows it; until a page asks, `jig task finding add --found-by after-merge` |
+| How far a figure can be trusted | kept | availability and method of every observation; missing ones are counted |
+| Events of an attempt that were dropped | none | nothing counts them |
+
+An attempt whose checks were red before its agent began has its tokens as unavailable, though no model ran and they do not
+apply. The project's scripts at the gate of ship leave their lines in the events alone.
+
+Jig's own figures of 44 tasks since 2026-12-28: tokens of 21 (no stage was marked, or no transcript found), cost of none (its
+prices of 2026-11-03 name no model 5.6), CI and reviews on the forge of none (read when housekeeping files a closed task),
+rounds of 30, no defect after a merge was ever entered.
+
 ## Others who solve part of this (looked up 2026-12-21)
 
 - ECC (github.com/affaan-m/ECC), read in code at commit `6dbeeef`. ECC 1.x is a large catalogue of

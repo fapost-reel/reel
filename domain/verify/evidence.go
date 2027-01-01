@@ -94,6 +94,8 @@ func (c *checks) evidence(ctx context.Context, report *Report) error {
 	if asked.Hotfix {
 		r.profile = bugProfile
 	}
+	r.clock = p.clock.fresh()
+	defer func() { r.clock = nil }()
 	var tests, others []string
 	for _, name := range asked.Tests {
 		// Only a file of the tree is run: a path of a document matches nothing else.
@@ -214,6 +216,8 @@ func (p *proofs) report(r *result, test string, e ending) {
 func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 	ends := make([]ending, len(tests))
 	seen := false
+	// The lines come after all the tests ran, so each test's time is taken as it ends.
+	spent := make([]took, len(tests))
 	for i, test := range tests {
 		if badName(test) != "" {
 			continue
@@ -234,6 +238,7 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			}
 		}
 		seen = seen || ends[i].kind == endPassed
+		spent[i] = r.clock.take()
 	}
 	for i, test := range tests {
 		why := badName(test)
@@ -246,6 +251,9 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			r.skip(test, "not seen passing by itself")
 		default:
 			p.report(r, test, ends[i])
+		}
+		if spent[i].how != "" {
+			r.lines[len(r.lines)-1].took = spent[i]
 		}
 	}
 	return nil
