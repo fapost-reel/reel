@@ -36,8 +36,10 @@ const freshFirst = computed(() => ({ '': '', offered: '',
 })[fresh.value])
 /** The task the run waits for, as the verification is what holds it. */
 const mending = computed(() => (props.waiting.need === 'verification' ? (props.waiting.breakage ?? null) : null))
+/** What this very verification is red on is mended: a task named at an earlier one says nothing of it. */
+const mended = computed(() => !!fresh.value && !!mending.value?.merged && !mending.value.earlier)
 /** The one button that leads on from here. */
-const first = computed(() => (freshFirst.value || (fresh.value && mending.value?.merged && !mending.value.earlier) ? 'fresh' : unproven.value.length || props.waiting.lowered ? 'repeat' : 'rework'))
+const first = computed(() => (freshFirst.value || mended.value ? 'fresh' : unproven.value.length || props.waiting.lowered ? 'repeat' : 'rework'))
 const pressed = ref('')
 // Offered again while nobody works on the task: its run ended, or it waits in a queue nobody takes from.
 const filing = computed(() => {
@@ -355,11 +357,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     </div>
                 </li>
             </ul>
-            <p v-if="mending?.merged">{{ mending.task }} is merged<template v-if="first === 'fresh'">: continue on fresh main</template>.</p>
-            <template v-else>
-                <p v-if="freshFirst">{{ freshFirst }}</p>
-                <p v-if="mending">Waits for <Link v-if="mending.run" :href="runAt(mending.run)">{{ mending.task }}</Link><template v-else>{{ mending.task }}</template>.</p>
-            </template>
+            <p v-if="freshFirst && !mended">{{ freshFirst }}</p>
+            <p v-if="mending?.merged">{{ mending.task }} is merged<template v-if="mended">: continue on fresh main</template>.</p>
+            <p v-else-if="mending">Waits for <Link v-if="mending.run" :href="runAt(mending.run)">{{ mending.task }}</Link><template v-else>{{ mending.task }}</template>.</p>
             <p v-if="busy && pressed === 'fresh'" class="c2" role="status">Preparing a tree on the fresh default branch</p>
             <Dropdown v-model="cause" :options="causeChoices()" label="Why it is sent back" placeholder="Why is it sent back?" :disabled="busy" />
             <div class="actions">
