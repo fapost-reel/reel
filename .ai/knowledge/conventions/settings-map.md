@@ -188,6 +188,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
+| `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
 | `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" |
 | `domain/nodes/sawchecks.go` | `checkNames` 20 names of red checks are kept of one look, `checkName` 100 characters of each; the rest are counted |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
@@ -271,6 +272,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
 | `adapters/runtime/ship/body.go`, `domain/executors/executors.go` | `TextLimit` 60,000 characters of a pull request's text and `TitleLimit` 200 of its title; of an agent's words `sentenceLimit` 1000 for the goal and the why, `itemLimit` 500 for one line, `itemsShown` 12 lines of a list |
 | `adapters/runtime/ship/titles.go` | `titlesShown` 10 titles of what was merged are told to a stage that writes, out of the last `titlesRead` 50 commits |
+| `adapters/runtime/ship/conflict.go` | `mergedTold` 50 titles of what was merged into the other side of a conflict, `subjectTold` 300 characters of each |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10; `shownCommits` 250, all that GitHub lists of a pull request |
 | `adapters/forge/github/asked.go` | `searchLimit` 1000 results that GitHub gives of one search: more pull requests that wait for the person is a failure |
