@@ -823,3 +823,17 @@ func TestTwoRunsOfOneCommit(t *testing.T) {
 		t.Error("left behind:", entries, err)
 	}
 }
+
+// commitOnly commits on the branch that is checked out and sends nothing.
+func (o *origin) commitOnly(subject string) {
+	o.t.Helper()
+	o.clock()
+	o.git("commit", "--quiet", "--allow-empty", "-m", subject)
+}
+
+func mustRemove(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}

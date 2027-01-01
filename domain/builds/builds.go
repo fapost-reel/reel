@@ -31,6 +31,8 @@ type Build struct {
 	Mac    Check `json:"mac"`
 	// Release is what the file beside build.json says, nil for a build that is no release.
 	Release *Release `json:"-"`
+	// Main is what the other file there says, nil for a build that was not made to follow main.
+	Main *Main `json:"-"`
 }
 
 // Release is the release a build was made of.
@@ -148,7 +150,7 @@ func Unreleased(s State, list []Build) (Build, bool) {
 		return Build{}, false
 	}
 	newest := newestFirst(list)[0]
-	if newest.Release != nil || !newest.At.After(current.At) {
+	if newest.Release != nil || newest.Main != nil || !newest.At.After(current.At) {
 		return Build{}, false
 	}
 	return newest, true
@@ -173,7 +175,10 @@ func News(current, offered Build) []release.Section {
 	return out
 }
 
-var errUnderWay = errors.New("A switch is already under way.")
+var (
+	errUnderWay = errors.New("A switch is already under way.")
+	errNoBuild  = errors.New("There is no such build.")
+)
 
 // MaySwitch is the build of the commit where the current one may be switched to it.
 func MaySwitch(s State, list []Build, commit string) (Build, error) {
@@ -182,7 +187,7 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 	case s.Trying != nil:
 		return b, errUnderWay
 	case !ok:
-		return b, errors.New("There is no such build.")
+		return b, errNoBuild
 	case b.Release == nil:
 		return b, errors.New("That build is not a release, and stable takes only a release: its commit carries no release tag.")
 	case !newer(s, list, b):
@@ -195,7 +200,7 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 }
 
 // Kept are the commits whose builds stay: the current one, the previous one, the one being tried, the
-// release that is offered and the newest few.
+// release and the build of main that are offered, and the newest few.
 func Kept(s State, list []Build) []string {
 	out := []string{}
 	add := func(commit string) {
@@ -209,6 +214,9 @@ func Kept(s State, list []Build) []string {
 		add(s.Trying.Commit)
 	}
 	if b, ok := Offer(s, list); ok {
+		add(b.Commit)
+	}
+	if b, ok := OfferMain(s, list); ok {
 		add(b.Commit)
 	}
 	for i, b := range newestFirst(list) {

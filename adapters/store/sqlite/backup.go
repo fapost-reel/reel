@@ -28,7 +28,7 @@ const (
 	underWay    = "migrating.json"
 	recordsLock = "records.lock"
 	// keptCopies is how many copies stay.
-	keptCopies = 5
+	keptCopies = 20
 	copyPrefix = "reel-"
 	copyStamp  = "20060102T150405.000000000Z"
 )

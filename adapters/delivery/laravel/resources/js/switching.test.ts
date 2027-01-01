@@ -8,7 +8,7 @@ import type { Switching } from './switching'
 enableAutoUnmount(afterEach)
 
 const state: Switching = { managed: true, phase: '', target: '', current: '930049dbbbb', waitsFor: null, busy: false, problem: '', offer: null, previous: null, failed: null,
-    versions: {}, news: [], unreleased: null }
+    versions: {}, news: [], unreleased: null, onMain: false, main: null, goBack: "sh '/data/before-main/go-back.sh'" }
 let answer: Switching
 const posted: [string, unknown][] = []
 
@@ -33,6 +33,7 @@ async function itself(more: Partial<Switching>, under: Partial<Reel> = {}) {
 }
 const said = (page: { text: () => string }) => page.text().replace(/\s+/g, ' ')
 const offer = { commit: 'c0ec2d5aaaa', at: '2026-12-25T15:40:00Z', missing: [] as string[], version: '0.2.0', news: [{ version: '0.2.0', text: '- Runs can be paused.' }] }
+const main = { commit: 'abc1234ffff', at: '2026-12-26T10:00:00Z', missing: [] as string[], untested: true }
 const versions = { '930049dbbbb': '0.1.0', 'c0ec2d5aaaa': '0.2.0' }
 const run = { kind: 'run' as const, project: 'p', name: 'app', task: 'payments-retry', run: 'r1', stage: 'implement', what: '', since: '2026-12-25T13:48:00Z' }
 
@@ -49,6 +50,45 @@ describe('This Mac with builds', () => {
         expect(posted).toEqual([['/reel/switch', { commit: offer.commit, wait: false }]])
     })
 
+    it('moves to main by a press of its own, which says what it costs to come back', async () => {
+        const page = await itself({ main, versions, offer })
+        expect(said(page)).toContain('the tests on this Mac were not run')
+        expect(said(page)).toContain('does not take an earlier build by itself')
+        expect(said(page)).toContain("sh '/data/before-main/go-back.sh'")
+        expect(said(page)).toContain('New release')
+        const button = page.findAll('button').find((b) => b.text() === 'Move to main')
+        await button!.trigger('click')
+        await flushPromises()
+        expect(posted).toEqual([['/reel/switch', { commit: main.commit, wait: false, main: true }]])
+    })
+
+    it('offers on main its next build and the way to releases, and no release', async () => {
+        const page = await itself({ onMain: true, main, busy: true }, { inTheWay: [run] })
+        expect(said(page)).toContain('Runs nowMain')
+        expect(said(page)).not.toContain('New release')
+        expect(page.findAll('button').map((b) => b.text())).toEqual(['Switch to abc1234 when the stage ends', 'Back to releases'])
+        await page.findAll('button')[1]!.trigger('click')
+        await flushPromises()
+        expect(posted).toEqual([['/reel/releases', {}]])
+    })
+
+    it('has no button for a build of main that lacks a check', async () => {
+        const lacking = await itself({ main: { ...main, missing: ['the tests on this Mac failed'] } })
+        expect(lacking.find('button').exists()).toBe(false)
+        expect(said(lacking)).toContain('the tests on this Mac failed')
+    })
+
+    it('says why a build of main did not start, and offers it once more', async () => {
+        const failed = await itself({ main, failed: { commit: main.commit, why: 'it broke', at: main.at } })
+        expect(said(failed)).toContain('It broke.')
+        expect(failed.find('button').text()).toBe('Try again')
+    })
+
+    it('shows a move under way in the row of main alone', async () => {
+        const page = await itself({ main, offer, phase: 'trying', target: main.commit })
+        expect(page.findAll('button').map((b) => b.text())).toEqual(['Trying it on a copy of your records'])
+    })
+
     it('reads a wrapped line of the notes as one', async () => {
         const page = await itself({ offer: { ...offer, news: [{ version: '0.2.0', text: '- Runs can be paused\n  and stopped.\n- More.' }] } })
         expect(page.findAll('li').map((li) => li.text())).toEqual(['Runs can be paused and stopped.', 'More.'])
@@ -56,16 +96,22 @@ describe('This Mac with builds', () => {
 
     it('offers to wait while a run is in the way, and names it', async () => {
         const page = await itself({ offer, busy: true }, { inTheWay: [run] })
-        expect(said(page)).toContain('Switch when it ends')
+        expect(said(page)).toContain('Switch when the stage ends')
         expect(said(page)).toContain('Not now: payments-retry is at implement')
         await page.find('button').trigger('click')
         await flushPromises()
         expect(posted[0]?.[1]).toEqual({ commit: offer.commit, wait: true })
     })
 
+    it('promises no end of a stage while something else than a run is in the way', async () => {
+        const page = await itself({ offer, busy: true }, { inTheWay: [run, { ...run, kind: 'dialog', run: '', what: '' }] })
+        expect(said(page)).toContain('Switch when it ends')
+    })
+
     it('names what a waiting switch waits for', async () => {
         const page = await itself({ offer, busy: true, phase: 'waiting', target: offer.commit }, { inTheWay: [run] })
         expect(said(page)).toContain('Waits: payments-retry is at implement')
+        expect(said(page)).toContain('goes on with the next one by itself after the switch')
     })
 
     it('has no button for a release that lacks a check, says which and how to ask again', async () => {
