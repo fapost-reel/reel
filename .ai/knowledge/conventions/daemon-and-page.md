@@ -64,7 +64,7 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 
 - MUST start an agent only for a ticket that was never used, and stop it with its socket, however that ends; the daemon's stop
   waits for the cleaning. A conversation about a project is the exception: the daemon holds it (`terminal.live`) and a socket
-  attaches to it by a ticket of its own; it MUST end only on a press, the agent's exit, 4 hours, an hour with no page or the
+  attaches to it by a ticket of its own; it MUST end only on a press, a no to the project, the agent's exit, 4 hours, an hour with no page or the
   daemon's stop, and the daemon's stop waits for it too (adr-20261226-a-project-conversation-lives-in-the-daemon).
 - MUST read the socket all the time, so that a page that goes is seen while a copy is made or the agent hangs.
 - MUST NOT take from the page anything but typed bytes and a size, or let two sockets reach one agent at once: a second page

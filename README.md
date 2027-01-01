@@ -73,8 +73,8 @@ It opens the page, usually at `http://reel.localhost:4747`. **This Mac** on that
 If you closed the page, run `bin/reel serve` again: the bare address does not let you in. If the port is busy, add
 `--port 4748`. Ctrl+C stops Reel. Its records are in `~/Library/Application Support/Reel`.
 
-**4. Connect a project and add a task.** Give Reel only projects you trust: its agents follow a project's own instructions.
-Press **Connect project** and choose the main folder of a repository, not a worktree. A project with Jig or without it is
+**4. Connect a project and add a task.** Press **Connect project** and choose the main folder of a repository, not a worktree.
+Reel asks once whether you trust the project: its agents follow a project's own instructions and run its scripts. Without your yes nothing starts. A project with Jig or without it is
 connected in one commit that you merge; then add it to your projects, press **New task** and describe the work. The code an
 agent reads goes to Anthropic, as with Claude Code itself. A new project is set to go all the way to a merge, though a task
 you start yourself still asks before it pushes anything. How far Reel goes is changed in the project's settings: without the

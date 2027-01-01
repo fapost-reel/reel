@@ -29,9 +29,12 @@ other people's projects. In fact only when a project is added. While work goes o
   tracker, a board or a channel for it. The project is shown, and every refused button says why.
 - **One function decides** (`Trust.Allows`), asked where a run's row is written and in `Engine.Enter`. A list of every place that starts work fails for a new one.
 - **Only a person on the page answers**, no agent and no tool.
-- **A no after a yes** pauses the runs after their stage, closes the conversations, and holds merges, scripts and changes that wait, so that a later yes sends nothing held by
-  itself. What was being sent at that moment, and messages that wait, may go after the yes.
+- **A no after a yes** pauses the runs after their stage, closes the conversations, switches the autopilot off, and holds merges, scripts and changes that wait, so that a later yes
+  starts and sends nothing held by itself. What was being sent at that moment, and messages that wait, may go after the yes.
 - Projects connected before the question have a yes. One that was disconnected is asked about again.
+
+It changes, of adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted, that an agent may read a folder at once: it reads after the yes. Of
+adr-20261226-a-project-conversation-lives-in-the-daemon, what ends a conversation: a no does too. The rest of both stands.
 
 ## Alternatives
 

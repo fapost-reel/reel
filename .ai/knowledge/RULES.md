@@ -208,7 +208,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
   program, or a folder but the one a person is connecting, which the daemon looks at before it gives the ticket and of which the agent has a copy alone
   (`cmd/reel/reading_darwin_test.go`). No process of it is left when its page is gone; of a conversation about a project, when it has ended
-  (a press, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
+  (a press, a no to the project, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
   `adapters/delivery/laravel/terminal` (`live_test.go` among them), `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage`,
   `TestAClosedDialogLeavesNothing` and `TestADetachedConversationLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent,
   adr-20261226-a-project-conversation-lives-in-the-daemon)
