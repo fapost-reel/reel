@@ -112,14 +112,43 @@ type goFailed struct {
 	said  met
 	built bool // false for one whose build or set-up failed with nothing said of it
 	tests testsOf
-	// over says that not every line of its tests was kept.
-	over bool
+	// over says that not every line of its tests was kept, died that it ended in a panic whose own words
+	// show a refusal.
+	over, died bool
 }
 
 // ordinary says that the package failed in its tests and in nothing else that is seen, and each of them
 // told why.
 func (p goFailed) ordinary() bool {
 	return p.built && !p.over && !p.tests.hidden && p.tests.ending && p.tests.told()
+}
+
+// onlyRefused says that nothing of a refused package is seen to have failed for a reason of its own: it was
+// not built, it ended in a panic for the refusal, or each failed test that has no failed subtest shows the
+// refusal in its own lines.
+func (p goFailed) onlyRefused() bool {
+	if !p.built {
+		return true
+	}
+	if p.over || p.tests.hidden {
+		return false
+	}
+	// The test that panics writes no line of its own.
+	panicked := p.died
+	for name, lines := range p.tests.failed {
+		switch {
+		case len(lines) > 0:
+		case p.tests.within(name):
+			continue
+		case panicked:
+			panicked = false
+			continue
+		}
+		if !slices.ContainsFunc(lines, func(l string) bool { return Refusal([]byte(l)) }) {
+			return false
+		}
+	}
+	return p.died || len(p.tests.failed) > 0
 }
 
 // goRun reads what go test writes, package by package. It keeps the names of the packages, what was seen
@@ -132,6 +161,7 @@ type goRun struct {
 	tests testsOf
 	read  int
 	over  bool
+	died  bool
 	// now is what the package under way said, blocks what builds said, block the one under way.
 	now    met
 	blocks map[string]met
@@ -145,12 +175,13 @@ func (g *goRun) see(line []byte, refused, busy bool) {
 		if m[1] == "FAIL" {
 			said, has := g.blocks[m[2]]
 			unbuilt := strings.Contains(m[3], "[build failed]") || strings.Contains(m[3], "[setup failed]")
-			g.failed = append(g.failed, goFailed{name: m[2], said: g.now.with(said), built: has || !unbuilt, tests: g.tests, over: g.over})
+			g.failed = append(g.failed, goFailed{name: m[2], said: g.now.with(said), built: has || !unbuilt, tests: g.tests, over: g.over, died: g.died})
 		}
 		g.passed = g.passed || m[1] == "ok  "
-		g.now, g.tests = met{}, testsOf{}
+		g.now, g.tests, g.died = met{}, testsOf{}, false
 		return
 	}
+	g.died = g.died || refused && strings.HasPrefix(text, "panic: ")
 	g.tests.hear(text, func(line string) bool {
 		g.read += len(line)
 		g.over = g.over || g.read > testsRead
@@ -191,7 +222,7 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 	for _, name := range slices.Sorted(maps.Keys(g.blocks)) {
 		builds = builds.with(g.blocks[name])
 	}
-	var held, refused []string
+	var held, refused, unrun []string
 	var failed []goFailed
 	for _, p := range g.failed {
 		if !p.built {
@@ -202,6 +233,9 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 			held = append(held, p.name)
 		case p.said.refused:
 			refused = append(refused, p.name)
+			if p.onlyRefused() {
+				unrun = append(unrun, p.name)
+			}
 		default:
 			failed = append(failed, p)
 		}
@@ -231,6 +265,9 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 		c.macOnly(refused)
 	}
 	c.refuse(r, check, packages(refused)+": not judged here, and may hold real faults; the sandbox or the closed network refused them")
+	if c.left() && len(unrun) > 0 {
+		r.lines[len(r.lines)-1].unrun = r.profile + ": " + check + ", " + packages(unrun)
+	}
 	if c.left() && g.passed && len(fail) == 0 && len(held) == 0 {
 		r.line(check, "pass", note+", the other packages")
 	}

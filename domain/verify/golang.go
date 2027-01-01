@@ -149,8 +149,7 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		for _, check := range [][2]string{{"static", vetLabel}, {"tests", testLabel}} {
 			// A run begun before Reel read covers says so of a dropped check too.
 			if c.req.Main == nil || !of.dropped(check[0], check[1]) {
-				r.skip(check[1], "go not found in $PATH")
-				r.needsTool = true
+				r.lacking(check[1], "go not found in $PATH")
 			}
 		}
 		return nil

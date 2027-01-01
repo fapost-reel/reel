@@ -60,9 +60,9 @@ func Judge(stage process.Stage, r executors.Result, asked artifacts.Asked) (Atte
 }
 
 // grounded holds a verification to what its stage asks of its result. A run begun before knows no
-// "unproven". That a port of this Mac is needed is Reel's to say alone.
+// "unproven". That a port of this Mac is needed, and what could not run here, is Reel's to say alone.
 func grounded(stage process.Stage, r executors.Result, asked artifacts.Asked) error {
-	if !r.Framed && slices.Contains(strings.Split(string(r.Artifact), "\n"), artifacts.NeedsPort) {
+	if !r.Framed && (slices.Contains(strings.Split(string(r.Artifact), "\n"), artifacts.NeedsPort) || len(artifacts.CannotRun(r.Artifact)) > 0) {
 		return errors.New(artifacts.NoGrounds + ": it holds a line that only Reel writes")
 	}
 	if stage.Grounds {

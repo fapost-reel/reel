@@ -46,8 +46,15 @@ Only for a run in the mode without stops (`free`), but where a point says otherw
 - **"Leave open" pressed while Reel looks at the pull request holds**: the end of the wait is read once more right before the merge.
 - A project that is without stops already stays so; the settings say what it means.
 
-Still to come: a criterion that could not be proven here stops the run before it is sent. The owner has allowed that merge too, where Reel itself, and not the words of the agent, shows that it cannot be proven
-here. One that was checked and does not hold is never merged.
+- **A criterion that could not be proven here goes on too, where Reel's own records say that what would prove it could not run.** Its row `unproven` ends with the name of it, and Reel gives the names
+  (`could not run here: …`), only where it can tell that from a fault: a package of `go test` whose every failed test shows the refusal in its own lines, or that was not built or ended in a panic for one, and a check whose program is not on
+  this Mac. A refused script, a refused runner of another stack and a refused risk test are left to CI and named nowhere here, since a real fault may stand beside the refusal. Nor is a profile Reel does not run, for
+  the agent can run its checks. The reason the agent writes beside the name counts for nothing.
+- **Which of those tests would prove the criterion is the agent's word**, as the proof of a row `proven` is. So the criterion, in the words of the task's documents, and the name stand side by side in `checks.unproven`, the
+  record of the merge, the pull request and on the page of the run.
+- **A row without such a name is taken for one nobody tried**: the verification is sent back while it has attempts, and the last one stands as written and waits for the person. So does a run whose later attempt ended another way. No repair is spent, since nothing of the change is at fault.
+- **A criterion that was checked and does not hold is never merged**, nor is one beside it: `broken` and a red check are as they were.
+- **The mode is asked once more right before the work is sent.** A run that is not without stops any more, or whose level opens no pull request, waits at its verification again.
 
 It replaces, for a run without stops alone:
 
@@ -59,7 +66,9 @@ It replaces, for a run without stops alone:
 - of adr-20261222-a-project-autopilot-has-two-modes, that an answered run gets the next slot before a new task: not one that cannot go on;
 - of adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, that a pull request that waits to be merged takes a place of its project: not
   one whose merge a person is asked about;
-- of adr-20261222-reel-ships-the-work-itself, that the owner rejected sending unverified work with a mark on it: taken back on 2027-01-01, so far for what CI is left and not for a criterion.
+- of adr-20261222-reel-ships-the-work-itself, that the owner rejected sending unverified work with a mark on it: taken back on 2027-01-01;
+- of adr-20261226-what-cannot-be-proven-here-is-no-fault, that a row `unproven` waits for a person at once in every mode and nothing of the run is sent, and of
+  adr-20261230-a-pull-request-carries-a-short-summary-and-the-proof-stays-in-reel, that such work is not sent at all: both for a row with a name Reel gives.
 
 ## Alternatives
 
@@ -67,11 +76,19 @@ It replaces, for a run without stops alone:
 - `make mac` as a script after the merge — rejected: a person allows the text of the script, and it would run fresh code of an agent outside the sandbox.
 - A setting "merge what was not checked" — rejected: the mode without stops is that answer.
 - Telling the system of CI by the name of a check — rejected: the record would claim what Reel does not know.
+- Taking the agent's reason why a criterion cannot be proven here — rejected by the owner: it may not have tried.
+- Binding a criterion to its test by the documents of the task — rejected for now: only a risk names its test, a criterion does not.
+- Closing a run whose criterion nobody tried to prove — rejected: the person could no longer accept it by a press.
 - Closing every run that waits — rejected: its work could not be sent back for a repair.
 - The autopilot giving the person's yes itself — rejected: that decision is the person's word, and the page and the yes to sending read it so.
 
 ## Consequences
 
 - A fault that only a test for macOS shows can reach the default branch. The record names the tests; `make mac` or `make stable` finds it later.
+- Where the sandbox always refuses a package, as `cmd/reel` here, its name is always there to be given, also for a criterion it does not prove. The record shows the pair, and nothing stops the merge. `ci`, which names the
+  check that has to pass, is the stronger row, and the form asks for it first.
+- A refusal is read from what a test printed, so a test that fails and prints the words of a refusal is taken for a refused one. The green CI is what stands against that.
+- Outside Go only a missing program is confirmed so far. A criterion that rests on a refused test of another stack waits for the person, unless a row `ci` names its check.
+- A criterion that no test proves and no program lacks, such as a look at a real phone, costs one more attempt of the verification and then waits for the person.
 - The safety of such a merge is that of the project's CI. A change of the CI itself weakens it.
 - The next task may start without the work that waits for a word, and conflict with it later.

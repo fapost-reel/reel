@@ -46,6 +46,14 @@ function answer(merge: boolean) {
             </template>
             <dt>Commit</dt>
             <dd><code>{{ asked.commit }}</code></dd>
+            <template v-if="asked.unproven?.length">
+                <dt>Not proven here</dt>
+                <dd>
+                    <ul>
+                        <li v-for="(u, i) in asked.unproven" :key="i">{{ u.what }}. By the agent’s word it rests on <code>{{ u.left }}</code>, which could not run here</li>
+                    </ul>
+                </dd>
+            </template>
             <template v-if="asked.left?.length">
                 <dt>Left to CI</dt>
                 <dd>

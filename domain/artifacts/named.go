@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -102,6 +103,22 @@ func listed(names []string, what string) (string, bool) {
 		return key, false
 	}
 	return found, true
+}
+
+// Worded is the name of the documents that what stands for: by its words, else every one that has its
+// label, else what itself.
+func Worded(names []string, what string) string {
+	key := nameKey(what)
+	if i := slices.IndexFunc(names, func(n string) bool { return nameKey(n) == key }); i >= 0 {
+		return names[i]
+	}
+	var all []string
+	for _, n := range names {
+		if label := labelOf(key); label != "" && labelOf(nameKey(n)) == label && !slices.Contains(all, n) {
+			all = append(all, n)
+		}
+	}
+	return cmp.Or(strings.Join(all, " / "), what)
 }
 
 // begun says that what has a label that some name begins with, one of them or several.

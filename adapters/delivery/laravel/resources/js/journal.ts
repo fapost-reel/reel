@@ -107,6 +107,18 @@ const namedInCI = (reason: string): Part[] => {
     return rows.flatMap((r, i): Part[] => [(i ? '; ' : 'Waits for CI: ') + r.what + ', check ', code(r.check)])
 }
 
+// The criteria a verification could not prove, as Reel keeps them.
+const unprovenHere = (reason: string): Part[] => {
+    if (!reason) return ['No criterion goes on unproven']
+    let rows: { what: string; left: string }[]
+    try {
+        rows = JSON.parse(reason)
+    } catch {
+        return ['Some criteria are not proven here']
+    }
+    return rows.flatMap((r, i): Part[] => [(i ? '; ' : 'Not proven here: ') + r.what + ', which by the agent’s word rests on ', code(r.left)])
+}
+
 const leftToCI = (reason: string): Part[] => {
     const [check, ...rest] = reason.split(', packages ')
     return rest.length ? ['Left to CI: ' + check + ', ', code(short(rest.join(' ').split(' ')).join(', '))] : told('Left to CI', reason)
@@ -204,6 +216,7 @@ const kinds: Record<string, Row> = {
     'checks.left': row('line', (e) => ({ parts: leftToCI(e.reason) })),
     'checks.mac_only': row('line', (e) => ({ parts: e.reason ? told('Built for macOS only, not run here', e.reason.split('\n').join('; ')) : ['No test for macOS alone is left unrun'] })),
     'checks.named': row('line', (e) => ({ parts: namedInCI(e.reason) })),
+    'checks.unproven': row('line', (e) => ({ parts: unprovenHere(e.reason) })),
     'checks.ran': row('line', (e) => {
         const [much, ...profiles] = e.reason.split(' ')
         return { parts: [much === 'all' ? 'Reel ran all the checks itself' : much === 'none' ? 'Reel ran no check itself' : told('Reel ran a part of the checks itself, not those of', profiles.join(', ')).join('')] }

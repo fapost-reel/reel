@@ -139,6 +139,8 @@ type due struct {
 	left []string
 	// named are the criteria that only a check of the pull request proves.
 	named []artifacts.CIRow
+	// open are the criteria that could not be proven here.
+	open []nodes.OpenRow
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
 	// macOnly names the tests built for macOS alone that did not run here.
@@ -187,6 +189,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if d.named, err = nodes.NamedOf(tx, r.ID); err != nil {
 				return err
 			}
+			if d.open, err = nodes.OpenOf(tx, r.ID); err != nil {
+				return err
+			}
 			if d.own, err = nodes.OwnChecksOf(tx, r.ID); err != nil {
 				return err
 			}
@@ -233,13 +238,13 @@ func (d due) asks(pull artifacts.PullRequestContent, held bool) bool {
 		return false
 	}
 	// With stops, work that Reel did not all check itself is the person's.
-	return len(d.left) > 0 || !d.own.All()
+	return len(d.left) > 0 || !d.own.All() || len(d.open) > 0
 }
 
 // unrecorded reports whether something did not run here that the autopilot without stops records before
 // it merges.
 func (d due) unrecorded() bool {
-	return d.run.Mode == nodes.AutopilotFree && (len(d.left) > 0 || !d.own.All() || len(d.macOnly) > 0)
+	return d.run.Mode == nodes.AutopilotFree && (len(d.left) > 0 || !d.own.All() || len(d.macOnly) > 0 || len(d.open) > 0)
 }
 
 // unask takes back the question about a merge that would not be asked now, such as one of before the

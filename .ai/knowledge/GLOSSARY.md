@@ -226,7 +226,8 @@ Use in: source code, schema, documentation.
 
 The result of a verification that found nothing broken and could not prove a criterion or a risk the task named on this Mac. Nothing is
 repaired. The run waits for a person and nothing is sent, unless all that is open is proven by a named check of the pull request: then the
-work is sent and merged only once that check passed.
+work is sent and merged only once that check passed. Without stops it is also sent where the criterion rests on what Reel itself says could not run
+here (`could not run here: …`), and merged with a record that names it.
 
 Informal synonyms: not checked, not proven here.
 Use in: source code, documentation.

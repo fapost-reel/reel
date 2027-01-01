@@ -45,6 +45,9 @@ type line struct {
 	took
 	// old says that the check was red without the change too.
 	old bool
+	// unrun is the name of what of it could not run here, only where Reel saw that nothing of it failed for
+	// a reason of its own.
+	unrun string
 }
 
 // result is what one profile came to.
@@ -82,6 +85,13 @@ func (r *result) line(check, state, note string) {
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
+
+// lacking is a check skipped because its program is not on this Mac.
+func (r *result) lacking(check, why string) {
+	r.skip(check, why)
+	r.needsTool = true
+	r.lines[len(r.lines)-1].unrun = r.profile + ": " + check
+}
 
 // state is the worst of the states of the profile's lines, by the order of a verdict.
 func (r *result) state() string {
@@ -355,6 +365,19 @@ func (r *Report) saysWhatWasNotChecked() {
 		noun = "profiles"
 	}
 	r.notes = append(r.notes, fmt.Sprintf("Reel checked nothing itself: it does not run the %s %s.", noun, strings.Join(unknown, ", ")))
+}
+
+// cannotRun are the names of what could not run here. Only what Reel tells apart from a fault is named: a
+// script, or a runner whose failed tests it cannot read, may hide one behind a refusal.
+func (r Report) cannotRun() (out []string) {
+	for _, p := range r.results {
+		for _, l := range p.lines {
+			if l.unrun != "" {
+				out = append(out, l.unrun)
+			}
+		}
+	}
+	return out
 }
 
 // Lines are the result lines, one for each check.

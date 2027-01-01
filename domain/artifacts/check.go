@@ -147,8 +147,9 @@ func AskedClass(kind Kind, content []byte) (class, reason string) {
 }
 
 // DidNotPass reports whether a verification or a review says that the work may not go on. A refusal never
-// does. A verification of work that could not be proven here goes on only where nothing but checks of the
-// pull request is open.
+// does. A verification of work that could not be proven here goes on only where nothing is open but checks of
+// the pull request and what Reel says could not run here. With the latter the mode of the run is asked too,
+// see nodes.GoesOn.
 func DidNotPass(kind Kind, content []byte) bool {
 	switch kind {
 	case Refusal:

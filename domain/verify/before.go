@@ -106,11 +106,16 @@ func (t *testsOf) hear(text string, keep func(string) bool) {
 // told says whether every failed test wrote why, itself or by a subtest.
 func (t testsOf) told() bool {
 	for name, lines := range t.failed {
-		if len(lines) == 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(t.failed)), func(n string) bool { return strings.HasPrefix(n, name+"/") }) {
+		if len(lines) == 0 && !t.within(name) {
 			return false
 		}
 	}
 	return len(t.failed) > 0
+}
+
+// within says whether a subtest of a failed test failed.
+func (t testsOf) within(name string) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Keys(t.failed)), func(n string) bool { return strings.HasPrefix(n, name+"/") })
 }
 
 // editedTests says whether the change touches a test of the package, or the data of one. A package of the

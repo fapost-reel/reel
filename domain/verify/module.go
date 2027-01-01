@@ -194,8 +194,7 @@ func (m *module) dropped(role, label string) bool {
 
 // lacking is a check skipped for want of a program: with nothing else passed that is no pass.
 func (m *module) lacking(check, why string) {
-	m.r.skip(check, why)
-	m.r.needsTool = true
+	m.r.lacking(check, why)
 }
 
 // absent is a check the project does not have. A profile with nothing but such ones checks nothing,

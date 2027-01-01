@@ -155,6 +155,8 @@ type Asked struct {
 	MacOnly []string `json:"macOnly"`
 	// Proven are the criteria that only a check of the pull request proves.
 	Proven []Proven `json:"proven"`
+	// Unproven are the criteria that could not be proven here, each with what could not run.
+	Unproven []nodes.OpenRow `json:"unproven"`
 	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
 	// held is that the new one raises the version or may.
 	Updated bool `json:"updated"`
@@ -437,6 +439,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			return l, err
 		}
 		if l.Asked.MacOnly, err = nodes.MacOnlyOf(tx, run.ID); err != nil {
+			return l, err
+		}
+		if l.Asked.Unproven, err = nodes.OpenOf(tx, run.ID); err != nil {
 			return l, err
 		}
 		named, err := nodes.NamedOf(tx, run.ID)

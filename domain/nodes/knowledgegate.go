@@ -210,13 +210,13 @@ func (c *change) returnedFor(r *Run, list string) (bool, error) {
 	return false, nil
 }
 
-// passed reports whether an artifact is a verification of work that passed.
-func (c *change) passed(a artifacts.Envelope) (bool, error) {
+// passed reports whether an artifact is a verification of work that goes on in a run.
+func (c *change) passed(r *Run, a artifacts.Envelope) (bool, error) {
 	if a.Kind != artifacts.Verification {
 		return false, nil
 	}
 	content, err := c.content.Get(c.ctx, a.Digest)
-	return err == nil && !artifacts.DidNotPass(a.Kind, content), err
+	return err == nil && GoesOn(r.Mode, content), err
 }
 
 // notGiven are the documents the gate found not given at a node, for whoever is sent back from it.

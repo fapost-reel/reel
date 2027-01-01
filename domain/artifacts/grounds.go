@@ -29,16 +29,18 @@ const (
 	leftAs = "name left to CI: "
 
 	rowForms = "write one row under `## Judged` for each criterion, risk or rule, and for each check that was run: `- proven | <what> | <what proves it>`, " +
-		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>` or " +
+		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>`, " +
+		"which may end with `| <what could not run here, as Reel wrote it>`, or " +
 		"`- ci | <what> | <the name left to CI, as Reel wrote it> | <the check, as Reel lists it>`, and `judged: <n>` in the front matter, n the number of rows"
 )
 
 // Row is a row of a verification. Word is "proven", "broken", "accepted", "unproven" or "ci", Proof what the
 // word rests on, of a "ci" row the name left to CI, and Check the check of a pull request such a row names.
-type Row struct{ Word, What, Proof, Check string }
+// Left is what an "unproven" row names of what Reel says could not run here.
+type Row struct{ Word, What, Proof, Check, Left string }
 
 // Unproven is one thing a verification says it could not prove here.
-type Unproven struct{ What, Why string }
+type Unproven struct{ What, Why, Left string }
 
 // CIRow is a criterion that only a check of the pull request proves.
 type CIRow struct {
@@ -55,11 +57,12 @@ var rowStart = regexp.MustCompile(`^([-*+]|[0-9]+[.)])([ \t]|$)`)
 // rowsOf are the rows of a verification, or why they cannot be read.
 func rowsOf(content []byte) (out []Row, why string) {
 	list, _ := under(agentPart(content), "judged")
+	cannot := CannotRun(content)
 	for _, l := range list {
 		if l.fenced || !rowStart.MatchString(l.text) || thematic.MatchString(l.text) {
 			continue
 		}
-		row, why := rowOf(l.text)
+		row, why := rowOf(l.text, cannot)
 		if why != "" {
 			return nil, why
 		}
@@ -75,7 +78,7 @@ func rowsOf(content []byte) (out []Row, why string) {
 // thematic is a line that only separates, which begins as an item does.
 var thematic = regexp.MustCompile(`^([-*_][ \t]*){3,}$`)
 
-func rowOf(line string) (Row, string) {
+func rowOf(line string, cannot []string) (Row, string) {
 	bad := func(why string) (Row, string) { return Row{}, fmt.Sprintf("the row %q %s", quoted(line), why) }
 	rest, ok := item(line)
 	if !ok {
@@ -95,6 +98,11 @@ func rowOf(line string) (Row, string) {
 	if row.Word == "ci" {
 		row.Proof, row.Check = nameOf(parts[2]), nameOf(parts[3])
 	} else {
+		if last := len(parts) - 1; row.Word == "unproven" && last >= 3 {
+			if name := nameOf(parts[last]); slices.Contains(cannot, name) {
+				row.Left, parts = name, parts[:last]
+			}
+		}
 		row.Proof = oneLine(strings.Join(parts[2:], "|"))
 	}
 	if row.What == "" || unmarked(row.Proof) == "" || row.Word == "ci" && row.Check == "" {
@@ -130,7 +138,7 @@ func UnprovenOf(content []byte) (out []Unproven) {
 	rows, _ := rowsOf(content)
 	for _, r := range rows {
 		if r.Word == "unproven" {
-			out = append(out, Unproven{r.What, r.Proof})
+			out = append(out, Unproven{r.What, r.Proof, r.Left})
 		}
 	}
 	return out
@@ -169,11 +177,12 @@ func AcceptedRows(content []byte) (out []Accepted) {
 	return out
 }
 
-// onlyCI reports whether nothing but checks of the pull request is open in a verification.
+// onlyCI reports whether nothing is open in a verification but checks of the pull request and what Reel
+// says could not run here.
 func onlyCI(content []byte) bool {
 	rows, why := rowsOf(content)
-	return why == "" && slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "ci" }) &&
-		!slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "unproven" || r.Word == "broken" })
+	return why == "" && slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "ci" || r.Word == "unproven" }) &&
+		!slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "broken" || r.Word == "unproven" && r.Left == "" })
 }
 
 // SeenChecks is what Reel's section says of the checks seen on the pull requests of a project, "" for none.
@@ -219,6 +228,8 @@ type Asked struct {
 	Accepted []Accepted
 	// TakenBack are those they accepted and took back since: no row says accepted in those words.
 	TakenBack []Accepted
+	// Confirm sends back a row unproven that Reel's own records do not bear out.
+	Confirm bool
 }
 
 // CheckGrounds refuses a verification whose result is not borne out by its rows. framed says that Reel
@@ -253,6 +264,15 @@ func CheckGrounds(content []byte, framed bool, asked Asked) error {
 	}
 	if said, want := resultWord(content), resultOfRows(rows); said != want {
 		return refuse(fmt.Sprintf("it says `result: %s`, and its rows make it `%s`", said, want))
+	}
+	if asked.Confirm && resultWord(content) == "unproven" {
+		for _, r := range rows {
+			if r.Word == "unproven" && r.Left == "" {
+				return refuse(fmt.Sprintf("nothing Reel saw keeps %q from being checked here; prove it in another way (run a check of it, "+
+					"read the code line by line, exercise it); only if the very test that proves it is one Reel could not run, end its row "+
+					"with that name as Reel wrote it after `could not run here:`", r.What))
+			}
+		}
 	}
 	return nil
 }
