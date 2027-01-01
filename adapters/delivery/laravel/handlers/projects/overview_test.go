@@ -1,12 +1,16 @@
 package projects_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -186,6 +190,20 @@ func TestAReadingOfReviewsLeavesAWaitAsOld(t *testing.T) {
 	}
 }
 
+// heard closes said once a line of the log holds says.
+type heard struct {
+	says string
+	once sync.Once
+	said chan struct{}
+}
+
+func (h *heard) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte(h.says)) {
+		h.once.Do(func() { close(h.said) })
+	}
+	return len(line), nil
+}
+
 // AC-03: a folder that is gone, cannot be read or never answers says so in its own row.
 func TestAProjectThatCannotBeRead(t *testing.T) {
 	t.Parallel()
@@ -200,15 +218,30 @@ func TestAProjectThatCannotBeRead(t *testing.T) {
 	// A pipe nobody writes to answers no reader, as a disk that is gone does.
 	pipe := filepath.Join(hangs.Path, ".ai", "runtime", "queue")
 	e.Must(syscall.Mkfifo(pipe, 0o600))
+	// The reading of the pipe outlives its page and writes to the test's log once the pipe is closed,
+	// so the test ends only after that line was written.
+	late := &heard{says: "project=" + hangs.ID + " ", said: make(chan struct{})}
+	asked := false
 	t.Cleanup(func() {
 		if f, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
 			_ = f.Close()
 		}
+		if !asked {
+			return
+		}
+		select {
+		case <-late.said:
+		case <-time.After(10 * time.Second):
+			t.Error("the reading of the folder that hangs did not end")
+		}
 	})
-	e.Serve(e.Deps())
+	d := e.Deps()
+	d.Log = slog.New(slog.NewTextHandler(io.MultiWriter(e.Output(), late), &slog.HandlerOptions{Level: slog.LevelWarn}))
+	e.Serve(d)
 
 	for again := range 2 {
 		began := time.Now()
+		asked = true
 		list := show(e)
 		if len(list) != 4 || list[0].Unread != "" || len(list[0].Going) != 1 || list[0].Going[0].ID != run.ID {
 			t.Fatalf("%+v", list)
