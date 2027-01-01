@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // SettledShown is how many settled proposals of a project are shown.
@@ -23,7 +24,9 @@ const (
 	// ItemCard is a question about the card of an issue. The run it stands under waits for nothing.
 	ItemCard ItemKind = "card"
 	// ItemMessage is a message to the team about the pull request of a run, which itself waits for nothing.
-	ItemMessage  ItemKind = "message"
+	ItemMessage ItemKind = "message"
+	// ItemLeft is a pull request that Reel stopped leading. Its run waits for nothing.
+	ItemLeft     ItemKind = "left"
 	ItemProposal ItemKind = "proposal"
 )
 
@@ -33,6 +36,8 @@ type Item struct {
 	Run, Task, Class          string
 	Need, Reason, Stage, Node string
 	Stop                      int64
+	// URL and Do are of a left pull request: its address, and what the person can do.
+	URL, Do string
 	// At is when it began to wait, a proposal's when it was made.
 	At time.Time
 	// Proposals are the open ones for this item, of an item of a proposal that one alone.
@@ -96,8 +101,9 @@ func (l List) Asks(run string) bool {
 }
 
 // ForPerson is the one list and count of what waits for the person in a project: every run that
-// waits, but for one a person paused, every finished run that asks whether to merge, every question about
-// a card of the team's board, every message to the team, and every open proposal of an agent. A proposal about one of these items stands with it.
+// waits, but for one a person paused, every finished run that asks whether to merge or whose pull
+// request Reel stopped leading, every question about a card of the team's board, every message to the
+// team, and every open proposal of an agent. A proposal about one of these items stands with it.
 func ForPerson(tx nodes.Tx, project string) (List, error) {
 	l := List{Important: []Item{}, Rest: []Item{}, Outdated: []Outdated{}}
 	runs, err := tx.Runs(nodes.RunFilter{Project: project})
@@ -193,9 +199,21 @@ func itemOf(tx nodes.Tx, r nodes.Run) (Item, bool, error) {
 			item.Kind = ItemStop
 		}
 	default:
-		asks, err := AsksMerge(tx, r)
-		if err != nil || !asks {
+		// Only a run that was to be merged has a wait to end.
+		if r.Status != nodes.RunCompleted || r.Reach != reach.Merge {
+			return item, false, nil
+		}
+		p, err := nodes.PullOf(tx, r.ID)
+		if err != nil {
 			return item, false, err
+		}
+		if !MergeAsked(r, p) {
+			left, err := ReadLeft(tx, r, p)
+			if err != nil || left == nil || !left.Waits {
+				return item, false, err
+			}
+			item.Kind, item.Reason, item.URL, item.Do, item.At = ItemLeft, left.Says(), left.URL, left.Do, left.at
+			return item, true, nil
 		}
 		item.Kind, since = ItemMerge, nodes.PullReady
 	}

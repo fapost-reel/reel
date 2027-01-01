@@ -25,6 +25,18 @@ export interface Autopilot {
     reach: Level
 }
 
+/** A pull request Reel stopped leading: the reason in the words of the journal and what the person can do. */
+export interface PullLeft {
+    reason: string
+    url: string
+    do: string
+    /** The person is waited for: it was not their own word, and no later run of the task goes on. */
+    waits: boolean
+    /** "Check again" would be taken; end is the end of the wait it names. */
+    again: boolean
+    end: number
+}
+
 export interface RunEntry {
     id: string
     task: string
@@ -53,6 +65,8 @@ export interface RunEntry {
     finished?: boolean
     /** An agent proposes something about it that waits for a press. */
     proposed?: boolean
+    /** Its pull request, where Reel stopped leading it. */
+    pullLeft?: PullLeft | null
 }
 
 /** One of the runs of a task, as the page of any of them lists them. */
@@ -63,6 +77,7 @@ export interface TaskRun {
     asksMerge: boolean
     reason: string
     createdAt: string
+    pullLeft?: PullLeft | null
 }
 
 export interface NodeBrief {
@@ -882,6 +897,8 @@ export interface QueueItem {
     last?: string
     /** That run asks whether to merge. */
     asks?: boolean
+    /** Reel stopped leading the pull request of that run. */
+    pullLeft?: PullLeft | null
     /** The card of its issue on the team's board asks for the person's word. */
     card?: boolean
     /** The run whose message to the team about its pull request does, "" for none. */

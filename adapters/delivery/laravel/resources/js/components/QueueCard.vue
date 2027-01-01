@@ -8,6 +8,7 @@ import Command from './Command.vue'
 import CopyId from './CopyId.vue'
 import HeldLine from './HeldLine.vue'
 import Icon from './Icon.vue'
+import PullLink from './PullLink.vue'
 
 /** A task on the board. One that has started keeps its place, and can be paused. */
 const props = defineProps<{
@@ -59,6 +60,7 @@ function grab(event: DragEvent) {
             <span v-if="next" class="board-next">Goes next</span>
         </div>
         <p v-if="said" class="board-why c2">{{ said }} <Command v-if="inJig" :text="'jig task resume ' + item.id" /></p>
+        <p v-if="item.pullLeft?.url" class="board-why"><PullLink :url="item.pullLeft.url" /></p>
         <template v-if="!item.started">
             <p v-for="w in unmet(item)" :key="w.ref + w.on" class="board-why c2" :title="w.reason"><Icon name="link" />After <b>{{ target(w.on) }}</b>, which {{ how(w) }}</p>
         </template>

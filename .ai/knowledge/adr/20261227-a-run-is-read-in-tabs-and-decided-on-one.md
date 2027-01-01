@@ -9,6 +9,7 @@ paths:
   - "adapters/delivery/laravel/resources/js/components/Route*.vue"
   - adapters/delivery/laravel/resources/js/components/RunArtifacts.vue
   - adapters/delivery/laravel/resources/js/route.ts
+  - adapters/delivery/laravel/resources/js/components/LeftDock.vue
 summary: "The run's page has tabs, its route is blocks with arrows or a timeline, every file stands under Artifacts, and the decision has a tab of its own; no page of its own lists what waits. Where proposals stand: adr-20261227-what-waits-stands-where-it-is-about."
 ---
 # A run is read in tabs, its route as blocks, and the decision has a tab of its own

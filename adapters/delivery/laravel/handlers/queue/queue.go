@@ -64,6 +64,8 @@ type item struct {
 	// says that it asks whether to merge.
 	Last string `json:"last"`
 	Asks bool   `json:"asks"`
+	// PullLeft is the pull request of that run that Reel stopped leading, null when there is none.
+	PullLeft *acts.Left `json:"pullLeft"`
 	// Card says that the card of its issue on the team's board asks for the person's word.
 	Card bool `json:"card"`
 	// Message is the newest of its runs with such a question about a message to the team, "" for none.
@@ -175,6 +177,14 @@ func rowOf(ctx context.Context, engine *nodes.Engine, log *slog.Logger, i nodes.
 
 const stagesOver = "its stages are over: its merge or a script is still ahead"
 
+// overWhy says why a task whose stages are over is not over.
+func overWhy(r frame.Run) string {
+	if r.PullLeft != nil {
+		return r.PullLeft.Says()
+	}
+	return stagesOver
+}
+
 // complete adds to the queue what the list of runs beside it knows: the tasks whose stages are over
 // while their merge or its scripts are not, those whose card on the team's board or whose message to the
 // team asks, and the titles of the tasks that are not in the queue.
@@ -202,9 +212,9 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 			one.Last = r.ID
 			// The task of a cancelled run that still asks is in the backlog as before.
 			if over {
-				one.Asks, one.Mode, one.Started = r.AsksMerge, r.Mode, true
+				one.Asks, one.PullLeft, one.Mode, one.Started = r.AsksMerge, r.PullLeft, r.Mode, true
 				if one.Hold != string(nodes.HoldPaused) {
-					one.Hold, one.Why = string(nodes.HoldInProgress), stagesOver
+					one.Hold, one.Why = string(nodes.HoldInProgress), overWhy(r)
 				}
 			}
 			continue
@@ -214,13 +224,13 @@ func (h *Handler) complete(v *View, f frame.Frame) {
 			one := &v.Beside[n]
 			one.Card, one.Message = one.Card || r.CardAsks, cmp.Or(one.Message, asks)
 			if over && calledOff[one.Last] {
-				one.Last, one.Asks, one.Mode = r.ID, r.AsksMerge, r.Mode
+				one.Last, one.Asks, one.PullLeft, one.Mode, one.Why = r.ID, r.AsksMerge, r.PullLeft, r.Mode, overWhy(r)
 			}
 			continue
 		}
 		calledOff[r.ID] = !over
 		v.Beside = append(v.Beside, item{ID: r.Task, Class: r.Class, Level: "-", Priority: "-", Hold: string(nodes.HoldInProgress),
-			Why: stagesOver, Started: true, Mode: r.Mode, Waits: []wait{}, Last: r.ID, Asks: r.AsksMerge, Card: r.CardAsks,
+			Why: overWhy(r), Started: true, Mode: r.Mode, Waits: []wait{}, Last: r.ID, Asks: r.AsksMerge, PullLeft: r.PullLeft, Card: r.CardAsks,
 			Message: asks, Outside: true})
 	}
 	if len(v.Beside) == 0 {

@@ -8,6 +8,7 @@ import Command from './Command.vue'
 import CopyId from './CopyId.vue'
 import HeldLine from './HeldLine.vue'
 import Icon from './Icon.vue'
+import PullLink from './PullLink.vue'
 import Status from './Status.vue'
 
 /** A task of the queue. One under way has no handle and no buttons: it is past being arranged. */
@@ -77,6 +78,7 @@ function grab(event: DragEvent) {
         <Status :said="standing(item, queue)" />
         <div class="queue-why c2">
             <p v-if="said">{{ said }} <Command v-if="!under && item.hold === 'paused' && !item.pauseAsked" :text="'jig task resume ' + item.id" /></p>
+            <p v-if="item.pullLeft?.url"><PullLink :url="item.pullLeft.url" /></p>
             <ul v-if="!under && unmet(item).length">
                 <li v-for="w in unmet(item)" :key="w.ref + w.on">
                     Waits for <b>{{ target(w.on) }}</b>, which {{ how(w) }}. <span class="c3">Why: {{ w.reason.replace(/\.$/, '') }}.</span>

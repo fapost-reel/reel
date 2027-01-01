@@ -1,0 +1,120 @@
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import { router } from '@inertiajs/vue3'
+import QueueCard from './components/QueueCard.vue'
+import QueueRow from './components/QueueRow.vue'
+import RunRow from './components/RunRow.vue'
+import TaskRuns from './components/TaskRuns.vue'
+import Project from './pages/Project.vue'
+import { columnOf, standing, words } from './queue'
+import type { Autopilot, PullLeft, Queue, QueueItem, Run, RunEntry } from './types'
+
+vi.mock('./socket', () => ({ frameProps: [], choose: vi.fn(), useLive: () => ref('live'), reload: vi.fn(async () => true) }))
+vi.mock('@inertiajs/vue3', () => ({
+    Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+    router: { get: vi.fn(), post: vi.fn(), visit: vi.fn() },
+    usePage: () => ({ url: '/' }),
+}))
+enableAutoUnmount(afterEach)
+afterEach(() => {
+    localStorage.clear()
+    vi.mocked(router.post).mockReset()
+})
+
+const now = '2026-01-01T12:00:00Z'
+const url = 'https://github.com/o/n/pull/7'
+const left = (more: Partial<PullLeft> = {}): PullLeft => ({
+    reason: 'the branch conflicts with main', url, do: 'Merge it yourself, or close it.', waits: true, again: true, end: 42, ...more,
+})
+const why = 'Reel stopped waiting for its merge: the branch conflicts with main'
+const item = (more: Partial<QueueItem> = {}): QueueItem => ({
+    id: 'a', title: 'The a', goal: 'Do a.', class: 'T1', level: '-', priority: '1', hold: 'in_progress', why, started: true,
+    finished: false, pauseAsked: false, run: '', last: 'r1', mode: 'free', waits: [], pullLeft: left(), ...more,
+})
+const autopilot: Autopilot = { position: 'free', suspended: '', reach: 'merge' }
+const queue: Queue = { error: '', revision: 1, items: [], next: '', reason: '', blocked: [], alone: [], notQueued: 0 }
+
+describe('a pull request Reel left, in the queue', () => {
+    it('stands with what waits for the person, unless they chose it', () => {
+        expect(columnOf(item())).toBe('needs')
+        expect(standing(item(), queue).label).toBe('Waiting for you')
+        const own = item({ pullLeft: left({ waits: false }) })
+        expect(columnOf(own)).toBe('progress')
+        expect(standing(own, queue).label).toBe('Held')
+        expect(columnOf(item({ hold: 'paused' }))).toBe('paused')
+        expect(standing(item({ hold: 'paused' }), queue).label).toBe('Paused')
+    })
+
+    it('says why and what can be done, also where the task is parked', () => {
+        expect(words(item(), queue, autopilot)).toBe(why + '. Merge it yourself, or close it.')
+        expect(words(item({ parked: 'staging' }), queue, autopilot)).toBe(why + '. Merge it yourself, or close it.')
+        expect(words(item({ pullLeft: left({ waits: false }) }), queue, autopilot)).toBe(why + '.')
+    })
+
+    it('links the pull request on the card and on the row', () => {
+        // A task under way has its name for a link on both.
+        for (const view of [QueueCard, QueueRow]) {
+            const page = mount(view, { props: { item: item(), queue, autopilot, at: '/projects/p', under: true } })
+            const a = page.find('a[href="' + url + '"]')
+            expect(a.exists()).toBe(true)
+            expect(a.text()).toBe('#7 on GitHub')
+            expect(a.attributes('draggable')).toBe('false')
+            const none = mount(view, { props: { item: item({ pullLeft: left({ url: 'javascript:alert(1)' }) }), queue, autopilot, at: '/projects/p', under: true } })
+            expect(none.findAll('a').map((l) => l.attributes('href'))).toEqual(['/projects/p/runs/r1'])
+        }
+    })
+})
+
+const entry = (more: Partial<RunEntry> = {}): RunEntry => ({
+    id: 'r1', task: 'a', class: 'T1', mode: 'free', status: 'completed', need: '', reason: '', evaluation: 'not_verified',
+    acceptance: '', createdAt: now, strip: ['done'], asksMerge: false, pullLeft: left(), ...more,
+})
+
+describe('the lists of runs', () => {
+    it('say that the run waits for the person, and only then', () => {
+        const row = (run: RunEntry) => mount(RunRow, { props: { project: 'p', run, now } }).text()
+        expect(row(entry())).toContain('Waiting for you')
+        expect(row(entry({ pullLeft: left({ waits: false }) }))).not.toContain('Waiting for you')
+        const of = (pullLeft: PullLeft) => mount(TaskRuns, { props: { runs: [entry({ pullLeft }), entry({ id: 'r0', pullLeft: null })], current: 'r1', address: '/projects/p/runs/', now } }).text()
+        expect(of(left())).toContain('Waiting for you')
+        expect(of(left({ waits: false }))).not.toContain('Waiting for you')
+    })
+})
+
+const run = (pullLeft: PullLeft): Run => ({
+    ...entry({ pullLeft }), baseCommit: 'abc', readAt: now, stages: [], sums: [],
+    times: { workMs: 0, waitingMs: 0, running: false, unknown: 0 }, cancelling: false, left: '', reach: 'merge', mergeSince: null,
+    allowed: false, asked: null, merge: { merged: false, reason: 'the branch conflicts with main', left: 42 }, judged: null,
+    criteria: { items: [], source: '', error: '' }, next: '', previous: '',
+})
+const show = (pullLeft: PullLeft) => mount(Project, {
+    props: {
+        projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
+        runs: [], now, run: run(pullLeft), node: null, waiting: null,
+        journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
+    },
+})
+const tab = (page: ReturnType<typeof show>, name: string) => page.findAll('.run-tab').find((b) => b.text() === name)
+
+describe('the run page of a left pull request', () => {
+    it('has the decision: why, where, what can be done and "Check again"', async () => {
+        const page = show(left())
+        await tab(page, 'Your decision')!.trigger('click')
+        const dock = page.find('.dock')
+        expect(dock.text()).toContain('Waiting for you')
+        expect(dock.text()).toContain('Reel stopped waiting for its merge: the branch conflicts with main')
+        expect(dock.text()).toContain('Merge it yourself, or close it.')
+        expect(dock.find('a[href="' + url + '"]').text()).toBe('#7 on GitHub')
+        await dock.findAll('button').find((b) => b.text() === 'Check again')!.trigger('click')
+        expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/runs/r1/check-again', { left: 42 }]])
+    })
+
+    it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {
+        const refused = show(left({ again: false }))
+        await tab(refused, 'Your decision')!.trigger('click')
+        expect(refused.find('.dock').text()).toContain('Merge it yourself, or close it.')
+        expect(refused.find('.dock').findAll('button').map((b) => b.text())).not.toContain('Check again')
+        expect(tab(show(left({ waits: false })), 'Your decision')).toBeUndefined()
+    })
+})

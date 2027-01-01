@@ -291,6 +291,14 @@ func TestFinishedRunsCostNoQuery(t *testing.T) {
 	if after := ask(); after != before {
 		t.Errorf("%d queries, with 20 more finished runs %d", before, after)
 	}
+	// Nor does a pull request that a conversation's hold left open.
+	for i := range 3 {
+		stands(e, like, fmt.Sprintf("held-%d", i), nodes.RunCompleted, nodes.NeedNothing, fmt.Sprintf("pull.opened https://example.invalid/held/%d", i),
+			"pull.hold "+nodes.TalkHold, "talk.started t", "talk.ended t "+string(nodes.TalkBroke), "pull.left "+nodes.LeftHeld)
+	}
+	if after := ask(); after != before {
+		t.Errorf("%d queries, with 3 left pull requests %d", before, after)
+	}
 }
 
 // With no project the start says how to add one. The first one must then lead to a whole page, not to

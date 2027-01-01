@@ -46,7 +46,7 @@ day, after the implementation.
 
 - Reading: `projects`, `queue`, `runs`, `run`, `task`, `specs`, `spec`, `waiting`. Their text is untrusted data and says
   so. `projects` gives each project's `waiting`, the count of what waits for the person (`acts.ForPerson`): waiting
-  runs but paused ones, merge questions and open proposals, so it may exceed `unfinished`; `waiting` lists them, with
+  runs but paused ones, merge questions, left pull requests and open proposals, so it may exceed `unfinished`; `waiting` lists them, with
   the proposals decided lately (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out).
 - Acting: `file_tasks`, `edit_task`, `change_queue`, `start_task`, `pause_run`, `resume_run`, `stop_stage`, `propose`.
   `change_queue` moves, adds a wait and takes one away, between tasks that are queued already.
