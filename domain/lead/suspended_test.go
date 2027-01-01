@@ -349,6 +349,51 @@ func TestRefusedRunsFollowAfterThreeFailures(t *testing.T) {
 	})
 }
 
+// Another run that completes answers the failures, and not the refusal: the run that was refused is
+// still tried again, and is not left waiting in a project that looks mended.
+func TestARefusedRunIsNotForgottenWhenAnotherCompletes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.must(w.engine(w.store).SetParallel(w.ctx, w.project, 5))
+		broken := true
+		w.agent.do = func(req executors.Request) turn {
+			switch {
+			case req.Run.Task == "slow" || !broken:
+				return turn{}
+			case req.Run.Task == "refused":
+				return outOfReach(executors.Authentication)
+			}
+			return outOfReach(executors.Validation)
+		}
+		w.agent.started = func(req executors.Request) {
+			if req.Run.Task == "slow" {
+				time.Sleep(time.Minute)
+			}
+		}
+		for _, id := range []string{"refused", "b", "c", "d", "slow"} {
+			w.auto(id, nodes.Free)
+		}
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(20 * time.Minute)
+		synctest.Wait()
+		if p := w.projectNow(); p.Failures != 0 || p.Suspended == "" {
+			t.Fatalf("%d failures, suspended %q", p.Failures, p.Suspended)
+		}
+		broken = false
+		time.Sleep(3 * time.Hour)
+		synctest.Wait()
+		for _, r := range w.runs() {
+			if r.Task == "refused" && r.Status != nodes.RunCompleted {
+				t.Error(w.state(r.ID))
+			}
+		}
+		if s := w.projectNow().Suspended; s != "" {
+			t.Errorf("suspended %q", s)
+		}
+	})
+}
+
 func TestARestartKeepsTheDeadlineOfATry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)

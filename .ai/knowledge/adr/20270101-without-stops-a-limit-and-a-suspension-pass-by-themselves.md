@@ -38,7 +38,8 @@ Only without stops. A run with stops, a manual one and their project behave as b
   - a configuration or a login the agent was refused for: the same waiting run is repeated, and no new task is taken. Once an attempt of it completes, the
     suspension is lifted and the other runs that waited so are repeated. While such a run waits that Reel may not repeat, by the next point or because a
     person paused it, nothing is tried and the suspension is a person's to lift;
-  - three failures in a row: one new task, and only its success lifts the suspension.
+  - three failures in a row: one new task, and only its success, or that of a run under way, lifts the suspension. While a run that was refused
+    access waits too, the point above holds.
 - **Both times stand in the journal** (`run.postponed`, `autopilot.tried`) and are compared with the wall clock, so neither a restart nor the sleep of the Mac loses them.
 - **A stage that acts outside is never repeated by itself**, as adr-20261222-reel-ships-the-work-itself says, whatever it reports. A refusal there keeps the
   project suspended, since every next task would be worked up to the same refusal.

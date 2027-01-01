@@ -570,8 +570,9 @@ func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answ
 
 // failed handles an attempt that did not complete: the node may be tried again while it has
 // attempts left, unless it acts outside: what it did there is for a person to look at first. A
-// failure of access would only repeat itself, so the run waits for a person at once and no attempt
-// is left to burn the task with.
+// failure of access would only repeat itself, so the run waits at once and no attempt is left to burn
+// the task with. Without stops Reel tries that run again later, and a limit of the provider or a lost
+// network uses up no attempt.
 func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) error {
 	if suspendsAt(failure.Kind) {
 		if r.Mode.Autopilot() {
@@ -658,10 +659,17 @@ func (c *change) count(r *Run, failure bool) error {
 			return err
 		}
 	} else {
-		// A run that completed answers the failures that suspended.
+		// A run that completed answers the failures that suspended, and no refusal of access: that one
+		// is tried again.
 		lifts := p.Failures >= failuresToSuspend && byItself(p)
 		if p.Failures = 0; lifts {
-			return c.liftSuspension(p)
+			s, err := suspensionOf(c, p.ID)
+			if err != nil {
+				return err
+			}
+			if len(s.refused) == 0 {
+				return c.liftSuspension(p)
+			}
 		}
 	}
 	if err := c.UpdateProject(p); err != nil {
