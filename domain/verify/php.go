@@ -210,11 +210,11 @@ func (c *checks) phpModule(ctx context.Context, r *result, rows []row, s *scope)
 	case s != nil && !c.changedAny(composerFiles...):
 		r.skip(label, "scope: composer.json/composer.lock not changed")
 	default:
-		found, ok := m.found(label, "composer")
+		found, ok := m.search(label, "composer")
 		switch {
 		case !ok:
-		case !found:
-			m.lacking(label, "composer not found in $PATH")
+		case found.Code != 0:
+			m.lacking(label, "composer not found in $PATH", notFound(found))
 		default:
 			m.check("manifest", label, m.version("composer", "--version"), []string{"composer"}, nil)
 		}

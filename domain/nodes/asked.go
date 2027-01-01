@@ -55,6 +55,12 @@ func (e *Engine) askedOf(ctx context.Context, run Run, n Node, agreed bool) (out
 				inputs, digests = append(inputs, executors.Input{Kind: a.Kind}), append(digests, a.Digest)
 			}
 		}
+		attempts, err := tx.Attempts(n.ID)
+		if err != nil {
+			return err
+		}
+		// The attempt that answers is among them. The last one stands as written, and a person is asked.
+		out.Confirm = run.Mode == AutopilotFree && spent(attempts) < n.MaxAttempts
 		all, gone, err := pressesOf(tx, run)
 		given := func(p Pressed) bool { return slices.Contains(n.Inputs, p.Artifact) }
 		taken = slices.DeleteFunc(takenBackPresses(all, gone), given)

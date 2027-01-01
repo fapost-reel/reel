@@ -153,7 +153,13 @@ func asksEvidence(r process.Route) bool {
 // binds was not given, or sends the change back to read it. It records that the work is proven only
 // with neither.
 func (e *Engine) notReady(c *change, r *Run, n *Node, stage process.Stage, out output) (bool, error) {
-	if !stage.Evidence && !stage.Knowledge || out.kind != artifacts.Verification {
+	if out.kind != artifacts.Verification {
+		return false, nil
+	}
+	if waits, err := e.waitsUnproven(c, r, n, out); waits || err != nil {
+		return waits, err
+	}
+	if !stage.Evidence && !stage.Knowledge {
 		return false, nil
 	}
 	proven := false

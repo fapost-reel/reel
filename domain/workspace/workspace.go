@@ -34,6 +34,11 @@ type Limits struct {
 	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
 	// not written.
 	Hidden, Frozen []string
+	// Sealed are names of files that no process creates, writes, removes or renames to, wherever it may
+	// write otherwise; they are still read. One that ends in a dot has any one extension. By name: a
+	// folder that holds such a file could be built elsewhere and moved or linked into place. Where
+	// packages are installed (node_modules, vendor) such a file may be removed, no more.
+	Sealed []string
 	// Hosts are the names reached on port 443, through the sandbox's own proxy, by every process of
 	// the attempt. With none here and none in Own there is no network.
 	Hosts []string

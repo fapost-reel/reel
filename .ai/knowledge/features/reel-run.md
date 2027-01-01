@@ -448,7 +448,8 @@ the run, asks for no severity or place, and takes it from a person alone.
   (`redNow`, by check, package and file; adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of).
 - A verification says in rows what its result rests on, and Reel reads the fields alone. A row `unproven` waits for a person with no repair; with only rows `ci` open the work is sent (`artifacts.DidNotPass` alone says what may go on), and
   the check each names (`checks.named` in the journal) has to pass on the commit before a merge. A result its rows do not bear out is refused (`artifacts.CheckGrounds`, the stage's mark `Grounds`;
-  adr-20261226-what-cannot-be-proven-here-is-no-fault, proposed). Reel's section says itself whether a port was refused that the setting would open (`artifacts.NeedsPort`).
+  adr-20261226-what-cannot-be-proven-here-is-no-fault, proposed). `DidNotPass` also lets through a row `unproven` that ends with a name of `artifacts.CannotRun`, so whoever asks it for a run asks `nodes.GoesOn` with the mode:
+  only without stops does such work go on. Reel's section says itself whether a port was refused that the setting would open (`artifacts.NeedsPort`).
 - An open row is held to the names the task's documents gave (`artifacts.Names`, the mark `Named`), and what a person accepted by a press has to come back in their words; the words of a press they took back are refused. What the stage is told and what it is
   checked against are read in one place, `domain/nodes/asked.go`; migration `0036_criterion` has an older build refuse the records (adr-20261230-a-row-left-open-names-what-the-task-asked-and-a-press-accepts-it).
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those

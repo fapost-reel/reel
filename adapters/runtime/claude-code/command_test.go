@@ -98,6 +98,10 @@ func TestWhatANodeGets(t *testing.T) {
 	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {
 		t.Errorf("hidden %v, frozen %v", node.Hidden, node.Frozen)
 	}
+	if !slices.Equal(node.Sealed, []string{"settings.local.json", "lefthook-local.", ".lefthook-local.",
+		"mise.local.toml", ".mise.local.toml", ".envrc.local", ".envrc.private"}) {
+		t.Errorf("sealed %v", node.Sealed)
+	}
 	names := map[string]bool{}
 	for _, pair := range f.sandbox.runEnv {
 		name, _, _ := strings.Cut(pair, "=")
@@ -226,6 +230,42 @@ func TestWhatTheCLIOpens(t *testing.T) {
 		read := r.limits("a", program, "/home/a", "/t", "/s").Read
 		if want := []string{own}; !slices.Equal(read, want) {
 			t.Errorf("%s: %v, want %v", program, read, want)
+		}
+	}
+}
+
+// A folder is frozen only where no link is on the way to it, which the sandbox would refuse.
+func TestTheFrozenPlacesOfThePerson(t *testing.T) {
+	t.Parallel()
+	const claude, husky = ".claude/settings.local.json", ".husky/_"
+	for name, c := range map[string]struct {
+		files []string
+		links map[string]string
+		want  []string
+	}{
+		"nothing there":  {},
+		"no such file":   {files: []string{".claude/settings.json", "x/y"}},
+		"plain folders":  {files: []string{claude, ".husky/pre-commit"}, want: []string{claude, husky}},
+		"linked folders": {files: []string{"x/settings.local.json"}, links: map[string]string{".claude": "x", ".husky": "x"}, want: []string{"x/settings.local.json", "x/_"}},
+		"a linked file":  {files: []string{".claude/x", "mine.json"}, links: map[string]string{claude: "../mine.json"}, want: []string{"mine.json"}},
+		"by a full path": {files: []string{"x/settings.local.json"}, links: map[string]string{".claude": "<tree>/x"}, want: []string{"x/settings.local.json"}},
+		"packages":       {files: []string{"web/.husky/a", "apps/api/.husky/a", "node_modules/p/.husky/a", "vendor/p/.husky/a"}, want: []string{"web/.husky/_", "apps/api/.husky/_"}},
+		"no folder":      {files: []string{".claude", ".husky"}},
+		"broken links":   {links: map[string]string{".claude": "gone", ".husky": "gone"}},
+		"a circle":       {links: map[string]string{".claude": "b", "b": ".claude"}},
+		"out of it":      {links: map[string]string{".claude": "..", ".husky": ".."}},
+	} {
+		tree := realDir(t)
+		for _, file := range c.files {
+			write(t, filepath.Join(tree, file), "x\n")
+		}
+		for link, to := range c.links {
+			if err := os.Symlink(strings.ReplaceAll(to, "<tree>", tree), filepath.Join(tree, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, want := frozen(tree), append(slices.Clone(notForNodes), c.want...); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
 }

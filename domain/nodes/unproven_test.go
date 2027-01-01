@@ -75,6 +75,10 @@ func TestWhatIsNotProvenWaits(t *testing.T) {
 				h.older = older
 				r := h.verifying(mode)
 				h.send(res)
+				// Without stops a row Reel's records do not bear out is sent back once.
+				if mode == nodes.Free {
+					h.send(res)
+				}
 				h.waitsOnChecks(mode, 0)
 				if got := h.last().Reason; !strings.HasPrefix(got, "not proven here: the page in a browser: no browser runs here") {
 					t.Errorf("%s, older %v, %s: %q", name, older, mode, got)
@@ -97,7 +101,9 @@ func TestAPortOfThisMacIsNamed(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nodes.Free)
 	h.verifying(nodes.Free)
-	h.send(judged("passed", "unproven", leftGo+"\n"+artifacts.NeedsPort+"\n", noUIRow))
+	res := judged("passed", "unproven", leftGo+"\n"+artifacts.NeedsPort+"\n", noUIRow)
+	h.send(res)
+	h.send(res)
 	for _, want := range []string{"Access of checks", "go: tests, packages ./x", "Verify again"} {
 		if got := h.last().Reason; !strings.Contains(got, want) {
 			t.Errorf("the reason does not say %q: %q", want, got)

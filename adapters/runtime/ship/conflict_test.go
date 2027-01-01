@@ -182,6 +182,7 @@ func TestAResolutionIsShippedIntoTheSameRequest(t *testing.T) {
 	t.Parallel()
 	p := oneLine(t)
 	req := p.resolved(p.both, keptBoth)
+	req.Run.Notes = []string{"Not proven here: AC-02: the sum."}
 	shown, err := p.ship.Preview(context.Background(), req)
 	if err != nil || shown.Title != "" || shown.Body != "" {
 		t.Fatalf("%v: %+v", err, shown)
@@ -197,6 +198,8 @@ func TestAResolutionIsShippedIntoTheSameRequest(t *testing.T) {
 	}
 	if got := git(t, p.origin, "log", "-1", "--format=%b", now); !strings.Contains(got, "## Conflicts\n- code.go | their line | my line") {
 		t.Errorf("the message: %q", got)
+	} else if !strings.Contains(got, "## Notes\n- Not proven here: AC-02: the sum.") {
+		t.Errorf("what was left unchecked is not told: %q", got)
 	}
 	again, _ := run(t, p.ship, req)
 	if got := completed(t, again); got.Commit != now || p.onOrigin() != now || len(p.forge.opened) != 0 {

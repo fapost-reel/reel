@@ -34,7 +34,7 @@ type Situation struct {
 	Interrupted bool
 	// Reader says that the stage checks a plan: its work may be done without.
 	Reader bool
-	// Ungrounded says that the last attempt was refused for a result of a verification that nothing bears out.
+	// Ungrounded says that an attempt was refused for a result of a verification that nothing bears out.
 	Ungrounded bool
 	// Of a class that is asked for. Lower is one below the run's, Unfounded a lower one with no reason
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a

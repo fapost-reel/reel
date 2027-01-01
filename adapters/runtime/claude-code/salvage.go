@@ -299,13 +299,19 @@ func (a *attempt) restore(ctx context.Context, program, tree string, differ []st
 	if _, err := a.nameAnew(git); err != nil {
 		return err
 	}
-	if _, err := git("read-tree", "--reset", "-u", tree); err != nil {
+	// Reel's own writing: a package's file of a sealed name that an attempt took away is made again, and a
+	// folder it made goes, though a place of the person's is in it by now.
+	limits := a.limits
+	limits.Frozen, limits.Sealed = notForNodes, nil
+	if _, err := a.gitIn(ctx, program, limits)("read-tree", "--reset", "-u", tree); err != nil {
 		return fmt.Errorf("git cannot write the files: %w", err)
 	}
 	if err := syncFiles(a.limits.Tree, differ); err != nil {
 		return fmt.Errorf("the files are not on the disk yet: %w", err)
 	}
-	got, err := a.nameAnew(git)
+	// A folder may be a link again by now, through which no place may be named.
+	a.limits.Frozen = frozen(a.limits.Tree)
+	got, err := a.nameAnew(a.git(ctx, program))
 	if err == nil && got != tree {
 		err = errors.New("the files written are not the ones asked for")
 	}

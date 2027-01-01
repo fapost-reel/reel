@@ -70,6 +70,8 @@ const (
 	UnrunByReel  UnrunWhy = "not_run"
 	UnrunUnknown UnrunWhy = "not_known"
 	UnrunMacOnly UnrunWhy = "mac_only"
+	// UnrunCriterion is a criterion that by the agent's word rests on what could not run here, which is named after it.
+	UnrunCriterion UnrunWhy = "criterion_unproven"
 )
 
 func (u Unrun) String() string {
@@ -78,6 +80,8 @@ func (u Unrun) String() string {
 		UnrunByReel:  "Reel ran none of them",
 		UnrunUnknown: "Reel cannot tell whether it ran them",
 		UnrunMacOnly: "built for macOS only, in a package that could not run here",
+
+		UnrunCriterion: "a criterion the agent could not prove here",
 	}[u.Why]
 	if why == "" {
 		why = string(u.Why)
@@ -87,6 +91,13 @@ func (u Unrun) String() string {
 
 // unrunOf gathers what did not run here of a run's work.
 func unrunOf(tx Tx, run string) (out []Unrun, err error) {
+	open, err := OpenOf(tx, run)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range open {
+		out = append(out, Unrun{row.What + " (" + row.Left + ")", UnrunCriterion})
+	}
 	left, err := LeftOf(tx, run)
 	if err != nil {
 		return nil, err
