@@ -92,7 +92,7 @@ describe('Reel itself', () => {
         expect(said).toContain('Yes')
         expect(said).toContain('Nothing is under way that a stop would cut off.')
         expect(said).toContain('None')
-        expect(said).toContain('keeps the last 5 in /data/backups.')
+        expect(said).toContain('keeps the last 20 in /data/backups.')
     })
 
     it('names what is under way, with a link to each run', () => {
@@ -127,7 +127,7 @@ describe('Reel itself', () => {
         expect(said).toContain('c0ec2d5')
         expect(said).toContain('with changes that are in no commit.')
         expect(said).toContain('148 KB')
-        expect(said).toContain('The last 5 are in /data/backups.')
+        expect(said).toContain('The last 20 are in /data/backups.')
     })
 
     it('says the version of a Reel with no builds, and that it is no release', () => {

@@ -1,7 +1,7 @@
 // Package local keeps the builds of Reel in the data directory and starts them as child processes.
 //
 // The folder holds one folder for each build, builds/<commit>/ with its program, build.json,
-// release.json where the build is a release, and what it said when it was last started (start.log),
+// release.json where the build is a release, from-main.json where it was made to follow main, and what it said when it was last started (start.log),
 // and builds.json, which says which build is the current one. Whoever holds parent.lock alone writes builds.json.
 package local
 
@@ -94,7 +94,7 @@ func (f Folder) Save(s builds.State) error {
 	return writeJSON(f.State(), s)
 }
 
-// Read reads the build.json of one build, and the release.json beside it where there is one.
+// Read reads the build.json of one build, and the release.json and from-main.json beside it where they are there.
 func (f Folder) Read(commit string) (b builds.Build, err error) {
 	content, err := os.ReadFile(filepath.Join(f.Dir(commit), buildName))
 	if err == nil {
@@ -105,6 +105,9 @@ func (f Folder) Read(commit string) (b builds.Build, err error) {
 	}
 	if err == nil {
 		b.Release, err = readRelease(f.Dir(commit))
+	}
+	if err == nil {
+		b.Main, err = readMain(f.Dir(commit))
 	}
 	return b, err
 }

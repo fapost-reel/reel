@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Settings map: every setting has a row
 
@@ -37,6 +37,8 @@ same change.
 - The account of `gh` that `make stable` clones and asks GitHub as is a setting of the clone, `git config reel.account <login>`, kept in its git settings and shared by its
   worktrees. Without it the only account `gh` holds is taken; with several `make stable` refuses before it builds, and `make next` leaves the check of GitHub unknown.
   The active account is never taken. It is not in Reel's database: opening that brings stable's records up to date, and before the first stable build there is none.
+- Whether a Mac follows Reel's own `main` is a person's press on "This Mac", kept in `main.json` of the data folder: not in the database, which may be put
+  back as it was, and not in `builds.json`, from which an older parent drops what it does not know (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
@@ -307,11 +309,12 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
 | `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
-| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release that is offered and the 3 newest stay (`kept`) |
+| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release and the build of `main` that are offered and the 3 newest stay (`kept`) |
+| `cmd/reel-build/mainline.go` | `looksBack` 50 commits of `main` are asked about before `make main` says that none passed its check |
 | `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
 | `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`, which `make stable` and the tag of a release wait for; the tests of this Mac are `make mac ALL=1`, the whole list since a release's clone differs from `origin/main` in nothing, and every 30 s it says what they are at (`sayEvery`) |
-| `adapters/store/sqlite/backup.go` | `keptCopies` 5 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
+| `adapters/store/sqlite/backup.go` | `keptCopies` 20 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
 | `resources/js/pages/Machine.vue` | What a stop would cut off is asked for every 3 s, beside the live refresh |
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |

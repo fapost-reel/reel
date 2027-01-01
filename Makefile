@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next follow stable mac tools
+.PHONY: build demo next main follow stable mac tools
 
 build: tools
 	npm --prefix $(UI) ci
@@ -47,6 +47,10 @@ next: tools
 
 stable: tools
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
+
+# The newest commit of main that passed its check on GitHub, for the Mac Reel is developed on: a person switches to it on This Mac.
+main: tools
+	go run ./cmd/reel-build main $(if $(DATA),--data "$(DATA)")
 
 # Keeps next running on origin's main: builds what it moved to and restarts next once nothing is under
 # way there. Ctrl+C stops both. To try it on temporary folders: DATA is next's data folder here, BESIDE

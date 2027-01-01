@@ -387,8 +387,14 @@ func (l line) serve(kill string) *served {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	return l.start(kill, self, "serve", "--data", l.data)
+}
+
+// start starts a parent by the command, with what every test hands it after.
+func (l line) start(kill string, command ...string) *served {
+	l.t.Helper()
 	p := &served{out: &output{}, done: make(chan struct{})}
-	p.cmd = exec.Command(self, "serve", "--data", l.data, "--port", "0", "--assets", l.assets, "--no-open")
+	p.cmd = exec.Command(command[0], append(command[1:], "--port", "0", "--assets", l.assets, "--no-open")...)
 	p.cmd.Env = append(os.Environ(), playVar+"=parent", killVar+"="+kill, pidsVar+"="+l.pids, dataVar+"="+l.data, touchedVar+"="+l.touched)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	p.cmd.WaitDelay = time.Second

@@ -60,7 +60,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes). And the requests for the person's own review: what a pull request asks of an account. `nodes`
     keeps them as events of the project, `lead` looks for them on the forge and in the channel on a loop of its own
     (adr-20261228-review-requests-are-looked-for-by-name-and-the-forge-goes-first);
-  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
+  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release, or by a press of its own one of Reel's `main`), which builds are kept and when
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
@@ -85,7 +85,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock, the child processes and what a follower and its next say to
     each other; no framework;
-  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, for stable its
+  - `cmd/reel-build` — `make next`, `make main` and `make stable`: a build of origin's main, of its newest commit that passed the check, or of its newest release, in a clone of its own, for stable its
     checks, and the folder put in place last; `make follow`, the follower: it keeps a next of its own builds on origin's main
     (adr-20261230-a-follower-keeps-next-on-main); `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`.
     It asks GitHub through `adapters/forge/github`, as the account of the clone (convention-settings-map); `tag` asks with the token of its job;

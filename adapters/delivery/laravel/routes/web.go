@@ -202,6 +202,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)
 	r.Post("/reel/switch", h.Settings.SwitchBuild)
+	r.Post("/reel/releases", h.Settings.FollowReleases)
 	r.Post("/reel/back", h.Settings.BackBuild)
 	r.Post("/reel/cancel", h.Settings.CancelSwitch)
 	r.Post("/reel/dismiss", h.Settings.DismissFailed)

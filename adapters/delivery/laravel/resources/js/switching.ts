@@ -24,6 +24,12 @@ export interface Switching {
     news: Section[] | null
     /** The newest build of main where stable does not take it. */
     unreleased: { commit: string; at: string } | null
+    /** This Mac follows main and a build of it runs, so no release is offered. */
+    onMain: boolean
+    /** The newest build of main made to follow the one that runs. */
+    main: { commit: string; at: string; missing: string[]; untested: boolean } | null
+    /** What a person types on the Mac to go back to the release left for main, also when Reel does not come up. */
+    goBack: string
 }
 
 /** What the change log says of one release. */

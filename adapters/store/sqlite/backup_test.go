@@ -219,7 +219,7 @@ func TestRepeatedFailuresMakeOneCopy(t *testing.T) {
 	}
 }
 
-func TestFiveCopiesAreKeptAndTheOneInUseStays(t *testing.T) {
+func TestTwentyCopiesAreKeptAndTheOneInUseStays(t *testing.T) {
 	ctx, dir := context.Background(), kept(t)
 	now := ticking(day)
 	change := func(i int) {
@@ -227,12 +227,12 @@ func TestFiveCopiesAreKeptAndTheOneInUseStays(t *testing.T) {
 		run(t, d, fmt.Sprintf("update projects set failures = %d", i))
 		_ = d.Close()
 	}
-	for i := range 7 {
+	for i := range 22 {
 		change(i + 1)
 		_, _ = open(ctx, dir, newer(fails), hooks{now: now})
 	}
 	copies := copiesIn(t, dir)
-	if len(copies) != 5 {
+	if len(copies) != 20 {
 		t.Fatalf("copies = %v", copies)
 	}
 	// A clock that was set back makes the copy of now the oldest by its name. It is the one a

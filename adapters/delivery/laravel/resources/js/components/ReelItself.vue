@@ -11,6 +11,7 @@ import { moment } from '../format'
 import type { Login, Reel, UnderWay } from '../settings'
 import { execution } from '../status'
 import { called, short, useSwitching } from '../switching'
+import MainLine from './MainLine.vue'
 import NoData from './NoData.vue'
 import ReleaseNotes from './ReleaseNotes.vue'
 import SettingRow from './SettingRow.vue'
@@ -34,6 +35,8 @@ const managed = computed(() => (switching.value?.managed ? switching.value : nul
 /** Something is under way, so that the press waits for it. */
 const waits = computed(() => props.reel.inTheWay.length > 0 || !!managed.value?.busy)
 const failedOffer = computed(() => !!managed.value?.failed && managed.value.failed.commit === managed.value.offer?.commit)
+/** The switch under way is one to main, which has a row of its own. */
+const toMain = computed(() => !!managed.value?.phase && managed.value.target === managed.value.main?.commit)
 /** The release number of the build that runs, where it is a release. */
 const number = computed(() => managed.value?.versions?.[managed.value.current])
 
@@ -101,7 +104,7 @@ const unsafe = { ...execution('running'), label: 'No' }
         <table v-else-if="managed" class="set-table">
             <tbody>
                 <SettingRow name="Runs now">
-                    <span>Stable<template v-if="number">, <code>{{ number }}</code></template><template v-else-if="reel.build">, <code>{{ reel.build.version || reel.build.commit }}</code></template></span>
+                    <span>{{ managed.onMain ? 'Main' : 'Stable' }}<template v-if="number">, <code>{{ number }}</code></template><template v-else-if="reel.build">, <code>{{ reel.build.version || reel.build.commit }}</code></template></span>
                     <template #means>
                         <template v-if="reel.build">Built from the commit <code>{{ reel.build.commit }}</code> of main, as it was on {{ moment(reel.build.at) }}.</template>
                         <details v-if="number && managed.news?.length">
@@ -110,7 +113,8 @@ const unsafe = { ...execution('running'), label: 'No' }
                         </details>
                     </template>
                 </SettingRow>
-                <SettingRow name="New release" :refusal="refusal">
+                <MainLine :managed="managed" :number="number" :waits="waits" :busy="busy" :refusal="managed.onMain || toMain ? refusal : ''" @press="press" />
+                <SettingRow v-if="!managed.onMain && !toMain" name="New release" :refusal="refusal">
                     <template v-if="managed.offer">
                         <code>{{ managed.offer.version }}</code>
                         <p v-if="managed.phase === 'waiting'">
@@ -205,8 +209,8 @@ const unsafe = { ...execution('running'), label: 'No' }
                     <template v-else>None</template>
                     <template #means>
                         <template v-if="reel.unread">{{ reel.unread }} </template>
-                        <template v-else-if="reel.copy">Made before a build changed how the records are kept. The last 5 are in <code>{{ reel.backups }}</code>.</template>
-                        <template v-else>Reel makes one before a build changes how the records are kept, and keeps the last 5 in <code>{{ reel.backups }}</code>.</template>
+                        <template v-else-if="reel.copy">Made before a build changed how the records are kept. The last 20 are in <code>{{ reel.backups }}</code>.</template>
+                        <template v-else>Reel makes one before a build changes how the records are kept, and keeps the last 20 in <code>{{ reel.backups }}</code>.</template>
                     </template>
                 </SettingRow>
                 <StartAtLogin v-if="login" :login="login" :here="here" />

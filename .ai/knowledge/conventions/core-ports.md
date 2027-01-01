@@ -35,7 +35,7 @@ paths:
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # What the core's ports promise
 
@@ -105,6 +105,9 @@ contract only grows and each side ignores what it does not know.
   until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
   the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
+- A build of `main` (`from-main.json` beside it) MUST be switched to only by the press that says so, and only after the build it names as the one it holds. Where a
+  release runs, its program and the records MUST be copied to `before-main/` first, which nothing removes; without the copy nothing is switched
+  (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 
 **A follower and its next** (`adapters/builds/local/followed.go`, pinned by `followed_test.go`; adr-20261230-a-follower-keeps-next-on-main). It
 only grows too.
