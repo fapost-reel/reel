@@ -78,7 +78,8 @@ Press **Connect project** and choose the main folder of a repository, not a work
 connected in one commit that you merge; then add it to your projects, press **New task** and describe the work. The code an
 agent reads goes to Anthropic, as with Claude Code itself. A new project is set to go all the way to a merge, though a task
 you start yourself still asks before it pushes anything. How far Reel goes is changed in the project's settings: without the
-right to push to the repository, choose a commit.
+right to push to the repository, choose a commit. The stages run on Claude's model sonnet, unless the project names another or you choose
+one on the page **Flow**.
 
 You may also add a folder without changing it. Only then, if the repository does not use Jig, add `.ai/workspace` and
 `.ai/runtime` to its `.gitignore` yourself.
@@ -96,8 +97,9 @@ The order may change, and there are no dates.
 - **Reel leads its own development.** Today its own repository is still led by Jig.
 - **Your choice of access to Claude**: a subscription or an API key, asked when you connect Claude and changed at any time.
 - **A program to download**, signed, updated by a button, with a guide through the first run.
-- **The team around a task**: its card on the board, the reviews of colleagues, the reviews asked of you and a page with all of
-  them are there; reviews on GitLab, and messengers other than Slack, are still ahead.
+- **The team around a task**: its card on the board, with a setup for YouTrack, GitHub Projects and GitLab, the reviews of
+  colleagues, the reviews asked of you, a page with all of them and messages to the team in Slack are there; reviews on GitLab, and
+  messengers other than Slack, are still ahead.
 - **Other agents and models**: Codex CLI and OpenCode, OpenRouter, local models through Ollama.
 - **Comparing**: one task done in several ways side by side, and measurements of which way works better.
 
