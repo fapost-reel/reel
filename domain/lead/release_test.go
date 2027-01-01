@@ -118,8 +118,9 @@ func TestTheAutopilotAsksBeforeItMergesARelease(t *testing.T) {
 	}
 }
 
-// A release that waits for a person keeps its place of the project, as any pull request that waits to
-// be merged does, so that the next task starts with its work. Either answer frees it.
+// With stops a release that waits for a person keeps its place of the project, as any pull request that
+// waits to be merged does, so that the next task starts with its work. Either answer frees it. Without
+// stops it keeps none (TestAQuestionAboutTheMergeHoldsNoPlaceWithoutStops).
 func TestAReleaseKeepsItsPlaceUntilItIsAnswered(t *testing.T) {
 	for name, answer := range map[string]func(*nodes.Engine, *world, string) error{
 		"merged":    func(e *nodes.Engine, w *world, run string) error { return e.AllowMerge(w.ctx, run, release) },
@@ -132,7 +133,7 @@ func TestAReleaseKeepsItsPlaceUntilItIsAnswered(t *testing.T) {
 				w.raises("a", artifacts.VersionChange{Known: true, File: "VERSION", Old: "1.0.0", New: "1.1.0"})
 				w.queue("a", 0)
 				w.queue("b", 1)
-				w.autopilot(nodes.Free)
+				w.autopilot(nodes.Stops)
 				stop := w.daemon(w.store)
 				defer stop()
 				time.Sleep(time.Hour)

@@ -11,6 +11,7 @@ paths:
   - "domain/lead/**"
   - "domain/reach/**"
 summary: "Ship is the last stage, done by Reel itself: only verified work goes out, as far as the level the person chose for the project, up to a merge after green checks."
+reviewed_at: 2027-01-01
 ---
 # Reel sends a run's work itself, as the last stage of the route, and only what was verified
 
@@ -61,7 +62,8 @@ word for word first (for a pull request the level is the yes; messages to a chan
 - The agent commits, or Reel's git does in the tree — rejected: a nested repository or its settings run programs.
 - Shipping after the run has ended — rejected: a finished run is frozen, so a failed ship could not be shown or repeated.
 - `gh pr create` — rejected: the token would stand in an environment, and the account would be the machine's active one.
-- Sending unverified work with a mark on it — rejected by the owner.
+- Sending unverified work with a mark on it — rejected by the owner; taken back for the mode without stops on 2027-01-01
+  (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - Taking the start of a run for the yes, or showing the text at every run — rejected: one asks too little and the
   other too often. The level lets the person say it once, and *show me first* is one of the levels.
 - Merging as a stage of the route — rejected: the run would hold its slot while CI works, and the route would depend on

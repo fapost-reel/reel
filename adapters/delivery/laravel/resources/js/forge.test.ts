@@ -72,6 +72,16 @@ const set = (state: string, more: object = {}) => ({ ...change(state), id: 's', 
 const team = { state: 'read', reason: '', commit: 'c', holds: '', askBase: true, rows: [], template: 'task/{id}', carry: [], fullRun: 'local', found: [], editable: true, why: '' }
 
 describe('a project on GitLab', () => {
+    it('says what the autopilot without stops merges only where it merges', async () => {
+        server.ask.mockReset().mockResolvedValue({ logins: [], service: 'GitLab', signIn: '', error: '', scripts: null, standing: false })
+        const own = { parallel: 1, checksWait: 30, account: '' }
+        for (const [position, reach, shown] of [['free', 'merge', true], ['free', 'pull_request', false], ['stops', 'merge', false]] as const) {
+            const autopilot = { position, suspended: '', reach }
+            const page = await show(Settings, { ...frame, autopilot, forge: gitlab, own, team }, null)
+            expect(page.text().includes('Without stops, Reel merges once the checks'), position + ' ' + reach).toBe(shown)
+        }
+    })
+
     it.each<[string, Component, Record<string, unknown>, unknown, string[]]>([
         ['what would be sent', SendPreview, { address: '/r', busy: false }, preview, ['Merge request', 'sent to GitLab.']],
         ['the question of a merge', MergeAsk, { asked, busy: false }, null, ['Merge request', '#7 on GitLab']],

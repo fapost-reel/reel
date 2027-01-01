@@ -78,3 +78,24 @@ func TestNoCheckAgainThatReelWouldRefuse(t *testing.T) {
 		t.Errorf("closed at a lowered level: %d", got)
 	}
 }
+
+// The run's page is sent what did not run here of a merge nobody was asked about, without the commit, and
+// nothing of it once the pull request was left open.
+func TestTheRunPageIsSentWhatDidNotRunHere(t *testing.T) {
+	t.Parallel()
+	e, _ := shipping(t, reach.Merge)
+	read := func(r nodes.Run) []string {
+		var run struct{ Unchecked []string }
+		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+		return run.Unchecked
+	}
+	commit := strings.Repeat("0", 40)
+	for _, merged := range []bool{true, false} {
+		r := shippedForMerge(e, fmt.Sprintf("merged-%t", merged), commit)
+		e.Must(e.Engine.RecordUnchecked(e.Ctx, r.ID, commit))
+		e.Must(e.Engine.Pull(e.Ctx, r.ID, merged, "a check failed"))
+		if got := read(r); (len(got) == 1 && got[0] != commit && got[0] != "") != merged {
+			t.Errorf("merged %t: %q", merged, got)
+		}
+	}
+}

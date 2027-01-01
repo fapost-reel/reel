@@ -10,6 +10,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "cmd/reel/**"
 summary: Before each autopilot run Reel fetches the default branch into a copy of its own in the data directory and starts from what the forge gave then; the person's repository is not touched, and without the network nothing starts.
+reviewed_at: 2027-01-01
 ---
 # An autopilot run starts from a copy of the main branch that Reel keeps
 
@@ -35,7 +36,8 @@ level commit only (adr-20261222-reel-ships-the-work-itself). Approved by the own
   last fetched and needs no forge and no account. Only a ready run whose base was lost makes it ask the forge there too.
 - **A new task waits for the merge of the one before.** A finished autopilot run whose pull request waits to be merged
   keeps its slot from new tasks until it is merged or left open. A run that is ready after an answer does not wait for
-  it: its base is chosen. The owner decided this on 2026-12-23; Jig does the same.
+  it: its base is chosen. The owner decided this on 2026-12-23; Jig does the same. Since 2027-01-01 a run without stops that waits for a
+  person keeps no place (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - A manual run still starts from the checkout's commit; one continued on a newer commit, or one that
   mends a breakage, starts from the default branch
   (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change,

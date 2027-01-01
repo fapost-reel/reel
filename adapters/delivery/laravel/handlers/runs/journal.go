@@ -83,6 +83,9 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 		if e.Type == nodes.PullChecks {
 			why = nodes.ChecksSaid(e)
 		}
+		if e.Type == nodes.MergeUnchecked {
+			why = nodes.UncheckedSaid(e)
+		}
 		if strings.HasPrefix(e.Type, external.CardEvents) {
 			why = external.CardSaid(e)
 		}

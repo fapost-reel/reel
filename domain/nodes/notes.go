@@ -164,6 +164,13 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 			// Which system CI runs on Reel does not know.
 			notes = append(notes, "Left to CI, not checked here: "+strings.Join(left, "; ")+". "+artifacts.MacUnchecked)
 		}
+		mac, err := MacOnlyOf(tx, run)
+		if err != nil {
+			return err
+		}
+		if len(mac) > 0 {
+			notes = append(notes, "Built for macOS only, not run here: "+strings.Join(mac, "; ")+". Reel does not know whether CI ran them.")
+		}
 		// Whoever merges it on the forge is not asked on the page. Of a run from before it was written
 		// down nothing is said, so that a repeat says the same.
 		own, err := OwnChecksOf(tx, run)

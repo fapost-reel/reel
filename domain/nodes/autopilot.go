@@ -119,7 +119,8 @@ func MayTake(runs []Run, returned bool) bool {
 
 // PlacesTaken are the places of a project's autopilot that a new task cannot have: its running runs,
 // and its finished ones whose pull request still waits to be merged, so that the next task starts
-// with their work. A run that is ready has its base already and waits for running ones alone.
+// with their work. Without stops one about whose merge a person is asked takes none: nothing waits
+// for a person there. A run that is ready has its base already and waits for running ones alone.
 func PlacesTaken(tx Tx, project string) (int, error) {
 	taken, err := running(tx, project)
 	if err != nil {
@@ -133,6 +134,15 @@ func PlacesTaken(tx Tx, project string) (int, error) {
 		// A route without ship sends nothing, so nothing of it is ever merged.
 		if _, at := r.Route.Stage(process.Ship); at < 0 || !r.Mode.Autopilot() {
 			continue
+		}
+		if r.Mode == AutopilotFree {
+			p, err := PullOf(tx, r.ID)
+			if err != nil {
+				return 0, err
+			}
+			if p.Waits() {
+				continue
+			}
 		}
 		made, err := tx.Nodes(r.ID)
 		if err != nil {

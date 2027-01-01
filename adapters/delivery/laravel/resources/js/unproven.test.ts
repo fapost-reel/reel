@@ -136,6 +136,12 @@ describe('what waits for a check of the pull request', () => {
         expect(page.text()).toContain('AC-02: proven by the check checks')
     })
 
+    it('names the tests for macOS alone, and claims nothing of CI', () => {
+        const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, macOnly: ['example.com/x/cmd/bar: TestA'] } } })
+        expect(page.text()).toContain('example.com/x/cmd/bar: TestA')
+        expect(page.text()).toContain('Reel does not know whether CI ran them.')
+    })
+
     it('waits at its verification where the level was lowered, and verifies again first', () => {
         const page = show({ stage: 'verify', lowered: true, reason: 'the level is commit now' })
         expect(page.text()).toContain('The work could not be proven here.')

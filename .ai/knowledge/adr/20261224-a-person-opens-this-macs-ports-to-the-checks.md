@@ -12,7 +12,7 @@ paths:
   - "domain/lead/**"
   - "domain/workspace/**"
 summary: A person's setting of each project, closed by default, opens this Mac's ports but Reel's to its checks, one attempt at a time; what the sandbox refuses is left to CI at the levels Pull request and Merge, by name, and a person is asked before the merge.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # A person opens this Mac's ports to a project's checks, and what the sandbox refuses is left to CI
 
@@ -39,7 +39,8 @@ its checks closed and waits longer for CI, any other opens its machine to them.
   `left_to_ci` in the front matter. The verdict stays what the other checks gave, `none` when nothing passed. At the levels Commit and
   Branch it is `blocked` as before, and a level lowered after the verification has the person asked before anything is sent.
 - **Nothing that was left is merged unasked.** A green CI does not say that it ran that check, so its names stand in the document, the
-  journal, the pull request and the question to the person, who answers for an autopilot run too.
+  journal, the pull request and the question to the person, who answers for an autopilot run too. Since 2027-01-01 one without stops is merged
+  with a record instead (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - **`go test` is judged by package**, so that a fault in one does not hide behind a refusal in another. A package that was refused may
   hold real faults, and the line says so. A script is judged by check
   (adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of).

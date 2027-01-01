@@ -1,6 +1,8 @@
 package lead_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -128,7 +131,11 @@ func TestNothingIsMergedWithoutTheNamedCheck(t *testing.T) {
 		// before says that the check is missing from the first look on, after that it goes once the person
 		// was asked and said yes.
 		before, after bool
-	}{"never there": {before: true}, "gone after the yes": {after: true}, "there": {}} {
+		// mode is Free where nobody is asked.
+		mode nodes.Switch
+	}{"never there": {before: true, mode: nodes.Free}, "never there, with stops": {before: true, mode: nodes.Stops},
+		"gone after the yes": {after: true, mode: nodes.Stops}, "there": {mode: nodes.Stops},
+		"there, without stops": {mode: nodes.Free}} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
@@ -138,11 +145,11 @@ func TestNothingIsMergedWithoutTheNamedCheck(t *testing.T) {
 				if c.before {
 					w.outbox.state.Missing = []string{"checks"}
 				}
-				r := w.auto("a", nodes.Free)
+				r := w.auto("a", c.mode)
 				stop := w.daemon(w.store)
 				defer stop()
 				settle()
-				if !c.before {
+				if !c.before && c.mode == nodes.Stops {
 					w.asks(r.ID)
 					if c.after {
 						w.outbox.set(func(o *outbox) { o.state.Missing = []string{"checks"} })
@@ -171,4 +178,160 @@ func TestNothingIsMergedWithoutTheNamedCheck(t *testing.T) {
 			})
 		})
 	}
+}
+
+// What a forge refuses is refused without stops too, and nothing is recorded of a merge that is not made.
+func TestWithoutStopsTheForgeStillRefuses(t *testing.T) {
+	for want, state := range map[string]forge.State{
+		"a check failed": {Head: sent, Failed: 1, Passed: 1},
+		"no check ran":   {Head: sent},
+		"the branch holds another commit than the one that was verified": {Head: head, Passed: 1},
+	} {
+		t.Run(want, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.accessed()
+				w.reports(leftLines)
+				w.outbox.state = state
+				r := w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				w.left(r.ID, want)
+				if said := w.events(r.ID, "merge.unchecked"); len(said) != 0 {
+					t.Errorf("%+v", said)
+				}
+			})
+		})
+	}
+}
+
+// recordless is a store that fails a write that records an event the test names.
+type recordless struct {
+	nodes.Store
+	no func(journal.Event) bool
+}
+
+func (s recordless) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	return s.Store.Write(ctx, func(tx nodes.Tx) error { return fn(recordlessTx{tx, s.no}) })
+}
+
+type recordlessTx struct {
+	nodes.Tx
+	no func(journal.Event) bool
+}
+
+func (t recordlessTx) AppendEvent(e journal.Event) error {
+	if t.no(e) {
+		return errors.New("disk full")
+	}
+	return t.Tx.AppendEvent(e)
+}
+
+// Nothing is merged whose record could not be written, and a later look writes it and merges.
+func TestNothingIsMergedWithoutItsRecord(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.accessed()
+		w.reports(leftLines)
+		w.outbox.state.Passed = 1
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(recordless{w.store, func(e journal.Event) bool { return e.Type == "merge.unchecked" }})
+		settle()
+		stop()
+		if len(w.outbox.merged) != 0 || len(w.events(r.ID, lead.PullMerged))+len(w.events(r.ID, lead.PullLeft)) != 0 {
+			t.Fatalf("%v, merged %v", w.events(r.ID, "pull."), w.outbox.merged)
+		}
+		stop = w.daemon(w.store)
+		defer stop()
+		settle()
+		w.mergedWithRecord(r.ID, sent)
+	})
+}
+
+// A merge that did not answer is asked for again at a later look, with the record that is there.
+func TestOneCommitHasOneRecord(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.accessed()
+		w.reports(leftLines)
+		w.outbox.state.Passed = 1
+		w.outbox.mergeErrs = []error{forge.ErrUnknown}
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if n := len(w.events(r.ID, "merge.unchecked")); len(w.outbox.merged) != 2 || n != 1 {
+			t.Errorf("%d records for merges %v", n, w.outbox.merged)
+		}
+	})
+}
+
+// during runs look at each question about how a pull request stands, with its number.
+type during struct {
+	*outbox
+	look  func(n int)
+	asked int
+}
+
+func (d *during) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error) {
+	d.asked++
+	d.look(d.asked)
+	return d.outbox.State(ctx, root, account, pull, required)
+}
+
+// A wait that a person ended while the forge was asked is over: nothing is merged, checked here or not.
+func TestAPullRequestLeftOpenDuringALookIsNotMerged(t *testing.T) {
+	for name, unchecked := range map[string]bool{"all checked": false, "left to CI": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				if unchecked {
+					w.accessed()
+					w.reports(leftLines)
+				}
+				w.outbox.state.Passed = 1
+				r := w.auto("a", nodes.Free)
+				l := w.leader(w.store)
+				l.Outbox = &during{outbox: w.outbox, look: func(n int) {
+					// The second green look is the one that merges.
+					if n == 2 {
+						w.must(w.engine(w.store).Pull(w.ctx, r.ID, false, nodes.LeftChosen))
+					}
+				}}
+				stop := run(w, l)
+				defer stop()
+				settle()
+				w.left(r.ID, nodes.LeftChosen)
+			})
+		})
+	}
+}
+
+// A question of the old rule that would not be asked now is taken back, and the wait begins anew: a branch
+// that fell behind meanwhile is brought up to date and not left for being late.
+func TestAQuestionNobodyWouldAskNowIsTakenBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.reach(reach.Merge)
+		w.accessed()
+		w.reports(leftLines)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		settle()
+		stop()
+		w.must(w.engine(w.store).AskMerge(w.ctx, r.ID, sent))
+		time.Sleep(2 * time.Hour)
+		w.outbox.set(func(o *outbox) { o.state.Pending, o.state.Passed, o.state.Behind = 0, 1, true })
+		stop = w.daemon(w.store)
+		defer stop()
+		now := joined(sent, tip, "")
+		w.until("updated", pushed(now))
+		w.green()
+		settle()
+		if n := len(w.events(r.ID, "pull.unasked")); n != 1 || len(w.events(r.ID, lead.PullMerged)) != 1 || len(w.events(r.ID, lead.PullLeft)) != 0 {
+			t.Fatalf("%d taken back: %v", n, w.events(r.ID, "pull."))
+		}
+	})
 }

@@ -260,7 +260,8 @@ Use in: source code, schema, API, documentation.
 
 How far Reel takes the work of a project's runs: show me first, commit, branch, pull request or merge. The person
 chooses one for each project (`reach` in source code and schema). The mode of a run says whether they are asked on the way;
-a raise of the version, and work that Reel did not check itself, are asked about in every mode.
+a raise of the version is asked about in every mode, and work that Reel did not check itself in every mode but without stops,
+which merges it with a record.
 
 Informal synonyms: reach, git rights.
 Use in: API, documentation.
@@ -396,7 +397,8 @@ Use in: source code, documentation.
 
 A place for one running autopilot run. A project has as many as its person sets, and the machine has a limit over all
 projects. A run that waits for a person holds none; one whose pull request waits to be merged keeps its place in the
-project from new tasks, and none of the machine.
+project from new tasks, and none of the machine. Without stops it gives that place up while a person is asked about
+the merge.
 
 Informal synonyms: worker, parallel.
 Use in: source code, API, documentation.
