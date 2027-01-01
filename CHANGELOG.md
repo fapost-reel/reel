@@ -4,6 +4,153 @@ What each release of Reel brings, for the people who use it. A release is a sect
 of `VERSION`, then lines that begin with `- `, as plain text: no markup and no names of tasks. A plain line may
 stand before them, to say what they are about.
 
+## 0.4.0
+
+You can now choose the model of every stage yourself, set up a board of YouTrack, GitHub Projects or GitLab without writing a file, and see on one page the reviews asked of you and how those of your runs' pull requests stand. Reel can tell your team in Slack about a pull request, after your yes. And a run held by a fault that is not its own no longer has to be done again. After a power cut in the middle of a stage, the autopilot without stops repeats that stage by itself.
+
+Before you upgrade
+
+- Bring your copy of Reel's sources to 0.4.0 before you run make stable. That of 0.3.0 would also build 0.4.0, but it
+  would leave out the tests for your Mac and still call them passed.
+- The records are kept in a new way, and 0.3.0 refuses them afterwards. Reel copies them first. On the page This Mac you
+  can go back only as long as nothing new was recorded since the switch; later a fault is mended by a newer release.
+- Coming from 0.3.0, the way back may close within minutes. The part of Reel that carries out the switch is still that of
+  0.3.0, and it counts as something new what 0.4.0 notes by itself soon after it starts: that it looked for reviews asked
+  of you. This Mac then still offers the way back, but pressing it only starts 0.4.0 again and says why. To keep the way
+  open, renew that part before you switch: in the sources of 0.4.0 run make build, stop Reel and start it again with
+  bin/reel serve. If Reel starts at login, run bin/reel login on as well, then log out and in. What 0.4.0 only reads then
+  no longer closes the way. What you or a run do still does, and so do the checks of a pull request that waits for its
+  merge and a notification about a run. This order was not tried.
+- Choosing a model on the new page Flow counts as something new, and so does saving a token for a tracker: from then on
+  there is no way back to 0.3.0, and taking the choice back does not open it again. So look first whether 0.4.0 works for
+  you. Going back needs no reset of the models: it brings the records as they were before the upgrade. A token of Slack
+  stays in the Keychain, where 0.3.0 does not show it: remove it on This Mac before.
+- If a project is to name a channel of Slack in its process file, upgrade everybody first. 0.3.0 refuses such a file and
+  starts no run there. A board set up in the new way is passed over by 0.3.0: it says so in the settings and moves no
+  card.
+- macOS will tell you of reviews that colleagues ask of you on GitHub, at first also those of the last day. The switch for
+  notifications on This Mac turns them off, together with those about your runs.
+- The text of a pull request is now short. The proof of each criterion stays in Reel, on the page of the run, and a
+  colleague without Reel does not see it.
+- If gh on your Mac is signed in to several accounts on github.com, name the one for your copy of Reel's sources before
+  make stable: run git config reel.account there, with the login after it. Without that, make stable of 0.4.0 stops at
+  once and names the accounts. With one account there is nothing to do.
+- Pull requests that Reel stopped leading earlier, and of which it does not know that they were merged or closed, may
+  appear under "Waiting for you" after the upgrade.
+
+What you can do now
+
+- Choose the model of each stage on the new page Flow: for every class of task, for one class alone, or for a release.
+  There is also a general model and one for conversations. The choice is yours, for one project on this Mac, and nothing
+  of it goes into the repository. It comes before what the project's file names, and holds from the next stage that
+  starts, in a run that goes on too. With no choice all stays as it was. A model you cannot use ends the stage at once and
+  says so; Claude Code no longer takes another in its place.
+- Set up a board in the settings of a project, or while you connect a folder: for YouTrack, GitHub Projects or GitLab. You
+  choose the project or board, the columns and what moves a card, try it on an issue, and see the text before it is sent
+  as one commit. No card moves before that text is on the default branch and you have allowed it. YouTrack asks for a
+  token of yours, kept in the Keychain; for GitHub and GitLab Reel uses the one that gh or glab holds, and names the
+  command where a right is missing. Reel can create a project in YouTrack and GitHub; a board in GitLab you make yourself.
+- Describe a board of any other tracker by hand where it can be read and moved over HTTPS with one request each. A program
+  in between is no longer needed for that.
+- See on the new page Reviews the reviews asked of you, the open pull requests that runs of Reel sent, with whose turn it
+  is, and the cards of the issues those runs carry. Your other pull requests and cards do not stand there. The page only
+  shows, and leads to where a thing is decided. Reel looks for reviews asked of you every five minutes, and counts only
+  requests that name you, not those to a team.
+- Tell your team in Slack about a pull request that a run sent: when it is opened, when fixes went out after a review, and
+  when it is merged. The project names the channel and the texts in .reel/process.yaml, and you save a token of your own
+  Slack app on This Mac. Each message waits for your "Send", goes out in your name, and is never sent twice by itself.
+  With that token Reel also looks every five minutes through a channel a project names for messages that name you and a
+  pull request. It keeps no text of a colleague.
+- Go on with a finished change that is held by a red check. "Continue on fresh main" takes the same change to the newest
+  default branch, and what you answered and approved goes along. Reel refuses it where the default branch has touched the
+  same files, and the run then waits as before.
+- File the task that mends such a check from the page of the run, with "File a task for this breakage". It can start at
+  once, in a copy of its own, while the first run waits.
+- Accept a criterion that cannot be proven on your Mac with one press: "Enough for me, I accept". The verification runs
+  again and has to repeat your words, and they stand in the text Reel writes for the pull request. When you confirm a
+  conversation about the verification, you see what you accepted and tick what you take back.
+- Change the title and the text of a pull request before you send it.
+- Mark on the page of a merged run what turned out to be broken, in your own words, under "Defects found after the merge".
+  From there you can file a task to mend it. A mark can be taken back and stays in the history; a run without one is
+  called not marked, never free of defects.
+- Follow a conversation in a short view, with your messages, one line for the work and the answers, or in the detailed one
+  as before. The choice acts from the next conversation. Under the terminal stand the folder, the branch, the model, how
+  full the context is and the cost.
+
+What behaves differently
+
+- The queue and the page of a run say beforehand why a task cannot be started by hand, such as another run in the folder
+  or files not committed, and how to lift it.
+- The page Release no longer asks how the project releases in a form. Reel finds the files and the form of the tag itself,
+  lets you choose where that is unclear, and shows them beside the number. What holds a release stands there before you
+  press, and a release that stopped says why.
+- Agents write a pull request in the language the project's knowledge names, then in the one you chose for documents, then
+  in that of the titles merged last.
+- A verification may leave open only what the task asked for. A check nobody asked for no longer stops a run that began
+  after the upgrade.
+- A pull request that Reel stopped leading, for a conflict, a failed check or the time limit, now waits for you: on the
+  queue, in the list of runs and on the page of the run, with the reason and what you can do. Until now it did not stand
+  under "Waiting for you": the reason was on the page of the run, at its stage ship, and the queue went on promising the
+  merge.
+- When Reel was cut off in the middle of a stage, as by a power cut, a run of the autopilot without stops goes on by
+  itself at the next start, once for a stage. Reel keeps the unfinished change first, shown on the page of the run, puts
+  the files back to where the stage began and repeats it. Until now it did so only where no file had changed. A second cut
+  waits for you, and so do a cut while the work is being sent, a stage with no attempt left, and a change that cannot be
+  kept or put back safely, such as one with a key in it or one of .gitignore.
+- When you send work back, at a review, at a verification or at a design, you choose the reason from a list. Nothing is
+  chosen for you, and the history shows it.
+- The journal of a run names which checks of its pull request were red and how long they took, where Reel waits for them
+  to merge.
+- When the agent answered "nothing to repair" and the next verification fails for another reason, Reel has that repaired
+  too, within the same two repairs as before. Until now such a run waited for you with the old answer. This holds for runs
+  begun before the upgrade too.
+- Route depth and the memory of conversations moved from the settings to the page Flow, on its tab Process.
+- A stage gone through again is called round 2 everywhere on the page of a run.
+- Every page is laid out as cards with room between them.
+
+What was fixed
+
+- A release could not be prepared with Claude Code at all: 0.3.0 stopped at its first stage and named an input of no known
+  kind.
+- A fault could be hidden where the sandbox refused another check of the same script: all of its red checks were then left
+  to CI. Now only the one that was refused is.
+- When a board's card or the reviews of a pull request could not be read, the page kept the first reason after another had
+  taken its place.
+- A refused sending of long edits of a roadmap looked like a success. It now says why it was refused.
+- On This Mac the line that macOS refused notifications stayed after a test was shown.
+- An item of a roadmap without a title could join a wave it was not named in.
+- Connecting a project said that git has no user.name where git only could not read its settings.
+
+What it does not do yet
+
+- What the earlier releases list under this heading still holds, but for one thing: to move cards, Reel no longer needs a
+  server for the Model Context Protocol on your Mac. A board it reaches over HTTPS works without one.
+- Reviews on GitLab are still not read, neither those of your pull requests nor those asked of you.
+- A board that is described already is not changed on the page, and there is no setup for ClickUp or other trackers.
+- Only boards of GitLab whose lists are labels can be set up. Leading a card to Closed there closes the issue in your
+  name.
+- The models to choose from are those of Claude. Other agents and an API key are still to come.
+
+Tried only against stand-ins or in tests so far, so watch the first time you use them:
+
+- every board: nothing was sent to a real YouTrack, GitHub Projects or GitLab;
+- the messages to a team, and the search for your name in a channel: no real Slack was asked;
+- a notification about a review that was really asked. The question itself was put to GitHub;
+- "Continue on fresh main", a task filed for a breakage, and a criterion accepted by a press, each with a real agent;
+- a choice of model for one class or for a release. Models chosen for every class were tried in a real run, but a model
+  that your account may not use only under a made-up name;
+- the short text of a pull request and its language: hardly seen in real runs so far, and not with your own edit of it in
+  a browser;
+- the short view and the line under the terminal with a real agent: the real Claude Code was asked against a stand-in of
+  the service;
+- a release prepared and sent by Reel with a real agent;
+- a real power cut, and the files put back after it: the tests end Reel at each step;
+- a pull request that Reel stopped leading, and the names and times of its checks, on a real GitHub or GitLab;
+- make stable with an account named by git config: it was not run against GitHub;
+- the way back from 0.4.0 to 0.3.0;
+- what 0.3.0 lists here, but for the stages of a run, which have since worked on the real service: take the rest as still
+  untried.
+
 ## 0.3.0
 
 You can now connect a project from the page, with Jig or without it, and see the queue as a board. Reel follows the reviews of a pull request and the card on your team's board. And in an agent's sandbox, only the agent itself reaches Anthropic, not the commands it starts.
