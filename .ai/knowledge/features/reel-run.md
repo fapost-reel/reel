@@ -62,6 +62,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   every mode.
 - At a start, and before every claim, each lost attempt in the run's tree is proved stopped, once (`attempt.gone`). Not knowing means waiting
   (adr-20261225-a-person-pauses-a-run-and-stops-a-stage).
+- Why a run waits with an unknown outcome is read from the attempt's event, not written at the wait (`nodes.LostWhy`): so old records say
+  too that Reel itself stopped, and how often the stage was repeated before, never by whom. The words of that event must not change.
+  Where the record holds no cause, as when the agent's own program was lost, the page and the tools say "no data".
 - A start puts the tree of a lost attempt back only for a repeat that is due (`Engine.WouldRepeat`, the facts of `lost`): the process proved
   stopped, the change kept (`change.kept`), the files put back, and only then the attempt written as unknown. Until that last write the attempt is
   active, so a crash in between spends no repeat and the next start goes on. A change already kept is never kept again: the

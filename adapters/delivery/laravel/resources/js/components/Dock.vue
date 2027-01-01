@@ -10,6 +10,7 @@ import CancelAsk from './CancelAsk.vue'
 import Dropdown from './Dropdown.vue'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
+import NoData from './NoData.vue'
 import Outcome from './Outcome.vue'
 import SendPreview from './SendPreview.vue'
 
@@ -84,6 +85,8 @@ const said = computed(() => (props.waiting.need === 'question' && props.waiting.
 // The engine gives the need itself as the reason when it has no more to say.
 // The list and the advice say what a reason for work not proven says.
 const more = computed(() => (props.waiting.reason === props.waiting.need || props.waiting.stillRuns || unproven.value.length ? '' : props.waiting.reason))
+// An unknown outcome of which the record holds no cause says so.
+const unsaid = computed(() => props.waiting.need === 'unknown' && props.waiting.reason === props.waiting.need && !props.waiting.stillRuns)
 
 // The choice of each question: the number of an option, or the person's own words.
 const chosen = ref<Record<string, number | 'own'>>({})
@@ -198,6 +201,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="waiting.error" class="tone-fail">{{ waiting.error }}</p>
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
+        <p v-else-if="unsaid" class="c2">Why it stopped: <NoData why="The record does not say why." /></p>
         <template v-if="unproven.length">
             <ul class="dismissals">
                 <li v-for="(u, i) in unproven" :key="i">

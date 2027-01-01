@@ -89,7 +89,11 @@ func ReadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if run.Status != nodes.RunWaiting {
 		return nil, nil
 	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, StillRuns: run.Need == nodes.NeedUnknown && run.Reason == nodes.StillRuns}
+	reason, err := ReasonOf(tx, run)
+	if err != nil {
+		return nil, err
+	}
+	w := &Waiting{Need: string(run.Need), Reason: reason, StillRuns: run.Need == nodes.NeedUnknown && run.Reason == nodes.StillRuns}
 	at, err := StopOf(tx, run)
 	if err != nil {
 		return nil, err
@@ -114,6 +118,20 @@ func ReadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		w.Stage = n.Stage
 	}
 	return w, nil
+}
+
+// ReasonOf is why a run stands as it does, as a page and a tool give it: where Reel itself stopped
+// under its stage that is said before what the record holds.
+func ReasonOf(tx nodes.Tx, run nodes.Run) (string, error) {
+	why, err := nodes.LostWhy(tx, run)
+	if err != nil || why == "" {
+		return run.Reason, err
+	}
+	// The engine gives the need itself as the reason when it has no more to say.
+	if run.Reason != string(run.Need) {
+		why += " " + run.Reason
+	}
+	return why, nil
 }
 
 // ReadControl is what a person or an agent asked of a run.

@@ -368,17 +368,24 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
 		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason}
+		// end is the one that left the pull request open, if any did.
+		var end []journal.Event
 		switch merge[0].Type {
 		case nodes.PullLeft:
-			l.Merge.Left = merge[0].Seq
+			end = merge
 		case nodes.PullUnwatched:
 			// "Check again" answers the end that left it open, where there is one: else it does not work.
-			left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullLeft}, Limit: 1})
+			if end, err = tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullLeft}, Limit: 1}); err != nil {
+				return l, err
+			}
+		}
+		if len(end) > 0 {
+			again, err := acts.OffersAgain(tx, run, end[0].Reason)
 			if err != nil {
 				return l, err
 			}
-			if len(left) > 0 {
-				l.Merge.Left = left[0].Seq
+			if again {
+				l.Merge.Left = end[0].Seq
 			}
 		}
 	}

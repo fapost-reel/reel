@@ -273,6 +273,17 @@ func againRefused(tx Tx, r Run, reason string, runs []Run) (string, error) {
 	return "", nil
 }
 
+// TakesCheckAgain says whether "Check again" would be taken for the pull request of a run that was left
+// open for the reason.
+func TakesCheckAgain(tx Tx, r Run, reason string) (bool, error) {
+	runs, err := tx.Runs(RunFilter{Project: r.Project, Task: r.Task})
+	if err != nil {
+		return false, err
+	}
+	why, err := againRefused(tx, r, reason, runs)
+	return why == "", err
+}
+
 // LeftPull is a pull request that was sent, that Reel stopped leading and that is still open as far as
 // it knows.
 type LeftPull struct {
@@ -284,8 +295,6 @@ type LeftPull struct {
 	// Waits says that a person is waited for: the end was not their own word, and no later run of the
 	// task goes on with it.
 	Waits bool
-	// Again says that "Check again" would be taken.
-	Again bool
 }
 
 // LeftPullOf reads the pull request of a finished run that Reel stopped leading. p is how it stands.
@@ -314,9 +323,7 @@ func LeftPullOf(tx Tx, r Run, p PullStanding) (left LeftPull, ok bool, err error
 	left.Waits = !own && !slices.ContainsFunc(later, func(o Run) bool {
 		return o.Status != RunCancelled && o.Status != RunFailed && o.Status != RunSuperseded
 	})
-	why, err := againRefused(tx, r, end.Reason, runs)
-	left.Again = why == ""
-	return left, err == nil, err
+	return left, true, nil
 }
 
 // personsWord reports whether an end of a merge is what a person chose: to leave it open, to lower the

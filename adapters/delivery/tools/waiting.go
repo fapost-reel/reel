@@ -74,7 +74,10 @@ func (c call) waiting() (any, error) {
 		}
 		count = list.Count()
 		for _, item := range append(list.Important, list.Rest...) {
-			line := waitingLine{Kind: string(item.Kind), Run: item.Run, Task: item.Task, Need: item.Need, Reason: item.Reason, URL: item.URL, Do: item.Do, Proposals: []proposalLine{}}
+			line := waitingLine{Kind: string(item.Kind), Run: item.Run, Task: item.Task, Need: item.Need, Reason: told(item.Need, item.Reason), URL: item.URL, Do: item.Do, Proposals: []proposalLine{}}
+			if item.Kind == acts.ItemLeft {
+				line.URL = urlOf(item.URL)
+			}
 			for _, proposal := range item.Proposals {
 				line.Proposals = append(line.Proposals, lineOf(proposal))
 			}

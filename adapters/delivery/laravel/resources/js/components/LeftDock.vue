@@ -22,8 +22,7 @@ function again() {
         <p><b>Reel stopped waiting for its merge: {{ left.reason }}</b></p>
         <dl class="pairs">
             <dt>{{ forge.Request }}</dt>
-            <dd v-if="left.url"><PullLink :url="left.url" /></dd>
-            <dd v-else>Its address cannot be read.</dd>
+            <dd><PullLink :url="left.url" /></dd>
         </dl>
         <p>{{ left.do }}</p>
         <div v-if="left.again" class="actions">

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
@@ -99,6 +100,44 @@ type queueLine struct {
 	Hold     string   `json:"hold,omitempty"`
 	Why      string   `json:"why,omitempty"`
 	Run      string   `json:"run,omitempty"`
+	// URL, Do and LeftRun are of the task's pull request that Reel stopped leading: its address, what the
+	// person can do where they are waited for, and the run it is of.
+	URL     string `json:"url,omitempty"`
+	Do      string `json:"do,omitempty"`
+	LeftRun string `json:"leftRun,omitempty"`
+}
+
+// left writes on a line the pull request of its task that Reel stopped leading. A paused task keeps
+// its hold, and says that first.
+func (l *queueLine) left(p acts.LeftBy) {
+	l.URL, l.LeftRun = urlOf(p.URL), p.Run
+	if p.Waits {
+		l.Do = p.Do
+	}
+	if l.Hold != string(nodes.HoldPaused) {
+		l.Hold, l.Why = string(nodes.HoldInProgress), p.Says()
+	} else if l.Why == "" {
+		l.Why = p.Says()
+	} else {
+		l.Why += "; " + p.Says()
+	}
+}
+
+// urlOf is the address of a left pull request, which is never left out.
+func urlOf(url string) string {
+	if url == "" {
+		return "no data"
+	}
+	return url
+}
+
+// told is the reason as a tool gives it: of an unknown outcome whose record holds no cause, the bare word
+// says nothing.
+func told(need, reason string) string {
+	if need == string(nodes.NeedUnknown) && reason == need {
+		return "no data: the record does not say why"
+	}
+	return reason
 }
 
 func (c call) queue() (any, error) {
@@ -114,7 +153,14 @@ func (c call) queue() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []queueLine{}
+	var left map[string]acts.LeftBy
+	if err := c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) (err error) {
+		left, err = acts.LeftPulls(tx, p.ID)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	items, beside := []queueLine{}, []queueLine{}
 	for _, i := range q.Items {
 		line := queueLine{Task: i.ID, Title: i.Title, Priority: i.Priority, Hold: string(i.Hold), Why: i.Why, Run: i.Run}
 		if i.Level != "-" {
@@ -123,7 +169,20 @@ func (c call) queue() (any, error) {
 		for _, w := range i.Waits {
 			line.Waits = append(line.Waits, w.On+" ("+w.State+"): "+w.Reason)
 		}
+		// As the queue page: a task that runs says nothing of an earlier pull request, and of one that
+		// is over it stands beside the queue.
+		if pull, ok := left[i.ID]; ok && !i.Finished {
+			if i.Run == "" {
+				line.left(pull)
+			}
+			delete(left, i.ID)
+		}
 		items = append(items, line)
+	}
+	for _, task := range slices.Sorted(maps.Keys(left)) {
+		line := queueLine{Task: task, Priority: "-"}
+		line.left(left[task])
+		beside = append(beside, line)
 	}
 	next, none := "", ""
 	if advice := q.Next(); advice.Next != nil {
@@ -131,7 +190,7 @@ func (c call) queue() (any, error) {
 	} else {
 		none = advice.Reason
 	}
-	return map[string]any{"project": p.ID, "revision": q.Revision, "items": items, "next": next, "noNextBecause": none, "activeNotQueued": q.NotQueued}, nil
+	return map[string]any{"project": p.ID, "revision": q.Revision, "items": items, "next": next, "noNextBecause": none, "activeNotQueued": q.NotQueued, "leftNotQueued": beside}, nil
 }
 
 type runLine struct {
@@ -164,7 +223,12 @@ func (c call) runs() (any, error) {
 		}
 		// Newest first.
 		for _, r := range slices.Backward(all) {
-			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Fix: r.Fix, Need: string(r.Need), Reason: r.Reason}
+			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Fix: r.Fix, Need: string(r.Need)}
+			reason, err := acts.ReasonOf(tx, r)
+			if err != nil {
+				return err
+			}
+			line.Reason = told(line.Need, reason)
 			if r.Status.Finished() {
 				if finished == finishedShown {
 					continue
@@ -201,6 +265,9 @@ func (c call) viewRun() (any, error) {
 	view, err := acts.Read(c.ctx, c.h.Acts.Engine.Store, c.h.Acts.Engine.Content, p.ID, in.Run)
 	if err != nil {
 		return nil, err
+	}
+	if w := view.Waiting; w != nil {
+		w.Reason = told(w.Need, w.Reason)
 	}
 	c.own = p
 	return struct {

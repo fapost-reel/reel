@@ -107,11 +107,15 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []told{}, Number: r.Number, Questions: []question{}, Lines: []line{},
 		NumberFile: r.Told.Rules.Number, NotesFile: r.Told.Rules.Notes, TagRule: r.Told.Rules.Tag,
 		Document: r.Told.Document, Raises: releasing.Raises([]byte(r.Told.Document)), Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch, Unknown: r.Unknown}
-	// The engine gives the need itself where it has no more to say.
-	if r.Run.Reason != string(r.Run.Need) {
-		out.Reason = said(r.Run.Reason)
-	}
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
+		reason, err := acts.ReasonOf(tx, r.Run)
+		if err != nil {
+			return err
+		}
+		// The engine gives the need itself where it has no more to say.
+		if reason != string(r.Run.Need) {
+			out.Reason = said(reason)
+		}
 		at, err := acts.StopOf(tx, r.Run)
 		out.Node, out.Stop = at.Node, at.Stop
 		return err
