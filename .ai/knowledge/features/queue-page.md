@@ -54,10 +54,11 @@ the commands or the numbers behind the order.
 - A task whose stages are over while its merge or a script is ahead is under way too, and takes no pause here: one of the queue would hold neither. Of a task
   that runs again the new run speaks; the earlier one keeps its row in the list of runs.
 - A task whose pull request Reel stopped leading says why in place of the promise of a merge, with a link to it. It stands in "Waiting for you"
-  unless the person chose the end themself (left it open, lowered the level, held it), or a later run of the task goes on; a hold made by a
+  unless the person chose the end themself (left it open, lowered the level, held it), Reel is to look at it again by itself, which it then
+  says with the time (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left), or a later run of the task goes on; a hold made by a
   conversation that broke off counts as nobody's choice. It goes by itself: looked at again, merged, or seen closed by the watch.
 - The agent's tool `queue` says the same of it: the reason, the address ("no data" where none is known), what can be done where the person
-  is waited for, and the run. A paused task keeps its hold and says that first; a task that is not in the queue comes as `leftNotQueued`.
+  is waited for or Reel is to look again, and the run. A paused task keeps its hold and says that first; a task that is not in the queue comes as `leftNotQueued`.
   Its rule is `acts.LeftPulls`; unlike the page it does not look whether a later merged run still has a script or an outside stage to wait for.
 - A question about the card of the task's issue, or about a message to the team, puts it in "Waiting for you" whatever its run does. After a cancelled run it
   keeps the buttons of the backlog. Where the message asks, the name of the task leads to the run it stands under, which may be an earlier one.

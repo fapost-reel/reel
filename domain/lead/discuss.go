@@ -675,13 +675,14 @@ func (l *Leader) releaseOne(ctx context.Context, run string) {
 		return
 	}
 	if p.Ended && p.Left && ours {
-		if err := l.Engine.CheckAgain(context.WithoutCancel(ctx), run, p.End); err != nil {
+		if err := l.Engine.LetGo(context.WithoutCancel(ctx), run, p.End); err != nil {
 			if !errors.Is(err, nodes.ErrRefused) {
 				// The next turn of the merges tries again.
 				l.log().Error("a merge held for a conversation cannot be let go of", "run", run, "error", err)
 				return
 			}
 			l.log().Info("a pull request held for a conversation is left open", "run", run, "error", err)
+			l.tell(run, "The pull request stays open: "+strings.TrimPrefix(err.Error(), nodes.ErrRefused.Error()+": "))
 		}
 	}
 	l.talkMu.Lock()

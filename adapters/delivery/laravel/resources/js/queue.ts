@@ -199,6 +199,7 @@ export function standing(item: QueueItem, queue: Queue): Said {
     if (item.started) {
         if (item.asks || item.hold === 'stopped') return said('waiting', 'Waiting for you', 'wait')
         if (item.hold === 'paused') return said('pause', 'Paused', 'quiet')
+        if (item.pullLeft?.looks) return said('pending', 'Waits', 'quiet')
         // One that the person chose to leave open runs nothing.
         if (item.pullLeft) return item.pullLeft.waits ? said('waiting', 'Waiting for you', 'wait') : said('pause', 'Held', 'quiet')
         return item.hold === 'in_progress' || item.hold === 'taken' ? said('running', 'Running', 'run') : said('pause', 'Held', 'quiet')
@@ -225,7 +226,7 @@ export function words(item: QueueItem, queue: Queue, autopilot: Autopilot): stri
         if (item.pauseAsked) return 'A pause is asked for. Its session in Jig pauses it.'
         if (item.runPaused && item.hold !== 'paused') return item.hold === 'stopped' ? 'Its run waits for you. After your answer it pauses.' : 'It pauses once its stage has ended.'
         if (item.asks) return 'It asks whether to merge.'
-        if (item.pullLeft && item.hold !== 'paused') return sentence(item.why) + (item.pullLeft.waits ? ' ' + item.pullLeft.do : '')
+        if (item.pullLeft && item.hold !== 'paused') return sentence(item.why) + (item.pullLeft.waits || item.pullLeft.looks ? ' ' + item.pullLeft.do : '')
         if (item.hold === 'stopped' && item.run) return 'Its run waits for you.'
         if (item.parked === 'review') return 'Its pull request into staging waits for a review.'
         if (item.parked === 'staging') return 'It is tried on staging before it goes further.'

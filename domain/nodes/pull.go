@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -26,9 +27,19 @@ const PullReady = "pull.ready"
 // "<commit> <base>", with " held" when a person has to say yes to merging the commit.
 const PullUpdated = "pull.update"
 
-// PullAgain is written when a person has a pull request that was left open looked at again: the wait
-// begins anew. Its actor is that person.
+// PullAgain is written when a pull request that was left open is looked at again: the wait begins anew.
+// Its actor is the person who asked for it, or the autopilot where Reel does so by itself.
 const PullAgain = "pull.again"
+
+// What is written when a person switches the autopilot of a project or changes its level.
+const (
+	autopilotSwitched = "autopilot.switched"
+	reachChanged      = "project.reach"
+)
+
+// pullLooks follows an end at which Reel means to look again by itself. An end of before Reel did so has
+// none: the person was told then that it is theirs.
+const pullLooks = "pull.looks"
 
 // PullOpened is written when ship ends with a pull request, once for a run. Its reason is the
 // address.
@@ -52,12 +63,17 @@ const (
 	LeftLowered = "the level of the project is no longer Merge"
 	LeftHeld    = "you held it"
 	LeftChosen  = "it was left open, as you chose"
-	// LeftUnasked and LeftUnproven begin with what the page tells an end by that is not certain.
-	LeftUnasked  = maybeMerged + ": you held it, and %s could not be asked"
-	LeftUnproven = maybeMerged + ": what was merged does not hold the commit Reel sent, or went into another branch"
+	// LeftUnasked, LeftHeldUnsure and LeftUnproven begin with what the page tells an end by that is not certain.
+	LeftUnasked    = maybeMerged + ": you held it, and %s could not be asked"
+	LeftHeldUnsure = maybeMerged + ": you held it while Reel was to look again"
+	LeftUnproven   = maybeMerged + ": what was merged does not hold the commit Reel sent, or went into another branch"
 	// LeftStillMerging and LeftNotAsked follow the name of the forge.
 	LeftStillMerging = " was still merging it when Reel stopped waiting: look there"
 	LeftNotAsked     = " could not be asked"
+
+	// LeftTooLate and LeftBehind begin theirs.
+	LeftTooLate = "it could not be merged within "
+	LeftBehind  = "it is behind its base branch"
 
 	// LeftMoved ends the merge of a release whose notes no longer tell all that is on the branch.
 	LeftMoved = "more was merged into the default branch after the notes"
@@ -125,7 +141,7 @@ func (e *Engine) UpdatePull(ctx context.Context, run, from, commit, base string,
 }
 
 // Pull records how the pull request of a run that was to be merged ended: merged, or left open
-// with the reason. The first word stands, until a person has it looked at again.
+// with the reason. The first word stands, until it is looked at again.
 func (e *Engine) Pull(ctx context.Context, run string, merged bool, reason string) error {
 	kind := PullLeft
 	if merged {
@@ -139,7 +155,21 @@ func (e *Engine) Pull(ctx context.Context, run string, merged bool, reason strin
 		if p, err := PullOf(c, run); err != nil || p.Ended {
 			return err
 		}
-		return c.event(runScope(&r), kind, reason)
+		if err := c.event(runScope(&r), kind, reason); err != nil || merged {
+			return err
+		}
+		p, err := PullOf(c, run)
+		if err != nil {
+			return err
+		}
+		left, ok, err := LeftPullOf(c, r, p)
+		if err != nil || !ok {
+			return err
+		}
+		if at, _, err := mayLook(c, r, p, left); err != nil || at.IsZero() {
+			return err
+		}
+		return c.event(runScope(&r), pullLooks, "")
 	})
 }
 
@@ -233,6 +263,16 @@ func (e *Engine) BeginWatch(ctx context.Context) error {
 // CheckAgain is a person's word to look again at the pull request of a run that was left open: the
 // wait begins anew, by the same rules. left is the number of the end they were shown.
 func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
+	return e.checkAgain(ctx, run, left, false)
+}
+
+// LetGo is CheckAgain at the end of a conversation that held the merge. That is no press: without stops it is
+// refused where something else made the pull request the person's since the hold.
+func (e *Engine) LetGo(ctx context.Context, run string, left int64) error {
+	return e.checkAgain(ctx, run, left, true)
+}
+
+func (e *Engine) checkAgain(ctx context.Context, run string, left int64, talked bool) error {
 	refused := func(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
@@ -248,6 +288,15 @@ func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
 		}
 		if !p.Left || p.End != left {
 			return refused("the pull request was not left open as it was shown")
+		}
+		if talked && r.Mode == AutopilotFree {
+			held, _, err := eventOf(c, run, pullHeld)
+			if err != nil {
+				return err
+			}
+			if theirs, err := theirsSince(c, r, held.Seq); err != nil || theirs {
+				return errors.Join(err, refused("the level, the autopilot, the trust or files of git changed during the conversation, so press \"Check again\" to have it merged"))
+			}
 		}
 		ends, err := c.RunEvents(EventFilter{Run: run, Types: []string{PullLeft}, Limit: 1})
 		if err != nil {
@@ -306,8 +355,12 @@ type LeftPull struct {
 	// End is the number of that end, which "Check again" names, and At its time.
 	End int64
 	At  time.Time
-	// Waits says that a person is waited for: the end was not their own word, and no later run of the
-	// task goes on with it.
+	// Looks is when Reel looks at it again by itself, zero when it does not. With Talked it waits for the
+	// end of a conversation besides.
+	Looks  time.Time
+	Talked bool
+	// Waits says that a person is waited for: the end was not their own word, Reel does not look again by
+	// itself, and no later run of the task goes on with it.
 	Waits bool
 }
 
@@ -337,7 +390,136 @@ func LeftPullOf(tx Tx, r Run, p PullStanding) (left LeftPull, ok bool, err error
 	left.Waits = !own && !slices.ContainsFunc(later, func(o Run) bool {
 		return o.Status != RunCancelled && o.Status != RunFailed && o.Status != RunSuperseded
 	})
-	return left, true, nil
+	means, err := looksSince(tx, r.ID, p.End)
+	if err != nil || !means {
+		return left, true, err
+	}
+	if left.Looks, left.Talked, err = mayLook(tx, r, p, left); !left.Looks.IsZero() {
+		left.Waits = false
+	}
+	return left, true, err
+}
+
+// ownLooks is how often Reel looks again by itself at a pull request it left, since a person last had it looked at.
+const ownLooks = 3
+
+// mayPass reports a reason that may be gone at another look: time ran out, the forge was silent or still
+// merging, or the base moved on again. What a person chose, and what the work itself met, may not.
+func mayPass(reason string) bool {
+	switch {
+	case strings.HasSuffix(reason, LeftStillMerging):
+		return true
+	// It ends in the words of a silent forge, and is a person's hold.
+	case strings.HasPrefix(reason, maybeMerged):
+		return false
+	}
+	return strings.HasPrefix(reason, LeftTooLate) || strings.HasSuffix(reason, LeftNotAsked) ||
+		strings.HasPrefix(reason, LeftBehind+" again after")
+}
+
+// looksSince reports whether Reel meant to look again after the end of a wait with this number.
+func looksSince(tx Tx, run string, end int64) (bool, error) {
+	said, err := tx.RunEvents(EventFilter{Run: run, Types: []string{pullLooks}, After: end, Limit: 1})
+	return len(said) > 0, err
+}
+
+// theirsSince reports whether anything since the event made the pull request of a run the person's. What was
+// once theirs comes back to Reel by "Check again" alone, so the records are asked, and not how things stand
+// now: a switch, a level or a trust that was taken back and given again, files of git that changed, a
+// conversation that broke off.
+func theirsSince(tx Tx, r Run, event int64) (bool, error) {
+	said, err := tx.RunEvents(EventFilter{Types: []string{autopilotSwitched, reachChanged, projectTrusted, projectUntrusted, projectDisconnected, gitChanged}, After: event})
+	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return e.Project == r.Project }) {
+		return err == nil, err
+	}
+	said, err = tx.RunEvents(EventFilter{Run: r.ID, Types: []string{talkEnded}, After: event})
+	return slices.ContainsFunc(said, func(e journal.Event) bool { return strings.HasSuffix(e.Reason, " "+string(TalkBroke)) }), err
+}
+
+// mayLook is when Reel may look again by itself at a pull request it left, zero when it may not: only
+// without stops, while a person would be waited for, and while nothing they said of the project or the
+// run since the end could mean no. It is after 30 min, 1 h and 2 h since a person last had it looked at.
+// talked says that somebody talks about the run, so not yet.
+func mayLook(tx Tx, r Run, p PullStanding, left LeftPull) (at time.Time, talked bool, err error) {
+	if !left.Waits || p.Held || r.Mode != AutopilotFree || r.Reach != reach.Merge || !mayPass(left.Reason) {
+		return at, false, nil
+	}
+	project, err := tx.Project(r.Project)
+	if err != nil || project.Autopilot != Free || project.Tampered != "" || project.Trust.Allows() != nil {
+		return at, false, err
+	}
+	if takes, err := TakesCheckAgain(tx, r, left.Reason); err != nil || !takes {
+		return at, false, err
+	}
+	if theirs, err := theirsSince(tx, r, left.End); err != nil || theirs {
+		return at, false, err
+	}
+	talk, _, err := newestTalk(tx, r.ID)
+	if err != nil {
+		return at, false, err
+	}
+	again, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullAgain}})
+	looked := 0
+	for _, e := range again {
+		if looked++; e.Actor != journal.Autopilot {
+			looked = 0
+		}
+	}
+	if err != nil || looked >= ownLooks {
+		return at, false, err
+	}
+	return left.At.Add(30 * time.Minute << looked), talk.Type == talkStarted, nil
+}
+
+// DueLooks are the left pull requests that Reel is to look at again now, with the number of the end of
+// each. One that cannot be read keeps none of the others back.
+func (e *Engine) DueLooks(ctx context.Context) (due map[string]int64, err error) {
+	due = map[string]int64{}
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		runs, err := tx.Runs(RunFilter{Status: RunCompleted, Reach: reach.Merge})
+		for _, r := range runs {
+			if r.Mode != AutopilotFree {
+				continue
+			}
+			left, e2 := looksAt(tx, r, e.Now())
+			// The runs of a project that was taken out of Reel stay.
+			if e2 != nil && !errors.Is(e2, ErrNotFound) {
+				err = errors.Join(err, e2)
+			}
+			if left != 0 {
+				due[r.ID] = left
+			}
+		}
+		return err
+	})
+	return due, err
+}
+
+// looksAt is the number of the end after which Reel is to look again at a run's pull request now, 0 for none.
+func looksAt(tx Tx, r Run, now time.Time) (int64, error) {
+	p, err := PullOf(tx, r.ID)
+	if err != nil {
+		return 0, err
+	}
+	left, ok, err := LeftPullOf(tx, r, p)
+	if err != nil || !ok || left.Looks.IsZero() || left.Talked || left.Looks.After(now) {
+		return 0, err
+	}
+	return left.End, nil
+}
+
+// LookAgain is CheckAgain by Reel itself: everything is asked again in the write that does it.
+func (e *Engine) LookAgain(ctx context.Context, run string, end int64) error {
+	return e.write(ctx, journal.Autopilot, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		if now, err := looksAt(c, r, c.now); err != nil || now == 0 || now != end {
+			return err
+		}
+		return c.event(runScope(&r), PullAgain, "")
+	})
 }
 
 // personsWord reports whether an end of a merge is what a person chose: to leave it open, to lower the
@@ -440,13 +622,15 @@ type PullStanding struct {
 	Yes time.Time
 	// Updates are the commits made since the run sent its pull request, the oldest first, and
 	// Tries how many of them count towards MaxPullUpdates. Answered is when a person last said yes
-	// about whichever commit or had the pull request looked at again, or Reel took its question back:
+	// about whichever commit, or the pull request was looked at again, or Reel took its question back:
 	// the wait counts from it.
 	Updates  []PullUpdate
 	Tries    int
 	Answered time.Time
 	// Held says that a person holds the merge: the forge is asked only how the pull request stands.
 	Held bool
+	// Again says that the last look that began anew was Reel's own: nobody else waits for its end.
+	Again bool
 	// Ended says that the run has said how the wait ended.
 	Ended bool
 	// Left says that it ended with the pull request left open, End is the number of that event.
@@ -493,7 +677,7 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 		case PullUnwatched:
 			p.Unwatched = true
 		case PullAgain:
-			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt, Sent: p.Sent}
+			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt, Sent: p.Sent, Again: e.Actor == journal.Autopilot}
 		case PullUnasked:
 			p.Commit, p.Yes, p.Answered = "", time.Time{}, e.RecordedAt
 		case answered:

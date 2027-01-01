@@ -35,7 +35,9 @@ type Left struct {
 	Here  string `json:"here"`
 	Waits bool   `json:"waits"`
 	// Again says that "Check again" is offered: it would be taken and may help.
-	Again bool  `json:"again"`
+	Again bool `json:"again"`
+	// Looks says that Reel looks at it again by itself, which Do tells.
+	Looks bool  `json:"looks"`
 	End   int64 `json:"end"`
 	at    time.Time
 }
@@ -67,7 +69,15 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 		const first = "See first whether it was merged. "
 		do, here = first+do, first+here
 	}
-	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Here: here, Waits: left.Waits, Again: again, End: left.End, at: left.At}, nil
+	if !left.Looks.IsZero() {
+		when := "after " + left.Looks.Local().Format("15:04")
+		if left.Talked {
+			when = "once the conversation about its run is over"
+		}
+		looks := "Reel looks at it again by itself " + when + " and merges it if the reason is gone. "
+		do, here = looks+do, looks+here
+	}
+	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Here: here, Waits: left.Waits, Again: again, Looks: !left.Looks.IsZero(), End: left.End, at: left.At}, nil
 }
 
 // checkAgain advises the press of "Check again". where says which page has it, "" to whoever is there.

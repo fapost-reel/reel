@@ -27,12 +27,18 @@ func (f *fixture) record(run nodes.Run, kind, reason string) {
 }
 
 // sent is a run of the task whose stages are over and that sent a pull request, unless url is "".
-func (f *fixture) sent(task, url string) nodes.Run {
+func (f *fixture) sent(task, url string) nodes.Run { f.Helper(); return f.sentAs(task, url, "") }
+
+// sentAs is sent by a run of the mode, "" for a manual one.
+func (f *fixture) sentAs(task, url string, mode nodes.Mode) nodes.Run {
 	f.Helper()
 	f.file(f.ctx, task)
 	_, err := f.acts.Start(f.ctx, f.project, task)
 	f.must(err)
 	run := f.runs(task)[0]
+	if mode != "" {
+		run.Mode = mode
+	}
 	run.Status = nodes.RunCompleted
 	f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error { return tx.UpdateRun(run) }))
 	if url != "" {
@@ -249,5 +255,32 @@ func TestTheAdviceOnTheRunsOwnPage(t *testing.T) {
 				return err
 			}))
 		})
+	}
+}
+
+// Without stops Reel looks again by itself: nobody is waited for, and the page says when.
+func TestReelSaysThatItLooksAgainByItself(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.engine.SetReach(f.ctx, f.project, reach.Merge))
+	f.must(f.engine.SetAutopilot(f.ctx, f.project, nodes.Free))
+	run := f.sentAs("a", leftURL, nodes.AutopilotFree)
+	read := func() (left *acts.Left) {
+		f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+			p, err := nodes.PullOf(tx, run.ID)
+			if err != nil {
+				return err
+			}
+			left, err = acts.ReadLeft(tx, run, p)
+			return err
+		}))
+		return left
+	}
+	f.leave(run, nodes.LeftTooLate+"30 min")
+	if _, there := f.leftOf(run); there {
+		t.Error("the person is waited for")
+	}
+	if left := read(); !left.Looks || !strings.HasPrefix(left.Do, "Reel looks at it again by itself after ") ||
+		!strings.HasPrefix(left.Here, "Reel looks at it again by itself after ") || strings.Contains(left.Here, "page of its run") {
+		t.Errorf("%+v", left)
 	}
 }

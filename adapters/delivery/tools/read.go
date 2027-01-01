@@ -111,7 +111,7 @@ type queueLine struct {
 // its hold, and says that first.
 func (l *queueLine) left(p acts.LeftBy) {
 	l.URL, l.LeftRun = urlOf(p.URL), p.Run
-	if p.Waits {
+	if p.Waits || p.Looks {
 		l.Do = p.Do
 	}
 	if l.Hold != string(nodes.HoldPaused) {

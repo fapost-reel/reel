@@ -187,13 +187,14 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
 | `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
-| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included, but without stops one that met the provider's limit or no network |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, but without stops the first attempt that Reel may have broken off, a power cut included, and one that met the provider's limit or no network |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
 | `domain/artifacts/losses.go` | `lossesShown` 3 lines are named for each file of a resolved conflict in which an edit is lost |
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |
-| `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" |
+| `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" and after a look of Reel's own |
 | `domain/nodes/resend.go`, `domain/lead/resend.go`, `domain/nodes/suspend.go` | Without stops Reel repeats the sending of a run `resentAtMost` 3 times since a person's last word; one stop is looked at `resendLooks` 10 times, after 1, 3, 7, 15… minutes; while the project is suspended a run at ship is looked at `sendingLooks` 10 times |
+| `domain/nodes/pull.go` | `ownLooks` 3: how often Reel looks again by itself at a pull request it left, after 30 min, 1 h and 2 h, since a person last had it looked at |
 | `domain/nodes/sawchecks.go` | `checkNames` 20 names of red checks are kept of one look, `checkName` 100 characters of each; the rest are counted |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
 | `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
