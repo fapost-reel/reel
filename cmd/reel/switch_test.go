@@ -788,6 +788,9 @@ func TestASwitchWaitsForARunningRun(t *testing.T) {
 	if why := l.ask("/reel/switch", map[string]any{"commit": later}); !strings.Contains(why, "run of a") {
 		t.Fatalf("a switch with a run in the way: %q", why)
 	}
+	if err := e.SetTrust(ctx, project.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	if why := l.ask("/reel/switch", map[string]any{"commit": later, "wait": true}); why != "" {
 		t.Fatal(why)
 	}

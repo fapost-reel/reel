@@ -25,6 +25,9 @@ func (l *Leader) KeepsTrackers() error {
 
 // allowedTracker is the tracker of the text the person allowed, as the default branch describes it now.
 func (l *Leader) allowedTracker(ctx context.Context, project string) (external.Setup, error) {
+	if err := l.Engine.Trusted(ctx, project, ""); err != nil {
+		return external.Setup{}, err
+	}
 	now, err := l.ReadBoard(ctx, project)
 	if err != nil {
 		return external.Setup{}, err

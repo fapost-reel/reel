@@ -190,7 +190,7 @@ type opened struct {
 func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
 	at := &startCheck{}
 	// Asked before anything is made or fetched, and again where the run is written.
-	at.mayBegin = sync.OnceValue(func() error { return l.Engine.MayBegin(nodes.WorkRun) })
+	at.mayBegin = sync.OnceValue(func() error { return l.Engine.MayBegin(ctx, nodes.WorkRun, project) })
 	at.open = sync.OnceValues(func() (out opened, err error) {
 		err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 			if out.project, err = tx.Project(project); err != nil {

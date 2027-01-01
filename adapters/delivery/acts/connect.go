@@ -441,7 +441,7 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 	} else if shown.Tracker != nil {
 		return none, errListed
 	}
-	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
+	leave, err := a.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path, Folder: path})
 	if err != nil {
 		return none, err
 	}
@@ -537,7 +537,7 @@ func (a *Acts) TakeBack(ctx context.Context, home, path, account string, taken f
 	if err != nil {
 		return err
 	}
-	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
+	leave, err := a.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path, Folder: path, Undo: true})
 	if err != nil {
 		return err
 	}

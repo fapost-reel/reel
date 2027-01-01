@@ -56,6 +56,7 @@ func TestAT3RunGoesThroughItsGate(t *testing.T) {
 	}
 	p, err := f.engine.AddProject(f.ctx, root)
 	f.must(err)
+	f.must(f.engine.SetTrust(f.ctx, p.ID, "", true))
 	r, err := f.engine.StartManual(f.ctx, p.ID, "a", commit)
 	f.must(err)
 

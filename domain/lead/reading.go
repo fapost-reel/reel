@@ -137,7 +137,8 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string, short bool) 
 		return nil, err
 	}
 	// In the way of a stop from before its copy is made until it is closed.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project, What: path})
+	ending := &nodes.Ending{}
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkDialog, Project: project, What: path, Folder: path, Ending: ending})
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +167,10 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string, short bool) 
 		l.log().Error("a reading could not be journalled", "folder", path, "error", err)
 	}
 	talking = true
-	return &folderReading{Conversation: started, leader: l, path: path, project: project, commit: plan.Base, files: plan.Total,
-		want: want, began: time.Now(), tree: tree, leave: leave, release: release}, nil
+	open := &folderReading{Conversation: started, leader: l, path: path, project: project, commit: plan.Base, files: plan.Total,
+		want: want, began: time.Now(), tree: tree, leave: leave, release: release}
+	ending.With(func() { _ = open.Close(context.Background()) })
+	return open, nil
 }
 
 // projectAt is the project the folder is, "" for none.

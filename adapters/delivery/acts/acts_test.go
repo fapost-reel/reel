@@ -48,7 +48,7 @@ func TestAnAgentsActionsAreTheAgents(t *testing.T) {
 	for _, e := range f.events() {
 		by[e.Type] = e.Actor
 		switch {
-		case e.Actor == journal.Person && e.Type != "project.added":
+		case e.Actor == journal.Person && e.Type != "project.added" && e.Type != "project.trusted":
 			t.Errorf("%s of %s is a person's", e.Type, e.Task)
 		case e.Actor == journal.Agent && (e.Conversation != "c-1" || e.Client != "claude-code"):
 			t.Errorf("%s says of no conversation: %+v", e.Type, e)
@@ -75,7 +75,7 @@ func TestAnAgentsFixIsTheAgents(t *testing.T) {
 	by := map[string]journal.Actor{}
 	for _, e := range f.events() {
 		by[e.Type] = e.Actor
-		if e.Actor == journal.Person && e.Type != "project.added" {
+		if e.Actor == journal.Person && e.Type != "project.added" && e.Type != "project.trusted" {
 			t.Errorf("%s is a person's", e.Type)
 		}
 	}

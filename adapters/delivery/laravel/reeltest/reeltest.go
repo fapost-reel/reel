@@ -78,6 +78,8 @@ func (e *Env) AddProject(name string) nodes.Project {
 	e.Must(os.Mkdir(root, 0o700))
 	p, err := e.Engine.AddProject(e.Ctx, root)
 	e.Must(err)
+	e.Must(e.Engine.SetTrust(e.Ctx, p.ID, "", true))
+	p.Trust = nodes.TrustYes
 	return p
 }
 

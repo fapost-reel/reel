@@ -92,7 +92,7 @@ func (l *Leader) senders(ctx context.Context, wanted func(nodes.Tx, *watched) (b
 			} else if err != nil {
 				return err
 			}
-			if p.Tampered != "" {
+			if p.Tampered != "" || p.Trust.Allows() != nil {
 				continue
 			}
 			made, err := tx.Nodes(r.ID)

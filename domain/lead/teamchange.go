@@ -447,7 +447,7 @@ func (l *Leader) changes(ctx context.Context, state nodes.ChangeState) (out []no
 					continue
 				}
 				// Its steps run git in the project: it waits until a person has looked.
-				if p, err := tx.Project(c.Project); err == nil && p.Tampered != "" {
+				if p, err := tx.Project(c.Project); err == nil && (p.Tampered != "" || p.Trust.Allows() != nil) {
 					continue
 				}
 				out = append(out, c)
@@ -474,7 +474,7 @@ var errLowered = errors.New("the level of the project was lowered meanwhile")
 // publish takes a change from its record to where its level ends. An error is one that may pass by
 // itself; anything else ends the change with its reason.
 func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkSend, Project: c.Project, What: whatChanges(c)})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkSend, Project: c.Project, What: whatChanges(c)})
 	if err != nil {
 		return err
 	}
@@ -664,7 +664,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		if held, _ := l.heldNow(ctx, c.Project, checks); held {
 			return ""
 		}
-		leaveMerge, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})
+		leaveMerge, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})
 		if err != nil {
 			return v.next
 		}

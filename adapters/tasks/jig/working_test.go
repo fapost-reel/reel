@@ -27,6 +27,9 @@ func TestAPruneLeavesWhatReelWorksOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := engine.SetTrust(ctx, p.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	run := nodes.Run{ID: "r", Project: p.ID, Task: "a", Status: nodes.RunWaiting}
 	if err := engine.Store.Write(ctx, func(tx nodes.Tx) error { return tx.InsertRun(run) }); err != nil {
 		t.Fatal(err)
@@ -67,6 +70,9 @@ func TestARunOfReelLiesOverAnUnreadableTask(t *testing.T) {
 	engine := &nodes.Engine{Store: &nodestest.Memory{}, Tasks: tasks, Version: "reel-test", Now: time.Now}
 	p, err := engine.AddProject(ctx, root)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SetTrust(ctx, p.ID, "", true); err != nil {
 		t.Fatal(err)
 	}
 	held := func(want nodes.Hold) {

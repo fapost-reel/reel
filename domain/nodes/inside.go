@@ -44,6 +44,12 @@ type Work struct {
 	// What names the thing where the kind does not: a script, an issue, what is sent.
 	What  string
 	Since time.Time
+	// Folder is the folder of work that may be of no project.
+	Folder string
+	// Undo says that it takes something back, which needs no trust.
+	Undo bool
+	// Ending, where set, is how a no ends it.
+	Ending *Ending
 }
 
 // WorkGate is the one way in to every piece of work that begins, and the count of who is inside. It is
@@ -111,32 +117,57 @@ func (g *WorkGate) may(kind WorkKind) error {
 }
 
 // Enter counts a piece of work as under way until the function it returns is called, once or more
-// often, and refuses it where the gate is shut to it. Every way to begin work that the records do
-// not show passes here, so that there is one place that knows who is inside. The END of work that is
-// under way asks nothing here.
-func (e *Engine) Enter(w Work) (leave func(), err error) {
+// often, and refuses it where the gate is shut to it or the project is not trusted. Every way to begin
+// work that the records do not show passes here, so that there is one place that knows who is inside. The
+// END of work that is under way asks nothing here.
+func (e *Engine) Enter(ctx context.Context, w Work) (leave func(), err error) {
 	w.Since = e.Now()
+	if w.Project == "" && w.Run != "" {
+		err := e.Store.Read(ctx, func(tx Tx) error {
+			r, err := tx.Run(w.Run)
+			w.Project = r.Project
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	entry := &w
 	g := e.way()
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	if err := g.refusal(w.Kind); err != nil {
+		g.mu.Unlock()
 		return nil, err
 	}
 	if g.inside == nil {
 		g.inside = map[*Work]struct{}{}
 	}
 	g.inside[entry] = struct{}{}
-	return func() {
+	g.mu.Unlock()
+	leave = func() {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		delete(g.inside, entry)
-	}, nil
+	}
+	// Counted first and asked second: a no said at this moment either sees the work or keeps it out. The
+	// store is not read under the gate's lock, which CloseIfIdle takes inside a write.
+	if !w.Undo {
+		if err := e.Trusted(ctx, w.Project, w.Folder); err != nil {
+			leave()
+			return nil, err
+		}
+	}
+	return leave, nil
 }
 
 // MayBegin says why work of the kind would not be let in now, without counting it: what is asked
-// before anything is spent. The gate is asked again where the work begins.
-func (e *Engine) MayBegin(kind WorkKind) error { return e.way().may(kind) }
+// before anything is spent. Both are asked again where the work begins.
+func (e *Engine) MayBegin(ctx context.Context, kind WorkKind, project string) error {
+	if err := e.way().may(kind); err != nil {
+		return err
+	}
+	return e.Trusted(ctx, project, "")
+}
 
 // Drain shuts the gate to everything new, and leaves what finishes work under way. why is what a
 // refusal says.

@@ -213,6 +213,12 @@ func migrations() []db.Migration {
 		// How each check of an attempt ended, and the time of it, is written with the attempt's result, since it
 		// cannot be had later. An older build does not know the records, so it refuses them.
 		statements("0042_check_results", checkRecords...),
+		// A person says whether they trust a project, and nothing begins without their yes. Those connected
+		// until now have it. An older build would start work without the answer, so it refuses the records.
+		statements("0044_trust",
+			"alter table projects add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
+			"alter table connections add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
+			"update projects set trust = 'yes' where disconnected = 0"),
 	}
 }
 

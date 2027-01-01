@@ -613,7 +613,8 @@ func (l *Leader) activate(ctx context.Context) {
 			}
 			_, on, err := l.Engine.Activate(ctx, r.Project, r.ID)
 			switch {
-			case err == nil, errors.Is(err, nodes.ErrNoSlot):
+			// One without a yes was paused with the answer; only a press just before it is here.
+			case err == nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrUntrusted):
 			case errors.Is(err, nodes.ErrShut):
 				// It waits for its place in the next build, or for a gate that opens again, which writes
 				// no event.

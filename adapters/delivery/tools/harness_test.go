@@ -132,10 +132,17 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := engine.AddProject(ctx, f.other); err != nil {
+	theirs, err := engine.AddProject(ctx, f.other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.SetTrust(ctx, theirs.ID, "", true); err != nil {
 		t.Fatal(err)
 	}
 	f.project = p.ID
+	if err := engine.SetTrust(ctx, p.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	h := &tools.Handler{Acts: acts.New(engine, machine{engine}, ""), Origin: "http://reel.localhost:4747", CommonDir: commonDir}
 	f.handler, f.tools = h.HTTP(), h
 	return f

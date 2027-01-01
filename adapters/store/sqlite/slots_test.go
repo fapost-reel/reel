@@ -64,6 +64,7 @@ func TestOneManualRunInACheckout(t *testing.T) {
 	// Another project has its own checkout.
 	p, err := f.engine.AddProject(f.ctx, "/work/other")
 	f.must(err)
+	f.must(f.engine.SetTrust(f.ctx, p.ID, "", true))
 	_, err = f.engine.StartManual(f.ctx, p.ID, "a", "abc")
 	f.must(err)
 }
@@ -138,6 +139,7 @@ func TestProjectsDoNotShareTasks(t *testing.T) {
 	f := newFixture(t)
 	other, err := f.engine.AddProject(f.ctx, "/work/other")
 	f.must(err)
+	f.must(f.engine.SetTrust(f.ctx, other.ID, "", true))
 	mine := f.manual("same")
 	theirs, err := f.engine.StartManual(f.ctx, other.ID, "same", "def")
 	f.must(err)
@@ -169,6 +171,7 @@ func TestTwoRunsNeverShareATree(t *testing.T) {
 	f := newFixture(t)
 	other, err := f.engine.AddProject(f.ctx, "/work/other")
 	f.must(err)
+	f.must(f.engine.SetTrust(f.ctx, other.ID, "", true))
 	f.must(f.engine.SetAutopilot(f.ctx, other.ID, nodes.Free))
 	f.limit(other.ID, 5)
 	first, err := f.auto("a", 5)

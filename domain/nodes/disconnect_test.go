@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -80,11 +81,11 @@ func TestAProjectAtWorkIsNotDisconnected(t *testing.T) {
 			}
 		}, "the runs of a, b, c and 1 more are not finished"},
 		"a conversation": {func(h *harness) {
-			_, err := h.engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: h.project})
+			_, err := h.engine.Enter(context.Background(), nodes.Work{Kind: nodes.WorkDialog, Project: h.project})
 			h.must(err)
 		}, "a conversation is open"},
 		"a merge": {func(h *harness) {
-			_, err := h.engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: h.project})
+			_, err := h.engine.Enter(context.Background(), nodes.Work{Kind: nodes.WorkMerge, Project: h.project})
 			h.must(err)
 		}, "a pull request is being merged"},
 		"a change on its way": {func(h *harness) {
@@ -169,7 +170,7 @@ func TestEveryKindOfWorkInTheWayIsNamed(t *testing.T) {
 		nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace,
 	} {
 		h := newHarness(t, nodes.Off)
-		leave, err := h.engine.Enter(nodes.Work{Kind: kind, Project: h.project})
+		leave, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})
 		h.must(err)
 		err = h.engine.DisconnectProject(h.ctx, h.project)
 		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "first") {

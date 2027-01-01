@@ -156,7 +156,7 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 	// A script runs outside the sandbox and may run git in the project: one that git is held off waits.
 	held := func(project string) bool {
 		p, err := l.project(ctx, project)
-		return err != nil || p.Tampered != ""
+		return err != nil || p.Tampered != "" || p.Trust.Allows() != nil
 	}
 	for _, project := range projectsOf(unplanned) {
 		if held(project) || !w.begin(w.planning, "plan ", project) {
@@ -260,7 +260,7 @@ func (l *Leader) runScripts(ctx context.Context, project string) error {
 			if err != nil {
 				return err
 			}
-			if r.project.Tampered != "" {
+			if r.project.Tampered != "" || r.project.Trust.Allows() != nil {
 				return nil
 			}
 			for _, s := range r.scripts.List {
@@ -296,7 +296,7 @@ func (l *Leader) startScript(ctx context.Context, run string, due nodes.Script) 
 	live := context.WithoutCancel(ctx)
 	// From before the claim until its end is written.
 	// With the gate shut nothing is claimed, so the script stays due.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkScript, Run: run, What: due.Path})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkScript, Run: run, What: due.Path})
 	if err != nil {
 		return err
 	}

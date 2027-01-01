@@ -86,57 +86,59 @@ func (e *Engine) holdIfAsked(c *change, r *Run, n *Node) (bool, error) {
 // the next one would be taken; where the run waits for the person, after their answer. Asked again it does nothing. Over the pause of a conversation it is
 // written all the same: the run is then the person's to resume, and no end of a talk lifts it.
 func (e *Engine) Pause(ctx context.Context, run, why string) error {
-	return e.write(ctx, journal.Person, func(c *change) error {
-		r, err := c.Run(run)
-		if err != nil {
-			return err
-		}
-		if r.Status.Finished() {
-			return fmt.Errorf("%w: the run is %s", ErrRefused, r.Status)
-		}
-		asked, stands, err := PauseOf(c, r)
-		talk := stands && talkPause(asked)
-		// A person's word over an agent's pause is written, or the agent could lift what they asked for.
-		over := stands && asked.By == journal.Agent && c.by == journal.Person
-		if err != nil || stands && !talk && !over {
-			return err
-		}
-		// Written over a conversation's, an agent's pause would be one the agent lifts.
-		if talk && c.by == journal.Agent {
-			return fmt.Errorf("%w: a conversation about the run holds it already", ErrRefused)
-		}
-		if err := c.notCancelled(run); err != nil {
-			return err
-		}
-		// A person sets a run aside at its question too: it pauses once that is answered. An agent has nothing
-		// of it to pause, and its pause would stand in the way of the person's answer.
-		if r.Status == RunWaiting && !talk && !over && c.by == journal.Agent {
-			return fmt.Errorf("%w: the run waits for the person, so nothing of it runs that could be paused", ErrRefused)
-		}
-		n, err := c.lastNode(run)
-		if err != nil {
-			return err
-		}
-		list, err := c.Attempts(n.ID)
-		if err != nil {
-			return err
-		}
-		if err := c.askPause(&r, &n, pauseDecision, why); err != nil {
-			return err
-		}
-		if r.Status == RunWaiting {
-			// What it waits for besides stays what it asks of the person.
-			if r.Need != NeedDiscussed {
-				return nil
-			}
-			return c.wait(&r, &n, NeedPaused)
-		}
-		if slices.ContainsFunc(list, func(a Attempt) bool { return !a.Status.Finished() }) {
+	return e.write(ctx, journal.Person, func(c *change) error { return e.pause(c, run, why) })
+}
+
+func (e *Engine) pause(c *change, run, why string) error {
+	r, err := c.Run(run)
+	if err != nil {
+		return err
+	}
+	if r.Status.Finished() {
+		return fmt.Errorf("%w: the run is %s", ErrRefused, r.Status)
+	}
+	asked, stands, err := PauseOf(c, r)
+	talk := stands && talkPause(asked)
+	// A person's word over an agent's pause is written, or the agent could lift what they asked for.
+	over := stands && asked.By == journal.Agent && c.by == journal.Person
+	if err != nil || stands && !talk && !over {
+		return err
+	}
+	// Written over a conversation's, an agent's pause would be one the agent lifts.
+	if talk && c.by == journal.Agent {
+		return fmt.Errorf("%w: a conversation about the run holds it already", ErrRefused)
+	}
+	if err := c.notCancelled(run); err != nil {
+		return err
+	}
+	// A person sets a run aside at its question too: it pauses once that is answered. An agent has nothing
+	// of it to pause, and its pause would stand in the way of the person's answer.
+	if r.Status == RunWaiting && !talk && !over && c.by == journal.Agent {
+		return fmt.Errorf("%w: the run waits for the person, so nothing of it runs that could be paused", ErrRefused)
+	}
+	n, err := c.lastNode(run)
+	if err != nil {
+		return err
+	}
+	list, err := c.Attempts(n.ID)
+	if err != nil {
+		return err
+	}
+	if err := c.askPause(&r, &n, pauseDecision, why); err != nil {
+		return err
+	}
+	if r.Status == RunWaiting {
+		// What it waits for besides stays what it asks of the person.
+		if r.Need != NeedDiscussed {
 			return nil
 		}
-		_, err = e.holdIfAsked(c, &r, &n)
-		return err
-	})
+		return c.wait(&r, &n, NeedPaused)
+	}
+	if slices.ContainsFunc(list, func(a Attempt) bool { return !a.Status.Finished() }) {
+		return nil
+	}
+	_, err = e.holdIfAsked(c, &r, &n)
+	return err
 }
 
 // Resume has a paused run go on. A run that is not paused and has no request does nothing.
@@ -179,6 +181,10 @@ func (e *Engine) resume(ctx context.Context, run, why string, honoured bool) err
 			return nil
 		}
 		if err := c.notCancelled(run); err != nil {
+			return err
+		}
+		// A run that still runs would go on, and no write of its row would ask.
+		if err := trusted(c, r.Project, ""); err != nil {
 			return err
 		}
 		n, err := c.lastNode(run)

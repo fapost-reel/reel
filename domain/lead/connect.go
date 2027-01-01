@@ -154,7 +154,7 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	if err := l.mayOpen(ctx, c); err != nil {
 		return none, err
 	}
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: c.project.ID, What: path})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: c.project.ID, What: path, Folder: path})
 	if err != nil {
 		return none, err
 	}

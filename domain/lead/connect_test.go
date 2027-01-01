@@ -160,6 +160,7 @@ func TestAConnectionGoesOutAsTheAccountThatHolds(t *testing.T) {
 	}
 	// A folder that is no project takes the one chosen, and keeps it for the next press.
 	other := t.TempDir()
+	w.must(w.engine(w.store).SetTrust(w.ctx, "", other, true))
 	w.must(w.engine(w.store).KeepConnection(w.ctx, other, ""))
 	_, err = w.l.SendConnection(w.ctx, other, "ada", connection)
 	w.must(err)
