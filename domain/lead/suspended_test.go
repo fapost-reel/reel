@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -244,39 +245,44 @@ func TestTheOtherRunsFollowATryThatWorked(t *testing.T) {
 	})
 }
 
-// A stage that sends is never repeated by itself, and no other task is worked up to the same refusal.
-func TestAStageThatActsOutsideIsNotTriedAgain(t *testing.T) {
+// refusedAtShip is a world whose ship is refused for the configuration while broken holds.
+func refusedAtShip(w *world, broken *bool) {
+	w.agent.do = func(req executors.Request) turn {
+		if req.Stage != process.Ship || !*broken {
+			return turn{}
+		}
+		return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "nothing was sent: git has no user.name"}}}
+	}
+}
+
+func (w *world) promisesATry() (tries bool) {
+	w.t.Helper()
+	p := w.projectNow()
+	w.read(func(tx nodes.Tx) (err error) { _, tries, err = nodes.NextTry(tx, p); return err })
+	return tries
+}
+
+// A refused sending is not repeated blind: while the look does not show that nothing is in the way it
+// waits, no other task is worked up to the same refusal, and the looks end.
+func TestARefusedSendingIsNotRepeatedBlind(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		for i, id := range []string{"a", "b", "c", "d"} {
 			w.queue(id, i)
 		}
-		broken, sent := true, 0
-		w.agent.do = func(req executors.Request) turn {
-			if req.Stage != process.Ship {
-				return turn{}
-			}
-			if sent++; !broken {
-				return turn{}
-			}
-			return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "nothing was sent: git has no user.name"}}}
-		}
+		broken := true
+		refusedAtShip(w, &broken)
 		w.autopilot(nodes.Free)
 		stop := w.daemon(w.store)
 		defer stop()
-		time.Sleep(12 * time.Hour)
+		time.Sleep(72 * time.Hour)
 		synctest.Wait()
-		if len(w.runs()) != 1 || sent != 1 || w.projectNow().Suspended == "" {
-			t.Fatalf("%d runs, sent %d times, suspended %q", len(w.runs()), sent, w.projectNow().Suspended)
+		if len(w.runs()) != 1 || w.sends() != 1 || w.projectNow().Suspended == "" || w.looksAtForge() != 10 {
+			t.Fatalf("%d runs, sent %d times, looked %d times, suspended %q", len(w.runs()), w.sends(), w.looksAtForge(), w.projectNow().Suspended)
 		}
-		p := w.projectNow()
-		w.read(func(tx nodes.Tx) error {
-			_, tries, err := nodes.NextTry(tx, p)
-			if tries {
-				t.Error("the page promises a try that never comes")
-			}
-			return err
-		})
+		if w.promisesATry() {
+			t.Error("the page promises a try that never comes")
+		}
 		// With the run gone nothing stands in the way of a new task.
 		broken = false
 		w.must(w.engine(w.store).Cancel(w.ctx, w.runs()[0].ID, "no"))
@@ -284,6 +290,72 @@ func TestAStageThatActsOutsideIsNotTriedAgain(t *testing.T) {
 		synctest.Wait()
 		if len(w.runs()) != 4 || w.projectNow().Suspended != "" {
 			t.Errorf("%d runs, suspended %q", len(w.runs()), w.projectNow().Suspended)
+		}
+	})
+}
+
+// A refused sending of which the forge shows nothing is made again once the pause is over, and what
+// completes lifts the suspension. It takes no task with it.
+func TestARefusedSendingIsMadeAgainAfterALook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.queue("b", 1)
+		broken := true
+		refusedAtShip(w, &broken)
+		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		if w.sends() != 1 || w.looksAtForge() != 0 {
+			t.Fatalf("sent %d times, looked %d times before the pause was over", w.sends(), w.looksAtForge())
+		}
+		broken = false
+		time.Sleep(25 * time.Minute)
+		synctest.Wait()
+		for _, r := range w.runs() {
+			if r.Status != nodes.RunCompleted {
+				t.Error(w.state(r.ID))
+			}
+		}
+		// The second send of the first task, and the only one of the second.
+		if len(w.runs()) != 2 || w.sends() != 3 || w.looksAtForge() != 1 || w.said("autopilot.tried") != 2 || w.projectNow().Suspended != "" {
+			t.Errorf("%d runs, sent %d times, looked %d times, suspended %q", len(w.runs()), w.sends(), w.looksAtForge(), w.projectNow().Suspended)
+		}
+	})
+}
+
+// A try of another refused run that works does not leave the refused sending behind.
+func TestARefusedSendingFollowsAnotherTryThatWorked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.must(w.engine(w.store).SetParallel(w.ctx, w.project, 2))
+		broken := true
+		w.agent.do = func(req executors.Request) turn {
+			switch {
+			case broken && req.Run.Task == "a" && req.Stage == process.Ship, broken && req.Run.Task == "b" && req.Executor.Runtime != executors.Reel:
+				return outOfReach(executors.Authentication)
+			}
+			return turn{}
+		}
+		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+		a, b := w.auto("a", nodes.Free), w.auto("b", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		broken = false
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		for _, id := range []string{a.ID, b.ID} {
+			if got := w.run(id); got.Status != nodes.RunCompleted {
+				t.Error(w.state(id))
+			}
+		}
+		if s := w.projectNow().Suspended; s != "" {
+			t.Errorf("suspended %q", s)
 		}
 	})
 }

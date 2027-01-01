@@ -55,10 +55,18 @@ type suspension struct {
 	tries []journal.Event
 	// refused are the autopilot's runs that wait since then because access was refused. While there is one
 	// no new task is taken: it would only be refused too. may are those Reel may repeat by itself, and
-	// outside says that one of the others stands at a stage that acts outside, which no mode repeats.
+	// outside says that one of the others stands at a stage that acts outside, which no try of another run
+	// answers.
 	refused, may []Run
 	outside      bool
+	// sends are the refused runs at a stage that acts outside, which nothing repeats without a look, and
+	// looks is how often each run at ship was looked at.
+	sends map[string]bool
+	looks map[string]int
 }
+
+// A try of a run at ship begins with a look at what is out there, which is written as this and the run.
+const lookedFor = "look "
 
 func suspensionOf(tx Tx, project string) (s suspension, err error) {
 	all, err := tx.ProjectEvents(project, []string{suspendedEvent, triedEvent})
@@ -66,9 +74,16 @@ func suspensionOf(tx Tx, project string) (s suspension, err error) {
 		return s, err
 	}
 	for _, e := range all {
-		if e.Type == suspendedEvent {
-			s.began, s.tries = e, nil
-		} else {
+		switch n := len(s.tries); {
+		case e.Type == suspendedEvent:
+			s.began, s.tries, s.looks, s.sends = e, nil, map[string]int{}, map[string]bool{}
+		// The sending that follows a look is the same try.
+		case n > 0 && s.tries[n-1].Reason == lookedFor+e.Reason:
+			s.tries[n-1] = e
+		default:
+			if run, looked := strings.CutPrefix(e.Reason, lookedFor); looked && s.looks != nil {
+				s.looks[run]++
+			}
 			s.tries = append(s.tries, e)
 		}
 	}
@@ -101,7 +116,14 @@ func suspensionOf(tx Tx, project string) (s suspension, err error) {
 			return s, err
 		}
 		s.refused, s.outside = append(s.refused, r), s.outside || stage.ActsOutside
-		if r.Mode == AutopilotFree && !stage.ActsOutside && !cancelling && !paused {
+		if stage.ActsOutside && s.sends != nil {
+			s.sends[r.ID] = true
+		}
+		_, unsent, err := unsentOf(tx, r)
+		if err != nil {
+			return s, err
+		}
+		if r.Mode == AutopilotFree && !cancelling && !paused && (!stage.ActsOutside || unsent && s.looks[r.ID] < sendingLooks) {
 			s.may = append(s.may, r)
 		}
 	}
@@ -174,10 +196,14 @@ func (e *Engine) tryAgain(c *change, run string) error {
 	return e.repeat(c, &r, &n, "access was refused, and after a pause Reel tries again by itself")
 }
 
+// sendingLooks is how often one run at ship is looked at while its project is suspended.
+const sendingLooks = 10
+
 // TryAccess makes the try of a suspended project with a run that waits because access was refused: the
 // runs in turn, one at a time. It reports whether there are such runs, repeatable or not, so that no new
-// task is taken beside them.
-func (e *Engine) TryAccess(ctx context.Context, project string) (there bool, err error) {
+// task is taken beside them. A run at ship is not repeated here: look names it, for the leader to look
+// at what is out there and then Resend it.
+func (e *Engine) TryAccess(ctx context.Context, project string) (there bool, look string, err error) {
 	err = e.write(ctx, journal.Autopilot, func(c *change) error {
 		p, err := c.Project(project)
 		if err != nil || !byItself(p) {
@@ -195,14 +221,20 @@ func (e *Engine) TryAccess(ctx context.Context, project string) (there bool, err
 		if due, err := TryDue(c, p, c.now); err != nil || !due {
 			return err
 		}
-		return e.tryAgain(c, s.may[len(s.tries)%len(s.may)].ID)
+		next := s.may[len(s.tries)%len(s.may)]
+		if s.sends[next.ID] {
+			look = next.ID
+			return c.event(journal.Scope{Project: project}, triedEvent, lookedFor+next.ID)
+		}
+		return e.tryAgain(c, next.ID)
 	})
-	return there, err
+	return there, look, err
 }
 
 // worked lifts the suspension of a project whose newest try repeated this run, now that an attempt of
 // it completed, and repeats the others that were refused. Failed runs that suspended it are answered by
-// a run that completes alone, and a refusal at a stage that acts outside by a person.
+// a run that completes alone, and a refusal at a stage that acts outside by a person or by a sending of
+// its own that completes.
 func (e *Engine) worked(c *change, r *Run) error {
 	p, err := c.Project(r.Project)
 	if err != nil || !byItself(p) {
@@ -218,6 +250,10 @@ func (e *Engine) worked(c *change, r *Run) error {
 		}
 	}
 	for _, other := range s.may {
+		// A run at ship is looked at first.
+		if s.sends[other.ID] {
+			continue
+		}
 		if err := e.tryAgain(c, other.ID); err != nil {
 			return err
 		}

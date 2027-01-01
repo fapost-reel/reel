@@ -42,7 +42,8 @@ Only without stops. A run with stops, a manual one and their project behave as b
     access waits too, the point above holds.
 - **Both times stand in the journal** (`run.postponed`, `autopilot.tried`) and are compared with the wall clock, so neither a restart nor the sleep of the Mac loses them.
 - **A stage that acts outside is never repeated by itself**, as adr-20261222-reel-ships-the-work-itself says, whatever it reports. A refusal there keeps the
-  project suspended, since every next task would be worked up to the same refusal.
+  project suspended, since every next task would be worked up to the same refusal. Replaced the same day: it is made again after a look at the forge
+  (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - **Files that git runs, changed by a check in a container, still wait for a person**, also after "I have looked".
 - **The person is told once**, of the suspension and of the stop, and not of each try. The same reason within a day is not told again.
 - **A person can end either wait at once**, by one button on every page of the project, which says the reason and the time.

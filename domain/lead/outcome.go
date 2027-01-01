@@ -3,6 +3,7 @@ package lead
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,11 +88,16 @@ type standing struct {
 }
 
 func (l *Leader) unknownAt(ctx context.Context, id string) (at standing, err error) {
+	return l.waitingAt(ctx, id, nodes.NeedUnknown)
+}
+
+// waitingAt is a run that waits for one of the needs, as a look takes it.
+func (l *Leader) waitingAt(ctx context.Context, id string, needs ...nodes.Need) (at standing, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		if at.run, err = tx.Run(id); err != nil {
 			return err
 		}
-		if at.run.Status != nodes.RunWaiting || at.run.Need != nodes.NeedUnknown {
+		if at.run.Status != nodes.RunWaiting || !slices.Contains(needs, at.run.Need) {
 			return fmt.Errorf("%w: the run does not wait for an unknown outcome", nodes.ErrRefused)
 		}
 		events, err := tx.RunEvents(nodes.EventFilter{Run: id, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})

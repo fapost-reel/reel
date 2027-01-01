@@ -29,10 +29,16 @@ func outOfReach(a Attempt) bool {
 	return a.Status == AttemptFailed && (a.Failure.Kind == executors.ProviderLimit || a.Failure.Kind == executors.Network)
 }
 
-// spent is how many of its attempts a node has used.
+// spent is how many of its attempts a node has used. The first one that Reel itself may have broken off is
+// forgiven: it says nothing of the task. That holds whatever the run's mode is now, or a change of mode
+// would leave a forgiven node that nobody may claim; other modes count every attempt where they judge.
 func spent(list []Attempt) (n int) {
-	answered := 0
+	answered, broken := 0, false
 	for _, a := range list {
+		if !broken && (a.Status == AttemptCancelled || a.Status == AttemptUnknown) {
+			broken = true
+			continue
+		}
 		if outOfReach(a) {
 			if a.Model != "" {
 				answered++

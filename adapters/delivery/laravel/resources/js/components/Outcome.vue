@@ -85,9 +85,12 @@ const unsaid = (state: string) => (state === 'no_forge' ? noForge : state === 'u
 const pulls = { open: 'open', merged: 'merged', closed: 'closed' } as const
 const stands = computed(() => (sent.value && sent.value.pull in pulls ? pulls[sent.value.pull as keyof typeof pulls] : ''))
 
+/** Nothing of it is out there. A push that outlived Reel may still bring it. */
+const unsent = computed(() => sent.value?.remote === 'none' && sent.value.pull === 'none')
+
 const asAgain = computed(() => {
     const s = shown.value
-    return !!failed.value || s?.files === 'unknown' || s?.process === 'unknown' || ['unknown', 'unasked'].some((state) => s?.sent?.remote === state || s?.sent?.pull === state)
+    return !!failed.value || unsent.value || s?.files === 'unknown' || s?.process === 'unknown' || ['unknown', 'unasked'].some((state) => s?.sent?.remote === state || s?.sent?.pull === state)
 })
 
 /** What a repeat would do, where that is sure. */
@@ -99,7 +102,12 @@ const hint = computed(() => {
         return shown.value.process === 'may_run' ? 'Reel tries to stop it again when you press Repeat. If this comes back, restart your Mac.' : ''
     }
     if (s.remote === 'ours' && s.pull === 'open') return 'Repeat is safe: it uses this branch and this ' + forge.value.request + ' and opens no second one.'
-    return s.remote === 'other' || s.local === 'other' ? 'Repeat never overwrites that branch.' : ''
+    if (s.remote === 'other' || s.local === 'other') return 'Repeat never overwrites that branch.'
+    if (s.remote === 'ours' && s.pull === 'none') return 'Repeat is safe: it uses this branch and opens the ' + forge.value.request + '.'
+    if (unsent.value) return 'If Reel was cut off, a git push may still be going on for about two minutes. Then press Ask again, and if the branch is still missing, press Repeat.'
+    if (s.remote === 'unknown' || s.remote === 'unasked')
+        return 'Look on ' + forge.value.service + ' for the branch and its ' + forge.value.request + ' first. Repeat sends the same commit and never overwrites a branch.'
+    return ''
 })
 </script>
 

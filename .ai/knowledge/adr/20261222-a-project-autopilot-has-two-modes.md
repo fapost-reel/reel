@@ -39,7 +39,8 @@ Decided with the owner at the gate of the core model.
 - An attempt of unknown outcome waits for a person, with one exception to
   adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes: without stops it is repeated **once**,
   when the old process is known to be stopped, the tree is as the stage found it and the stage works only in its own tree. A stage
-  that acts outside (push, pull request) is never repeated by itself.
+  that acts outside (push, pull request) is never repeated by itself. Since 2027-01-01 it is repeated while the stage has attempts, and a sending after a look at
+  the forge (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - Where a lost attempt left the tree changed, as a power cut in the middle of the code does, Reel keeps the unfinished
   change in the records, puts the files back to where the attempt began and then repeats it (since 2027-01-01; before, such a run
   waited for a person). It does so only when that repeat is due, and only in a tree it made. A change that cannot be kept, as one with a secret,

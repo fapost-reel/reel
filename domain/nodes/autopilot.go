@@ -27,9 +27,9 @@ type Situation struct {
 	// ProcessStopped, CleanTree and OwnTreeOnly are the conditions of repeating an attempt of
 	// unknown outcome. CleanTree says that the tree is as the attempt found it. OwnTreeOnly is false
 	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated or
-	// given up without a person. RetriedBefore says the node had such a repeat already.
+	// given up without a person.
 	ProcessStopped, CleanTree, OwnTreeOnly bool
-	RetriedBefore, AttemptsLeft            bool
+	AttemptsLeft                           bool
 	// Interrupted says that the last attempt was stopped with the daemon, not by a fault of its own.
 	Interrupted bool
 	// Reader says that the stage checks a plan: its work may be done without.
@@ -102,8 +102,15 @@ func Decide(mode Mode, s Situation) Action {
 			return Fail
 		}
 	case NeedUnknown:
-		if s.ProcessStopped && s.CleanTree && s.OwnTreeOnly && !s.RetriedBefore && s.AttemptsLeft {
+		// A tree that is not as the attempt found it holds work that closing the run would lose.
+		switch {
+		case !s.ProcessStopped || !s.CleanTree || !s.OwnTreeOnly:
+		case s.AttemptsLeft:
 			return Retry
+		case s.Reader:
+			return GoOn
+		default:
+			return Fail
 		}
 	}
 	return Wait

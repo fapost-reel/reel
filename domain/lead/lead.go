@@ -905,6 +905,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	}
 	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
 	res.Framed = req.Checks != nil
+	res.Returned = res.Status == executors.Undetermined && run.Mode == nodes.AutopilotFree &&
+		stage.Name == process.Ship && node.Executor.Runtime == executors.Reel
 	return l.finish(live, run.ID, a.ID, res)
 }
 

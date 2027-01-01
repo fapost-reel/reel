@@ -36,6 +36,7 @@ addition on 2026-12-23.
   then it is repaired first and waits after that (adr-20261224-reel-runs-the-projects-checks-itself).
 - **Ship never repeats itself**, in no mode: a failure or an unknown outcome waits for a person. The commit has fixed
   dates and the branch belongs to the run, so a repeat finds what the first try left. A push is never forced.
+  Since 2027-01-01 it does without stops, once the forge has shown what arrived (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - **The account is chosen per project.** One known login is taken; several without a choice refuse the start. The
   token comes from `gh` when it is needed and is kept nowhere. The account active in `gh` is never relied on.
 - **How far Reel goes is the person's choice for each project**, and that choice is their yes to acting in their name:

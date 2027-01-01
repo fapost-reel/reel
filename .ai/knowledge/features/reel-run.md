@@ -63,6 +63,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   `run.postponed` (`nodes.PostponedOf`). A suspended project is looked at again when `nodes.TryDue` says so, and `Suspended` is cleared only once the try worked. Whoever
   reads `Suspended` as "nothing starts" asks that too; whoever adds a stop for access decides in `suspensionOf` whether Reel may repeat it
   (adr-20270101-without-stops-a-limit-and-a-suspension-pass-by-themselves).
+- Without stops the loop of merges also looks at the sendings that did not get through and repeats them (`domain/lead/resend.go`, `domain/nodes/resend.go`, adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
+  `unsentOf` alone says which may be, and the message to the person asks it too: a new reason to stop at ship is the person's until it is named there. The count of looks is in memory, so a restart counts anew; that they ended is `sending.left`.
 - When the store fails to give or take something, the leader has to look again without a new event (`lookAgain`). A
   run would otherwise stand still until something else happens.
 - A result is written on a context that outlives the daemon's stop. A stop waits up to 15 seconds for an agent and 30
@@ -73,7 +75,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Why a run waits with an unknown outcome is read from the attempt's event, not written at the wait (`nodes.LostWhy`): so old records say
   too that Reel itself stopped, and how often the stage was repeated before, never by whom. The words of that event must not change.
   Where the record holds no cause, as when the agent's own program was lost, the page and the tools say "no data".
-- A start puts the tree of a lost attempt back only for a repeat that is due (`Engine.WouldRepeat`, the facts of `lost`): the process proved
+- A start puts the tree of a lost attempt back only for a repeat that is due (`Engine.WouldDo`, the facts of `lost`): the process proved
   stopped, the change kept (`change.kept`), the files put back, and only then the attempt written as unknown. Until that last write the attempt is
   active, so a crash in between spends no repeat and the next start goes on. A change already kept is never kept again: the
   tree may be half put back. If that cannot be finished, the reason says that the files may be a mixture.

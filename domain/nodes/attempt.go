@@ -440,6 +440,14 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			}
 			return e.worked(c, &r)
 		case AttemptUnknown:
+			if res.Returned {
+				if err := c.event(attemptScope(&r, &n, &a), attemptReturned, ""); err != nil {
+					return err
+				}
+				if err := c.gone(&r, &n, &a); err != nil {
+					return err
+				}
+			}
 			return e.lost(c, &r, &n, Situation{}, "")
 		}
 		return e.failed(c, &r, &n, failure)

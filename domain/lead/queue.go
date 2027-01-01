@@ -180,7 +180,11 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			l.sayHeld(t, p, []string{err.Error()})
 			return nil
 		}
-		if there, err := l.Engine.TryAccess(ctx, p.ID); there || err != nil {
+		there, look, err := l.Engine.TryAccess(ctx, p.ID)
+		if look != "" {
+			l.resend(ctx, look)
+		}
+		if there || err != nil {
 			return err
 		}
 	}
