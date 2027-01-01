@@ -48,7 +48,10 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 - `held` is the end of a conversation the person ended while the run could not go on, as in a checkout that moved.
 - A resumed session keeps the system prompt it began with. The instruction of each conversation is therefore a file named in its first message, and the
   system prompt holds only what is true for all.
-- The words of `talkQuestion` in `domain/nodes/discuss.go` and of `takeBackQuestion` in `domain/nodes/criterion.go` are matched by `resources/js/history.ts`.
+- An agreement may come without a conversation: "Send back" at the stop before ship takes the person's own words (`SendBack`, `domain/nodes/leaveout.go`). It is owed,
+  and binds, as one that was confirmed. It is refused while a conversation is open or a draft waits.
+- The words of `talkQuestion` in `domain/nodes/discuss.go`, of `takeBackQuestion` in `domain/nodes/criterion.go` and of "Send the knowledge back?" in `SendBack` are matched by
+  `resources/js/history.ts`.
 - A press that accepts a criterion is refused while somebody talks or a draft waits: with the last one a new node of the stage begins, and a draft about the old one could never be confirmed.
 - Confirming an agreement about the verification takes back the presses the person left ticked, in the same write and before the stage runs again (`takeBack`). The page and the confirmation ask one function which can be (`Revocable`).
   The page sends the list whenever it showed one, an empty one too: none at all beside a standing press is refused. A press never counts in `unmet`.

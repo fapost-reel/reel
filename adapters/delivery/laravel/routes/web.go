@@ -130,6 +130,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/send", h.Runs.Send)
 	// The preview is made again, as it is asked for above.
 	r.Post("/projects/{project}/runs/{run}/wording", h.Runs.Wording)
+	// The documents are put back with git; it has a limit of its own.
+	r.Post("/projects/{project}/runs/{run}/leave-out", h.Runs.LeaveOut).Timeout(0)
+	r.Post("/projects/{project}/runs/{run}/send-back", h.Runs.SendBack)
 	// Run fetches the default branch first.
 	r.Post("/projects/{project}/runs/{run}/scripts/run", h.Runs.RunScript).Timeout(0)
 	r.Post("/projects/{project}/runs/{run}/scripts/leave", h.Runs.LeaveScript)

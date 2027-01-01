@@ -101,7 +101,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A P0 or a P1 is repaired twice by Reel in every mode; then the run waits, holds no slot and counts as no failure
   (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). The deferred and dismissed findings are told in the
   pull request's text under **Deferred findings** and **Dismissed findings**, and the deferred ones in the commit too. They come from the ledger, which does not move once ship
-  has begun. What the route left out, a hotfix, a lowered class or a plan
+  has begun; at the stop before it, leaving a document out may defer a minor finding again. What the route left out, a hotfix, a lowered class or a plan
   nobody checked, is told under **Route** in the pull request's text, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
 - A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
@@ -116,6 +116,13 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   again. A person may take out of their text what Reel names there, a finding or a criterion nobody checked among it: the
   edit is theirs, and the text is sent as they leave it. An older build would send Reel's own over a sending that was
   begun with a person's and could not finish it, so migration `0035_wording` has it refuse the records.
+- At that stop a person sees the changed lines of every file, from the commit that would be sent, and may leave out a document that the knowledge stage
+  alone wrote, or send the work back with their words (adr-20270101-a-person-leaves-a-document-out-and-sends-other-work-back).
+  What was left out is a decision `leave_out` for each document, told to every stage after it, and no record lifts it: whether it is still out is read from
+  what would be sent (`notSent`, `domain/nodes/leaveout.go`). The run waits again at a new node of ship, whatever its level has become. The report of the
+  knowledge loses what it says of such a document where the pull request's text is taken from (`artifacts.WithoutKnowledge`): a new field or section of
+  the report that `body.go` reads has to be added there.
+- The answer of `/runs/{run}/preview` has two readers, the page of the run and the page of a release. Both take the type `Preview` of `types.ts`.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.

@@ -536,8 +536,17 @@ Use in: source code, documentation.
 ## Agreement
 
 What a person confirmed of a conversation about a step: a text the stage is given as an answer when it runs again. Until then it is a draft.
+A person may also write it themself, with no conversation and no draft, as they send the work back at the stop before ship.
 
 Informal synonyms: outcome, conclusion.
+Use in: source code, schema, documentation.
+
+## Left out
+
+Said of a document that the knowledge stage wrote and a person took out of what is sent, by a press at the stop before ship (a decision `leave_out` of the run). It is as
+the base commit has it again, in what is sent and in the run's tree. Code is never left out: the work goes back to its stage instead (*Send back*).
+
+Informal synonyms: not sent, dropped (avoid: dismissed, which is said of a finding).
 Use in: source code, schema, documentation.
 
 ## Accepted criterion

@@ -3,6 +3,8 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -19,8 +21,10 @@ import (
 // keeper is a repository of knowledge in memory: left as the change left it, after as the stage did.
 type keeper struct {
 	left, after knowledge.Base
-	outside     []string
-	sleep       time.Duration
+	// base is what a document that is left out goes back to.
+	base    knowledge.Base
+	outside []string
+	sleep   time.Duration
 	// stale says that a file of the tree is no longer the judged one, leftErr fails Left.
 	stale   bool
 	leftErr error
@@ -47,6 +51,35 @@ func (k *keeper) Settle(ctx context.Context, _, _ string, _, written artifacts.C
 	written.Tree = strings.Repeat("1", 40)
 	written.Patch += "finished\n"
 	return written, !k.stale, nil
+}
+
+// LeaveOut refuses what the real one does (adapters/runtime/ship/lookbefore_test.go).
+func (k *keeper) LeaveOut(_ context.Context, _, _ string, change, written artifacts.ChangeContent, documents []string,
+	judge func(knowledge.Base) error) (artifacts.ChangeContent, error) {
+	verified, wrote := artifacts.ChangedPaths(change.Patch), artifacts.ChangedPaths(written.Patch)
+	if k.stale || len(documents) == 0 || slices.ContainsFunc(documents, func(p string) bool {
+		return !strings.HasPrefix(p, ".ai/knowledge/") || slices.Contains(verified, p) || !slices.Contains(wrote, p)
+	}) {
+		return written, fmt.Errorf("%w: not one of them", nodes.ErrRefused)
+	}
+	after := knowledge.Base{Docs: maps.Clone(k.after.Docs), Tree: maps.Clone(k.after.Tree)}
+	byFile, patch := artifacts.ByFile(written.Patch), ""
+	for _, p := range documents {
+		delete(after.Docs, p)
+		delete(after.Tree, p)
+		if was, stood := k.base.Docs[p]; stood {
+			after.Docs[p], after.Tree[p] = was, k.base.Tree[p]
+		}
+		delete(byFile, p)
+	}
+	if err := judge(after); err != nil {
+		return written, err
+	}
+	for _, p := range slices.Sorted(maps.Keys(byFile)) {
+		patch += byFile[p]
+	}
+	k.after, written.Patch, written.Tree = after, patch, strings.Repeat("2", 40)
+	return written, nil
 }
 
 // knows is a commit of the documents and files, the three global documents among them.

@@ -84,10 +84,9 @@ func (r *Runtime) Settle(ctx context.Context, root, dir string, change, written 
 		if out, err = amend(ctx, bare, written, edits); err != nil {
 			return err
 		}
-		if inTree, err = fill(dir, after.Docs, edits); err != nil {
-			return fmt.Errorf("ship: the knowledge could not be written into the tree: %w", err)
-		}
-		return nil
+		moved, err := fill(dir, after.Docs, edits)
+		inTree = moved == ""
+		return err
 	})
 	return out, inTree, err
 }
@@ -116,7 +115,16 @@ func amend(ctx context.Context, bare repo, written artifacts.ChangeContent, edit
 		}
 		fmt.Fprintf(&set, "%s %s\t%s\x00", mode, strings.TrimSpace(string(object)), path)
 	}
-	if _, err := bare.run(ctx, strings.NewReader(set.String()), "update-index", "-z", "--index-info"); err != nil {
+	return restated(ctx, bare, written, set.String())
+}
+
+// restated is written with the entries set in its tree, in the form of update-index, and with the
+// patch of that tree. The index of bare holds written's tree.
+func restated(ctx context.Context, bare repo, written artifacts.ChangeContent, set string) (artifacts.ChangeContent, error) {
+	fail := func(err error) (artifacts.ChangeContent, error) {
+		return written, refuse(executors.Validation, "%w", err)
+	}
+	if _, err := bare.run(ctx, strings.NewReader(set), "update-index", "-z", "--index-info"); err != nil {
 		return fail(err)
 	}
 	out := written
@@ -148,61 +156,96 @@ func amend(ctx context.Context, bare repo, written artifacts.ChangeContent, edit
 }
 
 // fill writes the edited documents into the run's tree, which the gate of a sending holds to what
-// is sent. Every one has to be a regular file, reached through no link, that holds what was judged,
-// with its line ends or with those of Windows; else none is written and false comes back.
-func fill(dir string, judged map[string][]byte, edits know.Edits) (bool, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return false, err
-	}
-	defer root.Close()
-	temps, suffix := map[string]string{}, ".reel-"+rand.Text()
+// is sent; one that is nil is removed. Each has to be there as was holds it, and one was does not hold
+// has to be absent: a regular file, reached through no link, with its line ends or with those of
+// Windows. Else none is written and the name of the first that is not so comes back.
+func fill(dir string, was map[string][]byte, edits know.Edits) (moved string, err error) {
 	defer func() {
-		// What was renamed is gone by now.
-		for temp := range temps {
-			_ = root.Remove(temp)
+		if err != nil {
+			err = fmt.Errorf("ship: the knowledge could not be written into the tree: %w", err)
 		}
 	}()
-	for path, content := range edits {
-		var info fs.FileInfo
-		for i := range len(path) + 1 {
-			if i < len(path) && path[i] != '/' {
-				continue
-			}
-			info, err = root.Lstat(path[:i])
-			switch {
-			case errors.Is(err, fs.ErrNotExist):
-				return false, nil
-			case err != nil:
-				return false, err
-			case i < len(path) && !info.IsDir(), i == len(path) && !info.Mode().IsRegular():
-				return false, nil
-			}
-		}
-		have, err := root.ReadFile(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	type file struct {
+		path, temp string
+		content    []byte
+		mode       fs.FileMode
+	}
+	var files []file
+	suffix := ".reel-" + rand.Text()
+	for _, path := range slices.Sorted(maps.Keys(edits)) {
+		content := edits[path]
+		have, mode, ok, err := standing(root, path)
+		before, held := was[path]
 		switch {
 		case err != nil:
-			return false, err
-		case bytes.Equal(have, content), bytes.Equal(have, windows(content)):
+			return "", err
+		case !ok:
+			return path, nil
+		case have == nil && content == nil, have != nil && content != nil && (bytes.Equal(have, content) || bytes.Equal(have, windows(content))):
 			continue // written already, where the judging is repeated
-		case bytes.Equal(have, windows(judged[path])):
+		case held != (have != nil):
+			return path, nil
+		case !held || bytes.Equal(have, before):
+		case !bytes.Equal(have, windows(before)):
+			return path, nil
+		case content != nil:
 			content = windows(content)
-		case !bytes.Equal(have, judged[path]):
-			return false, nil
 		}
-		temp, mode := path+suffix, info.Mode().Perm()
-		temps[temp] = path
+		files = append(files, file{path, path + suffix, content, mode})
+	}
+	defer func() {
+		// What was renamed is gone by now.
+		for _, f := range files {
+			_ = root.Remove(f.temp)
+		}
+	}()
+	for _, f := range files {
+		if f.content == nil {
+			continue
+		}
 		// The umask may take bits of the mode as the file is made.
-		if err := errors.Join(root.WriteFile(temp, content, mode), root.Chmod(temp, mode)); err != nil {
-			return false, err
+		if err := errors.Join(root.MkdirAll(filepath.Dir(f.path), 0o755), root.WriteFile(f.temp, f.content, f.mode), root.Chmod(f.temp, f.mode)); err != nil {
+			return "", err
 		}
 	}
-	for temp, path := range temps {
-		if err := root.Rename(temp, path); err != nil {
-			return false, err
+	for _, f := range files {
+		if f.content == nil {
+			err = root.Remove(f.path)
+		} else {
+			err = root.Rename(f.temp, f.path)
+		}
+		if err != nil {
+			return "", err
 		}
 	}
-	return true, nil
+	return "", nil
+}
+
+// standing reads the file at path, nil where there is none. ok is false where anything but a regular
+// file reached through no link stands there.
+func standing(root *os.Root, path string) (have []byte, mode fs.FileMode, ok bool, err error) {
+	for i := range len(path) + 1 {
+		if i < len(path) && path[i] != '/' {
+			continue
+		}
+		info, err := root.Lstat(path[:i])
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, 0o644, true, nil
+		case err != nil:
+			return nil, 0, false, err
+		case i < len(path) && !info.IsDir(), i == len(path) && !info.Mode().IsRegular():
+			return nil, 0, false, nil
+		}
+		mode = info.Mode().Perm()
+	}
+	have, err = root.ReadFile(path)
+	return append([]byte{}, have...), mode, err == nil, err
 }
 
 func windows(text []byte) []byte {

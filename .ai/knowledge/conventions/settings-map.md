@@ -269,6 +269,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
+| `adapters/runtime/ship/look.go` | `fileShown` 256 KiB of the changed lines of one file are shown before the sending, `allShown` 2 MiB of all files together; past either a file is named with the reason |
 | `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
 | `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
 | `adapters/runtime/ship/body.go`, `domain/executors/executors.go` | `TextLimit` 60,000 characters of a pull request's text and `TitleLimit` 200 of its title; of an agent's words `sentenceLimit` 1000 for the goal and the why, `itemLimit` 500 for one line, `itemsShown` 12 lines of a list |

@@ -253,7 +253,7 @@ func ConflictLines(summary string) (out []string) {
 // PatchByFile is a patch of git cut at its files, by the names a conflict gives them.
 func PatchByFile(patch string) map[string]string {
 	out := map[string]string{}
-	for path, one := range byFile(patch) {
+	for path, one := range ByFile(patch) {
 		out[ConflictName(path)] = one
 	}
 	return out

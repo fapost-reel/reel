@@ -155,6 +155,14 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		if len(settled) > 0 {
 			notes = append(notes, strings.Split(settled[len(settled)-1].Reason, "\n")[1:]...)
 		}
+		c := &change{Tx: tx, ctx: ctx, content: e.Content}
+		unsent, err := c.notSent(r)
+		if err != nil {
+			return err
+		}
+		if len(unsent) > 0 {
+			notes = append(notes, "Left out by the person, so not in this work: "+strings.Join(unsent, ", ")+".")
+		}
 		left, err := LeftOf(tx, run)
 		if err != nil {
 			return err
@@ -180,7 +188,7 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		if own.Known && !own.All() {
 			notes = append(notes, "The project's checks: "+own.Lack()+".")
 		}
-		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
+		proven, err := c.evidenceNotes(&r)
 		notes = append(notes, proven...)
 		return err
 	})
