@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -24,13 +25,10 @@ func configured(t *testing.T, root, pattern string) {
 	lay(t, root, ".ai/config.yaml", config, 0)
 }
 
-// jigNew is `jig task new` of this repository in the project, which may refuse.
+// jigNew is `jig task new` in the project, which may refuse.
 func jigNew(t *testing.T, root string, args ...string) (string, error) {
 	t.Helper()
-	script, err := filepath.Abs("../../../.ai/scripts/jig")
-	if err != nil {
-		t.Fatal(err)
-	}
+	script := jigtest.Launcher(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, append([]string{"task", "new"}, args...)...)

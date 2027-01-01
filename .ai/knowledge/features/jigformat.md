@@ -6,7 +6,7 @@ domains: []
 paths:
   - "domain/jigformat/**"
 summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
-reviewed_at: 2026-12-28
+reviewed_at: 2027-01-01
 ---
 # Reading and writing Jig's files
 
@@ -54,6 +54,11 @@ add keys and record kinds, so the safe assumption is that a file always holds so
   (`ParseManifest`, `KnownMajor`), and another one than 1 is refused.
 - `ParseManifest` and `FindSection` read `.ai/manifest` and the marked section of `AGENTS.md` as Jig does: either line ending, blanks
   after a marker, and a hash of the section's text without carriage returns. What is done with them is `domain/attach`.
+- A test that needs the program Jig, or a project with Jig installed, takes it from `domain/jigformat/jigtest`, the one copy, and never from
+  this repository's `.ai/scripts`: that goes once Reel carries its own development, and the tests must go on checking the same.
+  `internal/verifymap/jigcopy_test.go` refuses a test that names `.ai/scripts` and is not listed there with the reason.
+- An upgrade of this repository's Jig does not reach the tests. Whoever upgrades it refreshes the copy in the same change, as
+  `domain/jigformat/jigtest/testdata/README.md` says; else the tests go on comparing with the older one and stay green.
 
 ## Decisions and rejected alternatives
 
@@ -63,4 +68,7 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 - Reading and writing back proves nothing alone, since copying bytes would pass. So the corpus test also changes
   every editable field of every file and compares lines with its own splitting, and `testdata/golden/` holds
   edits that Jig itself read back.
+- The copy is the whole installed Jig and not its scripts alone: the tests that attach a project need its manifest, skills and hooks. Rejected: a Jig
+  found on the machine (CI has none, and its version would move), and a download. Its folders have no leading dot, or an agent working here
+  would take the skills in them for this repository's, and it lies in a package of its own, since `domain/` may import nothing of `internal/`.
 - The corpus holds real files only, from public or own sources; see `domain/jigformat/testdata/README.md`.

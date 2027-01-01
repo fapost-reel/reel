@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -19,13 +20,9 @@ import (
 // words runs the project's Jig and gives what it prints, for a command that has no JSON.
 func (p jigAt) words(args ...string) string {
 	p.t.Helper()
-	repo, err := filepath.Abs("../../..")
-	if err != nil {
-		p.t.Fatal(err)
-	}
 	ctx, done := context.WithTimeout(context.Background(), time.Minute)
 	defer done()
-	cmd := exec.CommandContext(ctx, filepath.Join(repo, ".ai/scripts/jig"), args...)
+	cmd := exec.CommandContext(ctx, jigtest.Launcher(p.t), args...)
 	cmd.Dir, cmd.Env = p.root, p.env()
 	out, err := cmd.CombinedOutput()
 	if err != nil {

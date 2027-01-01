@@ -2,25 +2,21 @@ package claudecode
 
 import (
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 )
 
 // What the real sandbox refuses one check of a script is no excuse for the others: a fault that says why,
 // and one that says nothing, stay red, though the middle of the output, where all three lines are, is not kept.
 func TestAFaultBesideARefusalStaysRed(t *testing.T) {
 	t.Parallel()
-	library, err := os.ReadFile(filepath.Join("..", "..", "..", ".ai", "scripts", "lib", "profile.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	library := jigtest.ProfileLibrary(t)
 	f := checking(t, "own", map[string]string{
-		".ai/scripts/lib/profile.sh":    string(library),
+		libraryInTree:                   string(library),
 		".ai/profiles/own/profile.yaml": "name: own\nchecks: [types]\n",
 		"types.sh":                      "yes 'reading a file of the page' | head -n 2000\necho 'Board.vue(35,7): error TS6133'\nexit 1\n",
 		"tests.sh":                      `exec /usr/bin/perl -MIO::Socket::IP -e 'IO::Socket::IP->new(LocalHost=>"127.0.0.1",LocalPort=>0,Listen=>1) or die "listen: $!\n"'` + "\n",

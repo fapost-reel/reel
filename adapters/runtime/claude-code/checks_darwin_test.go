@@ -16,6 +16,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 )
 
 // checking is a verification in the real sandbox of a tree with the files, by the profile, with a
@@ -196,15 +197,15 @@ func requireSync(t *testing.T, files map[string]string) {
 	}
 }
 
+// libraryInTree is where a project of Jig keeps the library its scripts of profiles source.
+const libraryInTree = ".ai/scripts/lib/profile.sh"
+
 // A script of this repository's shape, which sources Jig's library of profiles.
 func TestAScriptThatSourcesJigsLibrary(t *testing.T) {
 	t.Parallel()
-	library, err := os.ReadFile(filepath.Join("..", "..", "..", ".ai", "scripts", "lib", "profile.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	library := jigtest.ProfileLibrary(t)
 	f := checking(t, "own", map[string]string{
-		".ai/scripts/lib/profile.sh":    string(library),
+		libraryInTree:                   string(library),
 		".ai/profiles/own/profile.yaml": "name: own\nscope: [changed]\nchecks: [check]\n",
 		".ai/profiles/own/verify.sh": `
 			set -u

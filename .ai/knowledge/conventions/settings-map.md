@@ -327,7 +327,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 
 ## Example
 
-Jig gets a key `git.sign_commits`. After `jig upgrade`, `TestEverySettingHasARow` fails and names the key. The author
+Jig gets a key `git.sign_commits`. Once the tests' copy of Jig is the newer one (feature-jigformat), `TestEverySettingHasARow` fails and names the key. The author
 decides what Reel does with it, say Later, and adds the row to "Jig's keys". If Reel is to change it from the page, the
 same change adds the setting to `settings.All()` with `Keys: []string{"git.sign_commits"}`, and the row names it.
 

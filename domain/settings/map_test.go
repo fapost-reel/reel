@@ -12,10 +12,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 )
 
 // The map of the settings is a table of every key of Jig's config files and of every setting of
-// Reel. A new key after an upgrade of Jig, or a new setting, fails here until its row is written.
+// Reel. A new key in a newer copy of jigtest, or a new setting, fails here until its row is written.
 
 const (
 	mapFile     = ".ai/knowledge/conventions/settings-map.md"
@@ -146,7 +148,7 @@ func mapFaults(doc string, keys []string, all []Setting) []string {
 	return faults
 }
 
-// jigKeys asks the project's own Jig which keys it reads. Only the names are taken: the values are
+// jigKeys asks the Jig of jigtest, in this repository, which keys it reads. Only the names are taken: the values are
 // those of whoever runs the test, and must not reach a log.
 func jigKeys(t *testing.T) []string {
 	t.Helper()
@@ -154,14 +156,9 @@ func jigKeys(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Go's cache of test results knows the files the test reads, not those Jig reads: reading the
-	// version has an upgrade of Jig run the test again.
-	if _, err := os.ReadFile(filepath.Join(root, ".ai/scripts/VERSION")); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), jigAnswers)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(root, ".ai/scripts/jig"), "config", "keys", "--json")
+	cmd := exec.CommandContext(ctx, jigtest.Launcher(t), "config", "keys", "--json")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

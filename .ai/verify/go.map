@@ -71,6 +71,7 @@ adapters/trees/apfs/**  ./adapters/trees/apfs/ ./internal/verifymap/
 domain/executors/executorstest/**  ./domain/executors/executorstest/ ./internal/verifymap/
 domain/nodes/nodestest/**  ./domain/nodes/nodestest/ ./internal/verifymap/
 domain/process/processtest/**  ./domain/process/processtest/ ./internal/verifymap/
+domain/jigformat/jigtest/**  ./domain/jigformat/jigtest/ ./internal/verifymap/
 adapters/runtime/**  ./adapters/runtime/ ./internal/verifymap/
 cmd/reel/**  ./cmd/reel/ ./internal/verifymap/
 cmd/reel-build/**  ./cmd/reel-build/ ./internal/verifymap/

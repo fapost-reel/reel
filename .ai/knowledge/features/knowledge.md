@@ -7,7 +7,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/git/**"
 summary: How the documents of a stage are chosen, checked and decided as in Jig, what the program does in the agent's place, and where Reel differs.
-reviewed_at: 2026-12-24
+reviewed_at: 2027-01-01
 ---
 # Which knowledge a stage is given, and how it is decided
 
@@ -52,7 +52,7 @@ from the `findings` files of the task folders, a finding in both as its file say
   that writes knowledge. The refusals of the decisions keep Jig's words; those a consolidation gets name no command.
 - A decision judges its whole batch first and returns all changed files at once. It writes nothing itself.
 - `Check` accepts the stage names of Jig only, although a project's process may add its own: Jig has to read the file.
-- The tests compare with the Jig of this repository, so they need Node, and an upgrade of Jig may turn them red.
+- The tests compare with the copy of Jig in `domain/jigformat/jigtest`, so they need Node, and a newer copy may turn them red.
   Then the port follows Jig, or the difference is written here.
 
 ## What consolidation wrote

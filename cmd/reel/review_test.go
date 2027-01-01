@@ -13,6 +13,7 @@ import (
 
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -65,14 +66,11 @@ func knowledgeDoc(id, fields string) string {
 	return "---\nid: " + id + "\ntype: feature\nstatus: active\n" + fields + "---\n# " + id + "\n"
 }
 
-// jigIn runs this repository's Jig in the checkout, with nothing of the machine the test runs on.
+// jigIn runs the Jig of jigtest in the checkout, with nothing of the machine the test runs on.
 // ok says whether it ended well.
 func jigIn(t *testing.T, root, home string, args ...string) (out string, ok bool) {
 	t.Helper()
-	script, err := filepath.Abs("../../.ai/scripts/jig")
-	if err != nil {
-		t.Fatal(err)
-	}
+	script := jigtest.Launcher(t)
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, args...)
