@@ -263,7 +263,7 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	if asked, err := h.Acts.Asked(ctx, h.Home, path); err == nil {
 		out.Trust = asked.Trust
 		out.Address, _ = foldergit.Origin(ctx, "git", asked.Path)
-		if asked.Trust != nodes.TrustYes {
+		if asked.Trust.Allows() != nil {
 			out.State, out.Path, out.Name = stateTrust, asked.Path, filepath.Base(asked.Path)
 			return out
 		}

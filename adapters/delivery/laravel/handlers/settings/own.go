@@ -62,7 +62,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	// Read from the database alone, so that a live refresh can ask for it.
 	// The address of the repository stands beside the question about trust, read as text, and only while
 	// the question stands.
-	if p.Trust != nodes.TrustYes {
+	if p.Trust.Allows() != nil {
 		props["origin"], _ = foldergit.Origin(r, "git", p.Path)
 	}
 	props["teamChange"], props["boardChange"] = shown(changes), shown(boards)
