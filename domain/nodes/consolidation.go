@@ -99,11 +99,15 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 	if !found {
 		change, edited = written, artifacts.ChangedPaths(written.Patch)
 	}
+	lost, err := e.lostByKnowledge(ctx, run, change, written)
+	if err != nil {
+		return nil, err
+	}
 	day := e.Now().Local().Format(time.DateOnly)
 	var judged knowledge.Settled
 	finished, inTree, err := e.Keeper.Settle(ctx, project.Path, run.Tree, change, written, func(after knowledge.Base, outside []string) (knowledge.Edits, error) {
 		judged = knowledge.Settle(before, after, named, day, !team.FrontmatterOptional)
-		if refused := append(touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused...); len(refused) > 0 {
+		if refused := slices.Concat(lost, touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused); len(refused) > 0 {
 			if more := len(refused) - refusedLines; more > 0 {
 				refused = append(refused[:refusedLines], fmt.Sprintf("and %d more", more))
 			}

@@ -70,7 +70,7 @@ func (r *Runtime) Update(ctx context.Context, root, account string, pull artifac
 		return err
 	}
 	if held != pull.Commit && held != commit {
-		return stop("the branch holds another commit, " + held)
+		return stop(artifacts.ForeignCommit + ", " + held)
 	}
 	raises := versionOf(ctx, bare, base, commit).Holds()
 	_, err = pushBranch(ctx, ctx, there, commit, pull.Branch, pull.Commit, func() error { return record(commit, base, raises) })
@@ -152,7 +152,7 @@ func fetchBranch(ctx context.Context, bare repo, there remote, base string, pull
 		return "", "", there.explained(err)
 	}
 	if _, err := bare.run(ctx, nil, "cat-file", "-e", pull.Commit+"^{commit}"); err != nil {
-		return held, "the branch holds another commit, " + held, nil
+		return held, artifacts.ForeignCommit + ", " + held, nil
 	}
 	return held, "", nil
 }

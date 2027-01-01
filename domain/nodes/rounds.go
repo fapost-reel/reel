@@ -659,7 +659,10 @@ func (c *change) record(r *Run, n *Node, kind artifacts.Kind) error {
 	case artifacts.Review:
 		return c.recordReview(r, n)
 	case artifacts.Change:
-		return c.recordChange(r, n)
+		if err := c.recordChange(r, n); err != nil {
+			return err
+		}
+		return c.countLosses(r, n)
 	}
 	return nil
 }
@@ -733,7 +736,7 @@ func (c *change) recordReview(r *Run, n *Node) error {
 		}
 		found := Finding{Severity: said.Severity, Where: said.Where, Summary: said.Summary, Status: FindingOpen, FoundBy: "review", Round: len(reads)}
 		same := func(f Finding) bool {
-			return f.Where == said.Where && (said.Where != "-" || f.Summary == said.Summary)
+			return f.FoundBy != foundByCount && f.Where == said.Where && (said.Where != "-" || f.Summary == said.Summary)
 		}
 		at := slices.IndexFunc(list, func(f Finding) bool {
 			return same(f) && (f.Status == FindingOpen || f.Status == FindingFixed)

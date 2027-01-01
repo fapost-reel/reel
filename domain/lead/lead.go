@@ -1126,6 +1126,11 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		return req, told, err
 	}
 	req.Knowledge = told.Text
+	if stage.Output == artifacts.Verification {
+		if err := forVerify(req.Inputs); err != nil {
+			return req, told, err
+		}
+	}
 	// A reader is told of a conflict with what the change kept of both sides, counted on all of it.
 	if stage.Output == artifacts.Review {
 		if err := forReader(req.Inputs); err != nil {
@@ -1142,6 +1147,23 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 	}
 	return req, told, nil
+}
+
+// forVerify puts in place of a conflict among the inputs what whoever checks its resolution is told.
+func forVerify(inputs []executors.Input) error {
+	for i, in := range inputs {
+		if in.Kind != artifacts.Conflict {
+			continue
+		}
+		conflict, err := artifacts.ParseConflict(in.Content)
+		if err != nil {
+			return err
+		}
+		if inputs[i].Content, err = artifacts.ConflictForVerify(conflict); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // forReader puts in place of a conflict among the inputs what its reader is told of it.

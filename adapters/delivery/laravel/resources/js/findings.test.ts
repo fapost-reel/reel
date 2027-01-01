@@ -106,6 +106,14 @@ describe('the stop at a review of a run that repairs', () => {
         expect(page.text()).not.toContain('No attempt is left')
         expect(names(page)).toEqual(['Repeat', 'Cancel the run'])
     })
+
+    it('says whose commit stops a resolution and what to do, and offers no repeat', () => {
+        const reason = "somebody else's commit: abc123 is in the branch of pull request 7, so the resolution was not sent over it. Settle the conflict by hand"
+        const page = dock({ ...stop, need: 'attempts', stage: 'ship', reason }, [])
+        expect(page.text()).toContain(reason)
+        expect(page.text()).not.toContain('No attempt is left')
+        expect(names(page)).toEqual(['Cancel the run'])
+    })
 })
 
 // The reader of a repair grows out of no node, so its second reading is told by its place.

@@ -160,8 +160,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
   checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`).
   A resolution of a conflict goes only into the open pull request it is of, while the branch holds the commit that was resolved, once another agent has read it in
-  its own run, in every class, and with no marker of the merge left. No text says that nothing was lost (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request,
-  checked by `adapters/runtime/ship/conflict_test.go`, `domain/nodes/conflict_test.go`, `domain/lead/conflict_test.go` and `cmd/reel/conflict_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
+  its own run, in every class, and with no marker of the merge left. An edit of either side that Reel's count finds lost holds it, whatever an agent says, until the edit
+  is back or a person dismisses the finding. No text says that nothing was lost (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request,
+  checked by `domain/artifacts/losses_test.go`, `domain/nodes/losses_test.go`, `adapters/runtime/ship/conflict_test.go`, `domain/nodes/conflict_test.go`, `domain/lead/conflict_test.go` and `cmd/reel/conflict_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
   (adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes, checked by `domain/lead/fix_test.go`),
   a release after one yes to its notes, given only while the forge says that the default branch holds nothing after what they tell, which is asked again right before
   the push and right before the merge, and whose branch is never brought up to date (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main,

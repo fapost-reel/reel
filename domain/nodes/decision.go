@@ -54,7 +54,11 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 			return "", err
 		}
 		s.Ungrounded = refused != ""
-		p.stuck = cmp.Or(p.stuck, refused)
+		foreign, err := c.foreign(r, n)
+		if err != nil {
+			return "", err
+		}
+		p.stuck = cmp.Or(foreign, p.stuck, refused)
 	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
@@ -202,16 +206,36 @@ const planUnchecked = "plan.unchecked"
 
 // ungrounded is why the last attempt of a node was refused for a result that nothing bears out, "" when it
 // was not.
-func (c *change) ungrounded(n *Node) (string, error) {
+func (c *change) ungrounded(n *Node) (string, error) { return c.refusedFor(n, artifacts.NoGrounds) }
+
+// refusedFor is why the last attempt was refused where that holds the words, else "".
+func (c *change) refusedFor(n *Node, words string) (string, error) {
 	attempts, err := c.Attempts(n.ID)
 	if err != nil || len(attempts) == 0 {
 		return "", err
 	}
 	if last := attempts[len(attempts)-1]; last.Status == AttemptFailed && last.Failure.Kind == executors.Validation &&
-		strings.Contains(last.Failure.Message, artifacts.NoGrounds) {
+		strings.Contains(last.Failure.Message, words) {
 		return cutTo(last.Failure.Message, ignoredLimit), nil
 	}
 	return "", nil
+}
+
+// foreign says why a resolution was not sent, and what a person can do, where somebody else pushed
+// to the branch of its pull request: the same stage would be refused again. "" for any other reason.
+func (c *change) foreign(r *Run, n *Node) (string, error) {
+	refused, err := c.refusedFor(n, artifacts.ForeignCommit)
+	if err != nil || refused == "" {
+		return "", err
+	}
+	conflict, err := c.conflictGiven(*r)
+	if err != nil || conflict == nil {
+		return "", err
+	}
+	_, commit, _ := strings.Cut(refused, artifacts.ForeignCommit+", ")
+	commit, _, _ = strings.Cut(commit, ":")
+	return fmt.Sprintf("%s: %s is in the branch of pull request %d, so the resolution was not sent over it. Settle the conflict in the pull request by hand and merge it: Reel sees the merge and ends this run. "+
+		"Or take the commit out of the branch, cancel this run and press Check again on the run before it", ForeignStop, commit, conflict.Number), nil
 }
 
 // wait stops the run for a person; why stands for the need as its reason when there is more to say.
@@ -369,8 +393,8 @@ func (c *change) enter(r *Run, next process.Stage, before string) error {
 		}
 		inputs = append(inputs, a.ID)
 	}
-	// The reader of a resolution is shown both sides, and what is sent names what it joins.
-	if next.Name == process.ReReview || next.Name == process.Ship {
+	// Who reads or checks a resolution is shown both sides, and what is sent names what it joins.
+	if next.Name == process.ReReview || next.Name == process.Ship || next.Output == artifacts.Verification {
 		conflict, err := c.conflictOf(*r)
 		if err != nil {
 			return err

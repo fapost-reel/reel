@@ -1,0 +1,356 @@
+package nodes_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+const (
+	plainLine = "// Level is one answer."
+	taskLine  = plainLine + " It is kept as text."
+	mainLine  = plainLine + " The empty one is no level."
+	bothLine  = taskLine + " The empty one is no level."
+	otherLine = "// Level is one answer, kept as text, and an empty one is no level."
+)
+
+func lineEdit(from, to string) string {
+	return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-" + from + "\n+" + to + "\n"
+}
+
+// oneLine is the conflict of two edits of one line, and wrote a resolution of it.
+func (h *harness) oneLine(run string) nodes.Run {
+	h.Helper()
+	c := collision()
+	c.Both = []artifacts.BothChanged{{Path: "a.go", Task: lineEdit(plainLine, taskLine), Main: lineEdit(plainLine, mainLine)}}
+	next, err := h.tryResolve(run, c)
+	h.must(err)
+	h.onward()
+	return next
+}
+
+func wrote1(line string) executors.Result {
+	res := resolution(len(line))
+	c, err := artifacts.ParseChange(res.Artifact)
+	if err != nil {
+		panic(err)
+	}
+	c.Patch = lineEdit(mainLine, line)
+	res.Artifact, _ = artifacts.EncodeChange(c)
+	return res
+}
+
+func (h *harness) lossesOf() (out []nodes.Finding) {
+	h.Helper()
+	for _, f := range h.findings() {
+		if f.FoundBy == "count" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func judging(id, verdict string) executors.Result {
+	return reviewed(nil, id+" | "+verdict+" | its words")
+}
+
+// AC-04: a right resolution goes its way, and whoever checks it is told of the conflict.
+func TestAResolutionThatKeepsBothEditsGoesOn(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	h.oneLine(old.ID)
+	h.send(wrote1(bothLine))
+	h.goTo(process.ReReview)
+	h.send(clean())
+	h.goTo("verify")
+	if got := h.given(artifacts.Conflict); len(got) != 1 {
+		t.Errorf("verify is given %d conflicts", len(got))
+	}
+	h.send(proved())
+	h.goTo("consolidate")
+	if got := h.lossesOf(); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// AC-01 and AC-03: the repair of a red verification that drops the edit of main is not sent, whatever
+// its reader says; the repair after it brings the edit back.
+func TestARepairThatDropsAnEditIsRepaired(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	h.oneLine(old.ID)
+	h.send(wrote1(bothLine))
+	h.goTo(process.ReReview)
+	h.send(clean())
+	h.goTo("verify")
+	h.send(ownRed())
+	h.goTo("implement")
+	h.send(wrote1(taskLine))
+	h.goTo(process.ReReview)
+	lost := h.lossesOf()
+	if len(lost) != 1 || lost[0].Status != nodes.FindingOpen || lost[0].Severity != "P1" || !strings.Contains(lost[0].Summary, mainLine) {
+		t.Fatalf("%+v", lost)
+	}
+	h.send(clean())
+	h.goTo("implement")
+	h.send(wrote1(bothLine))
+	h.goTo(process.ReReview)
+	h.send(judging(lost[0].ID, "repaired"))
+	h.goTo("verify")
+	if got := h.lossesOf(); len(got) != 1 || got[0].Status != nodes.FindingClosed {
+		t.Errorf("%+v", got)
+	}
+}
+
+// AC-02: with the repairs used up the run waits with the lost line named, and nothing is sent.
+func TestALostEditIsNotSent(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	next := h.oneLine(old.ID)
+	for i := range 3 {
+		res := wrote1(taskLine + strings.Repeat(" ", i))
+		h.send(res)
+		h.goTo(process.ReReview)
+		h.send(clean())
+		h.onward()
+	}
+	got := h.run(next.ID)
+	if got.Status != nodes.RunWaiting || got.Need != nodes.NeedReview {
+		t.Fatalf("%s %s: %v", got.Status, got.Need, h.walked())
+	}
+	lost := h.lossesOf()
+	if len(lost) != 1 || !lost[0].Blocks() || !strings.Contains(lost[0].Summary, mainLine) {
+		t.Errorf("%+v", lost)
+	}
+	if said := h.said("conflict.edit_lost"); len(said) != 3 || !strings.Contains(said[0].Reason, mainLine) {
+		t.Errorf("%+v", said)
+	}
+	// A person may say that it is none, and the run goes on.
+	h.must(h.engine.Dismiss(h.ctx, next.ID, lost[0].ID, "the sentence is not true any more"))
+	h.goTo("verify")
+}
+
+// An edit that may stand in other words is the reader's to judge: without a word the report is refused.
+func TestAnEditInDoubtWaitsForAVerdict(t *testing.T) {
+	t.Parallel()
+	for verdict, goes := range map[string]string{"repaired": "verify", "not repaired": "implement"} {
+		h, old := waitingMerge(t, nodes.Free, process.T1)
+		next := h.oneLine(old.ID)
+		h.send(wrote1(otherLine))
+		h.goTo(process.ReReview)
+		lost := h.lossesOf()
+		if len(lost) != 1 || lost[0].Status != nodes.FindingFixed {
+			t.Fatalf("%+v", lost)
+		}
+		node := h.node(next.ID)
+		h.send(clean())
+		if tried := h.attemptsOf(node.ID); !strings.Contains(tried[0].Failure.Message, "no verdict on "+lost[0].ID) {
+			t.Errorf("%+v", tried)
+		}
+		h.onward()
+		h.send(judging(lost[0].ID, verdict))
+		h.goTo(goes)
+	}
+}
+
+// A loss that an agent names holds the work as one that Reel counts, and a question is refused.
+func TestALossAnAgentNamesHoldsTheWork(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	next := h.oneLine(old.ID)
+	res := wrote1(bothLine)
+	c, _ := artifacts.ParseChange(res.Artifact)
+	c.Summary += "\n## Lost\n- a.go | the order of the two\n"
+	res.Artifact, _ = artifacts.EncodeChange(c)
+	h.send(res)
+	h.goTo(process.ReReview)
+	if got := h.lossesOf(); len(got) != 1 || got[0].Status != nodes.FindingOpen || !strings.Contains(got[0].Summary, "the order of the two") {
+		t.Errorf("%+v", got)
+	}
+	asking := clean()
+	asking.Artifact = append(asking.Artifact, "\n## Questions\n1. Is losing it acceptable?\n"...)
+	node := h.node(next.ID)
+	h.send(asking)
+	if tried := h.attemptsOf(node.ID); !strings.Contains(tried[0].Failure.Message, "asks a question") {
+		t.Errorf("%+v", tried)
+	}
+	h.onward()
+	h.send(clean())
+	h.goTo("implement")
+}
+
+// AC-05: somebody else's commit in the branch is the reason the run waits with.
+func TestACommitOfSomebodyElseIsTheReason(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	next := h.oneLine(old.ID)
+	h.send(wrote1(bothLine))
+	h.goTo(process.ReReview)
+	h.send(clean())
+	h.send(proved())
+	h.done("")
+	h.goTo("ship")
+	for range 5 {
+		if h.run(next.ID).Status != nodes.RunRunning {
+			break
+		}
+		h.send(executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Validation,
+			Message: "ship: " + artifacts.ForeignCommit + ", abc123: nothing is sent now"}})
+		h.onward()
+	}
+	got := h.run(next.ID)
+	if got.Status != nodes.RunWaiting || got.Need != nodes.NeedAttempts || !strings.HasPrefix(got.Reason, nodes.ForeignStop+": abc123 is in the branch of pull request 1,") {
+		t.Errorf("%s %s %q", got.Status, got.Need, got.Reason)
+	}
+}
+
+// adding is the same result with more in its report.
+func adding(res executors.Result, more string) executors.Result {
+	c, err := artifacts.ParseChange(res.Artifact)
+	if err != nil {
+		panic(err)
+	}
+	c.Summary += more
+	res.Artifact, _ = artifacts.EncodeChange(c)
+	return res
+}
+
+const namesOne = "\n## Lost\n- a.go | the order of the two\n"
+
+// What the writer names hides nothing of what Reel counts, and a person's word is on one of them.
+func TestANamedLossHidesNoOther(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	next := h.oneLine(old.ID)
+	for i := range 3 {
+		h.send(adding(wrote1(taskLine+strings.Repeat(" ", i)), namesOne))
+		h.goTo(process.ReReview)
+		h.send(clean())
+		h.onward()
+	}
+	lost := h.lossesOf()
+	if len(lost) != 2 || !strings.Contains(lost[0].Summary, "the order of the two") || !strings.Contains(lost[1].Summary, mainLine) {
+		t.Fatalf("%+v", lost)
+	}
+	h.must(h.engine.Dismiss(h.ctx, next.ID, lost[0].ID, "it is no matter"))
+	if got := h.run(next.ID); got.Status != nodes.RunWaiting {
+		t.Errorf("%s: the other loss holds nothing", got.Status)
+	}
+}
+
+// A loss that is named with no change of the tree holds the work, though there is nothing new to read.
+func TestALossNamedOnTheSameTreeHoldsTheWork(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	h.oneLine(old.ID)
+	h.send(wrote1(bothLine))
+	h.goTo(process.ReReview)
+	h.send(clean())
+	h.goTo("verify")
+	h.send(ownRed())
+	h.goTo("implement")
+	h.send(adding(wrote1(bothLine), namesOne))
+	if got := h.lossesOf(); len(got) != 1 || !got[0].Blocks() || h.stage() == "verify" {
+		t.Errorf("at %s: %+v", h.stage(), got)
+	}
+}
+
+// A reader's own finding at the same file stays the reader's.
+func TestAReadersFindingIsNotTakenOver(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	h.oneLine(old.ID)
+	h.send(wrote1(taskLine))
+	h.goTo(process.ReReview)
+	h.send(reviewed([]string{"P0 | a.go | it divides by zero"}))
+	h.goTo("implement")
+	h.send(wrote1(taskLine + " "))
+	h.goTo(process.ReReview)
+	found := slices.DeleteFunc(h.findings(), func(f nodes.Finding) bool { return f.FoundBy == "count" })
+	if len(found) != 1 || found[0].Severity != "P0" || found[0].Summary != "it divides by zero" || len(h.lossesOf()) != 1 {
+		t.Errorf("%+v", h.findings())
+	}
+}
+
+// What a person said of a file nobody can count holds for the file as it was then.
+func TestAWordOnAnUncountedFileHoldsForItAsItWas(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	c := collision()
+	c.Both = nil
+	next, err := h.tryResolve(old.ID, c)
+	h.must(err)
+	h.onward()
+	asked := func() nodes.Finding {
+		t.Helper()
+		got := h.lossesOf()
+		if len(got) == 0 || !got[len(got)-1].Blocks() {
+			t.Fatalf("at %s: %+v", h.stage(), got)
+		}
+		return got[len(got)-1]
+	}
+	for i := range 3 {
+		h.send(resolution(2 + i))
+		h.goTo(process.ReReview)
+		h.send(judging(asked().ID, "not repaired"))
+		h.onward()
+	}
+	h.must(h.engine.Dismiss(h.ctx, next.ID, asked().ID, "both stand"))
+	h.onward()
+	h.goTo("verify")
+	h.send(ownRed())
+	h.must(h.engine.Rework(h.ctx, next.ID, nodes.FailedCheck))
+	h.onward()
+	h.send(resolution(9))
+	h.goTo(process.ReReview)
+	asked()
+}
+
+// What the knowledge stage writes nobody reads, so a document of the conflict keeps both edits there too.
+func TestKnowledgeTakesNoEditOut(t *testing.T) {
+	t.Parallel()
+	before := knows(nil)
+	h := newHarness(t, nodes.Free)
+	h.engine.Keeper, h.source.Knows = &keeper{left: before, after: before}, before
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	h.started(nodes.Free, process.T1, "", func(p *process.Process) {
+		for _, route := range p.Routes {
+			for i := range route.Stages {
+				route.Stages[i].Knowledge = false
+			}
+		}
+	})
+	h.finishes(1)
+	next := h.oneLine(h.last().ID)
+	// A loss that a person let go is not this stage's to answer for.
+	for i := range 3 {
+		h.send(adding(wrote1(bothLine+strings.Repeat(" ", i)), namesOne))
+		h.goTo(process.ReReview)
+		h.send(clean())
+		h.onward()
+	}
+	h.must(h.engine.Dismiss(h.ctx, next.ID, h.lossesOf()[0].ID, "it is no matter"))
+	h.onward()
+	h.send(proved())
+	h.goTo("consolidate")
+	node := h.node(next.ID)
+	knowledge := func(line string) {
+		res := wrote1(line)
+		res.Kind = artifacts.Knowledge
+		h.send(res)
+	}
+	knowledge(taskLine + " Indeed.")
+	tried := h.attemptsOf(node.ID)
+	if len(tried) == 0 || !strings.Contains(tried[0].Failure.Message, "nobody reads what this stage writes") {
+		t.Fatalf("%+v", tried)
+	}
+	h.onward()
+	knowledge(bothLine + "  ")
+	h.goTo("ship")
+}

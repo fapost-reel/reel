@@ -14,6 +14,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -21,8 +22,8 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// rivalAgent has two tasks rewrite the same line, each in its own way, and keeps both lines where it
-// is given a conflict.
+// rivalAgent has two tasks rewrite the same line, each in its own way, and keeps both lines where Reel
+// tells it that the resolution lost one.
 type rivalAgent struct {
 	*fakeAgent
 	// One attempt at a time: they share the shadow repository.
@@ -42,18 +43,38 @@ func (a rivalAgent) Start(ctx context.Context, req executors.Request) (executors
 		if err != nil {
 			a.t.Error(err)
 		}
-		if !strings.Contains(string(merged), "<<<<<<< ") {
-			put(a.t, code, req.Run.Task+"\n")
-			res.Artifact = a.change(req, "The line is rewritten.")
+		if slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return in.Kind == artifacts.Conflict }) {
+			// The first resolution keeps its own line alone, and only Reel says so; the repair keeps both.
+			kept := "alpha\nbeta\n"
+			if strings.Contains(string(merged), "<<<<<<< ") {
+				kept = req.Run.Task + "\n"
+			}
+			put(a.t, code, kept)
+			res.Artifact = a.change(req, "Resolved.\n\n## Conflicts\n- code.txt | the line of the task merged first | the line of this one\n")
 			break
 		}
-		put(a.t, code, "alpha\nbeta\n")
-		res.Artifact = a.change(req, "Both kept.\n\n## Conflicts\n- code.txt | the line of the task merged first | the line of this one\n")
+		put(a.t, code, req.Run.Task+"\n")
+		res.Artifact = a.change(req, "The line is rewritten.")
 	case "consolidate":
 		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", req.Run.Task+".md"), knowledgeDoc(req.Run.Task, "summary: The line.\n"))
 		res.Artifact = a.change(req, "Written down.")
 	case "re-review":
-		res.Artifact = []byte("---\nresult: passed\nfindings: 0\n---\n# Review\n## Findings\nNone\n")
+		said := "---\nresult: passed\nfindings: 0\n---\n# Review\n## Findings\nNone\n"
+		for _, in := range req.Inputs {
+			if in.Kind != artifacts.Findings {
+				continue
+			}
+			list, err := artifacts.ParseFindings(in.Content)
+			if err != nil {
+				a.t.Error(err)
+			}
+			for _, f := range list {
+				if f.Status == "fixed" {
+					said += "\n## Each repaired finding\n- " + f.ID + " | repaired | both lines stand\n"
+				}
+			}
+		}
+		res.Artifact = []byte(said)
 	default:
 		return a.fakeAgent.Start(ctx, req)
 	}
@@ -185,6 +206,9 @@ func TestTheAutopilotResolvesAConflictBetweenTwoTasks(t *testing.T) {
 	}
 	if len(runs) != 3 || len(rivals.pulls()) != 2 {
 		t.Fatalf("%d runs, %d pull requests: %+v", len(runs), len(rivals.pulls()), runs)
+	}
+	if lost := slices.DeleteFunc(slices.Clone(events), func(e journal.Event) bool { return e.Type != "conflict.edit_lost" }); len(lost) != 1 || !strings.Contains(lost[0].Reason, "code.txt") {
+		t.Errorf("lost: %+v", lost)
 	}
 	// The last commit of main merged the resolved branch, whose head is itself a merge of two.
 	if parents := strings.Fields(gitOut(t, repo.bare, nil, "log", "-1", "--format=%P", "main^2")); len(parents) != 2 {

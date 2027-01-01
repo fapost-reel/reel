@@ -547,6 +547,32 @@ func TestTheReaderOfARepairedResolutionIsToldOfTheRepair(t *testing.T) {
 	})
 }
 
+// Whoever checks a resolution is told of the conflict as a judge of it and not as its writer: a
+// criterion that quotes a line is read together with what came in meanwhile.
+func TestTheVerificationOfAResolutionIsToldOfTheConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		r, stop := p.sent()
+		defer stop()
+		p.conflicts()
+		settle()
+		p.resolving(r)
+		var told []string
+		for _, req := range p.agent.requests() {
+			if req.Output == artifacts.Verification {
+				for _, in := range req.Inputs {
+					if in.Kind == artifacts.Conflict {
+						told = append(told, string(in.Content))
+					}
+				}
+			}
+		}
+		if len(told) != 1 || !strings.Contains(told[0], "Judge each criterion together with it") || strings.Contains(told[0], "Make the\ntree right") || !strings.Contains(told[0], "code.go") {
+			t.Errorf("%q", told)
+		}
+	})
+}
+
 // added is the patch of a new file of one line.
 func added(name, line string) string {
 	return "diff --git a/" + name + " b/" + name + "\nnew file mode 100644\nindex " + strings.Repeat("0", 40) + ".." + strings.Repeat("1", 40) +
