@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -57,7 +56,7 @@ func heldBy(ctx context.Context, root, commit string, plan *attach.Plan) (f atta
 			f.Modules = append(f.Modules, e.path)
 		}
 	}
-	if f.Large, err = large(ctx, root, commit, entries); err != nil {
+	if f.Large, err = large(ctx, root, entries); err != nil {
 		return f, err
 	}
 	f.Unchecked, f.Unrun, f.Broken, err = unrun(ctx, root, commit, plan)
@@ -82,38 +81,44 @@ func lacking(ctx context.Context, root, commit string) (bool, error) {
 	return bytes.HasPrefix(out, []byte("?")), err
 }
 
-// large are the files of the commit that its attributes give to Git LFS. They are read through an index of Reel's own:
-// git reads those of a commit itself only since 2.40.
-func large(ctx context.Context, root, commit string, entries []entry) ([]string, error) {
-	var names bytes.Buffer
-	attributes := false
-	for _, e := range entries {
-		attributes = attributes || path.Base(e.path) == ".gitattributes"
-		if e.regular() {
-			names.WriteString(e.path + "\x00")
-		}
-	}
-	if !attributes {
+// A file that Git LFS keeps elsewhere is a pointer in the commit: a text that begins so and is shorter than this.
+const (
+	pointerBegins = "version https://git-lfs.github.com/spec/"
+	pointerLimit  = 1024
+)
+
+// large are the files of the commit that are pointers of Git LFS. An attribute alone says nothing: a file may have been
+// committed whole before it.
+func large(ctx context.Context, root string, entries []entry) ([]string, error) {
+	files := slices.DeleteFunc(slices.Clone(entries), func(e entry) bool { return !e.regular() })
+	if len(files) == 0 {
 		return nil, nil
 	}
-	dir, err := os.MkdirTemp("", "reel-limits-*")
+	var objects bytes.Buffer
+	for _, e := range files {
+		objects.WriteString(e.object + "\n")
+	}
+	sizes, err := git(ctx, root, &objects, "cat-file", "--batch-check=%(objectsize)")
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	index := []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}
-	if _, err := gitWith(ctx, root, index, nil, "read-tree", commit); err != nil {
-		return nil, err
+	var short []entry
+	i := 0
+	for line := range strings.Lines(string(sizes)) {
+		// An object that is not in this clone has no size.
+		if size, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && size < pointerLimit {
+			short = append(short, files[i])
+		}
+		i++
 	}
-	out, err := gitWith(ctx, root, index, &names, "check-attr", "--cached", "-z", "--stdin", "filter")
+	contents, err := read(ctx, root, short)
 	if err != nil {
 		return nil, err
 	}
 	var all []string
-	// Each file is its name, the attribute and the value.
-	for fields := range slices.Chunk(strings.Split(string(out), "\x00"), 3) {
-		if len(fields) == 3 && fields[2] == "lfs" {
-			all = append(all, fields[0])
+	for _, e := range short {
+		if bytes.HasPrefix(contents[e.path], []byte(pointerBegins)) {
+			all = append(all, e.path)
 		}
 	}
 	return all, nil

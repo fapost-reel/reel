@@ -34,9 +34,9 @@ type Connector interface {
 	// Reachable says why the forge of the checkout cannot be asked, nil where it can: forge.ErrNoRepository where there
 	// is none.
 	Reachable(ctx context.Context, root, account string) error
-	// Signed asks whether the default branch of the forge takes only signed commits, and whether branch does, which need
-	// not be there. What was learned before an error is given beside it.
-	Signed(ctx context.Context, root, account, branch string) (forge.Signing, error)
+	// Signed asks whether the default branch of the forge takes only signed commits, and which of the others do, none of
+	// which need be there. What was learned before an error is given beside it.
+	Signed(ctx context.Context, root, account string, others ...string) (forge.Signing, error)
 }
 
 // ConnectionSent is the pull request a connection's branch went out as.

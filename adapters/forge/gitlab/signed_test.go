@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A project without a push rule asks for nothing; an account that may not see it is told of none.
+// A project without a push rule asks for nothing. What the account may not see is no answer.
 func TestSignedCommitsAreAskedOfThePushRule(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -19,6 +19,7 @@ func TestSignedCommitsAreAskedOfThePushRule(t *testing.T) {
 		"never set":       {status: 200, body: `null`},
 		"other rules":     {status: 200, body: `{"id":1,"reject_unsigned_commits":false,"prevent_secrets":true}`},
 		"not of the plan": {status: 404, body: `{"message":"404 Not Found"}`},
+		"no project":      {status: 404, body: `{"message":"404 Project Not Found"}`, fails: "does not see"},
 		"set":             {status: 200, body: `{"id":1,"reject_unsigned_commits":true}`, signed: true},
 		"not shown":       {status: 403, body: `{"message":"403 Forbidden"}`, fails: "not allowed"},
 		"down":            {status: 503, body: ``, fails: "GitLab failed"},

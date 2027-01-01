@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -208,7 +209,8 @@ func (f *Forge) Signed(ctx context.Context, r forge.Repository, account, _ strin
 	switch {
 	case err != nil:
 		return false, err
-	case res.status == http.StatusNotFound:
+	// A project the account does not see is told by its name.
+	case res.status == http.StatusNotFound && !strings.Contains(string(res.content), "Project"):
 		return false, nil
 	case res.status != http.StatusOK:
 		return false, s.refused(http.MethodGet, res)

@@ -43,15 +43,19 @@ type connectorFake struct {
 	silent  bool
 }
 
-func (c *connectorFake) Signed(ctx context.Context, _, _, branch string) (forge.Signing, error) {
-	if branch != attach.AttachBranch {
-		return forge.Signing{}, errors.New("asked about " + branch)
-	}
+func (c *connectorFake) Signed(ctx context.Context, _, _ string, others ...string) (forge.Signing, error) {
 	if c.silent {
 		<-ctx.Done()
 		return forge.Signing{}, errors.New("github: it was not reached")
 	}
-	return c.signing, c.signErr
+	out := c.signing
+	out.On = nil
+	for _, branch := range others {
+		if slices.Contains(c.signing.On, branch) {
+			out.On = append(out.On, branch)
+		}
+	}
+	return out, c.signErr
 }
 
 func (c *connectorFake) TakeBack(_ context.Context, root, account, branch string, taken forge.Taken) error {
@@ -59,7 +63,12 @@ func (c *connectorFake) TakeBack(_ context.Context, root, account, branch string
 	return nil
 }
 
-func (c *connectorFake) Reachable(context.Context, string, string) error { return c.unreachable }
+func (c *connectorFake) Reachable(ctx context.Context, _, _ string) error {
+	if c.silent && c.unreachable != nil {
+		<-ctx.Done()
+	}
+	return c.unreachable
+}
 
 func (c *connectorFake) Branch(context.Context, string) (attach.Branch, error) { return c.branch, nil }
 
@@ -422,26 +431,50 @@ func TestWhatTheForgeDoesNotAllowIsSaidOrNotKnown(t *testing.T) {
 			says: []string{"Sending the work: Reel sends nothing to this origin: origin is no repository of the forge: point origin elsewhere. No run starts while the project's level is above Commit"}},
 		"no account": {change: func(w *connecting) { w.c.unreachable = errors.New("ship: several accounts are known") },
 			says: []string{"Sending the work?: Whether the server takes it is not known: several accounts are known."}},
-		"signed everywhere": {change: func(w *connecting) { w.c.signing = forge.Signing{Base: "main", Into: true, On: true} },
-			says: []string{"Sending the work: GitHub takes only signed commits here"}},
+		"signed everywhere": {change: func(w *connecting) {
+			w.c.signing = forge.Signing{Base: "main", Into: true, On: []string{"reel/task", attach.AttachBranch}}
+		}, says: []string{"Sending this connection: GitHub takes only signed commits on reel/attach", "Sending the work: GitHub takes only signed commits on the branches of runs"}},
+		"signed on the branches of runs": {change: func(w *connecting) { w.c.signing = forge.Signing{Base: "main", On: []string{"reel/task"}} },
+			says: []string{"Sending the work: GitHub takes only signed commits on the branches of runs"}},
+		"signed on every other branch": {change: func(w *connecting) {
+			w.c.signing = forge.Signing{Base: "main", Into: true, On: []string{attach.AttachBranch}}
+		}, says: []string{"Sending this connection: GitHub takes only signed commits on reel/attach", "Merging: Commits into main have to be signed"}},
 		"signed into the default branch": {change: func(w *connecting) { w.c.signing = forge.Signing{Base: "trunk", Into: true} },
-			says: []string{"Merging: Commits into trunk have to be signed"}},
+			says: []string{"Merging: Commits into trunk have to be signed, and Reel signs none, that of this connection included."}},
+		"connected and signed": {change: func(w *connecting) {
+			w.c.branch.State, w.c.signing = attach.Connected, forge.Signing{Base: "trunk", Into: true, On: []string{attach.AttachBranch}}
+		}, says: []string{"Merging: Commits into trunk have to be signed, and Reel signs none. GitHub may refuse"}},
+		// What is merged on origin is read there: the folder's own tip may name the branches otherwise.
+		"connected on origin and signed": {change: func(w *connecting) {
+			w.c.branch.State, w.c.branch.Origin, w.pub.files[connection] = attach.Pull, connection, "git.branch_template: run/{id}\n"
+			w.c.signing = forge.Signing{Base: "main", On: []string{"run/task", attach.AttachBranch}}
+		}, says: []string{"Sending the work: GitHub takes only signed commits on the branches of runs"}},
+		// The names of the branches are not known, and the rest is asked all the same.
+		"a team's file that cannot be read": {change: func(w *connecting) {
+			w.pub.files[base], w.c.signing = "git.branch_template: reel\n", forge.Signing{Base: "trunk", Into: true}
+		}, says: []string{"Merging: Commits into trunk have to be signed", "Signed commits?: Whether each branch Reel works with takes its commits is not known: "}},
+		"no default branch of its own": {change: func(w *connecting) {
+			w.c.branch.Tip, w.c.signing = "", forge.Signing{Base: "trunk", Into: true}
+		}, says: []string{"Merging: Commits into trunk have to be signed", "Signed commits?: Whether each branch Reel works with takes its commits is not known: the folder has no default branch of its own"}},
+		"no answer about the server in time": {change: func(w *connecting) { w.c.silent, w.c.unreachable = true, forge.ErrNoRepository },
+			says: []string{"Sending the work?: Whether the server takes it is not known: GitHub did not answer in time."}},
 		"signed, as far as it was told": {change: func(w *connecting) {
 			w.c.signing, w.c.signErr = forge.Signing{Base: "trunk", Into: true}, errors.New("github: it failed")
-		}, says: []string{"Merging: Commits into trunk have to be signed"}},
+		}, says: []string{"Merging: Commits into trunk have to be signed", "Signed commits?: Whether each branch Reel works with takes its commits is not known: github: it failed."}},
 		"signatures not told": {change: func(w *connecting) { w.c.signErr = errors.New("ship: github: ada may not read the rules.") },
-			says: []string{"Merging?: Whether commits have to be signed is not known: github: ada may not read the rules."}},
+			says: []string{"Signed commits?: Whether each branch Reel works with takes its commits is not known: github: ada may not read the rules."}},
 		"no check ran": {change: func(w *connecting) { w.outbox.checksRun = forge.ChecksRun{Looked: 3} },
 			says: []string{"Merging by itself: No check ran on the newest pull requests, of which Reel looked at 3."}},
 		"no pull request yet": {change: func(w *connecting) { w.outbox.checksRun = forge.ChecksRun{} },
 			says: []string{"Merging by itself?: Whether checks run on a pull request is not known: it found no recent pull request"}},
 		"a silent forge": {change: func(w *connecting) { w.c.silent = true },
-			says: []string{"Merging?: Whether commits have to be signed is not known: GitHub did not answer in time.", "Merging by itself?: Whether checks run on a pull request is not known: GitHub did not answer in time."}},
+			says: []string{"Signed commits?: Whether each branch Reel works with takes its commits is not known: GitHub did not answer in time.", "Merging by itself?: Whether checks run on a pull request is not known: GitHub did not answer in time."}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newConnecting(t)
 				w.outbox.checksRun, w.outbox.ciHangs = runs, name == "a silent forge"
+				w.c.branch.Tip, w.pub.files[base] = base, "git.branch_template: reel/{id}\n"
 				if c.change != nil {
 					c.change(w)
 				}
@@ -453,6 +486,9 @@ func TestWhatTheForgeDoesNotAllowIsSaidOrNotKnown(t *testing.T) {
 				}
 				if len(got) != len(c.says) {
 					t.Fatalf("%+v", got)
+				}
+				if name == "no forge" && !strings.HasPrefix(got[0].Way, "Point origin at a repository on GitHub or on a GitLab you are signed in to, or set") {
+					t.Errorf("the way out: %s", got[0].Way)
 				}
 				for i, l := range got {
 					if text := l.What + map[bool]string{true: "?"}[l.Unknown] + ": " + l.Why; !strings.HasPrefix(text, c.says[i]) || strings.Contains(text, "..") || l.Unknown != (l.Way == "") {

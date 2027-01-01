@@ -40,7 +40,7 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
   through. It asks the forge first: is the project connected there already, does the default branch there hold the commit under the
   branch, was the pull request closed. Nothing is forced, and a repeat finds the same branch and pull request.
 - **What will not work in the project is said before the yes, and bars nothing**: submodules and files of Git LFS, which an autopilot run does not get, a clone that lacks a part of its history,
-  a long history, no checks Reel can run or a check profile that is missing, an `origin` that is no forge, a rule that takes only signed commits, no checks on the pull requests. Each row says what happens and what to do. What
+  a long history, no checks Reel can run or a check profile that is missing, an `origin` that is no forge, a rule that takes only signed commits (asked of the default branch, of the connection's and of one named as a run's would be, since a rule may name branches by a pattern), no checks on the pull requests. Each row says what happens and what to do. What
   could not be learned is said to be not known, so that on the page silence means that nothing stands in the way. The forge is asked after the folder is shown, and nothing waits for it. Three silences
   are not that: a folder whose git is held off is refused unread, one the person does not trust is not looked at though it can be added, and `reel attach` asks the forge nothing.
 - **Reel keeps two things of a connection**: the folder's real path and the account chosen to send it, and for a folder without Jig what an agent

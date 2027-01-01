@@ -116,6 +116,9 @@ describe('connecting a folder', () => {
         answers['/connect/limits'] = [new Promise((done) => (first = done)), { limits: [{ what: 'Merging', why: 'Signed.', way: 'Sign.', unknown: false }] }]
         const page = await show(look('waits', { forge: { service: 'GitLab', request: 'merge request', tool: 'glab' } }))
         expect(page.find('section[aria-label="May not work here"] [role="status"]').text()).toBe('Asking GitLab')
+        answers['/connect/limits']!.unshift(new Promise(() => {}))
+        expect((await show(look('refused', { add: true }))).find('section [role="status"]').text()).toBe('Asking origin')
+        ofForge.length = 1
         expect(primary(page)[0]!.attributes('disabled')).toBeUndefined()
         // The chosen account is asked as, and the answer for none comes too late.
         answers['/connect/send'] = [{ error: '', url: '', accounts: ['ada', 'bob'], service: 'GitLab' }, { error: '', url: 'https://x/mr/1', service: '' }]

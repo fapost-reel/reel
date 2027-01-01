@@ -24,8 +24,8 @@ func (r *Runtime) ChecksRun(ctx context.Context, root, account string) (forge.Ch
 	return r.Forge.ChecksRun(ctx, repository, account, base)
 }
 
-// Signed asks whether that branch takes only signed commits, and whether another one of the repository does.
-func (r *Runtime) Signed(ctx context.Context, root, account, branch string) (forge.Signing, error) {
+// Signed asks whether that branch takes only signed commits, and which of the others do.
+func (r *Runtime) Signed(ctx context.Context, root, account string, others ...string) (forge.Signing, error) {
 	var out forge.Signing
 	repository, account, base, err := r.reached(ctx, root, account)
 	if err != nil {
@@ -35,8 +35,16 @@ func (r *Runtime) Signed(ctx context.Context, root, account, branch string) (for
 	if out.Into, err = r.Forge.Signed(ctx, repository, account, base); err != nil {
 		return out, err
 	}
-	out.On, err = r.Forge.Signed(ctx, repository, account, branch)
-	return out, err
+	for _, branch := range others {
+		signed, err := r.Forge.Signed(ctx, repository, account, branch)
+		if err != nil {
+			return out, err
+		}
+		if signed {
+			out.On = append(out.On, branch)
+		}
+	}
+	return out, nil
 }
 
 // CheckNames are the names of the checks seen on the pull requests into that branch.

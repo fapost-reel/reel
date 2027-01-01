@@ -146,10 +146,11 @@ type ChecksRun struct {
 }
 
 // Signing is what the rules of a repository say of signed commits: whether its default branch, Base, takes only those
-// (Into), and whether another branch that was asked about does (On).
+// (Into), and which of the other branches that were asked about do (On).
 type Signing struct {
-	Base     string
-	Into, On bool
+	Base string
+	Into bool
+	On   []string
 }
 
 // Preview is what a run would send, word for word.

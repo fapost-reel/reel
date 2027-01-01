@@ -23,7 +23,7 @@ func noise(size int) string {
 	return string(b)
 }
 
-// Only what the commit holds is told, by its own attributes, whatever stands in the folder or on another branch.
+// Only what the commit holds is told, whatever stands in the folder or on another branch.
 func TestWhatReelDoesNotCarryIsReadFromTheCommit(t *testing.T) {
 	t.Parallel()
 	ctx, long := context.Background(), int64(300<<10)
@@ -47,7 +47,9 @@ func TestWhatReelDoesNotCarryIsReadFromTheCommit(t *testing.T) {
 
 	r.write(".gitattributes", "* text=auto\n")
 	r.write("assets/.gitattributes", lfs)
-	r.write("assets/one\ntwo.bin", "x\n")
+	// One is what LFS leaves in a commit, the other was committed whole.
+	r.write("assets/one\ntwo.bin", "version https://git-lfs.github.com/spec/v1\noid sha256:"+strings.Repeat("a", 64)+"\nsize 2048\n")
+	r.write("assets/whole.bin", "x\n")
 	r.git("add", "-A")
 	r.git("update-index", "--add", "--cacheinfo", "160000,"+plain+",vendor/lib")
 	r.git("commit", "-q", "-m", "parts")

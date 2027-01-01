@@ -455,7 +455,7 @@ attempt alone.
 - MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
 - MUST write nothing in `Branch`, `Propose`, `Facts`, `Unpushed`, `Empty`, `Removable`, `Reachable` and `Signed`, and name a branch that does not add Reel's record foreign, never one that waits.
 - MUST give in `Facts` only what the commit it is asked for shows, with the profiles as the plan leaves them, tell a profile Reel does not run from one that ends a run at its checks, download nothing for it, and give beside an error of `Facts` or of `Signed` what was learned before it.
-- MAY count in `Facts` the attributes the clone alone has in `.git/info/attributes`.
+- MUST know a file of Git LFS in `Facts` by the pointer the commit holds, and not by an attribute: a file committed whole before its attribute is whole in a run too.
 - MUST say `forge.ErrNoRepository` in `Reachable` where `origin` is no repository of a forge Reel knows.
 - MUST name in `Branch`, in the state `pull`, the commit of origin that has the record (`Origin`): what a person is told of the project is read there, and not at the local tip.
 - MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the

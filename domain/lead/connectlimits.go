@@ -1,14 +1,17 @@
 package lead
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // ownSigned is what a person does instead of Reel where commits have to be signed.
@@ -29,33 +32,47 @@ func (l *Leader) ConnectionLimits(ctx context.Context, path, account string) ([]
 		return nil, err
 	}
 	const sending = "Sending the work"
-	nowhere := func(why string) []attach.Limit {
+	nowhere := func(why, way string) []attach.Limit {
 		return []attach.Limit{{What: sending, Why: why + ". No run starts while the project's level is above Commit, and it is Merge until you choose another. At Commit a run goes up to its commit, and nothing leaves this Mac.",
-			Way: "Add the project's repository as origin, or set the project to the level Commit once it is added."}}
+			Way: way + ", or set the project to the level Commit once it is added."}}
 	}
 	if !origin {
-		return nowhere("The folder has no remote named origin"), nil
+		return nowhere("The folder has no remote named origin", "Add the project's repository as origin"), nil
 	}
 	asking, cancel := context.WithTimeout(ctx, ciWithin)
 	defer cancel()
 	switch err := l.Connector.Reachable(asking, path, c.account); {
-	case errors.Is(err, forge.ErrNoRepository):
-		return nowhere("Reel sends nothing to this origin: " + l.unheard(ctx, asking, path, err)), nil
+	case errors.Is(err, forge.ErrNoRepository) && asking.Err() == nil:
+		return nowhere("Reel sends nothing to this origin: "+l.unheard(ctx, asking, path, err), "Point origin at a repository on GitHub or on a GitLab you are signed in to"), nil
 	case err != nil:
 		return []attach.Limit{{What: sending, Why: "Whether the server takes it is not known: " + l.unheard(ctx, asking, path, err) + ".", Unknown: true}}, nil
 	}
 	var out []attach.Limit
 	words := l.Outbox.Words(ctx, path)
-	signed, err := l.Connector.Signed(asking, path, c.account, attach.AttachBranch)
-	switch {
-	case signed.On:
-		out = append(out, attach.Limit{What: sending, Why: words.Service + " takes only signed commits here, on a branch of Reel too, and Reel signs none.",
+	run, sent, err := l.branchesOf(ctx, path)
+	asked := sent
+	if run != "" {
+		asked = append([]string{run}, sent...)
+	}
+	signed, failed := l.Connector.Signed(asking, path, c.account, asked...)
+	err = cmp.Or(err, failed)
+	if slices.Contains(signed.On, attach.AttachBranch) {
+		out = append(out, attach.Limit{What: "Sending this connection", Why: words.Service + " takes only signed commits on " + attach.AttachBranch + ", and Reel signs none.",
+			Way: "Bring the connection in yourself " + ownSigned})
+	}
+	if slices.Contains(signed.On, run) {
+		out = append(out, attach.Limit{What: sending, Why: words.Service + " takes only signed commits on the branches of runs, and Reel signs none.",
 			Way: "Set the project to the level Commit and bring the work in yourself " + ownSigned})
-	case signed.Into:
-		out = append(out, attach.Limit{What: "Merging", Why: "Commits into " + signed.Base + " have to be signed, and Reel signs none, that of this connection included. " +
+	} else if signed.Into {
+		none := "Reel signs none"
+		if len(sent) != 0 {
+			none += ", that of this connection included"
+		}
+		out = append(out, attach.Limit{What: "Merging", Why: "Commits into " + signed.Base + " have to be signed, and " + none + ". " +
 			words.Service + " may refuse to merge them.", Way: "Bring the work in yourself " + ownSigned})
-	case err != nil:
-		out = append(out, attach.Limit{What: "Merging", Why: "Whether commits have to be signed is not known: " + l.unheard(ctx, asking, path, err) + ".", Unknown: true})
+	}
+	if err != nil {
+		out = append(out, attach.Limit{What: "Signed commits", Why: "Whether each branch Reel works with takes its commits is not known: " + l.unheard(ctx, asking, path, err) + ".", Unknown: true})
 	}
 	switch seen := l.checksSeen(ctx, asking, path, c.account); seen.Seen {
 	case CINone:
@@ -66,6 +83,32 @@ func (l *Leader) ConnectionLimits(ctx context.Context, path, account string) ([]
 			words.Request, seen.Why), Unknown: true})
 	}
 	return out, nil
+}
+
+// branchesOf are the branches Reel sends from the folder: one as a run would have, for a rule may name such branches by a
+// pattern, and that of the connection while it is not in the default branch. The second is given beside an error too.
+func (l *Leader) branchesOf(ctx context.Context, path string) (run string, connection []string, err error) {
+	branch, err := l.Folder.Branch(ctx, path)
+	if err != nil {
+		return "", nil, err
+	}
+	if branch.State != attach.Connected && branch.State != attach.Pull {
+		connection = []string{attach.AttachBranch}
+	}
+	commit := cmp.Or(branch.Origin, branch.Tip)
+	if commit == "" {
+		return "", connection, errors.New("the folder has no default branch of its own, where the names of Reel's branches are set")
+	}
+	content, _, err := l.Publisher.TeamFile(ctx, path, commit)
+	if err != nil {
+		return "", connection, err
+	}
+	team, err := settings.ParseTeam(content)
+	if err != nil {
+		return "", connection, err
+	}
+	run, err = team.Branch("task")
+	return run, connection, err
 }
 
 // unheard is why the forge of the checkout did not say what was asked of it in asking, for a sentence to go on from.

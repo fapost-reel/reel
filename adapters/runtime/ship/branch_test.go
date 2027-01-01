@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -56,10 +57,10 @@ func TestTheDefaultBranchIsTheForges(t *testing.T) {
 func TestWhetherCommitsHaveToBeSignedIsAskedOfTheForge(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	for _, on := range []string{"main", "reel/attach"} {
-		w.forge.signed = []string{on}
-		got, err := w.ship.Signed(context.Background(), w.person, "", "reel/attach")
-		if want := (forge.Signing{Base: "main", Into: on == "main", On: on != "main"}); err != nil || got != want {
+	for on, want := range map[string]forge.Signing{"main": {Into: true}, "reel/attach": {On: []string{"reel/attach"}}, "task/task": {On: []string{"task/task"}}} {
+		w.forge.signed, want.Base = []string{on}, "main"
+		got, err := w.ship.Signed(context.Background(), w.person, "", "task/task", "reel/attach")
+		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v %v", on, got, err)
 		}
 	}

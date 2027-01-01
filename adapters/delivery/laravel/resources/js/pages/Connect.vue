@@ -97,7 +97,7 @@ async function askLimits(account = '') {
     barring.value = got
     asking.value = false
 }
-const askedOf = computed(() => (asking.value ? (look.value?.forge?.service ?? 'the forge') : ''))
+const askedOf = computed(() => (asking.value ? (look.value?.forge?.service ?? 'origin') : ''))
 
 function show(got: Look) {
     look.value = got
