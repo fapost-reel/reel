@@ -55,7 +55,7 @@ Without such an agreement or press among what you were given, Reel refuses the r
 Otherwise write `unproven`.
 
 The last field of an `unproven` row is optional. Where `ci` is allowed, write `ci`. Add the field only where Reel names
-the very test that proves this criterion after `could not run here:`; leave it out otherwise. Without it the row may be
-sent back to you. It is no way round a check that can run, or a fault you saw: that is `broken`.
+the very check that proves this criterion after `could not run here:`, for want of its program; leave it out otherwise.
+Without it the row may be sent back to you. It is no way round a check that can run, or a fault you saw: that is `broken`.
 
 The other sections are for people: Reel shows them and reads nothing into them.

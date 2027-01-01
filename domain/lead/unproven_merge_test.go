@@ -25,19 +25,21 @@ func (w *world) unprovenBy(lines, name string) {
 // Without stops a criterion that Reel's records say could not be proven here is merged on a green CI, with a
 // record. A red check merges nothing, and with stops nothing is sent.
 func TestWhatCouldNotRunHereIsMergedWithARecord(t *testing.T) {
-	const bar = "go: tests (go test), packages example.com/x/cmd/bar"
-	refused := "go: static (go vet): pass (go version go9)\ngo: tests (go test): left to CI (packages example.com/x/cmd/bar: " +
-		"not judged here; the sandbox or the closed network refused them)\n"
-	missing := "go: tests (go test): pass (go version go9)\nphp: manifest (composer validate): skip (composer not found in $PATH)\n"
+	const (
+		composer = "php: manifest (composer validate)"
+		missing  = "go: tests (go test): pass (go version go9)\n" + composer + ": skip (composer not found in $PATH)\n"
+		// The sandbox refused another check, which the record names too.
+		both = missing + "go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here; the sandbox or the closed network refused them)\n"
+	)
 	for name, c := range map[string]struct {
 		lines, name string
 		mode        nodes.Switch
 		red         bool
 	}{
-		"the sandbox":    {refused, bar, nodes.Free, false},
-		"a missing tool": {missing, "php: manifest (composer validate)", nodes.Free, false},
-		"red CI":         {refused, bar, nodes.Free, true},
-		"with stops":     {refused, bar, nodes.Stops, false},
+		"beside a refusal":  {both, composer, nodes.Free, false},
+		"a missing program": {missing, composer, nodes.Free, false},
+		"red CI":            {missing, composer, nodes.Free, true},
+		"with stops":        {missing, composer, nodes.Stops, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

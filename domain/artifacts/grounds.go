@@ -269,7 +269,7 @@ func CheckGrounds(content []byte, framed bool, asked Asked) error {
 		for _, r := range rows {
 			if r.Word == "unproven" && r.Left == "" {
 				return refuse(fmt.Sprintf("nothing Reel saw keeps %q from being checked here; prove it in another way (run a check of it, "+
-					"read the code line by line, exercise it); only if the very test that proves it is one Reel could not run, end its row "+
+					"read the code line by line, exercise it); only if the very check that proves it is one Reel could not run, end its row "+
 					"with that name as Reel wrote it after `could not run here:`", r.What))
 			}
 		}

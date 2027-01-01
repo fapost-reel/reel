@@ -45,8 +45,7 @@ type line struct {
 	took
 	// old says that the check was red without the change too.
 	old bool
-	// unrun is the name of what of it could not run here, only where Reel saw that nothing of it failed for
-	// a reason of its own.
+	// unrun is the name of a check that could not run here because its program is not there.
 	unrun string
 }
 
@@ -367,8 +366,9 @@ func (r *Report) saysWhatWasNotChecked() {
 	r.notes = append(r.notes, fmt.Sprintf("Reel checked nothing itself: it does not run the %s %s.", noun, strings.Join(unknown, ", ")))
 }
 
-// cannotRun are the names of what could not run here. Only what Reel tells apart from a fault is named: a
-// script, or a runner whose failed tests it cannot read, may hide one behind a refusal.
+// cannotRun are the names of what could not run here: checks whose program is missing, and nothing that began.
+// What the sandbox refused is none: a fault may stand beside the refusal, and what was printed does not tell
+// the two apart.
 func (r Report) cannotRun() (out []string) {
 	for _, p := range r.results {
 		for _, l := range p.lines {
