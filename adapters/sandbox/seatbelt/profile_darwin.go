@@ -16,6 +16,9 @@ import (
 // plainID is what an attempt's id may be: it goes into the name of the mark.
 var plainID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 
+// fileName is what a sealed name may be: it goes into the profile's text.
+var fileName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
 const (
 	markPrefix = "reel.attempt."
 	// nobody is a name no profile allows: a process allowed the mark and not this one is ours.
@@ -105,6 +108,19 @@ const logins = `\.npmrc|npmrc|\.yarnrc|\.yarnrc\.yml|\.netrc|_netrc|\.pypirc|pip
 	`credentials\.toml|credentials\.json|\.env|\.env\.[^/]*|\.[^/]*_history|[^/]*\.keychain|[^/]*\.keychain-db|` +
 	`\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.config`
 
+// sealed closes the files of a name.
+const sealed = `(deny file-write* (regex #"/%s$"))
+`
+
+// unpacked lets an install take such files away again where packages lie, which bring them too. It is
+// for the tree and the state directory alone, and never for .git.
+const unpacked = `(allow file-write-unlink (require-all (regex #"/%s$") (regex #"/(node_modules|vendor)/")
+  (require-any (subpath (param "TREE")) (subpath (param "STATE"))) (require-not (subpath (param "GIT")))))
+`
+
+// packages is a folder where packages lie, in a path.
+var packages = regexp.MustCompile(`(?i)/(node_modules|vendor)(/|$)`)
+
 // profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
 // the text.
 func profile(l workspace.Limits) (string, []string, error) {
@@ -163,6 +179,23 @@ func profile(l workspace.Limits) (string, []string, error) {
 	}
 	for i, path := range l.Tools {
 		fmt.Fprintf(&text, tool, define(fmt.Sprint("TOOL", i), path))
+	}
+	// Before the rules of Hidden and Frozen, which hold over what this allows.
+	// Seatbelt folds the case of letters in a regex, as the disk of a Mac does in a name.
+	for _, name := range l.Sealed {
+		if !fileName.MatchString(name) {
+			return "", nil, fmt.Errorf("seatbelt: %q is not the name of a file", name)
+		}
+		extension := ""
+		if strings.HasSuffix(name, ".") {
+			extension = "[^/.]+"
+		}
+		pattern := regexp.QuoteMeta(name) + extension
+		fmt.Fprintf(&text, sealed, pattern)
+		// Below a folder of that name every path would pass for a package's.
+		if !packages.MatchString(l.Tree) && !packages.MatchString(l.State) {
+			fmt.Fprintf(&text, unpacked, pattern)
+		}
 	}
 	var above []string
 	for i, rule := range []struct {
