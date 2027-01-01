@@ -45,6 +45,7 @@ var built = map[string]string{
 	`at+"."+key`:                             "where a value of the board's section stands, in a refusal",
 	`c.Kind.word()+"."+string(c.State)`:      "a change of the project's files, of no run",
 	`was.Kind.word()+"."+string(c.State)`:    "a change of the project's files, of no run",
+	`one.Kind.word()+"."+string(one.State)`:  "a change of the project's files left open by a no, of no run",
 	`"hooks."+gate+""+path`:                  "what a person set aside, the choice of a decision",
 	`"hooks."+w.Gate+""+w.Path+":"+w.Reason`: "what a person set aside, told to a script",
 }

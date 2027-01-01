@@ -241,7 +241,7 @@ func (c *change) leaveChanges(project string) error {
 			if err := c.UpdateFileChange(one); err != nil {
 				return err
 			}
-			if err := c.event(journal.Scope{Project: project}, kind.word()+"."+string(one.State), one.Reason); err != nil {
+			if err := c.event(journal.Scope{Project: project}, one.Kind.word()+"."+string(one.State), one.Reason); err != nil {
 				return err
 			}
 		}
