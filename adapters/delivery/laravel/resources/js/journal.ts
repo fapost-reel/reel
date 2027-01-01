@@ -88,6 +88,13 @@ const proposal = () =>
         return { parts: [who(e.actor) + ' ' + what(entry, a.forge) + (because && because !== 'No reason named' ? ': ' + because : '')] }
     })
 
+// A record of a defect says its choice alone; the words of the mark are with the decision.
+const defect = () =>
+    row('own', (e, a) => {
+        const entry: Intervention = { at: e.at, by: e.actor, stage: '', kind: e.type.replace('decision.', ''), question: '', choice: e.reason, reason: '', for: '' }
+        return { parts: [who(e.actor) + ' ' + what(entry, a.forge)], icon: 'pending', tone: 'plain' }
+    })
+
 // The criteria a verification left to checks of the pull request, as Reel keeps them.
 const namedInCI = (reason: string): Part[] => {
     if (!reason) return ['No criterion waits for a check of the pull request']
@@ -174,6 +181,8 @@ const kinds: Record<string, Row> = {
     'decision.rework': decision(),
     'decision.fresh_base': decision(),
     'decision.breakage': decision(),
+    'decision.defect': defect(),
+    'decision.defect_task': defect(),
     'decision.mode': decision(),
     'decision.return': decision(),
     'decision.acceptance': decision(),

@@ -144,6 +144,23 @@ describe('the draft', () => {
     })
 })
 
+describe('the draft after the task of a defect was made', () => {
+    // The form stays on the screen: a reload must not tie what is typed next to what was mended.
+    it('is the person’s own', async () => {
+        const defect = { run: 'r1', mark: 5, title: 'Mend what a broke', goal: 'Mend it.' }
+        const mending = () => show({ defect } as Parameters<typeof show>[0])
+        const page = mending()
+        await start(page).trigger('click')
+        await answer({ saved: 'The task is saved.' })
+        await input(page, 'title').setValue('An unrelated task')
+        page.unmount()
+        const again = mending()
+        expect(input(again, 'title').element.value).toBe(defect.title)
+        again.unmount()
+        expect(input(show(), 'title').element.value).toBe('An unrelated task')
+    })
+})
+
 describe('field errors', () => {
     const errors = { id: 'This id is taken. Choose another.', goal: 'Say what and why.', priority: 'Choose a priority.' }
 

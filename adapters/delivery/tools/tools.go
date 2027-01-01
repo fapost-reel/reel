@@ -88,7 +88,7 @@ func All() []Tool {
 		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions, pull requests Reel stopped leading, questions about a card of the team's board, messages to the team and open proposals.", schema(nil, map[string]any{})},
 		{"queue", "The queue: each task's priority, order, waits and why it is held, the advised next one, and the revision a change needs." + untrusted, reading(map[string]any{})},
 		{"runs", "The unfinished runs and the last 20 finished ones." + untrusted, reading(map[string]any{})},
-		{"run", "One run: its stages, where and why it stands, whose pause, its question, tokens and cost. Ask this before saying why something stands." + untrusted,
+		{"run", "One run: its stages, where and why it stands, whose pause, its question, tokens and cost, and what a person marked it broke after its merge (\"not marked\" is no \"none\"). Ask this before saying why something stands." + untrusted,
 			reading(map[string]any{"run": str("Run id.")}, "run")},
 		{"task", "A task's brief (task.md), class, status, priority, whether a run has read it, and the digest an edit needs." + untrusted,
 			reading(map[string]any{"task": str("Task id.")}, "task")},

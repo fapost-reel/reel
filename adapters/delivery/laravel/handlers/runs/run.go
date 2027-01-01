@@ -48,6 +48,8 @@ type Run struct {
 	Channel *Channel `json:"channel"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
+	// Defects is what a person said the run broke after its merge; null while it is not merged.
+	Defects *acts.Defects `json:"defects"`
 	// Approved is the yes to the design, null while there is none.
 	Approved *Approved `json:"approved"`
 	Sums     []Sum     `json:"sums"`
@@ -343,6 +345,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	if err := l.loadChannel(tx, run); err != nil {
+		return l, err
+	}
+	if l.Defects, err = acts.ReadDefects(tx, run); err != nil {
 		return l, err
 	}
 

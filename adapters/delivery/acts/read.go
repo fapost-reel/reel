@@ -259,6 +259,9 @@ type View struct {
 	Stages    []Stage              `json:"stages"`
 	Sums      []Sum                `json:"sums"`
 	Times     Times                `json:"times"`
+	// Defects is what a person said the run broke, null for a run that is not merged. A person alone
+	// marks: no tool does.
+	Defects *Defects `json:"defects"`
 }
 
 // Stage is a stage of the run's route: the status of its newest node, "" before it began.
@@ -317,6 +320,9 @@ func Read(ctx context.Context, store nodes.Store, content nodes.Content, project
 			return err
 		}
 		if v.Waiting, err = ReadWaiting(tx, run, made); err != nil {
+			return err
+		}
+		if v.Defects, err = ReadDefects(tx, run); err != nil {
 			return err
 		}
 		asked, err = Asked(tx, run, made)
