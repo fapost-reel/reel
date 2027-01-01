@@ -32,6 +32,8 @@ type consolidated struct {
 	// edited are the documents the stage itself changed, lines what it says of findings.
 	edited []string
 	lines  artifacts.AuthorLines
+	// unsound is why the knowledge in a resolution, which nobody writes at this stage, does not hold.
+	unsound string
 }
 
 // judgeKnowledge judges the knowledge of an attempt. writing is the context the result is then
@@ -71,8 +73,16 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 			err = fmt.Errorf("judging the knowledge took too long: %v", err)
 		}
 	}()
+	resolved, err := e.KnowledgeOfResolution(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	unchanged := &consolidated{said: []string{"the knowledge was not changed: this run resolves a conflict"}}
 	before, err := e.Source.Knowledge(ctx, project.Path, run.BaseCommit)
 	if err != nil || len(before.Docs) == 0 {
+		if err == nil && resolved != nil {
+			return unchanged, nil
+		}
 		return nil, err
 	}
 	team, err := e.Team(ctx, run.Project, run.BaseCommit)
@@ -109,10 +119,18 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 			}
 			return nil, knowledge.Refusal(strings.Join(refused, "\n"))
 		}
+		if resolved != nil {
+			return nil, nil
+		}
 		return judged.Edits, nil
 	})
-	if err != nil {
-		return nil, err
+	if resolved != nil && errors.Is(err, knowledge.ErrInvalid) {
+		// Nobody wrote it at this stage, so to try again would end the same way.
+		unchanged.unsound = string(artifacts.Redact([]byte(err.Error())))
+		return unchanged, nil
+	}
+	if err != nil || resolved != nil {
+		return unchanged, err
 	}
 	out = &consolidated{said: said(judged, day), lines: artifacts.ParseAuthor(written.Summary),
 		edited: slices.DeleteFunc(edited, func(p string) bool { return !strings.HasPrefix(p, knowledgeFolder) })}

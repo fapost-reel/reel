@@ -196,7 +196,7 @@ Use in: source code, documentation.
 
 ## Finding
 
-One thing a review found wrong, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
+One thing found wrong, by a review, by the count of a resolved conflict or by the check of the knowledge in it, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
 closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run. The page says in which review it was first
 found, `found in review 2`; reviews of the same change count as one.
 
@@ -214,8 +214,8 @@ Use in: source code, documentation.
 ## Repair
 
 A change sent back by Reel for a P0, a P1, a verification that did not pass, a script of the project that refused or a document
-that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself. A person
-sending a change back is a rework.
+that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself, but in a
+run that resolves a conflict its writer repairs it. A person sending a change back is a rework.
 
 Informal synonyms: fix round.
 Use in: source code, schema, documentation.

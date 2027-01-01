@@ -190,6 +190,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included, but without stops one that met the provider's limit or no network |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
+| `domain/artifacts/losses.go` | `lossesShown` 3 lines are named for each file of a resolved conflict in which an edit is lost |
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |
 | `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" |
 | `domain/nodes/resend.go`, `domain/lead/resend.go`, `domain/nodes/suspend.go` | Without stops Reel repeats the sending of a run `resentAtMost` 3 times since a person's last word; one stop is looked at `resendLooks` 10 times, after 1, 3, 7, 15… minutes; while the project is suspended a run at ship is looked at `sendingLooks` 10 times |

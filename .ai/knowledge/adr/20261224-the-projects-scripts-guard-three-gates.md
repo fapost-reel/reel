@@ -41,7 +41,9 @@ program runs them and decides what a refusal means.
 - **A refusal is an artifact, `refusal`**, in the place of the stage's output; at `ready` it stands in the verification. A stop on it is
   a failure of the autopilot, which would else run through the whole queue.
 - **Repairs share the one limit of two.** After `ready` the change goes back. After `consolidate` the consolidation tries first,
-  since a record in the knowledge is what is most often missing, and after a second refusal the change goes back. After `ship`
+  since a record in the knowledge is what is most often missing, and after a second refusal the change goes back. In a run that resolves a
+  conflict nobody writes at `consolidate`, so the change goes back at once
+  (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request). After `ship`
   nothing is repaired: a program cannot tell "not done" from "not today", and would send finished work back.
 - **Only a person sets a refusal aside**, on the page, while the run waits on it, for one script at one gate and with a reason. It holds
   for the task's chain of runs. The script still runs, and the commit and the pull request name what was set aside.

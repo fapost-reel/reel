@@ -54,7 +54,11 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 			return "", err
 		}
 		s.Ungrounded = ungrounded
-		p.stuck = cmp.Or(p.stuck, refused)
+		foreign, err := c.foreign(r, n)
+		if err != nil {
+			return "", err
+		}
+		p.stuck = cmp.Or(foreign, p.stuck, refused)
 	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
@@ -216,6 +220,24 @@ func (c *change) ungrounded(n *Node) (any bool, why string, err error) {
 	return slices.ContainsFunc(attempts, refused), why, nil
 }
 
+// foreign says why a resolution was not sent, and what a person can do, where somebody else pushed
+// to the branch of its pull request: the same stage would be refused again. "" for any other reason.
+func (c *change) foreign(r *Run, n *Node) (string, error) {
+	attempts, err := c.Attempts(n.ID)
+	if err != nil || len(attempts) == 0 || !strings.Contains(attempts[len(attempts)-1].Failure.Message, artifacts.ForeignCommit) {
+		return "", err
+	}
+	refused := attempts[len(attempts)-1].Failure.Message
+	conflict, err := c.conflictGiven(*r)
+	if err != nil || conflict == nil {
+		return "", err
+	}
+	_, commit, _ := strings.Cut(refused, artifacts.ForeignCommit+", ")
+	commit, _, _ = strings.Cut(commit, ":")
+	return fmt.Sprintf("%s: %s is in the branch of pull request %d, so the resolution was not sent over it. Settle the conflict in the pull request by hand and merge it: Reel sees the merge and ends this run. "+
+		"Or take the commit out of the branch, cancel this run and press Check again on the run before it", ForeignStop, commit, conflict.Number), nil
+}
+
 // wait stops the run for a person; why stands for the need as its reason when there is more to say.
 func (c *change) wait(r *Run, n *Node, need Need, why ...string) error {
 	if (need == NeedAttempts || need == NeedUnknown || need == NeedAccess) && n.Status == NodeRunning {
@@ -371,8 +393,8 @@ func (c *change) enter(r *Run, next process.Stage, before string) error {
 		}
 		inputs = append(inputs, a.ID)
 	}
-	// The reader of a resolution is shown both sides, and what is sent names what it joins.
-	if next.Name == process.ReReview || next.Name == process.Ship {
+	// Who reads or checks a resolution is shown both sides, and what is sent names what it joins.
+	if next.Name == process.ReReview || next.Name == process.Ship || next.Output == artifacts.Verification {
 		conflict, err := c.conflictOf(*r)
 		if err != nil {
 			return err

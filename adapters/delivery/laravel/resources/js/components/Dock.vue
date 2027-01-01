@@ -70,9 +70,12 @@ const sentence = computed(() => {
         stopped: asked(props.stopped) + ' stopped ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
-    if (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: ')) return ''
+    if (foreign.value || (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: '))) return ''
     return sentences[props.waiting.need] ?? ''
 })
+
+// The same stage would be refused again: the reason says what to do (nodes.ForeignStop).
+const foreign = computed(() => props.waiting.need === 'attempts' && props.waiting.reason.startsWith("somebody else's commit"))
 
 // What a person may dismiss at this stop, and the reason typed for each.
 const blocking = computed(() => (props.waiting.need === 'review' && props.waiting.reReview ? (props.findings ?? []).filter((f) => f.blocks) : []))
@@ -387,7 +390,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @cancel="send('cancel', $event)"
         />
         <div v-else-if="['attempts', 'access'].includes(waiting.need)" class="actions">
-            <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
+            <button v-if="!foreign" type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
             <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
         <!-- A question that cannot be read leaves only the way out. -->
