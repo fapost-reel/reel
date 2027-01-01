@@ -9,6 +9,7 @@ import ConnectKnowledge from '../components/ConnectKnowledge.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
 import ConnectRead from '../components/ConnectRead.vue'
+import ConnectTakeBack from '../components/ConnectTakeBack.vue'
 import ConnectTracker from '../components/ConnectTracker.vue'
 import Icon from '../components/Icon.vue'
 import LineMark from '../components/LineMark.vue'
@@ -51,6 +52,8 @@ const bare = ref(false)
  *  another plan is shown first. */
 const met = ref('')
 const agent = ref(false)
+/** The question before a connection is taken back from beside the question about trust. */
+const takingBack = ref(false)
 /** The answers on the documents of the look that is shown. */
 const decided = ref(new Map<string, boolean>())
 
@@ -209,6 +212,11 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                 <div class="cn-form">
                     <TrustAsk :key="look.path" :project="look.project" :path="look.path" :address="look.address" :trust="look.trust ?? ''" @answered="read(look.path)" />
                     <p v-if="add.refusal.value" class="tone-fail" role="alert">{{ add.refusal.value }}</p>
+                    <template v-if="look.branch">
+                        <p>The branch <code>reel/attach</code> of a connection waits. It can be taken back without a yes.</p>
+                        <div class="actions"><button type="button" class="btn" @click="takingBack = true">Take it back</button></div>
+                        <ConnectTakeBack v-if="takingBack" :look="look" @close="takingBack = false" @taken="takingBack = false; taken()" />
+                    </template>
                     <div v-if="look.trust === 'no' && look.add" class="actions">
                         <button type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add to the list, not trusted' }}</button>
                     </div>

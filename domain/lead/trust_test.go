@@ -22,8 +22,8 @@ func (w *world) untrusted(what string, err error) {
 	}
 }
 
-// AC-01, AC-03: the autopilot passes a project without a yes over in silence.
-func TestTheAutopilotPassesAnUntrustedProjectOver(t *testing.T) {
+// AC-05: a no switches the autopilot off, so that a later yes starts nothing by itself.
+func TestANoSwitchesTheAutopilotOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.queue("a", 0)
@@ -32,20 +32,16 @@ func TestTheAutopilotPassesAnUntrustedProjectOver(t *testing.T) {
 		stop := w.daemon(w.store)
 		defer stop()
 		settle()
+		w.trust(true)
+		settle()
 		w.expectTaken()
 		w.read(func(tx nodes.Tx) error {
 			p, err := tx.Project(w.project)
-			if p.Suspended != "" || p.Failures != 0 {
-				t.Errorf("%q, %d failures", p.Suspended, p.Failures)
+			if p.Autopilot != nodes.Off || p.Suspended != "" || p.Failures != 0 {
+				t.Errorf("%s, %q, %d failures", p.Autopilot, p.Suspended, p.Failures)
 			}
 			return err
 		})
-		if n := len(w.trees.made()); n != 0 {
-			t.Errorf("%d trees", n)
-		}
-		w.trust(true)
-		settle()
-		w.expectTaken("a")
 	})
 }
 
@@ -73,6 +69,26 @@ func TestANoClosesConversationsAndOpensNone(t *testing.T) {
 			d.untrusted("a task", err)
 			_, err = l.Converse(d.ctx, d.project, "dialog-again", "", false)
 			d.untrusted("the project", err)
+		})
+	})
+	t.Run("about a step of a run", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d, l := newTalks(t)
+			d.reach(reach.Merge)
+			d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+			r := d.auto("a", nodes.Free)
+			stop := run(d.world, l)
+			defer stop()
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			about, _ := d.discuss(l, r.ID, "implement")
+			d.must(l.Engine.SetTrust(d.ctx, d.project, "", false))
+			synctest.Wait()
+			select {
+			case <-about.Done():
+			default:
+				t.Error("the conversation about a step is open")
+			}
 		})
 	})
 	t.Run("of a folder being connected", func(t *testing.T) {
@@ -118,24 +134,34 @@ func TestANoMergesNothingAndAYesResumesNoMerge(t *testing.T) {
 	})
 }
 
-// A script after a merge is held by a no, and a later yes does not start it.
+// A script after a merge is held by a no, whether its list was made by then or not, and a later yes does
+// not start it, nor does a restart.
 func TestANoHoldsTheScriptAfterAMerge(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a := newAfter(t)
-		stop := a.serve()
-		settle()
-		stop()
-		a.landed("a")
-		stop = a.serve()
-		defer stop()
-		a.trust(false)
-		settle()
-		a.trust(true)
-		settle()
-		if got := a.runner.starts(); len(got) != 0 {
-			t.Errorf("started: %+v", got)
-		}
-	})
+	for name, listed := range map[string]bool{"listed": true, "not listed yet": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newAfter(t)
+				stop := a.serve()
+				settle()
+				stop()
+				r := a.landed("a")
+				if listed {
+					a.must(a.engine(a.store).PlanScripts(a.ctx, r.ID, nodes.ScriptPlan{Digest: "d1", Scripts: []nodes.ScriptEntry{{Run: announce}}}))
+				}
+				a.trust(false)
+				a.trust(true)
+				stop = a.serve()
+				defer stop()
+				settle()
+				if got := a.runner.starts(); len(got) != 0 {
+					t.Errorf("started: %+v", got)
+				}
+				if got := a.script(r.ID); got.State != nodes.ScriptHeld || got.Held != nodes.HeldUntrusted {
+					t.Errorf("%s %q", got.State, got.Held)
+				}
+			})
+		})
+	}
 }
 
 // AC-01: a tracker, a board, a script and the like ask nothing of a project without a yes.
@@ -244,5 +270,101 @@ func TestNoMergeIsAskedForWithoutAYes(t *testing.T) {
 		r := w.sentAndPending()
 		w.trust(false)
 		w.untrusted("check again", w.engine(w.store).CheckAgain(w.ctx, r.ID, 0))
+	})
+}
+
+// Without stops Reel takes a question about a merge back by itself and merges: a no holds such a merge.
+func TestANoHoldsAQuestionThatWouldBeTakenBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.reach(reach.Merge)
+		w.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		stop()
+		w.must(w.engine(w.store).AskMerge(w.ctx, r.ID, sent))
+		w.trust(false)
+		w.trust(true)
+		w.outbox.set(green)
+		stop = w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.merges(); len(got) != 0 {
+			t.Errorf("merged %v", got)
+		}
+	})
+}
+
+// What a person presses during a no is refused, so that it is not done at the next yes.
+func TestAPressWithoutAYesIsRefused(t *testing.T) {
+	t.Run("the yes to a merge", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			r := w.sentAndPending()
+			w.must(w.engine(w.store).AskMerge(w.ctx, r.ID, sent))
+			w.trust(false)
+			w.untrusted("allow the merge", w.engine(w.store).AllowMerge(w.ctx, r.ID, sent))
+		})
+	})
+	t.Run("a script", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			a := newAfter(t)
+			r := a.landed("a")
+			plan := nodes.ScriptPlan{Digest: "d1", Scripts: []nodes.ScriptEntry{{Run: announce}}}
+			a.must(a.engine(a.store).PlanScripts(a.ctx, r.ID, plan))
+			a.trust(false)
+			a.untrusted("run it", a.engine(a.store).AskScript(a.ctx, r.ID, announce, a.script(r.ID).Seq, plan))
+		})
+	})
+	t.Run("a change of files", func(t *testing.T) {
+		w := newWorld(t)
+		w.trust(false)
+		w.untrusted("record it", w.engine(w.store).RecordFileChange(w.ctx,
+			nodes.FileChange{ID: "c1", Project: w.project, Kind: nodes.TeamSettings, State: nodes.ChangeSending}, nodes.Anew{}))
+	})
+}
+
+// A no that comes after the work was let in, right before it pushes, still stops the push.
+func TestANoBetweenTheWayInAndThePush(t *testing.T) {
+	t.Run("a change of the team's file", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newPublishing(t)
+			w.pub.before = func(step string) {
+				if step == "push" {
+					w.trust(false)
+				}
+			}
+			stop := w.daemon()
+			defer stop()
+			_, err := w.send()
+			w.must(err)
+			settle()
+			w.pub.mu.Lock()
+			defer w.pub.mu.Unlock()
+			if len(w.pub.did) != 0 {
+				t.Errorf("did %v", w.pub.did)
+			}
+		})
+	})
+	t.Run("the branch of a connection", func(t *testing.T) {
+		w := newConnecting(t)
+		w.c.before = func() { w.must(w.engine(w.store).SetTrust(w.ctx, w.project, "", false)) }
+		_, err := w.l.SendConnection(w.ctx, root, "", connection)
+		w.untrusted("send", err)
+		if len(w.c.pushes) != 0 || len(w.pub.opened) != 0 {
+			t.Errorf("it went out: %v %v", w.c.pushes, w.pub.opened)
+		}
+	})
+	t.Run("a branch brought up to date", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r, stop := behindRun(t, func(w *world, o *outbox) { o.beforeRecord = func() { w.trust(false) } })
+			defer stop()
+			settle()
+			if n := len(w.events(r.ID, nodes.PullUpdated)); n != 0 || w.outbox.state.Head != sent {
+				t.Errorf("%d recorded, the branch holds %s", n, w.outbox.state.Head)
+			}
+		})
 	})
 }

@@ -515,9 +515,6 @@ func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestCo
 	defer leave()
 	record := func(commit, base string, held bool) error {
 		// Asked right before the push, as before a merge.
-		if err := l.Engine.Trusted(ctx, d.run.Project, ""); err != nil {
-			return err
-		}
 		to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
 		switch {
 		case err != nil:

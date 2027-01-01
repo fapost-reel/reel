@@ -65,21 +65,31 @@ func trusted(tx Tx, project, folder string) error {
 		}
 		return p.Trust.Allows()
 	}
-	if folder == "" {
-		return TrustWaits.Allows()
-	}
-	projects, err := tx.Projects()
+	answer, err := TrustAt(tx, folder)
 	if err != nil {
 		return err
 	}
-	if i := slices.IndexFunc(projects, func(p Project) bool { return SameFolder(p.Path, folder) }); i >= 0 {
-		return projects[i].Trust.Allows()
+	return answer.Allows()
+}
+
+// ProjectAt is the project in the folder, the zero value when none is.
+func ProjectAt(tx Tx, folder string) (Project, error) {
+	all, err := tx.Projects()
+	i := slices.IndexFunc(all, func(p Project) bool { return folder != "" && SameFolder(p.Path, folder) })
+	if err != nil || i < 0 {
+		return Project{}, err
 	}
-	c, _, err := connection(tx, folder)
-	if err != nil {
-		return err
+	return all[i], nil
+}
+
+// TrustAt is the answer about a folder: that of the project in it, else of its connection.
+func TrustAt(tx Tx, folder string) (Trust, error) {
+	p, err := ProjectAt(tx, folder)
+	if err != nil || p.ID != "" || folder == "" {
+		return p.Trust, err
 	}
-	return c.Trust.Allows()
+	kept, _, err := connection(tx, folder)
+	return kept.Trust, err
 }
 
 // Trusted says why nothing may begin in a project or folder, for what is not counted by Enter.
@@ -88,8 +98,8 @@ func (e *Engine) Trusted(ctx context.Context, project, folder string) error {
 }
 
 // SetTrust is a person's answer about a project, or about a folder that is being connected (project "").
-// A no pauses the runs of the project and holds what waits to be merged or to run in the same write, and
-// then ends its conversations and readings. A later yes resumes nothing.
+// A no switches the autopilot off, pauses the runs of the project and holds what waits to be merged or to
+// run in the same write, and then ends its conversations and readings. A later yes resumes nothing.
 func (e *Engine) SetTrust(ctx context.Context, project, folder string, yes bool) error {
 	if byAgent(ctx) {
 		return fmt.Errorf("%w: only a person says whether a project is trusted", ErrRefused)
@@ -100,13 +110,11 @@ func (e *Engine) SetTrust(ctx context.Context, project, folder string, yes bool)
 	}
 	err := e.write(ctx, journal.Person, func(c *change) error {
 		if project == "" {
-			projects, err := c.Projects()
+			p, err := ProjectAt(c, folder)
 			if err != nil {
 				return err
 			}
-			if i := slices.IndexFunc(projects, func(p Project) bool { return SameFolder(p.Path, folder) }); i >= 0 {
-				project = projects[i].ID
-			}
+			project = p.ID
 		}
 		if project == "" {
 			kept, there, err := connection(c, folder)
@@ -131,11 +139,21 @@ func (e *Engine) SetTrust(ctx context.Context, project, folder string, yes bool)
 			return nil
 		}
 		p.Trust = answer
+		// A later yes starts nothing by itself, so a no switches the autopilot off, as disconnecting does.
+		off := !yes && p.Autopilot != Off
+		if off {
+			p.Autopilot = Off
+		}
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
 		if err := c.event(journal.Scope{Project: p.ID}, kind, ""); err != nil || yes {
 			return err
+		}
+		if off {
+			if err := c.event(journal.Scope{Project: p.ID}, "autopilot.switched", string(Off)); err != nil {
+				return err
+			}
 		}
 		if err := c.pauseAll(e, p.ID); err != nil {
 			return err
@@ -193,7 +211,10 @@ func (c *change) holdAll(project string) error {
 		if err != nil {
 			return err
 		}
-		if r.Reach != reach.Merge || !sent || pull.Held && !talk || pull.Ended || pull.Waits() {
+		// A question about a merge waits for the person anyway, except without stops, where Reel takes it
+		// back by itself and merges.
+		asks := pull.Waits() && r.Mode != AutopilotFree
+		if r.Reach != reach.Merge || !sent || pull.Held && !talk || pull.Ended || asks {
 			continue
 		}
 		if err := c.event(runScope(&r), pullHeld, LeftUntrusted); err != nil {
@@ -223,6 +244,26 @@ func (c *change) holdAll(project string) error {
 		}
 	}
 	return nil
+}
+
+// answeredAfterANo is the number of the last answer about a project that was once told no, 0 for one
+// that never was.
+func (c *change) answeredAfterANo(project string) (int64, error) {
+	events, err := c.RunEvents(EventFilter{Types: []string{projectTrusted, projectUntrusted}})
+	if err != nil {
+		return 0, err
+	}
+	var last int64
+	var no bool
+	for _, e := range events {
+		if e.Project == project {
+			last, no = max(last, e.Seq), no || e.Type == projectUntrusted
+		}
+	}
+	if !no {
+		last = 0
+	}
+	return last, nil
 }
 
 // leaveChanges leaves open every change of the project's files that waits to be merged. One still being

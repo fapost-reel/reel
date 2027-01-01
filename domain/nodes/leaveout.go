@@ -74,6 +74,10 @@ func (e *Engine) leavable(c *change, run string) (at leaving, err error) {
 	if at.project, err = c.Project(at.run.Project); err != nil {
 		return at, err
 	}
+	// It runs git in the run's tree.
+	if err = at.project.Trust.Allows(); err != nil {
+		return at, err
+	}
 	changes, err := c.inputsOf(at.stop, artifacts.Change)
 	if err != nil {
 		return at, err

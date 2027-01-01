@@ -39,7 +39,7 @@ export interface Reading {
 export interface Look {
     /** The person's answer about the folder; while state is "trust" nothing else is shown. */
     trust?: Trust
-    address?: string
+    address?: string | null
     forge?: Forge | null
     state: State
     error: string

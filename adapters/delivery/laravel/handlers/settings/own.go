@@ -59,12 +59,16 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	_, noJig := os.Stat(filepath.Join(p.Path, jigformat.ManifestPath))
 	props["own"] = own{Jig: noJig == nil, Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
+	// The address of the repository stands beside the question about trust, read as text: nil where it
+	// could not be read. Lazy, so that it is read when the page is opened and not at each live refresh.
+	props["origin"] = inertia.Lazy(func(ctx context.Context) (*string, error) {
+		address, err := foldergit.Origin(ctx, "git", p.Path)
+		if err != nil {
+			return nil, nil
+		}
+		return &address, nil
+	})
 	// Read from the database alone, so that a live refresh can ask for it.
-	// The address of the repository stands beside the question about trust, read as text, and only while
-	// the question stands.
-	if p.Trust.Allows() != nil {
-		props["origin"], _ = foldergit.Origin(r, "git", p.Path)
-	}
 	props["teamChange"], props["boardChange"] = shown(changes), shown(boards)
 	// Lazy, so that a live refresh of the frame asks git nothing.
 	props["team"] = inertia.Lazy(func(ctx context.Context) (team, error) { return h.team(ctx, p), nil })

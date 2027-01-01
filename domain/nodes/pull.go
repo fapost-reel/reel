@@ -389,18 +389,18 @@ func (e *Engine) answerMerge(ctx context.Context, run, commit, choice string) er
 		if err != nil {
 			return err
 		}
+		// Said in a project without a yes, it would be done at the next one.
+		if choice == mergeDecision {
+			if err := trusted(c, r.Project, ""); err != nil {
+				return err
+			}
+		}
 		asked, err := PullOf(c, run)
 		if err != nil {
 			return err
 		}
 		if !asked.Waits() || asked.Commit != commit {
 			return fmt.Errorf("%w: no question about merging that commit waits for an answer", ErrRefused)
-		}
-		// Said in a project without a yes, it would be done at the next one.
-		if choice == mergeDecision {
-			if err := trusted(c, r.Project, ""); err != nil {
-				return err
-			}
 		}
 		if err := c.decide(Decision{Scope: runScope(&r), Kind: mergeDecision, Question: "Merge the pull request?", Options: []string{mergeDecision, leaveOpen}, Choice: choice, Reason: commit}); err != nil {
 			return err

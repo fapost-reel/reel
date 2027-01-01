@@ -458,9 +458,16 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 		if event.OccurredAt.Before(event.RecordedAt) {
 			record.Since = &event.OccurredAt
 		}
+		// A merge from before a no was taken back, and whose list was not made by then, is held too.
+		answered, err := c.answeredAfterANo(p.ID)
+		if err != nil {
+			return err
+		}
 		for _, entry := range plan.Scripts {
 			one := planned{ScriptEntry: entry}
 			switch {
+			case event.Seq < answered:
+				one.Held = HeldUntrusted
 			case plan.Digest != p.ScriptsDigest:
 				one.Held = HeldChanged
 			case entry.Ask:

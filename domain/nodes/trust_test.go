@@ -43,7 +43,18 @@ var everyKind = []nodes.WorkKind{nodes.WorkScript, nodes.WorkDialog, nodes.WorkI
 func TestNoRunBeginsInAProjectWithoutAYes(t *testing.T) {
 	for name, answer := range map[string]func(*harness){
 		"no answer": (*harness).unanswered,
-		"no":        func(h *harness) { h.trust(false) },
+		// The switch is turned back by hand: the gate has to hold even so.
+		"no": func(h *harness) {
+			h.trust(false)
+			h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+				p, err := tx.Project(h.project)
+				if err != nil {
+					return err
+				}
+				p.Autopilot = nodes.Free
+				return tx.UpdateProject(p)
+			}))
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, nodes.Free)
@@ -183,4 +194,24 @@ func TestANoLeavesOpenWhatWaitsToBeMerged(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+// No way into running writes a row of a project without a yes: not a new one, not a changed one.
+func TestNoRunIsWrittenReadyWithoutAYes(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	h.must(h.engine.Cancel(h.ctx, r.ID, "not needed"))
+	h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+	for _, status := range []nodes.RunStatus{nodes.RunReady, nodes.RunRunning} {
+		next := h.run(r.ID)
+		next.ID, next.Status = "next-"+string(status), status
+		if err := h.engine.Insert(h.ctx, next); !errors.Is(err, nodes.ErrUntrusted) {
+			t.Errorf("a new %s run: %v", status, err)
+		}
+		changed := h.run(r.ID)
+		changed.Status = status
+		if err := h.engine.Update(h.ctx, changed); !errors.Is(err, nodes.ErrUntrusted) {
+			t.Errorf("a run made %s: %v", status, err)
+		}
+	}
 }

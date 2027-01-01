@@ -51,6 +51,24 @@ describe('the question about trust', () => {
         expect(ask.find('a').exists()).toBe(false)
     })
 
+    it('tells an address that could not be read from none', () => {
+        const said = (address?: string | null) => mount(TrustAsk, { props: { path: '/work/their', trust: '', address } }).text()
+        expect(said('')).toContain('No origin')
+        for (const unread of [null, undefined]) {
+            expect(said(unread)).toContain('no data: the address could not be read')
+            expect(said(unread)).not.toContain('No origin')
+        }
+    })
+
+    it('offers to take back a connection that waits, before any answer', async () => {
+        look.branch = { on: 'main', commit: 'c1', files: 1, since: '', bare: false, board: false } as unknown as Look['branch']
+        const page = mount(Connect, { props: { path: '/work/their' }, global: { stubs: { ConnectTakeBack: { template: '<p>taking back</p>' } } } })
+        await flushPromises()
+        await page.findAll('button').find((b) => b.text() === 'Take it back')!.trigger('click')
+        expect(page.text()).toContain('taking back')
+        expect(page.text()).toContain('Do you trust this project?')
+    })
+
     it('stands alone on the connect page until the yes, which the person gives', async () => {
         const page = mount(Connect, { props: { path: '/work/their' } })
         await flushPromises()

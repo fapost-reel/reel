@@ -7,7 +7,7 @@ import SettingRow from './SettingRow.vue'
 import TrustAsk from './TrustAsk.vue'
 
 /** The answer about the project, and the changing of it. */
-const props = defineProps<{ project: Project; address?: string }>()
+const props = defineProps<{ project: Project; address?: string | null }>()
 
 const busy = ref(false)
 const refusal = ref('')
@@ -40,7 +40,7 @@ async function stop() {
                         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
                     </template>
                     <TrustAsk v-else :project="project.id" :path="project.path" :address="address" :trust="project.trust ?? ''" @answered="router.reload()" />
-                    <template #means>In a trusted project Reel runs its scripts, follows its instructions and asks nothing about its files. Without a yes nothing starts: runs pause after their stage, conversations close, and nothing is merged or sent.</template>
+                    <template #means>In a trusted project Reel runs its scripts, follows its instructions and asks nothing about its files. Without a yes nothing starts: the autopilot is switched off, runs pause after their stage, conversations close, and nothing is merged or sent.</template>
                 </SettingRow>
             </tbody>
         </table>

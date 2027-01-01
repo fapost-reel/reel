@@ -623,3 +623,27 @@ func TestThePageHasABlockForATrackerWhereOneCanBeSetUp(t *testing.T) {
 		t.Errorf("no runs: %s", offered())
 	}
 }
+
+// A connection that was made can be given up without a yes: the branch that waits is said beside the
+// question, and the forge is asked about it.
+func TestABranchThatWaitsIsShownBesideTheQuestion(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, installed)
+	if got := e.connect(root, e.look(root)); got.State != "waits" {
+		t.Fatalf("%+v", got)
+	}
+	e.Must(e.Engine.SetTrust(e.Ctx, "", root, false))
+	seen := e.read(e.Get("/connect/look?path=" + url.QueryEscape(root)))
+	if seen.State != "trust" || seen.Branch == nil || seen.Plan != nil {
+		t.Errorf("%+v", seen)
+	}
+	if got := e.read(e.Get("/connect/request?path=" + url.QueryEscape(root))); got.Remote != "ours" {
+		t.Errorf("the forge is not asked: %+v", got)
+	}
+	// With no branch there is nothing to take back.
+	other := jigs(t, installed)
+	e.Must(e.Engine.SetTrust(e.Ctx, "", other, false))
+	if seen := e.read(e.Get("/connect/look?path=" + url.QueryEscape(other))); seen.State != "trust" || seen.Branch != nil {
+		t.Errorf("%+v", seen)
+	}
+}

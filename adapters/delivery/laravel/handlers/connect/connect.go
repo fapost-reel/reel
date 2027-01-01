@@ -198,7 +198,7 @@ type answer struct {
 	// Trust is the person's answer about the folder; while State is "trust" nothing else is shown.
 	Trust nodes.Trust `json:"trust"`
 	// Address is the repository's origin as text.
-	Address string `json:"address"`
+	Address *string `json:"address"`
 	// Add says that the folder can be added as it is, Noted that it is on the list of those being
 	// connected, NoRepository that one can be made in it.
 	Add          bool     `json:"add"`
@@ -262,9 +262,15 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	// Until a yes nothing of the folder is taken up: the page asks first.
 	if asked, err := h.Acts.Asked(ctx, h.Home, path); err == nil {
 		out.Trust = asked.Trust
-		out.Address, _ = foldergit.Origin(ctx, "git", asked.Path)
+		if address, err := foldergit.Origin(ctx, "git", asked.Path); err == nil {
+			out.Address = &address
+		}
 		if asked.Trust.Allows() != nil {
 			out.State, out.Path, out.Name = stateTrust, asked.Path, filepath.Base(asked.Path)
+			// A branch of a connection that waits can be taken back without the yes.
+			if b, ok := h.Acts.WaitingBranch(ctx, h.Home, asked.Path); ok {
+				out.Branch = shownBranch(b)
+			}
 			return out
 		}
 	}
@@ -305,13 +311,17 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	default:
 		b := seen.Branch
 		out.State = string(b.State)
-		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since, b.Bare, b.Board}
+		out.Branch = shownBranch(b)
 		out.Unpushed = commits(seen.Unpushed)
 		if seen.Barred != nil {
 			out.Barred = plain(seen.Barred)
 		}
 	}
 	return out
+}
+
+func shownBranch(b attach.Branch) *branch {
+	return &branch{b.On, b.Commit, b.Files, b.Since, b.Bare, b.Board}
 }
 
 func (h *Handler) shownBoard(b attach.AddedBoard) (*plannedBoard, error) {

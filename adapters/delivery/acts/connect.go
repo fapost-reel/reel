@@ -186,22 +186,22 @@ func (a *Acts) Asked(ctx context.Context, home, path string) (Question, error) {
 		return Question{}, err
 	}
 	out := Question{Path: path}
-	err = a.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		projects, err := tx.Projects()
-		if err != nil {
-			return err
-		}
-		if i := slices.IndexFunc(projects, func(p nodes.Project) bool { return nodes.SameFolder(p.Path, path) }); i >= 0 {
-			out.Trust = projects[i].Trust
-			return nil
-		}
-		kept, err := tx.Connections()
-		if i := slices.IndexFunc(kept, func(c nodes.Connection) bool { return nodes.SameFolder(c.Path, path) }); i >= 0 {
-			out.Trust = kept[i].Trust
-		}
+	err = a.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		out.Trust, err = nodes.TrustAt(tx, path)
 		return err
 	})
 	return out, err
+}
+
+// WaitingBranch is the branch of a connection that waits to be merged, false where there is none or it
+// cannot be read: what is shown beside the question about trust, so that it can be taken back.
+func (a *Acts) WaitingBranch(ctx context.Context, home, path string) (attach.Branch, bool) {
+	path, err := repositoryAt(home, path)
+	if err != nil || a.Folder == nil {
+		return attach.Branch{}, false
+	}
+	b, err := a.Folder.Branch(ctx, path)
+	return b, err == nil && (b.State == attach.BranchWaits || b.State == attach.BranchBehind)
 }
 
 // Listed is the project the folder is, "" for none, and whether AddProject takes it. It starts no git.
@@ -555,10 +555,6 @@ func (a *Acts) SendConnection(ctx context.Context, home, path, account, commit s
 func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string) (forge.Sent, error) {
 	path, err := a.sendable(ctx, home, path)
 	if err != nil {
-		return forge.Sent{}, err
-	}
-	// It asks the forge as the folder's settings say.
-	if err := a.Engine.Trusted(ctx, "", path); err != nil {
 		return forge.Sent{}, err
 	}
 	return a.Sender.ConnectionRequest(ctx, path, account)

@@ -22,7 +22,7 @@ import { frameProps, reload, useLive } from '../socket'
 import type { Accounts, Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { origin?: string; own: Own; team: Team; teamChange?: TeamChange | null; boardChange?: TeamChange | null }>()
+const props = defineProps<Frame & { origin?: string | null; own: Own; team: Team; teamChange?: TeamChange | null; boardChange?: TeamChange | null }>()
 
 const address = (path: string) => '/projects/' + props.project.id + path
 // The words of the project's forge; `forge` below is what came with the logins.

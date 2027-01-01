@@ -5,7 +5,7 @@ import { trustState } from '../trust'
 import type { Trust } from '../types'
 
 /** The question whether the person trusts a project. Nothing is chosen beforehand. */
-const props = defineProps<{ project?: string; path: string; address?: string; trust: Trust }>()
+const props = defineProps<{ project?: string; path: string; address?: string | null; trust: Trust }>()
 const emit = defineEmits<{ answered: [] }>()
 
 const title = useId()
@@ -38,7 +38,7 @@ async function answer(yes: boolean) {
             <dt class="c3">Folder</dt>
             <dd>{{ path }}</dd>
             <dt class="c3">Repository</dt>
-            <dd>{{ address || 'No origin' }}</dd>
+            <dd>{{ address === '' ? 'No origin' : address ?? 'no data: the address could not be read' }}</dd>
         </dl>
         <p :id="what">Reel will run this project's scripts and follow its instructions.</p>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>

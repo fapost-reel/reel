@@ -19,7 +19,9 @@ const root = "../.."
 //
 // The ways in: a run that runs (nodes: InsertRun, UpdateRun), Engine.Enter, Engine.Trusted, and for the
 // looks of the daemon the project's Trust.Allows.
-var starting = []string{"Start", "StartDocker", "StartScript", "Talk", "ReadIssue", "Open", "Run", "Who", "Lend", "Asked", "Places", "Fields", "Send", "Read", "Place"}
+var starting = []string{"Start", "StartDocker", "StartScript", "Talk", "ReadIssue", "Open", "Run", "Who", "Lend", "Asked", "Places", "Fields", "Send", "Read", "Place",
+	// What sends to a forge, or merges there.
+	"Merge", "MergeUnchecked", "Update", "Push", "PushReady", "Keep"}
 
 // entries are all the places that make such a call, "file declaration call", with the way in.
 var entries = map[string]string{
@@ -39,6 +41,14 @@ var entries = map[string]string{
 	"adapters/runtime/claude-code/issue.go Runtime.runIssue Sandbox.Start":               "ReadIssue, behind Enter",
 	"domain/lead/board.go Leader.lookAtBoard port.Open":                                  "Enter; the daemon's look passes a project without a yes over (Trust.Allows)",
 	"adapters/board/mcp/mcp.go conversation.start Sandbox.Start":                         "Open, behind Enter",
+	"domain/lead/merge.go Leader.mergeNow Outbox.Merge":                                  "Enter; the daemon's look passes a project without a yes over (Trust.Allows)",
+	"domain/lead/merge.go Leader.update Outbox.Update":                                   "Enter; its record writes nothing over a held merge, and a no holds it",
+	"domain/lead/connect.go Leader.SendConnection Connector.PushReady":                   "Enter; mayOpen asks Engine.Trusted right before",
+	"domain/lead/connect.go Leader.SendConnection Publisher.Open":                        "Enter; mayOpen asks Engine.Trusted right before",
+	"domain/lead/teamchange.go Leader.publish Publisher.Keep":                            "Enter; may asks Engine.Trusted right before",
+	"domain/lead/teamchange.go Leader.publish Publisher.Push":                            "Enter; may asks Engine.Trusted right before",
+	"domain/lead/teamchange.go Leader.publish Publisher.Open":                            "Enter; may asks Engine.Trusted right before",
+	"domain/lead/teamchange.go Leader.mergeChange Publisher.MergeUnchecked":              "Enter; a no leaves the change open, and the daemon's look passes such a project over",
 	"domain/lead/after.go Leader.startScript Engine.StartScript":                         "Enter; this one only writes the claim",
 	"domain/lead/after.go Leader.execute Scripts.StartScript":                            "Enter",
 	"adapters/sandbox/seatbelt/scripts_darwin.go Scripts.StartScript cmd.Start":          "StartScript, behind Enter",
@@ -81,10 +91,11 @@ var entries = map[string]string{
 
 // services narrow the calls that talk with a service, which are common words elsewhere.
 var services = map[string][]string{"Who": {"Tracker", "Channel", "a"}, "Lend": {"Tracker"}, "Asked": {"Outbox"}, "Places": {"a"},
-	"Fields": {"a"}, "Send": {"Channel"}, "Read": {"Channel"}, "Place": {"Channel"}}
+	"Fields": {"a"}, "Send": {"Channel"}, "Read": {"Channel"}, "Place": {"Channel"},
+	"Merge": {"Outbox"}, "MergeUnchecked": {"Publisher"}, "Update": {"Outbox"}, "Push": {"Publisher"}, "PushReady": {"Connector"}, "Keep": {"Publisher"}}
 
 // receivers narrow Open, which is also how a file or a database is opened.
-var receivers = []string{"port", "Board", "Tracker", "tracker", "board"}
+var receivers = []string{"port", "Board", "Tracker", "tracker", "board", "Publisher"}
 
 // sandboxes narrow Run to the one that starts a program under the limits of a run.
 var sandboxes = []string{"Sandbox", "box"}
