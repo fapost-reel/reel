@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -140,137 +139,56 @@ var sealed = []string{
 	".envrc.local", ".envrc.private",
 }
 
-// ignorable are places of such files that teams sometimes share, where a change is seen: they are closed
-// where git ignores them. One that ends in a slash is a folder, closed whole where all of it is ignored.
-var ignorable = []string{
-	".claude/", ".claude/settings.json", ".mcp.json", ".husky/", ".lefthook-local/",
-	".idea/", ".idea/workspace.xml", ".idea/watcherTasks.xml", ".idea/startup.xml", ".idea/runConfigurations/",
-	".vscode/", ".vscode/tasks.json", ".vscode/launch.json", ".vscode/settings.json", ".cursor/", ".zed/",
-	".mise/config.local.toml", ".config/mise/config.local.toml",
-}
-
 // notForNodes are the places that only Jig, a person and Reel itself write.
 var notForNodes = []string{".ai/workspace", ".reel"}
 
-// frozen is what of the tree is not written, and the links that stay. The person's own places are closed
-// by their path too, so that their folder is not moved away and a file they linked is not written by
-// its other name.
-func frozen(tree string) (paths, links []string) {
-	names := []string{".claude/settings.local.json"}
+// frozen is what of the tree is not written. The person's own places are closed where they lie too, so
+// that their folder is not moved away and a file they linked is not written by its other name.
+func frozen(tree string) []string {
+	paths := slices.Clone(notForNodes)
+	// One that is not there is closed by its name alone: named here, it would stop an attempt in which the
+	// agent makes a link of the folder.
+	if at := lies(tree, ".claude/settings.local.json"); at != "" {
+		if _, err := os.Lstat(filepath.Join(tree, at)); err == nil {
+			paths = append(paths, at)
+		}
+	}
 	// husky stands in the root or in a folder of a repository of several packages.
 	for _, pattern := range []string{".husky", "*/.husky", "*/*/.husky"} {
 		found, _ := fs.Glob(os.DirFS(tree), pattern)
 		for _, dir := range found {
-			if !strings.HasPrefix(dir, "node_modules/") && !strings.HasPrefix(dir, "vendor/") {
-				names = append(names, dir+"/_")
+			if strings.HasPrefix(dir, "node_modules/") || strings.HasPrefix(dir, "vendor/") {
+				continue
+			}
+			if at := lies(tree, dir+"/_"); at != "" {
+				paths = append(paths, at)
 			}
 		}
 	}
-	paths = slices.Clone(notForNodes)
-	for _, name := range names {
-		at, passed := lies(tree, name)
-		if at != "" {
-			paths = append(paths, at)
-		}
-		links = append(links, passed...)
-	}
-	return paths, links
+	return paths
 }
 
-// lies is where a file of the tree really lies, or would, and the links that lead there: the sandbox
-// refuses an attempt that names a file through one. It is "" outside the tree.
-func lies(tree, name string) (at string, links []string) {
-	at = "."
-	for rest := strings.Split(name, "/"); len(rest) > 0; {
-		part := rest[0]
-		rest = rest[1:]
-		next := filepath.Join(at, part)
-		if !filepath.IsLocal(next) {
-			return "", links
+// lies is where a file of the tree really lies, or would, with no link on its path: the sandbox refuses
+// an attempt that names one through a link. It is "" where the folder is not there, where it is outside
+// the tree, and for a link that leads nowhere.
+func lies(tree, name string) string {
+	path := filepath.Join(tree, name)
+	at, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(path); err == nil {
+			return ""
 		}
-		info, err := os.Lstat(filepath.Join(tree, next))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return "", links
-		case info.Mode()&fs.ModeSymlink != 0:
-			target, err := os.Readlink(filepath.Join(tree, next))
-			if filepath.IsAbs(target) && err == nil {
-				at = "."
-				target, err = filepath.Rel(tree, target)
-			}
-			// A link that stands here twice leads round in a circle.
-			if err != nil || slices.Contains(links, next) {
-				return "", links
-			}
-			links = append(links, next)
-			rest = append(strings.Split(target, "/"), rest...)
-			continue
-		case !info.IsDir() && len(rest) > 0:
-			return "", links
-		}
-		at = next
+		at, err = filepath.EvalSymlinks(filepath.Dir(path))
+		at = filepath.Join(at, filepath.Base(path))
 	}
-	if at == "." {
-		return "", links
+	if err != nil {
+		return ""
 	}
-	return at, links
-}
-
-// closeIgnored closes those of ignorable that git ignores as the attempt begins.
-func (a *attempt) closeIgnored(git gitRun) error {
-	var names []string
-	for _, name := range ignorable {
-		at, links := lies(a.limits.Tree, strings.TrimSuffix(name, "/"))
-		if at == "" {
-			continue
-		}
-		a.limits.Links = append(a.limits.Links, links...)
-		// The slash has git take a folder that is not there for one.
-		if strings.HasSuffix(name, "/") {
-			at += "/"
-		}
-		names = append(names, at)
+	in, err := filepath.Rel(tree, at)
+	if info, serr := os.Stat(filepath.Dir(at)); err != nil || in == "." || !filepath.IsLocal(in) || serr != nil || !info.IsDir() {
+		return ""
 	}
-	// A folder that is not there is closed with what would lie in it, or one built aside could take its place.
-	shut := func(at string) {
-		at = strings.TrimSuffix(at, "/")
-		for dir := filepath.Dir(at); dir != "."; dir = filepath.Dir(dir) {
-			if _, err := os.Lstat(filepath.Join(a.limits.Tree, dir)); errors.Is(err, fs.ErrNotExist) {
-				at = dir
-			}
-		}
-		a.limits.Frozen = append(a.limits.Frozen, at)
-	}
-	// ignored asks about names. code is 1 where it ignores none, 128 where one lies in a submodule.
-	ignored := func(names ...string) (code int, err error) {
-		out, err := git(append([]string{"-c", "core.quotePath=false", "check-ignore", "--"}, names...)...)
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			code = exit.ExitCode()
-		}
-		if err != nil && code != 1 {
-			return code, fmt.Errorf("%w: %w", errTree, err)
-		}
-		for at := range strings.Lines(string(out)) {
-			shut(strings.TrimSuffix(at, "\n"))
-		}
-		return code, nil
-	}
-	code, err := ignored(names...)
-	if code != 128 {
-		return err
-	}
-	// What lies in a submodule is in no diff of the project either.
-	for _, name := range names {
-		switch code, err := ignored(name); {
-		case code == 128:
-			shut(name)
-		case err != nil:
-			return err
-		}
-	}
-	return nil
+	return in
 }
 
 // limits are what the CLI and everything it starts may touch, but for the provider's hosts, which are
@@ -283,11 +201,10 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 			read = append(read, place)
 		}
 	}
-	paths, links := frozen(tree)
 	return workspace.Limits{
 		Attempt: attempt, Tree: tree, State: state, Own: r.hosts(),
 		Read:   read,
-		Hidden: []string{".ai/config.local.yaml"}, Frozen: paths, Links: links,
+		Hidden: []string{".ai/config.local.yaml"}, Frozen: frozen(tree),
 		Sealed: slices.Clone(sealed),
 	}
 }

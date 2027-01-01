@@ -717,7 +717,7 @@ func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sa
 		}
 		limits.Tree = filepath.Join(a.limits.State, copyDir)
 		// The copy is thrown away, and a folder may be a link there that is none here.
-		limits.Frozen, limits.Links = slices.Clone(notForNodes), nil
+		limits.Frozen = slices.Clone(notForNodes)
 	}
 	env, err := r.files(c)
 	if err != nil {

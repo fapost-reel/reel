@@ -355,6 +355,31 @@ func TestPutBackMakesAPackagesSealedFile(t *testing.T) {
 	}
 }
 
+// What a lost agent made in place of the person's folders goes as any file does, a link too.
+func TestPutBackTakesAwayTheFoldersOfALostAgent(t *testing.T) {
+	t.Parallel()
+	for name, script := range map[string]string{
+		"folders": "mkdir .claude .husky && echo x > .claude/settings.json && echo x > .husky/pre-commit",
+		"links":   "mkdir .agents && echo x > .agents/a && ln -s .agents .claude && ln -s .agents .husky",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := lose(t, map[string]string{"a.txt": "a\n"}, nil, script)
+			if err := l.putBack(); err != nil {
+				t.Fatal(err)
+			}
+			if now := contents(t, l.request.Tree); !maps.Equal(now, l.before) {
+				t.Errorf("the tree is %q, it was %q", now, l.before)
+			}
+			for _, dir := range []string{".claude", ".husky", ".agents"} {
+				if _, err := os.Lstat(filepath.Join(l.request.Tree, dir)); err == nil {
+					t.Errorf("%s stayed", dir)
+				}
+			}
+		})
+	}
+}
+
 // A content that is not there is found before the first file is written.
 func TestPutBackAsksForEveryContentFirst(t *testing.T) {
 	t.Parallel()

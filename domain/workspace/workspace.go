@@ -34,9 +34,6 @@ type Limits struct {
 	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
 	// not written.
 	Hidden, Frozen []string
-	// Links are links in Tree, relative to it, that are not removed or replaced. What they lead to is
-	// no matter of theirs.
-	Links []string
 	// Sealed are names of files that no process creates, writes, removes or renames to, wherever it may
 	// write otherwise; they are still read. One that ends in a dot has any one extension. By name: a
 	// folder that holds such a file could be built elsewhere and moved or linked into place. Where

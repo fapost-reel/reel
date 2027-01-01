@@ -429,7 +429,7 @@ func (a *attempt) apply(ctx context.Context, patch []byte) error {
 	}
 	// The copy is Reel's own to fill: what a node may not change is changed here as the run changed it.
 	limits := a.limits
-	limits.Frozen, limits.Links, limits.Sealed = nil, nil, nil
+	limits.Frozen, limits.Sealed = nil, nil
 	git := a.gitIn(ctx, program, limits)
 	file := filepath.Join(a.limits.State, patchFile)
 	if _, err := git("apply", "--whitespace=nowarn", file); err != nil {

@@ -109,35 +109,6 @@ func TestSealed(t *testing.T) {
 			t.Errorf("a file of a project below vendor went: %s", out)
 		}
 	})
-	t.Run("links", func(t *testing.T) {
-		t.Parallel()
-		f := newFixture(t)
-		write(t, filepath.Join(f.tree, "sub", "real", "x"), was)
-		if err := os.Symlink("real", filepath.Join(f.tree, "sub", "link")); err != nil {
-			t.Fatal(err)
-		}
-		l := f.limits()
-		l.Links = []string{"sub/link"}
-		for _, script := range []string{
-			`rm sub/link`, `mv sub/link sub/moved`, `ln -sfn elsewhere sub/link`, `mv sub moved`, `echo x > x && mv -f x sub/link`,
-		} {
-			if _, err := f.inside(l, script); err == nil && script != `echo x > x && mv -f x sub/link` {
-				t.Errorf("%s: not refused", script)
-			}
-			if to, err := os.Readlink(filepath.Join(f.tree, "sub", "link")); err != nil || to != "real" {
-				t.Fatalf("%s: the link is %q %v", script, to, err)
-			}
-		}
-		if out, err := f.inside(l, `echo y > sub/link/x`); err != nil {
-			t.Errorf("what it leads to: %v %s", err, out)
-		}
-		for _, bad := range []string{"../x", "/x", ".", "sub/link/x"} {
-			l.Links = []string{bad}
-			if _, err := f.box.Run(context.Background(), l, workspace.Command{Path: "/usr/bin/true"}); err == nil {
-				t.Errorf("%q: accepted", bad)
-			}
-		}
-	})
 	t.Run("unsafe names", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)

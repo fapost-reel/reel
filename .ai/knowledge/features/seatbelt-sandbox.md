@@ -51,22 +51,24 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
     anywhere, and a project's test that writes one into a temporary folder is refused under Reel. A template such as `settings.local.json.example` is free.
   - **Packages bring such files too** (`lib0` ships a `.claude/settings.local.json`), and an install that cannot take the old one away fails. So in `node_modules` and
     `vendor` they may be removed, and still not made: a folder made there could be moved. Not in a project that lies below a folder of such a name, where every path
-    would match. npm leaves the file out with a warning; `unzip`, which composer uses, ends with an error on such an archive. A put-back makes a removed one again:
-    its `git read-tree` alone runs without the rule.
-  - `.claude/settings.local.json` and husky's `.husky/_`, down to two folders deep, are closed by their path too, where they really lie, so that the folder is not
-    moved away and a file that the person linked is not written by its other name. **A link on the way stays** (`Limits.Links`): in its place a folder of the agent's own
-    could stand. husky sets git's config first, which is closed, so its install gives up before it writes there and ends well.
-  - **What teams sometimes share is closed only where git ignores it as the attempt begins** (`ignorable`, `closeIgnored`): `.claude`, `.husky`, `.idea`, `.vscode`,
-    `.cursor`, `.zed` and `.lefthook-local` whole where all of the folder is ignored, also one that is not there yet; else those of their files that start programs, and
-    `.mcp.json` and mise's `config.local.toml`; where such a file's folder is not there, the folder. Shared, a change of them is seen in the diff. What lies in a submodule is closed: git does not answer about it, and no
-    diff shows it.
+    would match. npm leaves the file out with a warning; `unzip`, which composer uses, ends with an error on such an archive. A put-back makes a removed one again and
+    takes away what the agent made: its `git read-tree` alone runs without the rule and without the person's paths.
+  - `.claude/settings.local.json`, where it is there, and husky's `.husky/_`, down to two folders deep, are closed by their path too, where they really lie, so that the
+    folder is not moved away and a file that the person linked is not written by its other name. A path that is not there is not named: an agent may make `.claude` a
+    link, and the sandbox refuses every command of an attempt that names a file through one. husky sets git's config first, which is closed, so its install gives up
+    before it writes there and ends well.
   - Seatbelt folds the case of letters as the disk does, `ſ` for `s` included.
   - The rule on names stands before those of `Hidden` and `Frozen`, and what it allows leaves `.git` out: of rules that match, the last one wins.
   - Reel's own copies of a tree are made without the rule.
-  - A file joins the lists when git as a rule ignores it and a program runs what it says with no new question. **Not closed:** `.envrc`, which direnv asks about after each
-    change; `mise.<env>.local.toml`; a `.husky` that is deeper or not there when the attempt begins; a second hard link that the person made; a package's own
-    `.claude` moved to the root of a project that has none, whose content the agent does not choose; installed packages and virtual environments, which an install has to
-    write; and a file that the project itself names and includes.
+  - A file joins the list when git as a rule ignores it and a program runs what it says with no new question. **Not closed**, though git may ignore it, so that no diff
+    shows a change:
+    - settings of editors and of other agents (`.idea`, `.vscode`, `.cursor`, `.zed`), and `.claude/settings.json`, `.mcp.json` and hooks in a project that ignores them:
+      teams share them as well, so git would have to be asked for each project;
+    - a folder that is a link: the agent can put a folder of its own in the link's place, so husky's hooks behind a linked `.husky` are not safe;
+    - a `.husky` that is deeper, or not there when the attempt begins; `mise.<env>.local.toml` and mise's `config.local.toml`; `.lefthook-local/`;
+    - a second hard link that the person made; a package's own `.claude` moved to the root of a project that has none, whose content the agent does not choose;
+    - `.envrc`, which direnv asks about after each change; installed packages and virtual environments, which an install has to write; a file that the project itself
+      names and includes.
   - A check in a container does not pass through this sandbox, so what it runs can still write them (adr-20261225-checks-run-in-the-container-a-person-allowed).
 - **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
   id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a

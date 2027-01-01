@@ -214,22 +214,6 @@ func profile(l workspace.Limits) (string, []string, error) {
 			}
 		}
 	}
-	for i, path := range l.Links {
-		dir := l.Tree
-		if filepath.Dir(path) != "." {
-			var err error
-			if dir, err = inTree(l.Tree, filepath.Dir(path)); err != nil {
-				return "", nil, err
-			}
-		}
-		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
-			return "", nil, fmt.Errorf("seatbelt: %q is not a path inside the tree", path)
-		}
-		fmt.Fprintf(&text, "(deny file-write* (literal %s))\n", define(fmt.Sprint("LINK", i), filepath.Join(dir, filepath.Base(path))))
-		for ; dir != l.Tree; dir = filepath.Dir(dir) {
-			above = append(above, dir)
-		}
-	}
 	slices.Sort(above)
 	for i, dir := range slices.Compact(above) {
 		fmt.Fprintf(&text, "(deny file-write-unlink (literal %s))\n", define(fmt.Sprint("ABOVE", i), dir))

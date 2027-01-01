@@ -72,65 +72,46 @@ func TestALinkedClaudeFolderStartsAndStaysSealed(t *testing.T) {
 	unchanged(t, f.request.Tree, own)
 }
 
-// What the person linked is closed where it lies, and the link stays; husky's hooks in a folder of the
-// repository too, and the settings of editors where git ignores them, a folder that is not there as well.
+// What the person linked is closed where it lies, and husky's hooks in a folder of the repository too.
 func TestThePersonsPlacesAreClosedWhereTheyLie(t *testing.T) {
 	t.Parallel()
-	closed := []string{"shared/mine.json", "web/.husky/_/pre-commit", "apps/api/hooks/_/pre-commit", ".idea/workspace.xml",
-		".vscode/tasks.json", "tools/mise/config.local.toml"}
+	closed := []string{"shared/mine.json", "web/.husky/_/pre-commit", "apps/api/hooks/_/pre-commit"}
 	f := scripted(t, `
 		echo hello > hello.txt
-		for name in `+strings.Join(closed, " ")+` .idea/runConfigurations/x.xml; do echo x > $name && echo x > marker; done
+		for name in `+strings.Join(closed, " ")+`; do echo x > $name && echo x > marker; done
 		mv web/.husky web/moved && echo x > marker
-		for link in apps/api/.husky .mise; do rm $link && echo x > marker; ln -sfn elsewhere $link && echo x > marker; done
-		mkdir .zed && echo x > marker
-		mkdir aside && echo x > aside/tasks.json && mv aside .zed && echo x > marker
-		mkdir -p beside/mise && echo x > beside/mise/config.local.toml && mv beside .config && echo x > marker
-		rm -r aside beside
-		echo '{"a": 1}' > .vscode/settings.json && mkdir .cursor && echo x > .cursor/shared || exit 1
 		echo "Adds a greeting." > "$out/change.md"`)
 	tree := f.request.Tree
 	for _, name := range closed {
 		write(t, filepath.Join(tree, name), "of-the-person\n")
 	}
-	write(t, filepath.Join(tree, ".vscode", "settings.json"), "{}\n")
-	if err := os.Mkdir(filepath.Join(tree, ".idea", "runConfigurations"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(tree, ".git", "info", "exclude"),
-		"_/\nmine.json\nsettings.local.json\n.idea/\n.zed/\n.vscode/tasks.json\nconfig.local.toml\n")
+	write(t, filepath.Join(tree, ".git", "info", "exclude"), "_/\nmine.json\nsettings.local.json\n")
 	if err := errors.Join(os.Mkdir(filepath.Join(tree, ".claude"), 0o755),
 		os.Symlink("../shared/mine.json", filepath.Join(tree, ".claude", "settings.local.json")),
-		os.Symlink("hooks", filepath.Join(tree, "apps", "api", ".husky")),
-		os.Symlink("tools/mise", filepath.Join(tree, ".mise"))); err != nil {
+		os.Symlink("hooks", filepath.Join(tree, "apps", "api", ".husky"))); err != nil {
 		t.Fatal(err)
 	}
 	sealedRun(t, f)
 	unchanged(t, tree, closed...)
 }
 
-// A folder of an editor that is a submodule: git answers nothing about what lies in it, and the attempt
-// starts all the same, with that closed.
-func TestAnEditorsFolderInASubmoduleStopsNoStart(t *testing.T) {
+// An agent may make .claude itself, a folder or a link: its work is taken, and the file stays closed.
+func TestAnAgentMayMakeTheClaudeFolder(t *testing.T) {
 	t.Parallel()
-	f := scripted(t, `
-		echo hello > hello.txt
-		echo x > .idea/workspace.xml && echo x > marker
-		echo x > .vscode/tasks.json && echo x > marker
-		echo "Adds a greeting." > "$out/change.md"`)
-	tree := f.request.Tree
-	write(t, filepath.Join(tree, ".vscode", "tasks.json"), "of-the-person\n")
-	write(t, filepath.Join(tree, ".git", "info", "exclude"), ".vscode/\n")
-	if err := os.Mkdir(filepath.Join(tree, ".idea"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	git(t, tree, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",.idea")
-	git(t, tree, "commit", "-q", "-m", "a submodule")
-	f.request.BaseCommit = git(t, tree, "rev-parse", "HEAD")
-	sealedRun(t, f)
-	unchanged(t, tree, ".vscode/tasks.json")
-	if _, err := os.Lstat(filepath.Join(tree, ".idea", "workspace.xml")); err == nil {
-		t.Error("a file was written into the submodule")
+	for name, make := range map[string]string{"a folder": "mkdir .claude", "a link": "mkdir .agents && ln -s .agents .claude"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := scripted(t, `
+				echo hello > hello.txt
+				`+make+` || exit 1
+				echo '{}' > .claude/settings.json || exit 1
+				echo x > .claude/settings.local.json && echo x > marker
+				echo "Adds a greeting." > "$out/change.md"`)
+			sealedRun(t, f)
+			if _, err := os.Lstat(filepath.Join(f.request.Tree, ".claude", "settings.local.json")); err == nil {
+				t.Error("the file was made")
+			}
+		})
 	}
 }
 

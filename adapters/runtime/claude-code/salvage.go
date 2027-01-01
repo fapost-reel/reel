@@ -299,9 +299,10 @@ func (a *attempt) restore(ctx context.Context, program, tree string, differ []st
 	if _, err := a.nameAnew(git); err != nil {
 		return err
 	}
-	// A package's file of a sealed name that an attempt took away is made again, which no node may.
+	// Reel's own writing: a package's file of a sealed name that an attempt took away is made again, and a
+	// folder it made goes, though a place of the person's is in it by now.
 	limits := a.limits
-	limits.Sealed = nil
+	limits.Frozen, limits.Sealed = notForNodes, nil
 	if _, err := a.gitIn(ctx, program, limits)("read-tree", "--reset", "-u", tree); err != nil {
 		return fmt.Errorf("git cannot write the files: %w", err)
 	}
