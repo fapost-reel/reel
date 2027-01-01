@@ -6,7 +6,7 @@ date: 2026-12-22
 domains: []
 paths:
   - "domain/nodes/**"
-summary: A project's autopilot is off, with stops or without; manual runs use the main checkout outside its limit; one decision point; what suspends it and when an unknown outcome is repeated once.
+summary: A project's autopilot is off, with stops or without; manual runs use the main checkout outside its limit; one decision point; what suspends it and when an unknown outcome is repeated.
 reviewed_at: 2027-01-01
 ---
 # Autopilot is a switch of the project with two modes, and one point decides whether a run waits
@@ -45,6 +45,7 @@ Decided with the owner at the gate of the core model.
   change in the records, puts the files back to where the attempt began and then repeats it (since 2027-01-01; before, such a run
   waited for a person). It does so only when that repeat is due, and only in a tree it made. A change that cannot be kept, as one with a secret,
   leaves the files as they are and the run waiting. The repeat takes an ordinary attempt of the stage, so with `max_attempts: 1` there is none.
+  Since 2027-01-01 the first such attempt of a node is forgiven, so there is one (adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 - A configuration or authentication failure waits for the person in every mode, spends no further attempt, and
   suspends the project's autopilot. Three failed autopilot runs in a row suspend it too; a run that
   waits because its attempts ran out or its outcome is unknown counts as failed, a run a person cancelled does not.

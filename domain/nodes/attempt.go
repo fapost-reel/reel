@@ -444,9 +444,6 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 				if err := c.event(attemptScope(&r, &n, &a), attemptReturned, ""); err != nil {
 					return err
 				}
-				if err := c.gone(&r, &n, &a); err != nil {
-					return err
-				}
 			}
 			return e.lost(c, &r, &n, Situation{}, "")
 		}
@@ -577,7 +574,7 @@ func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answ
 }
 
 // failed handles an attempt that did not complete: the node may be tried again while it has
-// attempts left, unless it acts outside: what it did there is for a person to look at first. A
+// attempts left, unless it acts outside: what it did there is looked at first (resend.go). A
 // failure of access would only repeat itself, so the run waits at once and no attempt is left to burn
 // the task with. Without stops Reel tries that run again later, and a limit of the provider or a lost
 // network uses up no attempt.

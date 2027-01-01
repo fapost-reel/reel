@@ -46,7 +46,7 @@ const (
 func (l *Leader) merging(ctx context.Context) {
 	ticker := time.NewTicker(orElse(l.MergePoll, 30*time.Second))
 	defer ticker.Stop()
-	seen, asked := map[string]look{}, map[string]int{}
+	seen, asked := map[string]look{}, map[nodes.Unsent]int{}
 	for ctx.Err() == nil {
 		asked = l.resending(ctx, asked)
 		due, err := l.due(ctx)

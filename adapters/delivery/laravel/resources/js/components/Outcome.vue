@@ -103,7 +103,7 @@ const hint = computed(() => {
     }
     if (s.remote === 'ours' && s.pull === 'open') return 'Repeat is safe: it uses this branch and this ' + forge.value.request + ' and opens no second one.'
     if (s.remote === 'other' || s.local === 'other') return 'Repeat never overwrites that branch.'
-    if (s.remote === 'ours' && s.pull === 'none') return 'Repeat is safe: it uses this branch and opens the ' + forge.value.request + '.'
+    if (s.remote === 'ours' && s.pull === 'none') return 'Repeat is safe: it uses this branch and sends only what is missing.'
     if (unsent.value) return 'If Reel was cut off, a git push may still be going on for about two minutes. Then press Ask again, and if the branch is still missing, press Repeat.'
     if (s.remote === 'unknown' || s.remote === 'unasked')
         return 'Look on ' + forge.value.service + ' for the branch and its ' + forge.value.request + ' first. Repeat sends the same commit and never overwrites a branch.'

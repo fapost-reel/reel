@@ -21,8 +21,8 @@ const failuresToSuspend = 3
 const GitFilesChanged = "Files that git runs or Reel reads changed while checks ran in the container"
 
 const (
-	// triedEvent is a try of a suspended project: its reason is the run that was repeated, or else what
-	// became of the look.
+	// triedEvent is a try of a suspended project: its reason is the run that was repeated or, with lookedFor,
+	// looked at, or else what became of the look at the queue.
 	triedEvent = "autopilot.tried"
 	// resumedEvent is written when a suspension is lifted, by a person or by Reel.
 	resumedEvent = "autopilot.resumed"

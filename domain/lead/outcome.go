@@ -78,7 +78,7 @@ type treeLook struct {
 }
 
 // standing is a run that waits, as the store has it: stop is the number of the event by which it began
-// to, node and last are told of an unknown outcome alone.
+// to, node and last are of its last stage.
 type standing struct {
 	run  nodes.Run
 	stop int64
@@ -98,7 +98,7 @@ func (l *Leader) waitingAt(ctx context.Context, id string, needs ...nodes.Need) 
 			return err
 		}
 		if at.run.Status != nodes.RunWaiting || !slices.Contains(needs, at.run.Need) {
-			return fmt.Errorf("%w: the run does not wait for an unknown outcome", nodes.ErrRefused)
+			return fmt.Errorf("%w: the run does not wait for its sending or an unknown outcome", nodes.ErrRefused)
 		}
 		events, err := tx.RunEvents(nodes.EventFilter{Run: id, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})
 		if err != nil {

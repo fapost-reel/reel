@@ -40,7 +40,8 @@ Approved by the owner at the gate, 2026-12-24.
 - **A manual run goes on only while its folder stands on the run's base commit**, from a pause, a stop or an
   unknown outcome: other commits would be sent as its change.
 
-It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person asked to stop is outside its one repeat of an unknown outcome.
+It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person asked to stop is outside its repeat of an unknown outcome, and of a sending
+(adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 
 Differences from Jig: a run that waits for a person takes that person's pause, which holds once they have answered, but no agent's, which would stand in
 the way of the answer (the owner, 2026-12-27; before that it took none); nothing is stashed; a pause in Jig's files or queue does not reach a run of

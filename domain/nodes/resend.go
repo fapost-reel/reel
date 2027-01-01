@@ -22,14 +22,14 @@ const attemptReturned = "attempt.returned"
 // resentAtMost is how often Reel repeats the sending of one run by itself since a person's last word.
 const resentAtMost = 3
 
-// What the looks at a sending came to: the branch was there, and Reel leaves the sending to the person.
+// What the looks at a sending came to: a branch of its name was there, and Reel leaves the sending to the person.
 const (
 	sendingSeen = "sending.seen"
 	sendingLeft = "sending.left"
 )
 
-// SawBranch says whether the branch of a run was ever there, and keeps that a look sees it now. A push
-// whose end nobody knew records nothing, and neither does the repeat that finds its branch.
+// SawBranch says whether the branch of a run was ever there, whatever it held, and keeps that a look sees
+// it now. A push whose end nobody knew records nothing, and neither does the repeat that finds its branch.
 func (e *Engine) SawBranch(ctx context.Context, run string, now bool) (before bool, err error) {
 	err = e.write(ctx, journal.Reel, func(c *change) error {
 		said, err := c.RunEvents(EventFilter{Run: run, Types: []string{"executor.pushed", "executor.branched", sendingSeen}, Limit: 1})
@@ -46,52 +46,49 @@ func (e *Engine) SawBranch(ctx context.Context, run string, now bool) (before bo
 }
 
 // LeaveUnsent ends the looks at the stop of a sending: from here it waits for the person, who is told.
-func (e *Engine) LeaveUnsent(ctx context.Context, run string, stop int64) error {
+func (e *Engine) LeaveUnsent(ctx context.Context, u Unsent) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
-		r, err := c.Run(run)
-		if err != nil {
+		r, err := c.Run(u.Run)
+		if err != nil || r.Status != RunWaiting {
 			return err
 		}
-		at, err := stoppedAt(c, run)
-		if err != nil || at.Seq != stop {
-			return err
-		}
-		if _, ok, err := unsentOf(c, r); err != nil || !ok {
+		last, err := c.RunEvents(EventFilter{Run: u.Run, Types: []string{"run." + string(RunWaiting), sendingLeft}, Limit: 1})
+		if err != nil || len(last) == 0 || last[0].Seq != u.Stop {
 			return err
 		}
 		return c.event(runScope(&r), sendingLeft, "")
 	})
 }
 
-// Unsent is a run whose sending Reel may repeat by itself, if what is out there lets it.
+// Unsent is a stop of a run whose sending Reel may repeat by itself, if what is out there lets it. Stop is
+// the number of the event by which the run began to wait.
 type Unsent struct {
-	Run string
-	// Stop is the number of the event by which the run began to wait, At its time.
+	Run  string
 	Stop int64
-	At   time.Time
 }
 
-// Unsent lists them, but for the runs refused access, which go with the suspension of their project.
-func (e *Engine) Unsent(ctx context.Context) (out []Unsent, err error) {
-	err = e.Store.Read(ctx, func(tx Tx) error {
+// Unsent gives them with the times they began, but for the runs refused access, which go with the
+// suspension of their project.
+func (e *Engine) Unsent(ctx context.Context) (map[Unsent]time.Time, error) {
+	out := map[Unsent]time.Time{}
+	err := e.Store.Read(ctx, func(tx Tx) error {
 		runs, err := tx.Runs(RunFilter{Status: RunWaiting})
 		if err != nil {
 			return err
 		}
 		for _, r := range runs {
-			if r.Need == NeedAccess || e.talking(r.ID) {
-				continue
-			}
-			if _, ok, err := unsentOf(tx, r); err != nil {
+			_, ok, err := unsentOf(tx, r)
+			if err != nil {
 				return err
-			} else if !ok {
+			}
+			if !ok || r.Need == NeedAccess {
 				continue
 			}
 			stop, err := stoppedAt(tx, r.ID)
 			if err != nil {
 				return err
 			}
-			out = append(out, Unsent{Run: r.ID, Stop: stop.Seq, At: stop.OccurredAt})
+			out[Unsent{r.ID, stop.Seq}] = stop.OccurredAt
 		}
 		return nil
 	})
@@ -182,11 +179,12 @@ func unsentOf(tx Tx, r Run) (n Node, ok bool, err error) {
 		return n, false, err
 	}
 	last := list[len(list)-1]
+	if _, stopped, err := StopOf(tx, r.ID, last.ID); err != nil || stopped {
+		return n, false, err
+	}
 	switch r.Need {
 	case NeedAttempts:
-		kind := last.Failure.Kind
-		if last.Status != AttemptFailed && last.Status != AttemptCancelled || kind != executors.Network &&
-			kind != executors.Timeout && kind != executors.ProviderLimit && kind != executors.Cancelled {
+		if !slices.Contains([]executors.ErrorKind{executors.Network, executors.Timeout, executors.ProviderLimit, executors.Cancelled}, last.Failure.Kind) {
 			return n, false, nil
 		}
 	case NeedUnknown:
@@ -195,10 +193,6 @@ func unsentOf(tx Tx, r Run) (n Node, ok bool, err error) {
 		if err != nil || r.Reason == StillRuns || last.Status != AttemptUnknown ||
 			!slices.ContainsFunc(returned, func(e journal.Event) bool { return e.Attempt == last.ID }) {
 			return n, false, err
-		}
-	case NeedAccess:
-		if last.Status != AttemptFailed {
-			return n, false, nil
 		}
 	}
 	events, err := tx.RunEvents(EventFilter{Run: r.ID})
@@ -224,7 +218,14 @@ func resendingNow(tx Tx, r Run, e journal.Event) (bool, error) {
 	case e.Type == "decision.retry":
 		n, err := tx.Node(e.Node)
 		return n.Stage == process.Ship, err
-	case e.Type == "run."+string(RunWaiting) && r.Need != NeedAccess:
+	case r.Need == NeedAccess:
+		return e.Type == sendingLeft, nil
+	case e.Type == "run."+string(RunWaiting):
+		// Where both are read at once, the later one speaks.
+		left, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{sendingLeft}, After: e.Seq, Limit: 1})
+		if err != nil || len(left) > 0 {
+			return true, err
+		}
 		_, ok, err := unsentOf(tx, r)
 		return ok, err
 	}

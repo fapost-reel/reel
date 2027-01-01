@@ -26,8 +26,8 @@ type Situation struct {
 	Need Need
 	// ProcessStopped, CleanTree and OwnTreeOnly are the conditions of repeating an attempt of
 	// unknown outcome. CleanTree says that the tree is as the attempt found it. OwnTreeOnly is false
-	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated or
-	// given up without a person.
+	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated
+	// without a look at what is out there, or given up without a person.
 	ProcessStopped, CleanTree, OwnTreeOnly bool
 	AttemptsLeft                           bool
 	// Interrupted says that the last attempt was stopped with the daemon, not by a fault of its own.

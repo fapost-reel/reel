@@ -2,7 +2,6 @@ package lead
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/forge"
@@ -17,39 +16,55 @@ const resendLooks = 10
 // 15… minutes, since a push may still be on its way into the forge at first. asked is how many looks each
 // stop has had: it is in memory, so a restart counts anew. Looks a sleep of the Mac passed over are made
 // one by one, for the network comes back later than the clock.
-func (l *Leader) resending(ctx context.Context, asked map[string]int) map[string]int {
-	list, err := l.Engine.Unsent(ctx)
-	if err != nil && ctx.Err() == nil {
-		l.log().Error("which sendings are to be repeated cannot be read", "error", err)
+func (l *Leader) resending(ctx context.Context, asked map[nodes.Unsent]int) map[nodes.Unsent]int {
+	stops, err := l.Engine.Unsent(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			l.log().Error("which sendings are to be repeated cannot be read", "error", err)
+		}
 		return asked
 	}
-	now := map[string]int{}
-	for _, u := range list {
-		key := fmt.Sprint(u.Run, " ", u.Stop)
-		now[key] = asked[key]
-		if l.Engine.Now().Before(u.At.Add((1<<(asked[key]+1) - 1) * time.Minute)) {
+	now := map[nodes.Unsent]int{}
+	for u, at := range stops {
+		now[u] = asked[u]
+		if l.Engine.Now().Before(at.Add((1<<(now[u]+1) - 1) * time.Minute)) {
 			continue
 		}
-		settled := l.resend(ctx, u.Run)
+		l.resend(ctx, u.Run)
 		// A look that the end of Reel cut off is none.
 		if ctx.Err() != nil {
 			return now
 		}
-		if now[key]++; settled || now[key] >= resendLooks {
-			if err := l.Engine.LeaveUnsent(ctx, u.Run, u.Stop); err != nil {
-				l.log().Error("a sending cannot be left to the person", "run", u.Run, "error", err)
-			}
+		if now[u]++; now[u] >= resendLooks {
+			l.leave(ctx, u)
+		}
+	}
+	// What is Reel's no more, as once the person took the autopilot back, still waits for them.
+	for u := range asked {
+		if _, still := now[u]; !still {
+			l.leave(ctx, u)
 		}
 	}
 	return now
 }
 
+func (l *Leader) leave(ctx context.Context, u nodes.Unsent) {
+	if err := l.Engine.LeaveUnsent(ctx, u); err != nil {
+		l.log().Error("a sending cannot be left to the person", "run", u.Run, "error", err)
+	}
+}
+
 // resend looks at what is out there of a run's sending, as the page does, and has it repeated where
-// nothing there stands in the way. It reports that something does, which no later look would change.
-func (l *Leader) resend(ctx context.Context, run string) (settled bool) {
+// nothing there stands in the way. What stands there for good leaves it to the person.
+func (l *Leader) resend(ctx context.Context, run string) {
 	// As in Outcome: the recovery of a start asks about the same tree.
 	if !l.swept.Load() || l.Talking(run) {
-		return false
+		return
+	}
+	// A script of the project may outlive a sending that came back.
+	if gone, err := l.stopLost(ctx, run); !gone {
+		l.log().Warn("a sending may still have a process", "run", run, "error", err)
+		return
 	}
 	var at standing
 	out, err := l.inTree(ctx, lookOutcome, run, func(ctx context.Context, id string) (_ standing, err error) {
@@ -58,26 +73,26 @@ func (l *Leader) resend(ctx context.Context, run string) (settled bool) {
 	}, l.lookAtOutcome)
 	seen, ok := out.(Outcome)
 	if err != nil || !ok || seen.Sent == nil || seen.Stop != at.stop || ctx.Err() != nil {
-		return false
+		return
 	}
 	live, held := context.WithoutCancel(ctx), seen.Sent.Remote
 	if at.run.Reach == reach.Commit {
 		held = seen.Sent.Local
 	}
-	// Without the record a branch taken away later would be made anew.
-	before, err := l.Engine.SawBranch(live, run, held == forge.HeldOurs)
+	// Without the record a branch taken away later would be made anew, whosever it was.
+	before, err := l.Engine.SawBranch(live, run, held == forge.HeldOurs || held == forge.HeldOther || held == forge.HeldThere)
 	if err != nil {
 		l.log().Warn("a sending cannot be looked at", "run", run, "error", err)
-		return false
+		return
 	}
-	goes, settled := goesOn(held, seen.Sent.Pull, at.run.Reach == reach.Commit, before)
-	if !goes {
-		return settled
+	switch goes, settled := goesOn(held, seen.Sent.Pull, at.run.Reach == reach.Commit, before); {
+	case settled:
+		l.leave(live, nodes.Unsent{Run: run, Stop: at.stop})
+	case goes:
+		if err := l.Engine.Resend(live, run, at.stop, at.run.Need); err != nil {
+			l.log().Warn("a sending is not repeated", "run", run, "error", err)
+		}
 	}
-	if err := l.Engine.Resend(live, run, at.stop, at.run.Need); err != nil {
-		l.log().Warn("a sending is not repeated", "run", run, "error", err)
-	}
-	return false
 }
 
 // goesOn says whether a repeat of the sending stands in nobody's way. It names what lets it: whatever

@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 const pushedSays = "task/a 3333333333333333333333333333333333333333"
@@ -386,6 +387,101 @@ func TestTheLastOfTheSendingsIsToldOnce(t *testing.T) {
 		}
 		if w.sends() != 4 || told != 1 {
 			t.Errorf("sent %d times, told %d times: %s", w.sends(), told, w.state(r.ID))
+		}
+	})
+}
+
+// A sending that the person stopped is theirs, also when its end is not known.
+func TestASendingThePersonStoppedIsNotResent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		failingShip(w, executors.Unknown, 1)
+		ends := w.agent.do
+		w.agent.do = func(req executors.Request) turn {
+			if req.Stage == process.Ship {
+				w.must(w.engine(w.store).Stop(w.ctx, req.Run.ID, req.Attempt, ""))
+			}
+			return ends(req)
+		}
+		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		if got := w.run(r.ID); got.Need != nodes.NeedUnknown || w.sends() != 1 || w.looksAtForge() != 0 {
+			t.Errorf("sent %d times, looked %d times: %s", w.sends(), w.looksAtForge(), w.state(r.ID))
+		}
+	})
+}
+
+// Whatever a branch of the name held once, one that is gone later was taken away by somebody.
+func TestABranchOfOthersThatIsGoneIsNotMadeAnew(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind  executors.ErrorKind
+		first forge.Sent
+	}{
+		"other work, access refused": {executors.Configuration, outThere(forge.HeldOther, forge.PullNone)},
+		"other work":                 {executors.Network, outThere(forge.HeldOther, forge.PullNone)},
+		"a commit nobody can tell":   {executors.Unknown, outThere(forge.HeldThere, forge.PullNone)},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.queue("a", 0)
+			failingShip(w, c.kind, 1)
+			w.outbox.sent = c.first
+			w.autopilot(nodes.Free)
+			defer w.daemon(w.store)()
+			for w.looksAtForge() == 0 {
+				time.Sleep(10 * time.Second)
+				synctest.Wait()
+			}
+			w.outbox.set(func(o *outbox) { o.sent = outThere(forge.HeldNone, forge.PullNone) })
+			time.Sleep(48 * time.Hour)
+			synctest.Wait()
+			if run := w.runs()[0].ID; w.sends() != 1 || w.messagesOf(run) != 1 {
+				t.Errorf("%s: sent %d times, told %d times: %s", name, w.sends(), w.messagesOf(run), w.state(run))
+			}
+		})
+	}
+}
+
+// A script of the project that outlived the sending is no sending that is over.
+func TestNothingIsResentBesideALostProcess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		failingShip(w, executors.Unknown, 1)
+		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		w.box.mu.Lock()
+		w.box.stop = workspace.ErrAlive
+		w.box.mu.Unlock()
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		if w.sends() != 1 || w.looksAtForge() != 0 || w.messagesOf(r.ID) != 1 {
+			t.Errorf("sent %d times, looked %d times, told %d times: %s", w.sends(), w.looksAtForge(), w.messagesOf(r.ID), w.state(r.ID))
+		}
+	})
+}
+
+// A sending that is Reel's no more because the person took the autopilot back waits for them all the same.
+func TestThePersonIsToldWhenTheyTakeTheSendingBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		failingShip(w, executors.Network, 1)
+		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(45 * time.Second)
+		synctest.Wait()
+		early := w.messagesOf(r.ID)
+		w.autopilot(nodes.Stops)
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		if w.sends() != 1 || early != 0 || w.messagesOf(r.ID) != 1 {
+			t.Errorf("sent %d times, told %d and then %d times: %s", w.sends(), early, w.messagesOf(r.ID), w.state(r.ID))
 		}
 	})
 }

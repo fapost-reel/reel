@@ -131,7 +131,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   the report that `body.go` reads has to be added there.
 - The answer of `/runs/{run}/preview` has two readers, the page of the run and the page of a release. Both take the type `Preview` of `types.ts`.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
-  wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
+  wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run, without stops also a repeated sending and the try of a suspension, which name the stop or ask anew in their write. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.
 - The scheduler starts only after the recovery: the sweep takes a tree without a run for a leftover, and one is there
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`

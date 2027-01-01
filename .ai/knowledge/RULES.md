@@ -47,7 +47,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   version. Checked by journal tests.
 - An unknown outcome after a crash waits for a person. The one exception: autopilot without stops repeats the
   attempt while the stage has attempts, when the old process is known to be stopped, the tree is as the stage found it, the stage works only in its own
-  tree and no person asked to stop it; with none left it closes the run only where that tree is as it was. A sending is repeated, without stops alone, only after the forge has proved what of it arrived. Where the tree differs, Reel first keeps the unfinished change in the records and then
+  tree and no person asked to stop it; with none left it closes the run, or goes on without the check of a plan, only where that tree is as it was. A sending is repeated, without stops alone, only after the forge has proved what of it arrived, or the person's repository where nothing goes to the forge. Where the tree differs, Reel first keeps the unfinished change in the records and then
   puts the files back, only in a tree it made; what cannot be kept is neither put back nor repeated.
   Checked by `domain/nodes/recovery_test.go`, `domain/lead/recovery_test.go`, `domain/lead/resend_test.go` and `adapters/runtime/claude-code/putback_darwin_test.go`.
   (adr-20261222-a-project-autopilot-has-two-modes, adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived)
