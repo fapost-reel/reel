@@ -186,7 +186,7 @@ func (t PullTalk) due(now, review time.Time) external.Moment {
 // MessagesDue are the pull requests of a project with something to ask the person about.
 func (e *Engine) MessagesDue(ctx context.Context, project string) (out []MessageDue, err error) {
 	var all []PullTalk
-	digests, updates := map[string]string{}, map[string][]string{}
+	digests := map[string]string{}
 	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
 		if all, err = PullTalks(tx, project); err != nil {
 			return err
@@ -199,14 +199,7 @@ func (e *Engine) MessagesDue(ctx context.Context, project string) (out []Message
 			if err != nil {
 				return err
 			}
-			pull, err := PullOf(tx, t.Run.ID)
-			if err != nil {
-				return err
-			}
 			digests[t.Pull] = read.Digest
-			for _, u := range pull.Updates {
-				updates[t.Pull] = append(updates[t.Pull], u.Commit)
-			}
 		}
 		return nil
 	}); err != nil {
@@ -219,7 +212,11 @@ func (e *Engine) MessagesDue(ctx context.Context, project string) (out []Message
 			if err != nil {
 				return nil, err
 			}
-			d.Review = external.RoundsOf(read, updates[t.Pull]).Fixed()
+			joined, err := e.JoinedCommits(ctx, t.Run.ID)
+			if err != nil {
+				return nil, err
+			}
+			d.Review = external.RoundsOf(read, joined).Fixed()
 		}
 		if d.Moment = t.due(e.Now(), d.Review); d.Moment != "" {
 			out = append(out, d)

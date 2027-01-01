@@ -454,6 +454,21 @@ describe('a run held by a red check', () => {
         expect(blocks[2]).not.toContain('from the run before')
     })
 
+    it('links a resolution and the run whose conflict it resolves, and claims no same change', () => {
+        const later = show({ waiting: null, run: { ...run, status: 'running', resolves: 'r0' } })
+        expect(later.find('a[href="/projects/p/runs/r0"]').text()).toBe('Open the earlier run')
+        expect(later.text()).toContain('resolves a conflict in the pull request of an earlier one')
+        expect(later.text()).not.toContain('the same change')
+        const earlier = show({ waiting: null, run: { ...run, status: 'completed', resolved_by: 'r2' } })
+        expect(earlier.find('a[href="/projects/p/runs/r2"]').text()).toBe('Open that run')
+        const entry = { at: at(1), by: 'reel', stage: '', kind: 'conflict', question: '', choice: 'resolve', reason: 'aaa bbb', for: '' }
+        expect(why(entry)).toBe('')
+        const opened: JournalEvent = { seq: 1, type: 'pull.opened', actor: 'reel', at: at(1), stage: '', attempt: '', reason: 'https://x/1' } as never
+        const told = (resolves: boolean) => text(entries([opened], { stages: [], history: [], root: '/w', repairs: 2, forge: forgeWords(), resolves })[0].parts)
+        expect(told(true)).toBe('Reel sent the resolution into the pull request: https://x/1')
+        expect(told(false)).toBe('Reel opened the pull request: https://x/1')
+    })
+
     it('says why it was sent back, and reads a return that names nothing', () => {
         const entry = { at: at(1), by: 'person', stage: '', kind: 'gate', question: '', choice: 'answered', reason: 'Use files.', for: '' }
         expect(why({ ...entry, cause: 'other_approach' })).toBe('Another approach is wanted: Use files.')

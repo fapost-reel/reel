@@ -79,6 +79,8 @@ func ended(t *testing.T, s *server, err error, want string) {
 		t.Errorf("want %q: %v", want, err)
 	case kind == "no" && !errors.Is(err, forge.ErrRefused):
 		t.Errorf("no refusal: %v", err)
+	case kind == "clash" && !errors.Is(err, forge.ErrConflict):
+		t.Errorf("no conflict: %v", err)
 	case kind == "again" && (errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) || executors.FailureOf(err).Kind != executors.Network):
 		t.Errorf("not to be tried again: %v", err)
 	}
@@ -286,8 +288,8 @@ func TestWhatGitLabSaysOfTheRequest(t *testing.T) {
 		merge string
 	}{
 		"mergeable":            {set: word("mergeable")},
-		"conflict":             {set: word("conflict"), state: forge.State{Conflict: true}, merge: "no conflicts"},
-		"has conflicts beside": {set: func(s *server) { shows(s, "has_conflicts", true) }, state: forge.State{Conflict: true}, merge: "no conflicts"},
+		"conflict":             {set: word("conflict"), state: forge.State{Conflict: true}, merge: "clash conflicts"},
+		"has conflicts beside": {set: func(s *server) { shows(s, "has_conflicts", true) }, state: forge.State{Conflict: true}, merge: "clash conflicts"},
 		"need rebase":          {set: word("need_rebase"), state: forge.State{Behind: true}, merge: "again behind"},
 		"draft status":         {set: word("draft_status"), state: forge.State{Draft: true}, merge: "no draft"},
 		"a draft":              {set: func(s *server) { shows(s, "draft", true) }, state: forge.State{Draft: true}, merge: "no draft"},
@@ -464,7 +466,7 @@ func TestARefusedMergeIsReadAgain(t *testing.T) {
 		"another commit":         {then: func(s *server) { s.Push(1, other) }, merge: "no another commit"},
 		"closed":                 {then: func(s *server) { s.Merges[0].State = "closed" }, merge: "no closed"},
 		"a draft":                {then: func(s *server) { shows(s, "draft", true) }, merge: "no draft"},
-		"a conflict":             {then: func(s *server) { shows(s, "has_conflicts", true) }, merge: "no conflicts"},
+		"a conflict":             {then: func(s *server) { shows(s, "has_conflicts", true) }, merge: "clash conflicts"},
 		"a rule":                 {then: func(s *server) { shows(s, "detailed_merge_status", "not_approved") }, merge: "no not_approved"},
 		"locked":                 {then: func(s *server) { s.Merges[0].State = "locked" }, merge: "again merging"},
 		"still thinking":         {then: func(s *server) { shows(s, "detailed_merge_status", "checking") }, merge: "again "},
@@ -494,7 +496,7 @@ func TestARefusedMergeIsReadAgain(t *testing.T) {
 					}
 				case err == nil || !strings.Contains(err.Error(), words) || errors.Is(err, forge.ErrUnknown) || errors.Is(err, forge.ErrAccount):
 					t.Errorf("want %q: %v", c.merge, err)
-				case errors.Is(err, forge.ErrRefused) != (kind == "no"):
+				case errors.Is(err, forge.ErrRefused) != (kind == "no") || errors.Is(err, forge.ErrConflict) != (kind == "clash"):
 					t.Errorf("want %q: %v", c.merge, err)
 				case slices.Contains([]string{"a draft", "a conflict", "a rule"}, name) && !strings.Contains(err.Error(), "Branch cannot be merged"):
 					t.Errorf("GitLab's words are lost: %v", err)

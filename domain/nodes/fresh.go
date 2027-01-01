@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -26,12 +27,22 @@ func ContinuedOnFresh(tx Tx, run string) (bool, error) {
 	return slices.ContainsFunc(said, func(d Decision) bool { return d.Kind == freshDecision }), err
 }
 
-// continued are r and the runs whose work it continues on a newer commit, the oldest first.
-func continued(tx Tx, r Run) ([]Run, error) {
+// Continues reports whether the run after previous goes on with its work: on a newer commit, or to
+// resolve the conflict of its pull request.
+func Continues(tx Tx, previous string) (bool, error) {
+	said, err := tx.Decisions(previous)
+	return slices.ContainsFunc(said, func(d Decision) bool { return d.Kind == freshDecision || d.Kind == conflictDecision }), err
+}
+
+// continued are r and the runs whose work it continues, the oldest first.
+func continued(tx Tx, r Run) ([]Run, error) { return followed(tx, r, Continues) }
+
+// followed are r and the runs before it for as long as on says yes to each, the oldest first.
+func followed(tx Tx, r Run, on func(Tx, string) (bool, error)) ([]Run, error) {
 	runs := []Run{r}
 	for runs[0].Previous != "" {
-		on, err := ContinuedOnFresh(tx, runs[0].Previous)
-		if err != nil || !on {
+		is, err := on(tx, runs[0].Previous)
+		if err != nil || !is {
 			return runs, err
 		}
 		previous, err := tx.Run(runs[0].Previous)
@@ -170,6 +181,10 @@ func (e *Engine) stuckAt(c *change, run string) (Run, Node, error) {
 		return r, n, err
 	}
 	refuse := func(why string) (Run, Node, error) { return r, n, fmt.Errorf("%w: %s", ErrRefused, why) }
+	if is, err := Resolves(c, r); err != nil || is {
+		// The conflict it was given names the commit it stands on.
+		return r, n, cmp.Or(err, fmt.Errorf("%w: a run that resolves a conflict is not continued on a newer commit: cancel it and press \"Check again\" on the one before", ErrRefused))
+	}
 	if r.Release {
 		return refuse("a release is not continued on a newer commit: add to its notes")
 	}

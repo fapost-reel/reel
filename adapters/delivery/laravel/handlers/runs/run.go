@@ -31,6 +31,10 @@ type Run struct {
 	Previous string `json:"previous"`
 	// Continues is the run whose work this one continues on a newer commit, "" when there is none.
 	Continues string `json:"continues"`
+	// Resolves is the run whose pull request this one resolves a conflict of, ResolvedBy the newest run
+	// that was started to resolve a conflict of this one's, "" when there is none.
+	Resolves   string `json:"resolves"`
+	ResolvedBy string `json:"resolved_by"`
 	// Lowered says from what class the work came down, null when it did not.
 	Lowered    *Lowered `json:"lowered"`
 	BaseCommit string   `json:"baseCommit"`
@@ -177,6 +181,8 @@ type Merge struct {
 	Reason string `json:"reason"`
 	// Left names the end of the wait that left it open, for "Check again"; 0 when it was merged.
 	Left int64 `json:"left"`
+	// Next says that the run that resolved its conflict leads the pull request since.
+	Next bool `json:"next"`
 }
 
 // Judged is the first class of a task that had none.
@@ -371,7 +377,8 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
-		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason}
+		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason,
+			Next: merge[0].Type == nodes.PullUnwatched && merge[0].Reason == nodes.HandedOver}
 		// end is the one that left the pull request open, if any did.
 		var end []journal.Event
 		switch merge[0].Type {
@@ -703,6 +710,27 @@ func (l *loaded) loadJudged(tx nodes.Tx, run nodes.Run) error {
 			return err
 		} else if on {
 			l.Continues = previous.ID
+		}
+		if is, err := nodes.Resolves(tx, run); err != nil {
+			return err
+		} else if is {
+			l.Resolves = previous.ID
+		}
+	}
+	if run.Status == nodes.RunCompleted {
+		runs, err := tx.Runs(nodes.RunFilter{Project: run.Project, Task: run.Task})
+		if err != nil {
+			return err
+		}
+		for _, next := range runs {
+			if next.Previous != run.ID {
+				continue
+			}
+			if is, err := nodes.Resolves(tx, next); err != nil {
+				return err
+			} else if is {
+				l.ResolvedBy = next.ID
+			}
 		}
 	}
 	if run.Status == nodes.RunSuperseded {

@@ -24,8 +24,7 @@ type Review struct {
 	Rounds    int        `json:"rounds"`
 	Reviewers []Reviewer `json:"reviewers"`
 
-	digest  string
-	updates []string
+	digest string
 }
 
 // Reviewer is who was asked for a review or gave one, "" for one the forge does not name.
@@ -76,16 +75,9 @@ func OutsideOf(tx nodes.Tx, run nodes.Run, now time.Time) ([]Outside, *Review, e
 	if err != nil {
 		return nil, nil, err
 	}
-	pull, err := nodes.PullOf(tx, run.ID)
-	if err != nil {
-		return nil, nil, err
-	}
 	review := &Review{Read: standing.Digest != "", Over: standing.Over, Unread: Unread(standing.Unread), Reviewers: []Reviewer{}, digest: standing.Digest}
 	if standing.Unread != "" {
 		review.UnreadAt = &standing.UnreadAt
-	}
-	for _, u := range pull.Updates {
-		review.updates = append(review.updates, u.Commit)
 	}
 	for i, o := range outside {
 		switch {
@@ -119,7 +111,11 @@ func WithRounds(ctx context.Context, engine *nodes.Engine, log *slog.Logger, run
 		review.Error = "What was read of the reviews cannot be opened: its file was changed or removed outside Reel."
 		return
 	}
-	rounds := external.RoundsOf(read, review.updates)
+	joined, err := engine.JoinedCommits(ctx, run)
+	if err != nil {
+		log.Warn("the commits of a pull request cannot be read", "run", run, "error", err)
+	}
+	rounds := external.RoundsOf(read, joined)
 	review.Rounds = rounds.Pull.Count
 	for _, r := range rounds.Reviewers {
 		one := Reviewer{Name: r.Who.Name, Kind: string(r.Who.Kind), State: string(r.State), Rounds: []ReviewRound{}}

@@ -478,7 +478,8 @@ the run, asks for no severity or place, and takes it from a person alone.
     containers Devilbox alone, with no risk test and no `verify.sh` there; a risk test of Python, Ruby, Rust or Swift is "not proved", since no report of their runners is read;
     a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
-  - a pull request that conflicts with the main branch stays open for the person;
+  - a pull request of a manual run or of a change of a shared file that conflicts with the main branch stays open for the person; that of an
+    autopilot's run is resolved by another run (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request);
   - it cannot send work into an epic, and refuses a manual run of such a task.
 - A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
   later a person presses "Check again".

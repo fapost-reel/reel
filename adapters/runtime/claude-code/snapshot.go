@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -131,6 +132,10 @@ func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executor
 	switch {
 	case refusal != nil:
 		return nil, refusal
+	case patch == nil && slices.ContainsFunc(a.request.Inputs, func(in executors.Input) bool { return in.Kind == artifacts.Conflict }):
+		// The base commit of a resolution is the tip of the default branch.
+		return refuse(a.nothing(), "the files are now as the default branch has them, so nothing of the task is left to send: "+
+			"if the default branch holds this work already, close the pull request")
 	case patch == nil:
 		return refuse(a.nothing(), "the tree does not differ from the base commit")
 	}

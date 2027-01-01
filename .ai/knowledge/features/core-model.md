@@ -86,6 +86,8 @@ together. A run is an entity of its own because one task may pass a route more t
 - A run continued on a newer commit (`fresh.go`, adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change) begins with the node that wrote the change,
   done and with no attempt, on the executor that wrote it (`modelOf` asks the node it came from), and is given every document as it was. `continued` gives the runs that count as one; `chain` gives those
   replaced for another class too. The base in a change is that of its own run, so a change read before is compared on the base its reader had.
+- A run that resolves a conflict (`conflict.go`, adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request) follows a completed run by its decision `conflict` and begins with a node that
+  has no result yet, given the artifact `conflict`. Who asks for "the last run of a task" asks `LastCounted`; who reads what was reviewed of a resolution looks at its own run alone.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is. The number stands beside the fields, so that the build before reads the record as its own; what names none is
   of the first form, and a newer form is not guessed at (`keptForm`). What is kept by its digest is written once more after its form changed.

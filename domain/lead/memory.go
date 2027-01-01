@@ -418,7 +418,11 @@ func taskOver(tx nodes.Tx, project, task string) (bool, error) {
 	if err != nil || len(runs) == 0 {
 		return false, err
 	}
-	r := runs[len(runs)-1]
+	// A run that took up a conflict and sent nothing leaves the pull request to the one before.
+	r, err := nodes.LastCounted(tx, runs)
+	if err != nil {
+		return false, err
+	}
 	if !r.Status.Finished() || r.Status == nodes.RunSuperseded {
 		return false, nil
 	}
