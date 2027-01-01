@@ -208,9 +208,19 @@ func BoardCards(tx Tx, p Project, files BoardFiles) ([]IssueCard, error) {
 	for _, e := range all {
 		by[e.Run] = append(by[e.Run], e)
 	}
+	// The run of each task that says where its work stands.
+	tasks, counted := map[string][]Run{}, map[string]Run{}
+	for _, r := range runs {
+		tasks[r.Task] = append(tasks[r.Task], r)
+	}
+	for task, list := range tasks {
+		if counted[task], err = LastCounted(tx, list); err != nil {
+			return nil, err
+		}
+	}
 	var out []IssueCard
 	for _, issue := range issues {
-		one, err := issueCard(p, board, files, issue, of[issue], by)
+		one, err := issueCard(p, board, files, issue, of[issue], counted, by)
 		if err != nil {
 			return nil, err
 		}
@@ -220,7 +230,7 @@ func BoardCards(tx Tx, p Project, files BoardFiles) ([]IssueCard, error) {
 }
 
 // issueCard is the card of one issue. runs are those that carry it, oldest first, by are the events of each.
-func issueCard(p Project, board external.Leads, files BoardFiles, issue string, runs []Run, by map[string][]journal.Event) (IssueCard, error) {
+func issueCard(p Project, board external.Leads, files BoardFiles, issue string, runs []Run, counted map[string]Run, by map[string][]journal.Event) (IssueCard, error) {
 	out := IssueCard{Issue: issue, Run: runs[len(runs)-1]}
 	var events []journal.Event
 	tasks := map[string][]Run{}
@@ -246,7 +256,7 @@ func issueCard(p Project, board external.Leads, files BoardFiles, issue string, 
 	}
 	first := len(board.Columns)
 	for id, of := range tasks {
-		t := partOf(board.Moves, p.BoardSince, of, by)
+		t := partOf(board.Moves, p.BoardSince, of, counted[id], by)
 		if !t.merged {
 			if _, open := files.Open[id]; !open {
 				continue
@@ -284,13 +294,17 @@ type part struct {
 
 // partOf reads it off the runs of a task: a stage outside that waits, then the merge once no such stage is
 // to come, then the newest of the rest. Only what happened after since counts.
-func partOf(moves external.BoardMoves, since int64, runs []Run, by map[string][]journal.Event) (p part) {
+func partOf(moves external.BoardMoves, since int64, runs []Run, newest Run, by map[string][]journal.Event) (p part) {
 	var events []journal.Event
 	for _, r := range runs {
 		events = append(events, by[r.ID]...)
+		// What came after the run that counts sent nothing, and moved the work nowhere.
+		if r.ID == newest.ID {
+			break
+		}
 	}
 	slices.SortFunc(events, bySeq)
-	newest, merge := runs[len(runs)-1], int64(0)
+	merge := int64(0)
 	var last external.Want
 	for _, e := range events {
 		column := ""

@@ -672,6 +672,8 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		switch err := l.Publisher.MergeUnchecked(ctx, p.Path, p.Account, pull); {
 		case err == nil:
 			ended(true, "")
+		case errors.Is(err, forge.ErrConflict):
+			ended(false, w.words().Service+" refused to merge it: it conflicts with its base")
 		case errors.Is(err, forge.ErrRefused):
 			ended(false, w.words().Service+" refused to merge it: "+refusal(err))
 		default:

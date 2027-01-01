@@ -11,10 +11,10 @@ import (
 )
 
 type breakageForm struct {
-	Run, Title, Goal, Depth string
-	Priority                int
-	Node                    string
-	Stop                    int64
+	Run, ID, Title, Goal, Depth string
+	Priority                    int
+	Node                        string
+	Stop                        int64
 }
 
 // filing is the New task page of a breakage, and the form on it sent as it came.
@@ -28,6 +28,28 @@ func filing(e *reeltest.Env, run string, start bool) (breakageForm, reeltest.Pag
 	}
 	return *form, e.Post(at+"/new", at, body(map[string]any{"id": "mend", "title": form.Title, "goal": form.Goal,
 		"depth": form.Depth, "priority": form.Priority, "start": start, "breakage": form.Run, "node": form.Node, "stop": form.Stop}))
+}
+
+// The id the form suggests is taken at the first press, also once an earlier task of the same check has it: the
+// title, made of the names of the checks alone, is the same each time.
+func TestTheSuggestedIDOfABreakageIsFree(t *testing.T) {
+	t.Parallel()
+	e, r, _ := redRun(t)
+	at := "/projects/" + e.Project.ID + "/tasks"
+	for _, want := range []string{"mend-the-red-check-go-tests-go-test-1", "mend-the-red-check-go-tests-go-test-2"} {
+		var f *breakageForm
+		e.Get(at+"/new?breakage="+r.ID).Prop(e, "breakage", &f)
+		if f == nil || f.ID != want {
+			t.Fatalf("%+v, want the id %q", f, want)
+		}
+		if said := fields(e, e.Post(at+"/new", at, body(map[string]any{"id": f.ID, "title": f.Title, "goal": f.Goal, "depth": f.Depth,
+			"priority": f.Priority, "start": false, "breakage": f.Run, "node": f.Node, "stop": f.Stop}))); len(said) != 0 {
+			t.Fatalf("%q: %v", f.ID, said)
+		}
+		if got := waitingOf(e, r).Breakage; got == nil || got.Task != f.ID {
+			t.Fatalf("%+v", got)
+		}
+	}
 }
 
 // A form filled in at one stop files nothing once the run waits at another.

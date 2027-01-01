@@ -313,3 +313,85 @@ func TestPutRefusesWhatItCannotStandBy(t *testing.T) {
 		})
 	}
 }
+
+// Two commits that conflict in every way git knows are joined with their markers, and the tree git gives is
+// put, as a patch from the newer one, into a tree of that commit.
+func TestPutTakesAMergeWithItsConflicts(t *testing.T) {
+	t.Parallel()
+	trees, _ := newTrees(t)
+	repo, _ := repository(t)
+	at := func(name string) string { return filepath.Join(repo, name) }
+	for name, content := range map[string]string{"lines": "a\nb\nc\n", "ours-gone": "x\n", "theirs-gone": "y\n", "blob": "\x00\x01",
+		"moved": "1\n2\n3\n4\n5\n6\n7\n8\n", "latin": "a\ncaf\xe9\nc\n", "crlf": "a\r\nb\r\n", "merged": "1\n2\n3\n4\n5\n6\n7\n8\n9\n"} {
+		write(t, at(name), content)
+	}
+	commit := func() string {
+		git(t, repo, "add", "-A")
+		git(t, repo, "commit", "-qm", "side")
+		return git(t, repo, "rev-parse", "HEAD")
+	}
+	base := commit()
+	side := func(files map[string]string, gone, renamed string) string {
+		git(t, repo, "checkout", "-q", "--detach", base)
+		for name, content := range files {
+			write(t, at(name), content)
+		}
+		if err := os.Remove(at(gone)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(at("moved"), at(renamed)); err != nil {
+			t.Fatal(err)
+		}
+		return commit()
+	}
+	task := side(map[string]string{"lines": "a\nP\nc\n", "theirs-gone": "yy\n", "blob": "\x00\x02", "latin": "a\n\xe9P\nc\n", "crlf": "a\r\nP\r\n",
+		"both": "P\n", "merged": "P\n2\n3\n4\n5\n6\n7\n8\n9\n", "task/new": "n\n"}, "ours-gone", "moved-p")
+	tip := side(map[string]string{"lines": "a\nM\nc\n", "ours-gone": "xx\n", "blob": "\x00\x03", "latin": "a\n\xe9M\nc\n", "crlf": "a\r\nM\r\n",
+		"both": "M\n", "merged": "1\n2\n3\n4\n5\n6\n7\n8\nM\n"}, "theirs-gone", "moved-m")
+
+	said, err := exec.Command("git", "-C", repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", task, tip).Output()
+	if err == nil {
+		t.Fatal("nothing conflicts")
+	}
+	joined, conflicts, _ := strings.Cut(string(said), "\n")
+	t.Logf("in conflict: %q", conflicts)
+	patch, err := gitpatch.Patch(func(args ...string) ([]byte, error) {
+		return exec.Command("git", append([]string{"-C", repo}, args...)...).Output()
+	}, tip, joined, func(content string) (string, error) {
+		file := filepath.Join(t.TempDir(), "attributes")
+		return file, os.WriteFile(file, []byte(content), 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := trees.Create(context.Background(), "joins", repo, repo, tip, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := trees.Put(context.Background(), tree, tip, patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hash != joined {
+		t.Errorf("the tree is %s, git joined %s", hash, joined)
+	}
+	if got := read(t, filepath.Join(tree.Path, "lines")); !strings.Contains(got, "<<<<<<< "+task) || !strings.Contains(got, ">>>>>>> "+tip) {
+		t.Errorf("lines holds %q", got)
+	}
+}
+
+// A resolution in which the merge left the files as the default branch has them is an empty patch: git
+// refuses one, and whoever puts the merge skips the call.
+func TestPutOfAnEmptyPatch(t *testing.T) {
+	t.Parallel()
+	trees, _ := newTrees(t)
+	repo, _ := repository(t)
+	commit := git(t, repo, "rev-parse", "HEAD")
+	tree, err := trees.Create(context.Background(), "empty", repo, repo, commit, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hash, err := trees.Put(context.Background(), tree, commit, nil); err == nil || !strings.Contains(err.Error(), "No valid patches") {
+		t.Errorf("%q %v", hash, err)
+	}
+}

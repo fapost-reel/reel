@@ -93,7 +93,10 @@ func (e *Engine) Specs(ctx context.Context, project string, files []jigformat.Sp
 			}
 		}
 		for task, runs := range of {
-			last := runs[len(runs)-1]
+			last, err := LastCounted(tx, runs)
+			if err != nil {
+				return err
+			}
 			if !named[task] || !last.Status.Finished() {
 				continue
 			}

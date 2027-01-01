@@ -35,6 +35,8 @@ const merge = computed(() => {
     if (!run || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
     // An end nobody could ask about is not said as a certain one.
     if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
+    // How that one ended is on the page of the next run.
+    if (run.merge?.next) return `The next run goes on with this ${forge.value.request}`
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
     if (run.reach !== 'merge') return ''
     if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`

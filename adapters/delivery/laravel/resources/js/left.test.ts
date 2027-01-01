@@ -137,6 +137,9 @@ describe('the run page of a left pull request', () => {
         expect(panel(0).text()).toContain('Not merged: x')
         expect(presses(0)).not.toContain('Check again')
         expect(presses(42)).toContain('Check again')
+        const next = mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left()), merge: { merged: false, reason: 'x', left: 0, next: true } } } as never }).text()
+        expect(next).toContain('The next run goes on with this pull request')
+        expect(next).not.toContain('Not merged')
     })
 
     it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {

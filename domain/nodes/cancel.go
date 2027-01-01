@@ -83,25 +83,31 @@ func (e *Engine) Cancel(ctx context.Context, run, reason string) error {
 		if r.Status.Finished() {
 			return fmt.Errorf("%w: the run is %s", ErrRefused, r.Status)
 		}
-		n, err := c.lastNode(run)
-		if err != nil {
-			return err
-		}
-		list, err := c.Attempts(n.ID)
-		if err != nil {
-			return err
-		}
-		active := slices.ContainsFunc(list, func(a Attempt) bool { return !a.Status.Finished() })
-		_, requested, err := c.cancelRequest(run)
-		if err != nil || requested && active {
-			return err
-		}
-		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: cancelDecision, Question: "Cancel the run?", Options: []string{cancelDecision, "keep"}, Choice: cancelDecision, Reason: reason}); err != nil {
-			return err
-		}
-		if active {
-			return nil
-		}
-		return c.close(&r, &n, reason)
+		return c.askCancel(&r, reason)
 	})
+}
+
+// askCancel asks for the cancel of an unfinished run, and closes it at once where no attempt of it is
+// active.
+func (c *change) askCancel(r *Run, reason string) error {
+	n, err := c.lastNode(r.ID)
+	if err != nil {
+		return err
+	}
+	list, err := c.Attempts(n.ID)
+	if err != nil {
+		return err
+	}
+	active := slices.ContainsFunc(list, func(a Attempt) bool { return !a.Status.Finished() })
+	_, requested, err := c.cancelRequest(r.ID)
+	if err != nil || requested && active {
+		return err
+	}
+	if err := c.decide(Decision{Scope: nodeScope(r, &n), Kind: cancelDecision, Question: "Cancel the run?", Options: []string{cancelDecision, "keep"}, Choice: cancelDecision, Reason: reason}); err != nil {
+		return err
+	}
+	if active {
+		return nil
+	}
+	return c.close(r, &n, reason)
 }

@@ -400,7 +400,7 @@ func (s *session) over(m request, commit string) (merged bool, err error) {
 func (s *session) held(m request) error {
 	switch m.standing() {
 	case conflicted:
-		return notMerged("it conflicts with its base")
+		return fmt.Errorf("%w: it conflicts with its base", forge.ErrConflict)
 	case drafted:
 		return notMerged("the merge request is a draft")
 	case behind:

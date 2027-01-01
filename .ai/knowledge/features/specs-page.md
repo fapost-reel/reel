@@ -42,7 +42,8 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
 - The task states are the working folder's and Reel's own records (`Tasks.Standing`, `Engine.Specs`). A task Reel merged counts
   at once, before Jig's files say so, so Reel's "done" can be ahead of `jig spec list` until housekeeping has run.
 - A task whose last run completed and is not known to have merged reads "Not merged yet", never as work to start, unless the person gave the task back.
-  A last run that was cancelled or failed leaves what Jig's files say, even over an earlier one whose pull request is open.
+  A last run that was cancelled or failed leaves what Jig's files say, even over an earlier one whose pull request is open. One that took up the conflict of a pull request and
+  sent nothing is passed over (`LastCounted`): the run before it speaks.
   A task whose state cannot be read is there and says why.
 - At the level Commit, or with no origin, the branch is the checkout's own default branch and nothing is asked of the forge, as on the knowledge
   page; it may be behind what was fetched, and the page names its commit.

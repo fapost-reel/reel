@@ -382,7 +382,8 @@ func pullOpened(tx Tx, run string) (string, error) {
 // lower the level or to close the pull request, is not told back to them.
 func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	p, err := PullOf(tx, r.ID)
-	if err != nil || !p.Ended || p.End != e.Seq {
+	// Reel has taken the conflict up: nothing is left for a person.
+	if err != nil || !p.Ended || p.End != e.Seq || strings.HasSuffix(e.Reason, conflictTaken) {
 		return "", err
 	}
 	opened, err := pullOpened(tx, r.ID)

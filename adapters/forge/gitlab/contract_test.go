@@ -75,6 +75,7 @@ func TestContract(t *testing.T) {
 				MoveOnMerge: func(sha string) { do(func() { s.OnMerge = sha }) },
 				Unheeded:    func() { do(func() { s.Unheeded = true }) },
 				Underway:    func() { do(func() { s.Underway = true }) },
+				Conflict:    func() { do(func() { s.Merges[0].Set = map[string]any{"has_conflicts": true} }) },
 			},
 		}
 	})

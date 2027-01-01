@@ -22,7 +22,8 @@ hand. Jig takes a merge for enough. The owner decided on 2026-12-23: a merge is 
 
 - **A dependency is met when its work is merged**, closed or not: by Reel's own record of the merge (`pull.merged`), by the last
   housekeeping of Jig for the tasks Jig carried out, or by a task that is `consolidated`.
-- Of Reel's runs of a task the last one says whether its work is in. While that one is unfinished, or the task was given back
+- Of Reel's runs of a task the last one says whether its work is in, passing over one that took up a conflict and sent nothing
+  (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request). While that one is unfinished, or the task was given back
   to the autopilot, Reel's record does not meet the wait; an unfinished run holds it also when Jig's files show it as met. A task
   given up in Jig meets none.
 - At the level commit Reel's own record does not count: a run starts there from what was fetched last, which may lack the merge.
