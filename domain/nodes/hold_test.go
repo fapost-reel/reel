@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -74,8 +75,11 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 	if len(h.runsOf("m"))+len(h.runsOf("a")) != 0 {
 		t.Error("a run was made")
 	}
-	// Merges, scripts and sends of finished runs go on while Reel waits, and not once it is shut.
-	for _, kind := range []nodes.WorkKind{nodes.WorkMerge, nodes.WorkScript, nodes.WorkUpdate, nodes.WorkSend} {
+	// Merges, updates and sends of finished runs go on while Reel waits, and not once it is shut. A
+	// script, which may run long, waits for the next build.
+	_, err := h.engine.Enter(context.Background(), nodes.Work{Kind: nodes.WorkScript, Project: h.project})
+	h.refused("a script while Reel waits", err)
+	for _, kind := range []nodes.WorkKind{nodes.WorkMerge, nodes.WorkUpdate, nodes.WorkSend} {
 		leave, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})
 		h.must(err)
 		leave()
@@ -89,8 +93,106 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 		h.refused(string(kind), err)
 	}
 	h.engine.Reopen()
-	_, err := h.engine.StartManual(h.ctx, h.project, "m", "abc")
+	_, err = h.engine.StartManual(h.ctx, h.project, "m", "abc")
 	h.must(err)
+}
+
+// No stage begins through a shut gate: nothing is written of it, so no attempt is spent.
+func TestNoStageBeginsThroughAShutGate(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	h.end(r.ID, output(artifacts.Specification))
+	node := h.node(r.ID)
+	untouched := func(gate string) {
+		t.Helper()
+		_, err := h.engine.Claim(h.ctx, node.ID)
+		h.refused("a stage while the gate is "+gate, err)
+		if got := h.node(r.ID); got.ID != node.ID || got.Status != nodes.NodePending || len(h.attemptsOf(h.node(r.ID).ID)) != 0 {
+			t.Errorf("%s: %s %s with %d attempts", gate, got.Stage, got.Status, len(h.attemptsOf(h.node(r.ID).ID)))
+		}
+	}
+	h.engine.Drain(why)
+	untouched("draining")
+	h.engine.Shut(why)
+	untouched("closed")
+	h.engine.Reopen()
+	if a := h.claim(r.ID); a.Number != 1 {
+		t.Errorf("attempt %d", a.Number)
+	}
+}
+
+func TestARetryWaitsAtAShutGateAndSpendsNothing(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	h.end(r.ID, failure(executors.Crash))
+	h.engine.Drain(why)
+	_, err := h.engine.Claim(h.ctx, h.node(r.ID).ID)
+	h.refused("a retry", err)
+	if n := len(h.attemptsOf(h.node(r.ID).ID)); n != 1 {
+		t.Errorf("%d attempts", n)
+	}
+	if in, err := h.engine.CloseIfIdle(h.ctx, why); err != nil || len(in) != 0 {
+		t.Errorf("a run that waits to try again is in the way: %+v %v", in, err)
+	}
+	h.engine.Reopen()
+	if a := h.claim(r.ID); a.Number != 2 {
+		t.Errorf("attempt %d", a.Number)
+	}
+}
+
+func TestShipDoesNotBeginThroughAShutGate(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.verified(nodes.Free)
+	for h.stage() != "ship" {
+		h.done("")
+	}
+	h.engine.Drain(why)
+	_, _, _, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{})
+	h.refused("ship", err)
+	if n := len(h.attemptsOf(h.node(r.ID).ID)); n != 0 {
+		t.Errorf("%d attempts", n)
+	}
+	h.engine.Reopen()
+	_, _, held, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{})
+	h.must(err)
+	if held || len(h.attemptsOf(h.node(r.ID).ID)) != 1 {
+		t.Errorf("held %v, %d attempts", held, len(h.attemptsOf(h.node(r.ID).ID)))
+	}
+}
+
+// While Reel waits to switch, the stage under way is in the way of the switch, and a run between its
+// stages is not: once it is closed, its next stage is refused.
+func TestOnlyAStageUnderWayIsInTheWayOfASwitch(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	a := h.claim(r.ID)
+	h.engine.Drain(why)
+	in, err := h.engine.CloseIfIdle(h.ctx, why)
+	h.must(err)
+	if len(in) != 1 || in[0].Run != r.ID || h.engine.GateState() != nodes.GateDraining {
+		t.Fatalf("while a stage runs: %+v, gate %v", in, h.engine.GateState())
+	}
+	h.must(h.engine.Finish(h.ctx, a.ID, output(artifacts.Specification)))
+	if got := h.run(r.ID); got.Status != nodes.RunRunning {
+		t.Fatal(got.Status)
+	}
+	in, err = h.engine.CloseIfIdle(h.ctx, why)
+	h.must(err)
+	if len(in) != 0 || h.engine.GateState() != nodes.GateClosed {
+		t.Fatalf("between stages: %+v, gate %v", in, h.engine.GateState())
+	}
+	_, err = h.engine.Claim(h.ctx, h.node(r.ID).ID)
+	h.refused("the next stage", err)
+}
+
+func TestAPauseIsHonouredWhileReelWaits(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	a := h.claim(r.ID)
+	h.must(h.engine.Pause(h.ctx, r.ID, ""))
+	h.engine.Drain(why)
+	h.must(h.engine.Finish(h.ctx, a.ID, output(artifacts.Specification)))
+	h.held(r.ID)
 }
 
 // An engine copied by value has the same gate and the same count of who is inside.
@@ -115,16 +217,18 @@ func TestACopyOfTheEngineSharesTheGate(t *testing.T) {
 // a higher class of a waiting manual run would replace it and set it going, so it is refused.
 func TestARaisedClassWhileReelWaits(t *testing.T) {
 	h := newHarness(t, nodes.Free)
-	h.classed(nodes.Free, process.T1, "")
+	r := h.classed(nodes.Free, process.T1, "")
+	stage, _ := r.Route.Stage(h.node(r.ID).Stage)
+	a := h.claim(r.ID)
 	h.engine.Drain(why)
-	h.done("class: T2")
+	h.must(h.engine.Finish(h.ctx, a.ID, fronted(stage.Output, "class: T2")))
 	h.expect("T2 plan", brief, spec)
 	if r := h.last(); r.Status != nodes.RunRunning {
 		t.Fatal(r.Status)
 	}
 
 	h = newHarness(t, nodes.Off)
-	r := h.classed(nodes.Off, process.T1, "")
+	r = h.classed(nodes.Off, process.T1, "")
 	h.done("class: T2")
 	if got := h.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedClass {
 		t.Fatalf("%s %s", got.Status, got.Need)

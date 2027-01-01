@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Settings map: every setting has a row
 
@@ -207,7 +207,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row; without stops a suspension is tried again after `firstTry` 30 min, doubled to `longestTry` 4 h; the same reason is not told twice within 24 h |
 | `domain/nodes/postpone.go` | Without stops a run that met the provider's limit or no network waits for the reset the provider named, where that is less than 8 days away, else `firstWait` 30 s, doubled to `longestWait` 30 min; `answeredForgiven` 5 such attempts of a stage in which the provider had answered do not count against `max_attempts`, and neither does the first attempt of a node that Reel may have broken off |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
-| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification; `waitLook` 10 s between two looks at a run that waits for the provider |
+| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification; `waitLook` 10 s between two looks at a run that waits for the provider or for a switch of builds |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
