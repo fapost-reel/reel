@@ -133,7 +133,7 @@ func sentAndReviewed(t *testing.T, class process.Class, review, quotePath string
 	})
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	at, _ := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, _ := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	const task = "change-word"
 	if err := (jig.Tasks{Now: time.Now}).Create(repo.path, nodes.NewTask{ID: task, Title: "Change the word", Goal: "The word is another.", Class: class}); err != nil {
 		t.Fatal(err)

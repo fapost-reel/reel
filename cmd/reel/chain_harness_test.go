@@ -506,6 +506,28 @@ func (v *visitor) post(from, path string, body any) shown {
 	return page
 }
 
+// add is a person's adding of a project and their yes to it.
+func (v *visitor) add(path string) shown {
+	v.t.Helper()
+	page := v.post("/", "/projects", map[string]string{"path": path})
+	id := strings.Split(strings.TrimSuffix(page.url, "/settings"), "/")
+	v.trust(`{"project":"` + id[len(id)-1] + `","yes":true}`)
+	return page
+}
+
+// trust is a person's answer on the page.
+func (v *visitor) trust(body string) {
+	v.t.Helper()
+	res, err := v.client.Do(v.request("/", "/trust", body))
+	must(v.t, err)
+	defer func() { _ = res.Body.Close() }()
+	said, err := io.ReadAll(res.Body)
+	must(v.t, err)
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(string(said), `{"error":"",`) {
+		v.t.Fatalf("the answer was not taken: %d %s", res.StatusCode, said)
+	}
+}
+
 // submit is post for an answer that may be a refusal.
 func (v *visitor) submit(from, path string, body any) (shown, map[string]string) {
 	v.t.Helper()
@@ -591,7 +613,7 @@ func addProject(t *testing.T, v *visitor, repo repository, task string) string {
 func addTask(t *testing.T, v *visitor, repo repository, task, title, goal string) string {
 	t.Helper()
 	// Adding leads to the project's settings; the tests act on the project's own address.
-	at, onSettings := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, onSettings := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	if !strings.HasPrefix(at, "/projects/") || !onSettings {
 		t.Fatalf("the project leads to %s", at)
 	}

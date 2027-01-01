@@ -778,6 +778,7 @@ func TestASwitchWaitsForARunningRun(t *testing.T) {
 	repo := newRepository(t)
 	project, err := e.AddProject(ctx, repo.path)
 	must(t, err)
+	must(t, e.SetTrust(ctx, project.ID, "", true))
 	must(t, e.CreateTask(ctx, project.ID, nodes.NewTask{ID: "a", Title: "A change", Goal: "It changes.", Class: process.T1}))
 	r, err := e.StartManual(ctx, project.ID, "a", strings.TrimSpace(gitOut(t, repo.path, nil, "rev-parse", "HEAD")))
 	must(t, err)
@@ -787,9 +788,6 @@ func TestASwitchWaitsForARunningRun(t *testing.T) {
 	p.serving(t, 1)
 	if why := l.ask("/reel/switch", map[string]any{"commit": later}); !strings.Contains(why, "run of a") {
 		t.Fatalf("a switch with a run in the way: %q", why)
-	}
-	if err := e.SetTrust(ctx, project.ID, "", true); err != nil {
-		t.Fatal(err)
 	}
 	if why := l.ask("/reel/switch", map[string]any{"commit": later, "wait": true}); why != "" {
 		t.Fatal(why)
@@ -939,6 +937,7 @@ func TestWaitingPausedAndAnsweredRunsAreNotLost(t *testing.T) {
 	for i, position := range []nodes.Switch{nodes.Off, nodes.Off, nodes.Stops} {
 		p, err := e.AddProject(ctx, filepath.Join(t.TempDir(), "app"+strconv.Itoa(i)))
 		must(t, err)
+		must(t, e.SetTrust(ctx, p.ID, "", true))
 		must(t, os.MkdirAll(p.Path, 0o700))
 		must(t, e.CreateTask(ctx, p.ID, nodes.NewTask{ID: "a", Title: "A change", Goal: "It changes.", Class: process.T1}))
 		var r nodes.Run

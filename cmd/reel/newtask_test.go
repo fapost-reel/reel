@@ -29,7 +29,7 @@ func TestANewTaskFromThePage(t *testing.T) {
 	start(t, data, "--no-open")
 	v := visit(t, data)
 	// Adding leads to the project's settings.
-	at := strings.TrimSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at := strings.TrimSuffix(v.add(repo.path).url, "/settings")
 
 	form := func(id, title string) map[string]any {
 		return map[string]any{

@@ -181,7 +181,7 @@ func TestAProjectWithoutJigGetsItsSettings(t *testing.T) {
 	put(t, filepath.Join(repo.path, "node_modules", "dep", "index.js"), "dep\n")
 	v, forge := daemonWithForge(t, repo)
 	// Adding leads to the settings, where the step can be taken or left.
-	added := v.post("/", "/projects", map[string]string{"path": repo.path})
+	added := v.add(repo.path)
 	var team struct {
 		State, Template string
 		Found           []string

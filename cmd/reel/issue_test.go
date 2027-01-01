@@ -84,7 +84,7 @@ func readingDaemon(t *testing.T, reader *fakeIssues) (s *server, data string, as
 	})
 	s = start(t, data, "--no-open")
 	v := visit(t, data)
-	at := strings.TrimSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at := strings.TrimSuffix(v.add(repo.path).url, "/settings")
 	var shown struct{ State, Digest string }
 	if err := json.Unmarshal(v.get(at + "/tasks/new").Props["tracker"], &shown); err != nil || shown.State != "consent" {
 		t.Fatalf("%+v %v", shown, err)

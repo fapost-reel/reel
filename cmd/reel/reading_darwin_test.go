@@ -87,6 +87,7 @@ func TestAReadingLeavesTheFolderAsItWas(t *testing.T) {
 			before := standingOf(t, folder)
 
 			page := "/connect?path=" + url.QueryEscape(folder)
+			d.v.trust(`{"path":` + strconv.Quote(folder) + `,"yes":true}`)
 			var conn *websocket.Conn
 			// The daemon refuses until what an earlier one left is dealt with.
 			for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
