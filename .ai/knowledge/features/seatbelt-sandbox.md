@@ -44,6 +44,37 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   node's to write, and git runs the programs its config names.
 - **`.ai/config.local.yaml` is closed to reading and writing, `.ai/workspace` and `.reel` to writing**, in both kinds of
   run. The first holds tokens; the others hold what only Jig and a person write.
+- **Files that git ignores and that start the person's programs are closed to writing, by their name and everywhere** (`Limits.Sealed`, the list `sealed` in
+  `adapters/runtime/claude-code/command.go`): `settings.local.json` of Claude Code, `lefthook-local.*`, `mise.local.toml`, `.envrc.local`, `.envrc.private`. In a
+  manual run they are the person's own, run outside the sandbox, and no diff shows that they changed.
+  - A rule on the path is not enough: a folder with the file in it is built under another name and moved, or linked, to `.claude`. So no process makes such a file
+    anywhere, and a project's test that writes one into a temporary folder is refused under Reel. A template such as `settings.local.json.example` is free.
+  - **Packages bring such files too** (`lib0` ships a `.claude/settings.local.json`), and an install that cannot take the old one away fails. So in `node_modules` and
+    `vendor` they may be removed, and still not made: a folder made there could be moved. Not in a project that lies below a folder of such a name, where every path
+    would match. npm leaves the file out with a warning; on a package with such a file pnpm, yarn 1, go, uv and `unzip`, which composer uses,
+    end with an error. A put-back makes a removed one again and
+    takes away what the agent made: its `git read-tree` alone runs without the rule and without the person's paths.
+  - `.claude/settings.local.json`, where it is there, and husky's `.husky/_`, down to two folders deep, are closed by their path too, where they really lie, so that the
+    folder is not moved away and a file that the person linked is not written by its other name. A path that is not there is not named: an agent may make `.claude` a
+    link, and the sandbox refuses every command of an attempt that names a file through one. husky sets git's config first, which is closed, so its install gives up
+    before it writes there and ends well. The price: a folder that holds one of these places is not moved, renamed or removed whole, nor is one above it (`mv web frontend`
+    with `web/.husky`); its files one by one are.
+  - Seatbelt folds the case of letters as the disk does, `ſ` for `s` included.
+  - The rule on names stands before those of `Hidden` and `Frozen`, and what it allows leaves `.git` out: of rules that match, the last one wins.
+  - Reel's own copies of a tree are made without the rule.
+  - A file joins the list when git as a rule ignores it and a program runs what it says with no new question. **Not closed**, though git may ignore it, so that no diff
+    shows a change:
+    - settings of editors and of other agents (`.idea`, `.vscode`, `.cursor`, `.zed`), and `.claude/settings.json`, `.mcp.json` and hooks in a project that ignores them:
+      teams share them as well, so git would have to be asked for each project;
+    - a folder that is a link: the agent can put a folder of its own in the link's place, so husky's hooks behind a linked `.husky` are not safe;
+    - a `.husky` that is deeper, or not there when the attempt begins; `mise.<env>.local.toml` and mise's `config.local.toml`; `.lefthook-local/`;
+    - a link that the person made of `.claude/settings.local.json` itself, where it leads to a file that is not there or through another link: the agent can make the one
+      or replace the other;
+    - the loss of a nested file of a sealed name: its folder can be moved into `vendor`, where it may be removed. No other content can be put there;
+    - a second hard link that the person made; a package's own `.claude` moved to the root of a project that has none, whose content the agent does not choose;
+    - `.envrc`, which direnv asks about after each change; installed packages and virtual environments, which an install has to write; a file that the project itself
+      names and includes.
+  - A check in a container does not pass through this sandbox, so what it runs can still write them (adr-20261225-checks-run-in-the-container-a-person-allowed).
 - **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
   id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a
   restart of Reel. One that left its session is lost to the process tree.
@@ -148,8 +179,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   snapshots and the clean-up all read. Passing such a file over at the start alone is no way: each snapshot of the run
   would take it into the change, which is sent and then taken back out of the folder. To pass it over, a run has to keep which files lay
   there at its start, and with what content: by the person's patterns alone a file the agent wrote would be hidden too, and that one of Claude Code can name programs.
-  The way out has the same price, as in any project that ignores that file: what an agent writes into it in the person's checkout is in no change, and no sandbox
-  closes it. So it is a person's choice, named and not made by Reel.
+  The way out has the same price, as in any project that ignores such a file: what an agent writes into it in the person's checkout is in no change. The sandbox closes
+  only the few names above. So it is a person's choice, named and not made by Reel.
 - pnpm warns, and yarn 1 and composer stop, when the home folder is closed. Reel's own checks give them an empty one; an agent's
   command and a project's script do not get it.
 
