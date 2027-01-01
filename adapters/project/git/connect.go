@@ -39,7 +39,7 @@ func BranchOf(ctx context.Context, root string) (attach.Branch, error) {
 		b.State = attach.Connected
 	// An origin that the folder has passed says nothing: what was connected there is taken back here.
 	case a.connected(origin) && !a.ancestor(origin, b.Tip):
-		b.State = attach.Pull
+		b.State, b.Origin = attach.Pull, origin
 	case commit == "":
 		b.State = attach.BranchNone
 	default:

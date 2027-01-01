@@ -196,6 +196,32 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 	return out, nil
 }
 
+// Signed asks for the push rule, which holds of every branch alike. A plan of GitLab without such rules has none, and a
+// project that never set one has nothing in its place.
+func (f *Forge) Signed(ctx context.Context, r forge.Repository, account, _ string) (bool, error) {
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return false, err
+	}
+	defer s.done()
+	res, err := s.ask(ctx, http.MethodGet, s.project()+"/push_rule", nil)
+	switch {
+	case err != nil:
+		return false, err
+	case res.status == http.StatusNotFound:
+		return false, nil
+	case res.status != http.StatusOK:
+		return false, s.refused(http.MethodGet, res)
+	}
+	var rule struct {
+		Signed bool `json:"reject_unsigned_commits"`
+	}
+	if err := json.Unmarshal(res.content, &rule); err != nil {
+		return false, failed(executors.Network, "GitLab's answer about the push rule cannot be read")
+	}
+	return rule.Signed, nil
+}
+
 // CheckNames are the names of the jobs that ran on the newest merge requests.
 func (f *Forge) CheckNames(ctx context.Context, r forge.Repository, account, base string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.looking, lookLimit))

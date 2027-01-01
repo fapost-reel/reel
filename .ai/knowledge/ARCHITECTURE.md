@@ -16,7 +16,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). It reads Jig's manifest and refuses an unknown major version.
 - **attach** (`domain/attach`) — which files the next commit has when Reel takes Jig's place and when it leaves, and what a person
   is asked first; for a project without Jig, the files that begin its `.ai/` and what an agent may propose for them; and the section `board` of a tracker the person chose
-  (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit). It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
+  (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit); and the words for what of Reel's work a folder will not take (`Limit`). It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
   its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask. Its port `attach.Folder`, which `cmd/reel` makes, serves the page
   "Connect project" too: `adapters/delivery/acts` asks it, and `domain/lead` sends the branch and holds the conversation that reads the folder.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
@@ -66,7 +66,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
   - **report** (`domain/report`) — the fault report: closed fields, their form, the title, the link and the check of the person's edit
     (adr-20261226-a-fault-is-reported-by-the-persons-own-press);
-  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews and its merge.
+  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews, its merge and whether commits have to be signed there.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders

@@ -79,6 +79,8 @@ type Server struct {
 	Answer func(http.ResponseWriter, *http.Request) bool
 	// Unheeded has a closing of a merge request answered as done and not made.
 	Unheeded bool
+	// Signed has the push rule take only signed commits. Without it there is none, as on a plan that has no rules.
+	Signed bool
 }
 
 // ProjectID is the number of the server's project.
@@ -272,6 +274,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(200, paged(w, query, jobs(s.Pipelines[at], query["scope[]"])))
+	case path == "/push_rule" && s.Signed && r.Method == http.MethodGet:
+		reply(200, map[string]any{"id": 1, "project_id": ProjectID, "reject_unsigned_commits": true})
 	case strings.HasPrefix(path, "/repository/commits/") && r.Method == http.MethodGet:
 		sha := strings.TrimPrefix(path, "/repository/commits/")
 		parents, ok := s.Commits[sha]

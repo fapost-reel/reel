@@ -29,8 +29,13 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// folder asks real git.
-type folder struct{ held error }
+// folder asks real git. unread is why it does not say what Reel does not carry.
+type folder struct{ held, unread error }
+
+func (f *folder) Facts(ctx context.Context, root, commit string, plan *attach.Plan) (attach.Facts, error) {
+	facts, err := git.FactsOf(ctx, root, commit, plan)
+	return facts, errors.Join(err, f.unread)
+}
 
 func (f *folder) Free(context.Context, string) error { return f.held }
 
@@ -82,6 +87,13 @@ func (s *sender) TakeBackConnection(_ context.Context, _, account string, taken 
 	}
 	s.taken = append(s.taken, taken)
 	return nil
+}
+
+func (s *sender) ConnectionLimits(_ context.Context, _, account string) ([]attach.Limit, error) {
+	if account == "" {
+		return nil, errors.New("fetch https://ada:hunter2@github.example/a.git failed")
+	}
+	return []attach.Limit{{What: "Merging", Why: "Commits into main\u202e have to be signed.", Way: "Sign them."}, {What: "Merging by itself", Why: "No word.", Unknown: true}}, nil
 }
 
 func (s *sender) ConnectionRequest(_ context.Context, _, account string) (forge.Sent, error) {
@@ -179,6 +191,18 @@ type answer struct {
 		Path, Name, State string
 		Reading           bool
 	}
+	Limits []struct {
+		What, Why, Way string
+		Unknown        bool
+	}
+}
+
+// limited are the things that are said not to work, one that is not known with a question mark.
+func (a answer) limited() (out []string) {
+	for _, l := range a.Limits {
+		out = append(out, l.What+map[bool]string{true: "?"}[l.Unknown])
+	}
+	return out
 }
 
 func (e env) read(page reeltest.Page) (out answer) {
@@ -621,6 +645,86 @@ func TestThePageHasABlockForATrackerWhereOneCanBeSetUp(t *testing.T) {
 	e.Serve(e.Deps())
 	if offered() != "false" {
 		t.Errorf("no runs: %s", offered())
+	}
+}
+
+// What will not work is said beside every state in which the folder can be taken up, and never in place of it. It is of
+// the commit the state is about: the waiting branch with the profiles of its plan, else the default branch.
+func TestWhatWillNotWorkIsSaidBesideEveryState(t *testing.T) {
+	e := serve(t, false)
+	parts := func(root string) string {
+		gitIn(t, root, "update-index", "--add", "--cacheinfo", "160000,"+gitIn(t, root, "rev-parse", "HEAD")+",lib\u202e")
+		gitIn(t, root, "commit", "-qm", "a module")
+		return root
+	}
+	says := func(root, state string, want ...string) answer {
+		t.Helper()
+		got := e.look(root)
+		if got.State != state || !slices.Equal(got.limited(), want) {
+			t.Errorf("%s, not %s: %v, not %v", got.State, state, got.limited(), want)
+		}
+		return got
+	}
+	root := parts(repository(t, map[string]string{"go.mod": "module a\n", "a.go": "package a\n"}))
+	seen := says(root, "plan", "Submodules")
+	if why := seen.Limits[0].Why; !strings.Contains(why, `"lib\u202e"`) {
+		t.Errorf("the name is shown as %q", why)
+	}
+	// The answer to the plan is the same with what is said beside it.
+	if got := e.connect(root, seen); got.State != "waits" || !slices.Equal(got.limited(), []string{"Submodules"}) {
+		t.Errorf("%+v", got)
+	}
+	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "more")
+	says(root, "behind", "Submodules")
+	gitIn(t, root, "merge", "-q", "--no-edit", "reel/attach")
+	says(root, "connected", "Submodules")
+	// Taken back, the project names no checks again; merged on the server alone, it will have them after the pull.
+	merged := gitIn(t, root, "rev-parse", "HEAD")
+	gitIn(t, root, "revert", "-m", "1", "--no-edit", "HEAD")
+	says(root, "old", "Submodules", "Merging by itself")
+	gitIn(t, root, "update-ref", "refs/remotes/origin/main", merged)
+	gitIn(t, root, "reset", "-q", "--hard", merged+"^1")
+	says(root, "pull", "Submodules")
+
+	foreign := parts(jigs(t, installed))
+	says(foreign, "plan", "Submodules", "Merging by itself")
+	gitIn(t, foreign, "branch", "reel/attach")
+	says(foreign, "foreign", "Submodules", "Merging by itself")
+
+	// A plan that cannot be made leaves the folder one that can be added.
+	aside := parts(jigs(t, installed))
+	gitIn(t, aside, "switch", "-qc", "task/one")
+	if got := says(aside, "refused", "Submodules", "Merging by itself"); !got.Add {
+		t.Errorf("%+v", got)
+	}
+
+	e.folder.unread = errors.New("fetch https://ada:hunter2@github.example/a.git failed")
+	plain := repository(t, map[string]string{"go.mod": "module a\n", "a.go": "package a\n"})
+	seen = says(plain, "plan", "What else this folder holds?")
+	if strings.Contains(seen.Limits[0].Why, "hunter2") || e.connect(plain, seen).State != "waits" {
+		t.Errorf("%+v", seen.Limits)
+	}
+	e.folder.held = errors.New("git is held off the project")
+	says(root, "refused")
+}
+
+// What the forge does not allow is a question of its own, and one that cannot be asked is not known.
+func TestTheForgeIsAskedForItsLimitsByItself(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, installed)
+	limits := func(account string) answer {
+		t.Helper()
+		return e.read(e.Get("/connect/limits?path=" + url.QueryEscape(root) + "&account=" + account))
+	}
+	if got := limits("ada"); !slices.Equal(got.limited(), []string{"Merging", "Merging by itself?"}) || got.Limits[0].Why != `Commits into main\u202e have to be signed.` || got.Limits[0].Way == "" {
+		t.Errorf("%+v", got.Limits)
+	}
+	if got := limits(""); !slices.Equal(got.limited(), []string{"Sending the work?"}) || strings.Contains(got.Limits[0].Why, "hunter2") {
+		t.Errorf("%+v", got.Limits)
+	}
+	e.folder.held = errors.New("git is held off the project")
+	if got := limits("ada"); !slices.Equal(got.limited(), []string{"Sending the work?"}) {
+		t.Errorf("git held off: %+v", got.Limits)
 	}
 }
 

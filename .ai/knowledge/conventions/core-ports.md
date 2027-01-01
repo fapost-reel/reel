@@ -34,6 +34,8 @@ paths:
   - domain/lead/channel.go
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
+  - domain/attach/connect.go
+  - domain/lead/connect.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2027-01-01
 ---
@@ -367,6 +369,8 @@ attempt alone.
 - MUST NOT, in `Reviews`, change anything on the forge, give the text of a review, or take the time of a push from the date of a commit.
 - MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
   skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
+- MUST count in `Signed` every kind of rule the forge has by which a branch takes only signed commits, answer for a branch that is not there too, and fail for a rule it could not read, never say that there is none.
+- MAY miss in `Signed`, of a branch that is not there, a rule the forge shows only to those who administer the repository, as GitHub's older protection of a pattern of names.
 - MAY count in `ChecksRun` a check that names no branch, as GitHub's of another app and its commit statuses do: outside CI that runs on the
   base branch alone is then taken for one of pull requests, where these are fast-forwarded by hand.
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
@@ -449,7 +453,11 @@ attempt alone.
 **Folder** (`domain/attach`), a folder being connected, and **Connector** (`domain/lead`), the sending of its branch
 
 - MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
-- MUST write nothing in `Branch`, `Propose`, `Unpushed`, `Empty`, `Removable` and `Reachable`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST write nothing in `Branch`, `Propose`, `Facts`, `Unpushed`, `Empty`, `Removable`, `Reachable` and `Signed`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST give in `Facts` only what the commit it is asked for shows, with the profiles as the plan leaves them, tell a profile Reel does not run from one that ends a run at its checks, download nothing for it, and give beside an error of `Facts` or of `Signed` what was learned before it.
+- MAY count in `Facts` the attributes the clone alone has in `.git/info/attributes`.
+- MUST say `forge.ErrNoRepository` in `Reachable` where `origin` is no repository of a forge Reel knows.
+- MUST name in `Branch`, in the state `pull`, the commit of origin that has the record (`Origin`): what a person is told of the project is read there, and not at the local tip.
 - MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the
   answer takes the place of an empty form of that plan and of nothing else.
 - MUST add the section of a `Tracker` it is given at the end of the process file as the plan leaves it, and look for files git does not hold after that. Where the section has no

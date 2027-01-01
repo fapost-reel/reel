@@ -36,6 +36,8 @@ type Stand struct {
 	Merging  *Merging
 	// Merges are how many merges were asked of the stand-in.
 	Merges func() int
+	// Sign has a rule take only signed commits on the branch.
+	Sign func(branch string)
 }
 
 // Merging is what a stand-in does for the cases of a merge. Its pull request 1 is of the branch
@@ -286,6 +288,18 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		s.Merging.ChecksOf("main")
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{Looked: 1}) {
 			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("signed commits are asked for where a rule says so", func(t *testing.T, s Stand) {
+		if got, err := s.Forge.Signed(ctx, s.Repository, s.Account, "main"); err != nil || got {
+			t.Errorf("with no rule: %v %v", got, err)
+		}
+		s.Sign("main")
+		if got, err := s.Forge.Signed(ctx, s.Repository, s.Account, "main"); err != nil || !got {
+			t.Errorf("%v %v", got, err)
+		}
+		if _, err := s.Forge.Signed(ctx, s.Repository, "", "main"); err == nil {
+			t.Error("no account was told that there is none")
 		}
 	})
 	with("the names of the checks are those of a merged one, none of the base's own", func(t *testing.T, s Stand) {

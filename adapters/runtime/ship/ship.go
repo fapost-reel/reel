@@ -47,7 +47,7 @@ import (
 // Why a run is not ready.
 var (
 	ErrChooseAccount = errors.New("the account is not chosen")
-	ErrNoRepository  = errors.New("origin is no repository of the forge")
+	ErrNoRepository  = forge.ErrNoRepository
 	ErrNotOnForge    = errors.New("the base commit is not in the default branch on the forge")
 )
 

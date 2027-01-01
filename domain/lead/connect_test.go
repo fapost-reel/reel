@@ -3,9 +3,12 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/external"
@@ -34,6 +37,21 @@ type connectorFake struct {
 	asked       int
 	unreachable error
 	sent        *forge.Sent
+	// signing is what the forge says of signed commits, with signErr; silent has it never answer.
+	signing forge.Signing
+	signErr error
+	silent  bool
+}
+
+func (c *connectorFake) Signed(ctx context.Context, _, _, branch string) (forge.Signing, error) {
+	if branch != attach.AttachBranch {
+		return forge.Signing{}, errors.New("asked about " + branch)
+	}
+	if c.silent {
+		<-ctx.Done()
+		return forge.Signing{}, errors.New("github: it was not reached")
+	}
+	return c.signing, c.signErr
 }
 
 func (c *connectorFake) TakeBack(_ context.Context, root, account, branch string, taken forge.Taken) error {
@@ -373,5 +391,75 @@ func TestAPullRequestNamesTheBoardItsCommitAdds(t *testing.T) {
 				t.Errorf("%s, bare %t, promises too much: %s", name, bare, body)
 			}
 		}
+	}
+}
+
+// The yes comes first: with no origin even the first look at git would have something to say.
+func TestTheForgeIsAskedNothingOfAFolderWithoutAYes(t *testing.T) {
+	w := newConnecting(t)
+	w.pub.origin = false
+	w.must(w.l.Engine.SetTrust(w.ctx, "", root, false))
+	for name, path := range map[string]string{"a no": root, "no answer": t.TempDir()} {
+		if got, err := w.l.ConnectionLimits(w.ctx, path, ""); !errors.Is(err, nodes.ErrUntrusted) || got != nil {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
+// What the forge does not allow is said as it is, and what it did not say is not known: never that all is well. An origin
+// that is no forge is told from a forge that says nothing.
+func TestWhatTheForgeDoesNotAllowIsSaidOrNotKnown(t *testing.T) {
+	runs := forge.ChecksRun{Seen: true, Looked: 1}
+	for name, c := range map[string]struct {
+		change func(*connecting)
+		says   []string
+	}{
+		"nothing stands in the way": {},
+		"no origin":                 {change: func(w *connecting) { w.pub.origin = false }, says: []string{"Sending the work: The folder has no remote named origin. No run starts while the project's level is above Commit, and it is Merge until you choose another."}},
+		"no forge": {change: func(w *connecting) {
+			w.c.unreachable = fmt.Errorf("ship: %w: point origin elsewhere", forge.ErrNoRepository)
+		},
+			says: []string{"Sending the work: Reel sends nothing to this origin: origin is no repository of the forge: point origin elsewhere. No run starts while the project's level is above Commit"}},
+		"no account": {change: func(w *connecting) { w.c.unreachable = errors.New("ship: several accounts are known") },
+			says: []string{"Sending the work?: Whether the server takes it is not known: several accounts are known."}},
+		"signed everywhere": {change: func(w *connecting) { w.c.signing = forge.Signing{Base: "main", Into: true, On: true} },
+			says: []string{"Sending the work: GitHub takes only signed commits here"}},
+		"signed into the default branch": {change: func(w *connecting) { w.c.signing = forge.Signing{Base: "trunk", Into: true} },
+			says: []string{"Merging: Commits into trunk have to be signed"}},
+		"signed, as far as it was told": {change: func(w *connecting) {
+			w.c.signing, w.c.signErr = forge.Signing{Base: "trunk", Into: true}, errors.New("github: it failed")
+		}, says: []string{"Merging: Commits into trunk have to be signed"}},
+		"signatures not told": {change: func(w *connecting) { w.c.signErr = errors.New("ship: github: ada may not read the rules.") },
+			says: []string{"Merging?: Whether commits have to be signed is not known: github: ada may not read the rules."}},
+		"no check ran": {change: func(w *connecting) { w.outbox.checksRun = forge.ChecksRun{Looked: 3} },
+			says: []string{"Merging by itself: No check ran on the newest pull requests, of which Reel looked at 3."}},
+		"no pull request yet": {change: func(w *connecting) { w.outbox.checksRun = forge.ChecksRun{} },
+			says: []string{"Merging by itself?: Whether checks run on a pull request is not known: it found no recent pull request"}},
+		"a silent forge": {change: func(w *connecting) { w.c.silent = true },
+			says: []string{"Merging?: Whether commits have to be signed is not known: GitHub did not answer in time.", "Merging by itself?: Whether checks run on a pull request is not known: GitHub did not answer in time."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newConnecting(t)
+				w.outbox.checksRun, w.outbox.ciHangs = runs, name == "a silent forge"
+				if c.change != nil {
+					c.change(w)
+				}
+				began := time.Now()
+				got, err := w.l.ConnectionLimits(w.ctx, root, "")
+				w.must(err)
+				if took := time.Since(began); took > 20*time.Second {
+					t.Errorf("it took %s", took)
+				}
+				if len(got) != len(c.says) {
+					t.Fatalf("%+v", got)
+				}
+				for i, l := range got {
+					if text := l.What + map[bool]string{true: "?"}[l.Unknown] + ": " + l.Why; !strings.HasPrefix(text, c.says[i]) || strings.Contains(text, "..") || l.Unknown != (l.Way == "") {
+						t.Errorf("%s (%s)", text, l.Way)
+					}
+				}
+			})
+		})
 	}
 }

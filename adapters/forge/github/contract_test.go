@@ -26,6 +26,8 @@ type standing struct {
 	checksOf string
 	// unheeded has the next closing answered as done and not made.
 	unheeded bool
+	// signed is the branch on which a ruleset takes only signed commits.
+	signed string
 }
 
 func (s *standing) add(branch, from string, open bool, sha string) object {
@@ -67,6 +69,10 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewDecoder(r.Body).Decode(&asked)
+		if asked.Query == signedQuery {
+			reply(200, object{"data": object{"repository": object{"ref": object{"refUpdateRule": object{"requiresSignatures": false}}}}})
+			return
+		}
 		if strings.Contains(asked.Query, "search(") {
 			// Nobody is asked here; the numbers are shown.
 			numbers := object{"nameWithOwner": "owner/name"}
@@ -94,6 +100,12 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})}}})
 	case path == "/activity":
 		reply(200, []object{})
+	case strings.HasPrefix(path, "/rules/branches/"):
+		rules := []object{{"type": "deletion"}}
+		if s.signed != "" && strings.HasSuffix(path, "/"+s.signed) {
+			rules = append(rules, object{"type": "required_signatures"})
+		}
+		reply(200, rules)
 	case path == "":
 		reply(200, object{"default_branch": "main", "allow_merge_commit": true, "permissions": object{"push": true}})
 	case path == "/pulls" && r.Method == "POST":
@@ -219,6 +231,7 @@ func TestContract(t *testing.T) {
 			Merges:   func() (n int) { do(func() { n = s.merges }); return },
 			Lose:     func() { do(func() { s.lose = true }) },
 			Redirect: func(to string) { do(func() { s.away = to }) },
+			Sign:     func(branch string) { do(func() { s.signed = branch }) },
 		}
 		do(func() { s.add("work", "owner/name", true, head) })
 		// The merge cases start from a pull request, the others from none.

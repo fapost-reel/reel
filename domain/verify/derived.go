@@ -47,3 +47,37 @@ func Derived(profiles []string, tree Tree) (settings.Derived, error) {
 	}
 	return out, nil
 }
+
+// Unrun are the profiles named, and those they extend, whose checks Reel does not run and leaves to a person: one that is
+// a link, or that it does not know and that brings no script. Those in broken end every run at its checks: one that is not
+// in the tree, or whose file cannot work.
+func Unrun(profiles []string, tree Tree) (unrun, broken []string, err error) {
+	c := &checks{req: Request{Profiles: profiles}, files: tree.Files(), tree: tree}
+	stack, bad, err := c.stacked()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range bad {
+		broken = append(broken, r.profile)
+	}
+	if len(broken) > 0 {
+		return nil, broken, nil
+	}
+	c.stack = stack
+	for _, name := range stack.order {
+		p := stack.of[name]
+		switch {
+		case name == "generic":
+		case !p.there && !p.linked:
+			broken = append(broken, name)
+		case stack.pure(name):
+		case !stack.runs(name):
+			unrun = append(unrun, name)
+		default:
+			if _, wrong := c.table(name, p); wrong != "" {
+				broken = append(broken, name)
+			}
+		}
+	}
+	return unrun, broken, nil
+}

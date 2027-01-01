@@ -37,6 +37,10 @@ func (f *folder) Propose(ctx context.Context, root string, with *attach.Tracker)
 	return git.Propose(ctx, root, with)
 }
 
+func (f *folder) Facts(ctx context.Context, root, commit string, plan *attach.Plan) (attach.Facts, error) {
+	return git.FactsOf(ctx, root, commit, plan)
+}
+
 func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
 	return git.Unpushed(ctx, root, on, of)
 }

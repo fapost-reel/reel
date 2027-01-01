@@ -48,16 +48,19 @@ const look = (state: Look['state'], more: Partial<Look> = {}): Look => ({
 /** What each address answers, in turn; the last one stays. */
 let answers: Record<string, unknown[]>
 const asked: { path: string; body: unknown }[] = []
+/** What the forge was asked of by itself, beside each folder that is shown. */
+const ofForge: string[] = []
 beforeEach(() => {
     Socket.all = []
     vi.stubGlobal('WebSocket', Socket)
-    answers = { '/connect/request': [{ error: '', remote: 'none', pull: 'none', url: '' }] }
-    asked.length = 0
+    answers = { '/connect/request': [{ error: '', remote: 'none', pull: 'none', url: '' }], '/connect/limits': [{ limits: [] }] }
+    asked.length = ofForge.length = 0
     vi.stubGlobal('fetch', vi.fn(async (address: string, init?: { body?: string }) => {
         const [path] = address.split('?') as [string]
-        asked.push({ path: address, body: init?.body && JSON.parse(init.body) })
+        if (path === '/connect/limits') ofForge.push(address)
+        else asked.push({ path: address, body: init?.body && JSON.parse(init.body) })
         const all = answers[path]!
-        const answer = all.length > 1 ? all.shift() : all[0]
+        const answer = await (all.length > 1 ? all.shift() : all[0])
         return { ok: true, json: async () => answer }
     }))
 })
@@ -89,6 +92,47 @@ describe('connecting a folder', () => {
         const page = await show(answer)
         expect(primary(page).map((b) => b.text())).toEqual([name])
         expect(asked[0]!.path).toBe('/connect/look?path=%2Fwork%2Fa%20b')
+    })
+
+    it('says in every state what will not work, and bars nothing with it', async () => {
+        const limits = [{ what: 'Submodules', why: 'Empty in place of <img src=x>.', way: 'Run `git x` yourself.', unknown: false }]
+        answers['/connect/limits'] = [{ limits: [{ what: 'Merging', why: 'GitHub did not answer in time.', way: '', unknown: true }] }]
+        for (const state of ['plan', 'waits', 'behind', 'old', 'foreign', 'pull', 'connected', 'refused'] as const) {
+            const page = await show(look(state, { limits, ...(state === 'plan' && { plan: { ...plan, questions: [] } }) }))
+            const said = page.find('section[aria-label="Will not work here"]')
+            expect(said.findAll('li').map((l) => l.find('p').text()), state).toEqual(['Submodules', 'Merging: not known'])
+            expect(said.find('code').text()).toBe('git x')
+            expect(page.find('img').exists()).toBe(false)
+            expect(primary(page)[0]!.attributes('disabled'), state).toBeUndefined()
+        }
+        const clear = await show(look('plan'))
+        answers['/connect/limits'] = [{ limits: [] }]
+        expect((await show(look('plan'))).text()).not.toContain('not work here')
+        expect(clear.find('section[aria-label="May not work here"]').exists()).toBe(true)
+    })
+
+    it('does not wait for the forge, and leaves no old answer beside another folder', async () => {
+        let first!: (got: unknown) => void
+        answers['/connect/limits'] = [new Promise((done) => (first = done)), { limits: [{ what: 'Merging', why: 'Signed.', way: 'Sign.', unknown: false }] }]
+        const page = await show(look('waits', { forge: { service: 'GitLab', request: 'merge request', tool: 'glab' } }))
+        expect(page.find('section[aria-label="May not work here"] [role="status"]').text()).toBe('Asking GitLab')
+        expect(primary(page)[0]!.attributes('disabled')).toBeUndefined()
+        // The chosen account is asked as, and the answer for none comes too late.
+        answers['/connect/send'] = [{ error: '', url: '', accounts: ['ada', 'bob'], service: 'GitLab' }, { error: '', url: 'https://x/mr/1', service: '' }]
+        await primary(page)[0]!.trigger('click')
+        await flushPromises()
+        await button(page, 'bob').trigger('click')
+        await flushPromises()
+        first({ limits: [{ what: 'Sending the work', why: 'Several accounts.', way: '', unknown: true }] })
+        await flushPromises()
+        expect(ofForge).toEqual(['/connect/limits?path=%2Fwork%2Fa%20b&account=', '/connect/limits?path=%2Fwork%2Fa%20b&account=bob'])
+        expect(page.find('section[aria-label="Will not work here"]').text()).toContain('Merging')
+        expect(page.text()).not.toContain('Several accounts.')
+        // A folder with no repository has nothing to warn of, and the forge is not asked.
+        await show(look('refused', { add: false, noRepository: true }))
+        // Nor is it of one the person has not said yes to.
+        await show(look('trust', { branch: null, trust: '', address: null }))
+        expect(ofForge).toHaveLength(2)
     })
 
     it('connects only with every yes, and takes none over to a changed plan', async () => {

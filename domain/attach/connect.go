@@ -31,8 +31,9 @@ const (
 // Branch is how far the connection of a folder is, read from its git alone.
 type Branch struct {
 	State BranchState
-	// On is the default branch and Tip the commit the folder has at its end.
-	On, Tip string
+	// On is the default branch and Tip the commit the folder has at its end. Origin is what it stands at on origin, as
+	// last fetched, in the state Pull alone.
+	On, Tip, Origin string
 	// Commit is what reel/attach holds, Parent its parent when it is ours.
 	Commit, Parent string
 	Files          int
@@ -142,6 +143,9 @@ type Folder interface {
 	Propose(ctx context.Context, root string, with *Tracker) (Proposal, error)
 	// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks.
 	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
+	// Facts are what Reel does not carry of the commit, once the plan, nil for none, is merged. They are read from the
+	// folder's git alone; what was read before an error is given beside it.
+	Facts(ctx context.Context, root, commit string, plan *Plan) (Facts, error)
 	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.
 	Commit(ctx context.Context, root string, a Answer) (string, error)
 	// Empty reports whether the repository holds no commit.

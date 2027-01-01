@@ -271,22 +271,24 @@ const ciWithin = 20 * time.Second
 
 // ci is whether checks run on the project's pull requests. It only advises, so a failure is "not known".
 func (l *Leader) ci(ctx context.Context, c changing) *CI {
-	unknown := func(why string) *CI { return &CI{Seen: CIUnknown, Why: strings.TrimSuffix(why, ".")} }
 	if c.to == reach.Commit {
-		return unknown("the change stays on this Mac, so nobody was asked")
+		return &CI{Seen: CIUnknown, Why: "the change stays on this Mac, so nobody was asked"}
 	}
 	asking, cancel := context.WithTimeout(ctx, ciWithin)
 	defer cancel()
-	found, err := l.Outbox.ChecksRun(asking, c.project.Path, c.project.Account)
+	return l.checksSeen(ctx, asking, c.project.Path, c.project.Account)
+}
+
+// checksSeen looks for checks on the newest pull requests of the checkout's repository until asking ends.
+func (l *Leader) checksSeen(ctx, asking context.Context, root, account string) *CI {
+	found, err := l.Outbox.ChecksRun(asking, root, account)
 	switch {
-	case err != nil && asking.Err() != nil:
-		return unknown(l.Outbox.Words(ctx, c.project.Path).Service + " did not answer in time")
 	case err != nil:
-		return unknown(string(artifacts.Redact([]byte(strings.ReplaceAll(err.Error(), "ship: ", "")))))
+		return &CI{Seen: CIUnknown, Why: l.unheard(ctx, asking, root, err)}
 	case found.Seen:
 		return &CI{Seen: CIRuns, Looked: found.Looked}
 	case found.Looked == 0:
-		return unknown("it found no recent " + l.Outbox.Words(ctx, c.project.Path).Request + " from the repository's own branches into the default branch")
+		return &CI{Seen: CIUnknown, Why: "it found no recent " + l.Outbox.Words(ctx, root).Request + " from the repository's own branches into the default branch"}
 	}
 	return &CI{Seen: CINone, Looked: found.Looked}
 }

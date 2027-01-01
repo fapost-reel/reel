@@ -164,7 +164,7 @@ Before the first work project of a colleague:
 
 - [x] `unproven-work-waits` — Unproven work waits for a person — where Reel ran no check of its own, no run is merged without a person's yes, the autopilot's too, and the page says why
 - [x] `tools-in-the-home-folder` — Tools in the home folder — a person lets a project's runs read one version of Node (nvm) and of Python (pyenv) kept there, read only and by name; keys and logins stay closed. Not done: rustup, Maven and Gradle, whose packages lie beside logins
-- [ ] `what-reel-cannot-carry` — What Reel cannot carry — connecting a project says before the first run what will not work: a forge that is not supported, submodules, LFS, required signatures, no checks, a history too large (after: Connect a project — it is said there)
+- [x] `REEL-24-what-reel-cannot-carry` — What Reel cannot carry — connecting a project says before the first run what will not work: a forge that is not supported, submodules, LFS, required signatures, no checks, a history too large (after: Connect a project — it is said there)
 
 For the closed circle:
 

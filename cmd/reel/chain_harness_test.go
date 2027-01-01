@@ -307,6 +307,11 @@ func (f *fakeForge) ChecksRun(context.Context, forge.Repository, string, string)
 	return forge.ChecksRun{Seen: true, Looked: 1}, nil
 }
 
+func (f *fakeForge) Signed(context.Context, forge.Repository, string, string) (bool, error) {
+	f.called()
+	return false, nil
+}
+
 // Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
 func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string) ([]string, error) {
 	return nil, nil
