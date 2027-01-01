@@ -2,8 +2,10 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -67,32 +69,27 @@ type Unsent struct {
 	Stop int64
 }
 
-// Unsent gives them with the times they began, but for the runs refused access, which go with the
-// suspension of their project.
-func (e *Engine) Unsent(ctx context.Context) (map[Unsent]time.Time, error) {
-	out := map[Unsent]time.Time{}
-	err := e.Store.Read(ctx, func(tx Tx) error {
+// Unsent gives them with the times they began, and those the person took back from Reel, but for the runs
+// refused access, which go with the suspension of their project.
+func (e *Engine) Unsent(ctx context.Context) (mine map[Unsent]time.Time, back []Unsent, err error) {
+	mine = map[Unsent]time.Time{}
+	err = e.Store.Read(ctx, func(tx Tx) error {
 		runs, err := tx.Runs(RunFilter{Status: RunWaiting})
-		if err != nil {
-			return err
-		}
 		for _, r := range runs {
-			_, ok, err := unsentOf(tx, r)
-			if err != nil {
-				return err
-			}
-			if !ok || r.Need == NeedAccess {
+			_, ok, theirs, e := sendingOf(tx, r)
+			stop, e2 := stoppedAt(tx, r.ID)
+			if err = errors.Join(err, e, e2); !ok || r.Need == NeedAccess {
 				continue
 			}
-			stop, err := stoppedAt(tx, r.ID)
-			if err != nil {
-				return err
+			if u := (Unsent{r.ID, stop.Seq}); theirs {
+				back = append(back, u)
+			} else {
+				mine[u] = stop.OccurredAt
 			}
-			out[Unsent{r.ID, stop.Seq}] = stop.OccurredAt
 		}
-		return nil
+		return err
 	})
-	return out, err
+	return mine, back, err
 }
 
 func stoppedAt(tx Tx, run string) (e journal.Event, err error) {
@@ -136,63 +133,69 @@ func (e *Engine) Resend(ctx context.Context, run string, stop int64, need Need) 
 	})
 }
 
-// unsentOf is the node of ship of a run that waits there for nothing a person has to decide: without
-// stops, by a person's word that still holds, after a sending that is over for certain and failed for
-// what may pass.
-func unsentOf(tx Tx, r Run) (n Node, ok bool, err error) {
+// unsentOf is the node of ship of a run whose sending Reel may repeat by itself.
+func unsentOf(tx Tx, r Run) (Node, bool, error) {
+	n, ok, theirs, err := sendingOf(tx, r)
+	return n, ok && !theirs, err
+}
+
+// sendingOf is the node of ship of a run that waits there for nothing a person has to decide: in a run
+// without stops, after a sending that is over for certain and failed for what may pass. theirs says that
+// the word of the person by which Reel would repeat it holds no more.
+func sendingOf(tx Tx, r Run) (n Node, ok, theirs bool, err error) {
 	if r.Status != RunWaiting || r.Mode != AutopilotFree || r.Need != NeedAttempts && r.Need != NeedUnknown && r.Need != NeedAccess {
-		return n, false, nil
+		return n, false, false, nil
 	}
 	p, err := tx.Project(r.Project)
 	if err != nil {
-		return n, false, err
+		return n, false, false, err
+	}
+	// Access is refused only in a suspended project, and a suspension that is a person's to lift stops this too.
+	if p.Tampered != "" || strings.HasPrefix(p.Suspended, GitFilesChanged) || p.Suspended == "" && r.Need == NeedAccess {
+		return n, false, false, nil
 	}
 	to, show := reach.Effective(r.Reach, p.Reach)
-	// A suspension that is a person's to lift stops this too, and access is refused only in a suspended one.
-	if p.Autopilot != Free || p.Tampered != "" || p.Suspended != "" && !byItself(p) || p.Suspended == "" && r.Need == NeedAccess ||
-		!r.Reach.Valid() || r.Reach == reach.Ask || to != r.Reach || show || trusted(tx, r.Project, "") != nil {
-		return n, false, nil
-	}
+	theirs = p.Autopilot != Free || !r.Reach.Valid() || r.Reach == reach.Ask || to != r.Reach || show || trusted(tx, r.Project, "") != nil
 	if _, paused, err := PauseOf(tx, r); err != nil || paused {
-		return n, false, err
+		return n, false, false, err
 	}
 	if _, cancelled, err := CancelAsked(tx, r.ID); err != nil || cancelled {
-		return n, false, err
+		return n, false, false, err
 	}
 	runs, err := tx.Runs(RunFilter{Project: r.Project, Task: r.Task})
 	if err != nil {
-		return n, false, err
+		return n, false, false, err
 	}
 	if last, err := LastCounted(tx, runs); err != nil || last.ID != r.ID {
-		return n, false, err
+		return n, false, false, err
 	}
 	made, err := tx.Nodes(r.ID)
 	if err != nil || len(made) == 0 {
-		return n, false, err
+		return n, false, false, err
 	}
 	n = made[len(made)-1]
 	if n.Stage != process.Ship || n.Executor.Runtime != executors.Reel {
-		return n, false, nil
+		return n, false, false, nil
 	}
 	list, err := tx.Attempts(n.ID)
 	if err != nil || len(list) == 0 {
-		return n, false, err
+		return n, false, false, err
 	}
 	last := list[len(list)-1]
 	if _, stopped, err := StopOf(tx, r.ID, last.ID); err != nil || stopped {
-		return n, false, err
+		return n, false, false, err
 	}
 	switch r.Need {
 	case NeedAttempts:
 		if !slices.Contains([]executors.ErrorKind{executors.Network, executors.Timeout, executors.ProviderLimit, executors.Cancelled}, last.Failure.Kind) {
-			return n, false, nil
+			return n, false, false, nil
 		}
 	case NeedUnknown:
 		// A sending Reel's own death cut may still push.
 		returned, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{attemptReturned}})
 		if err != nil || r.Reason == StillRuns || last.Status != AttemptUnknown ||
 			!slices.ContainsFunc(returned, func(e journal.Event) bool { return e.Attempt == last.ID }) {
-			return n, false, err
+			return n, false, false, err
 		}
 	}
 	events, err := tx.RunEvents(EventFilter{Run: r.ID})
@@ -208,7 +211,7 @@ func unsentOf(tx Tx, r Run) (n Node, ok bool, err error) {
 			resent++
 		}
 	}
-	return n, err == nil && !left && resent < resentAtMost, err
+	return n, err == nil && !left && resent < resentAtMost, theirs, err
 }
 
 // resendingNow says that an event is of a sending Reel repeats by itself: its repeat, or the stop that

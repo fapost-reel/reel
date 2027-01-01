@@ -468,20 +468,49 @@ func TestNothingIsResentBesideALostProcess(t *testing.T) {
 
 // A sending that is Reel's no more because the person took the autopilot back waits for them all the same.
 func TestThePersonIsToldWhenTheyTakeTheSendingBack(t *testing.T) {
+	for name, back := range map[string]func(*world, nodes.Run){
+		"of the project": func(w *world, _ nodes.Run) { w.autopilot(nodes.Stops) },
+		"of the run":     func(w *world, r nodes.Run) { w.must(w.engine(w.store).SetRunMode(w.ctx, r.ID, nodes.AutopilotStop)) },
+	} {
+		for _, after := range []time.Duration{10 * time.Second, 45 * time.Second} {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				failingShip(w, executors.Network, 1)
+				w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
+				r := w.auto("a", nodes.Free)
+				defer w.daemon(w.store)()
+				time.Sleep(after)
+				synctest.Wait()
+				early := w.messagesOf(r.ID)
+				back(w, r)
+				time.Sleep(48 * time.Hour)
+				synctest.Wait()
+				if w.sends() != 1 || early != 0 || w.messagesOf(r.ID) != 1 {
+					t.Errorf("%s after %s: sent %d times, told %d and then %d times: %s", name, after, w.sends(), early, w.messagesOf(r.ID), w.state(r.ID))
+				}
+			})
+		}
+	}
+}
+
+// What only holds a run for a while does not take its sending from Reel.
+func TestASendingGoesOnAfterAPause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		failingShip(w, executors.Network, 1)
 		w.outbox.sent = outThere(forge.HeldNone, forge.PullNone)
 		r := w.auto("a", nodes.Free)
 		defer w.daemon(w.store)()
-		time.Sleep(45 * time.Second)
+		time.Sleep(35 * time.Second)
+		w.must(w.engine(w.store).Pause(w.ctx, r.ID, ""))
+		time.Sleep(time.Hour)
 		synctest.Wait()
-		early := w.messagesOf(r.ID)
-		w.autopilot(nodes.Stops)
+		held := w.sends()
+		w.must(w.engine(w.store).Resume(w.ctx, r.ID, ""))
 		time.Sleep(48 * time.Hour)
 		synctest.Wait()
-		if w.sends() != 1 || early != 0 || w.messagesOf(r.ID) != 1 {
-			t.Errorf("sent %d times, told %d and then %d times: %s", w.sends(), early, w.messagesOf(r.ID), w.state(r.ID))
+		if held != 1 || w.sends() != 2 || w.run(r.ID).Status != nodes.RunCompleted {
+			t.Errorf("sent %d and then %d times: %s", held, w.sends(), w.state(r.ID))
 		}
 	})
 }

@@ -17,12 +17,15 @@ const resendLooks = 10
 // stop has had: it is in memory, so a restart counts anew. Looks a sleep of the Mac passed over are made
 // one by one, for the network comes back later than the clock.
 func (l *Leader) resending(ctx context.Context, asked map[nodes.Unsent]int) map[nodes.Unsent]int {
-	stops, err := l.Engine.Unsent(ctx)
+	stops, back, err := l.Engine.Unsent(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			l.log().Error("which sendings are to be repeated cannot be read", "error", err)
 		}
 		return asked
+	}
+	for _, u := range back {
+		l.leave(ctx, u)
 	}
 	now := map[nodes.Unsent]int{}
 	for u, at := range stops {
@@ -36,12 +39,6 @@ func (l *Leader) resending(ctx context.Context, asked map[nodes.Unsent]int) map[
 			return now
 		}
 		if now[u]++; now[u] >= resendLooks {
-			l.leave(ctx, u)
-		}
-	}
-	// What is Reel's no more, as once the person took the autopilot back, still waits for them.
-	for u := range asked {
-		if _, still := now[u]; !still {
 			l.leave(ctx, u)
 		}
 	}

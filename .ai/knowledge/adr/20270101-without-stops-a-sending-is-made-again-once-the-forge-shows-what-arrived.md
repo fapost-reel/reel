@@ -43,7 +43,8 @@ only a person can settle, somebody else's commit, a branch that was taken away o
 
 **That a look saw the branch stands in the journal** (`sending.seen`): a push whose answer was lost records nothing, and a branch deleted later would else be made anew.
 
-**The person is told once**: nothing while Reel still tries, and one message when the sending is theirs, `sending.left` or the last stop. It is theirs too once they take the autopilot back.
+**The person is told once**: nothing while Reel still tries, and one message when the sending is theirs, `sending.left` or the last stop. It is theirs too once they take the autopilot, the level or the trust
+  back; a pause or a conversation only holds the looks.
 
 **A refused access at ship goes with the suspension of the project**: its try is a look first, then the sending.
 
@@ -70,7 +71,6 @@ It replaces, for the mode without stops alone:
 
 - While Reel still looks, the page shows the run among what waits for the person, and a press of theirs is as good as before.
 - A run that resolves a conflict is not sent again by itself: its branch holds the commit before, which the look cannot tell from somebody else's.
-- Where the person takes the autopilot back and Reel restarts before its next look, within half a minute, no message comes; the page shows the run.
 - A forge that is silent for longer than the looks last leaves the sending to the person.
 - An access that stays refused over ten looks keeps the project suspended until a person lifts that.
 - The repeat was tried with git and a forge of the tests, not against GitHub or GitLab.
