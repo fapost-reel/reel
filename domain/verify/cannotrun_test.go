@@ -35,25 +35,44 @@ func TestReelNamesWhatCouldNotRunHere(t *testing.T) {
 		first   = "--- FAIL: TestA (0.00s)\n" + refusal
 		fault   = "--- FAIL: TestB (0.00s)\n    a_test.go:20: got 1, want 2\n"
 		end     = "FAIL\nFAIL\texample.com/x/a\t0.1s\n"
+		lost    = "FAIL\texample.com/x/a\t0.1s\n"
+		before  = "panic: httptest: failed to listen on a port: listen tcp6 [::1]:0: bind: operation not permitted\n\ngoroutine 1 [running]:\nnet/http/httptest.newLocalListener()\n\tnet/http/httptest/server.go:68 +0x120\nexample.com/x/a.init.0()\n\texample.com/x/a/a_test.go:202 +0x2c\n"
+		quoted  = "--- FAIL: TestA (0.00s)\n    a_test.go:5: the server ended:\n        panic: listen tcp 127.0.0.1:0: bind: operation not permitted\n        \n        goroutine 1 [running]:\n"
 		other   = "--- FAIL: TestC (0.00s)\n" + refusal + "FAIL\nFAIL\texample.com/x/b\t0.1s\n"
 	)
 	for name, c := range map[string]struct {
 		output string
 		want   []string
 	}{
-		"each test refused":       {first + end, []string{"go: tests (go test), packages example.com/x/a"}},
-		"in a subtest":            {"--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/one (0.00s)\n    " + refusal + end, []string{"go: tests (go test), packages example.com/x/a"}},
-		"a fault beside it":       {first + fault + end, nil},
-		"a fault in one of two":   {first + fault + end + other, []string{"go: tests (go test), packages example.com/x/b"}},
-		"a test that said no why": {first + "--- FAIL: TestB (0.00s)\n" + end, nil},
-		"printed by no test":      {"bind: operation not permitted\n" + fault + end, nil},
-		"no failed test":          {"bind: operation not permitted\n" + end, nil},
-		"a panic before any test": {"panic: httptest: failed to listen on a port: listen tcp6 [::1]:0: bind: operation not permitted\n\ngoroutine 1 [running]:\nFAIL\texample.com/x/a\t0.1s\n",
-			[]string{"go: tests (go test), packages example.com/x/a"}},
-		"a panic of a test":          {"--- FAIL: TestA (0.00s)\npanic: bind: operation not permitted [recovered]\nFAIL\texample.com/x/a\t0.1s\n", []string{"go: tests (go test), packages example.com/x/a"}},
-		"a fault before that panic":  {fault + "--- FAIL: TestA (0.00s)\npanic: bind: operation not permitted [recovered]\nFAIL\texample.com/x/a\t0.1s\n", nil},
-		"a panic for another reason": {"bind: operation not permitted\npanic: nil map\nFAIL\texample.com/x/a\t0.1s\n", nil},
-		"no package":                 {"bind: operation not permitted\n", nil},
+		"each test refused":                           {first + end, []string{"go: tests (go test), packages example.com/x/a"}},
+		"in a subtest":                                {"--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/one (0.00s)\n    " + refusal + end, []string{"go: tests (go test), packages example.com/x/a"}},
+		"a fault beside it":                           {first + fault + end, nil},
+		"a fault in one of two":                       {first + fault + end + other, []string{"go: tests (go test), packages example.com/x/b"}},
+		"a test that said no why":                     {first + "--- FAIL: TestB (0.00s)\n" + end, nil},
+		"printed by no test":                          {"bind: operation not permitted\n" + fault + end, nil},
+		"no failed test":                              {"bind: operation not permitted\n" + end, nil},
+		"a panic before any test":                     {before + lost, []string{"go: tests (go test), packages example.com/x/a"}},
+		"an exit after the same words of a child":     {before + "2027/01/01 10:00:00 wrong total\n" + lost, nil},
+		"those words after others":                    {"got 1, want 2\n" + before + lost, nil},
+		"a panic of a test":                           {"--- FAIL: TestA (0.00s)\npanic: bind: operation not permitted [recovered, repanicked]\n\ngoroutine 5 [running]:\n" + lost, nil},
+		"a quoted panic":                              {quoted + end, []string{"go: tests (go test), packages example.com/x/a"}},
+		"a quoted panic beside an example":            {quoted + "--- FAIL: ExampleB (0.00s)\ngot:\n1\nwant:\n2\n" + end, nil},
+		"beside a test that only printed":             {quoted + "got 1, want 2\n--- FAIL: TestB (0.00s)\n" + end, nil},
+		"beside an exit":                              {quoted + "2027/01/01 10:00:00 wrong total\n" + lost, nil},
+		"beside a fatal error":                        {quoted + "fatal error: concurrent map writes\n\ngoroutine 16 [running]:\n" + lost, nil},
+		"a panic of a goroutine beside a silent test": {"--- FAIL: TestB (0.00s)\npanic: bind: operation not permitted\n\ngoroutine 9 [running]:\n" + lost, nil},
+		"a fault written without its place":           {first + "    got 1, want 2\n" + end, nil},
+		"a fault printed, a refusal logged":           {"got 1, want 2\n" + first + end, nil},
+		"a race":                                      {"==================\nWARNING: DATA RACE\n==================\n" + first + "    testing.go:1490: race detected during execution of test\n" + end, nil},
+		"a fault before that panic":                   {fault + "--- FAIL: TestA (0.00s)\npanic: bind: operation not permitted [recovered]\nFAIL\texample.com/x/a\t0.1s\n", nil},
+		"a panic for another reason":                  {"bind: operation not permitted\npanic: nil map\nFAIL\texample.com/x/a\t0.1s\n", nil},
+		"a panic beside a refused test":               {first + "panic: runtime error: index out of range\n\ngoroutine 9 [running]:\nFAIL\texample.com/x/a\t0.1s\n", nil},
+		"a limit beside it":                           {first + "panic: test timed out after 1s\nFAIL\texample.com/x/a\t1s\n", nil},
+		"an exit beside it":                           {first + "2027/01/01 10:00:00 wrong total\nFAIL\texample.com/x/a\t0.1s\n", nil},
+		"two panics":                                  {"panic: bind: operation not permitted\n\tpanic: nil map\nFAIL\texample.com/x/a\t0.1s\n", nil},
+		"a fault in the same test":                    {first + "    a_test.go:12: got 1, want 2\n" + end, nil},
+		"a message of several lines":                  {"--- FAIL: TestA (0.00s)\n    a_test.go:9: it did not start:\n        sandbox-exec: sandbox_apply: Operation not permitted\n" + end, []string{"go: tests (go test), packages example.com/x/a"}},
+		"no package":                                  {"bind: operation not permitted\n", nil},
 	} {
 		report := refused(c.output)
 		if got := cannotRunOf(report); !slices.Equal(got, c.want) || len(report.Left()) == 0 {

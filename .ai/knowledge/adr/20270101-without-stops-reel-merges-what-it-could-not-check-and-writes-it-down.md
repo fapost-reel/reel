@@ -47,11 +47,11 @@ Only for a run in the mode without stops (`free`), but where a point says otherw
 - A project that is without stops already stays so; the settings say what it means.
 
 - **A criterion that could not be proven here goes on too, where Reel's own records say that what would prove it could not run.** Its row `unproven` ends with the name of it, and Reel gives the names
-  (`could not run here: …`), only where it can tell that from a fault: a package of `go test` whose every failed test shows the refusal in its own lines, or that was not built or ended in a panic for one, and a check whose program is not on
+  (`could not run here: …`), only where it can tell that from a fault: a package of `go test` that ended in the ordinary way, said nothing outside its failed tests and shows the refusal in every message of these, or that panicked for it before any test ran, and a check whose program is not on
   this Mac. A refused script, a refused runner of another stack and a refused risk test are left to CI and named nowhere here, since a real fault may stand beside the refusal. Nor is a profile Reel does not run, for
   the agent can run its checks. The reason the agent writes beside the name counts for nothing.
 - **Which of those tests would prove the criterion is the agent's word**, as the proof of a row `proven` is. So the criterion, in the words of the task's documents, and the name stand side by side in `checks.unproven`, the
-  record of the merge, the pull request and on the page of the run.
+  record of the merge, the pull request and on the page of the run. A run that resolves a conflict names it in its commit there, since the text of the request is of the run before.
 - **A row without such a name is taken for one nobody tried**: the verification is sent back while it has attempts, and the last one stands as written and waits for the person. So does a run whose later attempt ended another way. No repair is spent, since nothing of the change is at fault.
 - **A criterion that was checked and does not hold is never merged**, nor is one beside it: `broken` and a red check are as they were.
 - **The mode is asked once more right before the work is sent.** A run that is not without stops any more, or whose level opens no pull request, waits at its verification again.
@@ -87,7 +87,10 @@ It replaces, for a run without stops alone:
 - A fault that only a test for macOS shows can reach the default branch. The record names the tests; `make mac` or `make stable` finds it later.
 - Where the sandbox always refuses a package, as `cmd/reel` here, its name is always there to be given, also for a criterion it does not prove. The record shows the pair, and nothing stops the merge. `ci`, which names the
   check that has to pass, is the stronger row, and the form asks for it first.
-- A refusal is read from what a test printed, so a test that fails and prints the words of a refusal is taken for a refused one. The green CI is what stands against that.
+- A refusal is read from what a test printed, so a test that fails for a reason of its own and holds the words of a refusal in that very message is taken for a refused one, and so is a package that ends without a word after a program it
+  started wrote such a panic. The green CI is what stands against that.
+- A package where a test panicked, a limit or an exit ended the run, or a test printed anything of its own is named nowhere, also where the sandbox alone was at fault: after such an end go tells nothing of the tests that
+  were still running. Its criterion waits for the person.
 - Outside Go only a missing program is confirmed so far. A criterion that rests on a refused test of another stack waits for the person, unless a row `ci` names its check.
 - A criterion that no test proves and no program lacks, such as a look at a real phone, costs one more attempt of the verification and then waits for the person.
 - The safety of such a merge is that of the project's CI. A change of the CI itself weakens it.

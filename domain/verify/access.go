@@ -112,9 +112,9 @@ type goFailed struct {
 	said  met
 	built bool // false for one whose build or set-up failed with nothing said of it
 	tests testsOf
-	// over says that not every line of its tests was kept, died that it ended in a panic whose own words
-	// show a refusal.
-	over, died bool
+	// over says that not every line of its tests was kept, stray that it said something outside its failed
+	// tests, unstarted that it panicked for a refusal before any test ran.
+	over, stray, unstarted bool
 }
 
 // ordinary says that the package failed in its tests and in nothing else that is seen, and each of them
@@ -123,33 +123,64 @@ func (p goFailed) ordinary() bool {
 	return p.built && !p.over && !p.tests.hidden && p.tests.ending && p.tests.told()
 }
 
-// onlyRefused says that nothing of a refused package is seen to have failed for a reason of its own: it was
-// not built, it ended in a panic for the refusal, or each failed test that has no failed subtest shows the
-// refusal in its own lines.
+// onlyRefused says that nothing of a refused package can be seen to have failed for a reason of its own: no
+// test of it ran, or it ended in the ordinary way, said nothing outside its failed tests, and each message of
+// these shows the refusal. Any other end, as a panic of a test, a limit, an exit, a race or a build, may hide a fault.
 func (p goFailed) onlyRefused() bool {
-	if !p.built {
+	if p.unstarted {
 		return true
 	}
-	if p.over || p.tests.hidden {
+	if !p.built || p.over || p.stray || p.tests.hidden || !p.tests.ending {
 		return false
 	}
-	// The test that panics writes no line of its own.
-	panicked := p.died
 	for name, lines := range p.tests.failed {
-		switch {
-		case len(lines) > 0:
-		case p.tests.within(name):
-			continue
-		case panicked:
-			panicked = false
-			continue
-		}
-		if !slices.ContainsFunc(lines, func(l string) bool { return Refusal([]byte(l)) }) {
+		if len(lines) == 0 && !p.tests.within(name) || !eachRefused(lines) {
 			return false
 		}
 	}
-	return p.died || len(p.tests.failed) > 0
+	return len(p.tests.failed) > 0
 }
+
+// messageLine begins a message of a test.
+var messageLine = regexp.MustCompile(`^\s*\S+\.go:\d+: `)
+
+// eachRefused says whether each message of a failed test shows a refusal in one of its lines. A message goes
+// on over the lines further in, and what a test wrote without its place is a message of its own.
+func eachRefused(lines []string) bool {
+	indent := func(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
+	shown := true
+	for _, l := range lines {
+		if messageLine.MatchString(l) || indent(l) <= indent(lines[0]) {
+			if !shown {
+				return false
+			}
+			shown = false
+		}
+		shown = shown || Refusal([]byte(l))
+	}
+	return shown
+}
+
+var (
+	// traceLine is a line of what go writes after a panic of the first goroutine, initFrame the one of a function
+	// that runs before any test.
+	traceLine = regexp.MustCompile(`^(goroutine 1 \[running\]:|\t\S.*|[^\s()]+\S*\(.*\)|created by \S.*)$`)
+	initFrame = regexp.MustCompile(`^[^\s()]+\.init(\.\d+)?\(\)$`)
+)
+
+// trace is a panic for a refusal that is all a package said.
+type trace struct{ begun, broken, init bool }
+
+func (t *trace) hear(text string, refused bool) {
+	if !t.begun {
+		t.begun, t.broken = true, !refused || !strings.HasPrefix(text, "panic: ")
+		return
+	}
+	t.broken = t.broken || !traceLine.MatchString(text)
+	t.init = t.init || initFrame.MatchString(text)
+}
+
+func (t trace) unstarted() bool { return t.begun && !t.broken && t.init }
 
 // goRun reads what go test writes, package by package. It keeps the names of the packages, what was seen
 // of each, and of the text the lines of the failed tests alone.
@@ -161,7 +192,9 @@ type goRun struct {
 	tests testsOf
 	read  int
 	over  bool
-	died  bool
+	// stray says that the package said something outside its failed tests.
+	stray bool
+	trace trace
 	// now is what the package under way said, blocks what builds said, block the one under way.
 	now    met
 	blocks map[string]met
@@ -175,18 +208,23 @@ func (g *goRun) see(line []byte, refused, busy bool) {
 		if m[1] == "FAIL" {
 			said, has := g.blocks[m[2]]
 			unbuilt := strings.Contains(m[3], "[build failed]") || strings.Contains(m[3], "[setup failed]")
-			g.failed = append(g.failed, goFailed{name: m[2], said: g.now.with(said), built: has || !unbuilt, tests: g.tests, over: g.over, died: g.died})
+			g.failed = append(g.failed, goFailed{name: m[2], said: g.now.with(said), built: has || !unbuilt, tests: g.tests, over: g.over, stray: g.stray, unstarted: g.trace.unstarted()})
 		}
 		g.passed = g.passed || m[1] == "ok  "
-		g.now, g.tests, g.died = met{}, testsOf{}, false
+		g.now, g.tests, g.stray, g.trace = met{}, testsOf{}, false, trace{}
 		return
 	}
-	g.died = g.died || refused && strings.HasPrefix(text, "panic: ")
+	// What the go command says of itself is of no package.
+	own := !strings.HasPrefix(text, "go: ") && strings.TrimSpace(text) != ""
+	if own {
+		g.trace.hear(text, refused)
+	}
 	g.tests.hear(text, func(line string) bool {
 		g.read += len(line)
 		g.over = g.over || g.read > testsRead
 		return !g.over
 	})
+	g.stray = g.stray || own && len(g.tests.open) == 0 && text != "FAIL" && text != "PASS"
 	if m := goBlock.FindStringSubmatch(text); m != nil {
 		if g.blocks == nil {
 			g.blocks = map[string]met{}
