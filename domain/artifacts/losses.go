@@ -236,6 +236,24 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 		sure := len(said[true]) > 0
 		said[sure] = append(said[sure], fmt.Sprintf("these words do not stand as often as both sides make them: %q", strings.Join(rest, " ")))
 	}
+	// An edit that changes no word, such as where a line stands or what brackets it, is asked about where
+	// its line stands in another form, be it joined with an edit of the other side.
+	exact := func(lines []placed, line string) bool {
+		return slices.ContainsFunc(lines, func(l placed) bool { return l.line == line })
+	}
+	for i, side := range []fileLines{main, task} {
+		for _, a := range side.added {
+			stands := exact(result.added, a.line) || exact(main.added, a.line) && !exact(result.removed, a.line)
+			words := read(a.line)
+			if !stands && len(words) > 0 && slices.ContainsFunc(side.removed, func(r placed) bool {
+				return r.line != a.line && slices.Equal(read(r.line), words) &&
+					(slices.ContainsFunc(result.added, func(l placed) bool { return alike(words, read(l.line)) }) ||
+						i == 1 && !exact(result.removed, r.line) && (exact(main.added, r.line) || !exact(main.removed, r.line)))
+			}) {
+				said[false] = append(said[false], fmt.Sprintf("a side changed only the signs or the place of this line, and the result has it in another form: %q", strings.TrimSpace(a.line)))
+			}
+		}
+	}
 	for _, sure := range []bool{true, false} {
 		lines := said[sure]
 		if len(lines) == 0 {
