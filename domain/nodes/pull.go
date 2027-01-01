@@ -155,6 +155,11 @@ func (e *Engine) Landed(ctx context.Context, run string, at time.Time) error {
 		if _, done, err := eventOf(c, run, PullMerged); err != nil || done {
 			return err
 		}
+		// A look that began before the request was handed over: its merge is the next run's to record.
+		last, _, err := eventOf(c, run, PullUnwatched)
+		if err != nil || last.Reason == HandedOver {
+			return err
+		}
 		if at.IsZero() {
 			if at, err = shippedAt(c, run); err != nil {
 				return err
@@ -163,8 +168,11 @@ func (e *Engine) Landed(ctx context.Context, run string, at time.Time) error {
 		if at.IsZero() || at.After(c.now) {
 			at = c.now
 		}
-		return c.AppendEvent(journal.Event{Scope: runScope(&r), Type: PullMerged, Actor: journal.Reel,
-			OccurredAt: at.UTC(), RecordedAt: c.now})
+		if err := c.AppendEvent(journal.Event{Scope: runScope(&r), Type: PullMerged, Actor: journal.Reel,
+			OccurredAt: at.UTC(), RecordedAt: c.now}); err != nil {
+			return err
+		}
+		return c.dropResolution(r, "the pull request was merged before its resolution was recorded")
 	})
 }
 
@@ -204,7 +212,10 @@ func (e *Engine) Unwatch(ctx context.Context, run, reason string) error {
 				return err
 			}
 		}
-		return c.event(runScope(&r), PullUnwatched, reason)
+		if err := c.event(runScope(&r), PullUnwatched, reason); err != nil {
+			return err
+		}
+		return c.dropResolution(r, reason)
 	})
 }
 
@@ -270,8 +281,8 @@ func againRefused(tx Tx, r Run, reason string, runs []Run) (string, error) {
 	if to, _ := reach.Effective(r.Reach, project.Reach); to != reach.Merge {
 		return "the level of the project is not Merge", nil
 	}
-	if runs[len(runs)-1].ID != r.ID {
-		return "the task has a later run", nil
+	if last, err := LastCounted(tx, runs); err != nil || last.ID != r.ID {
+		return "the task has a later run", err
 	}
 	return "", nil
 }

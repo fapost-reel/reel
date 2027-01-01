@@ -216,9 +216,13 @@ func migrations() []db.Migration {
 		// A person leaves a document out of what is sent, which is a decision of the run. An older build would
 		// not tell the next stage of it and could send the document after all, so it refuses the records.
 		statements("0043_leave_out"),
+		// A run may resolve a conflict of the pull request of the run before it. An older build would take
+		// it for a run of another class and send it without the commit its branch holds, so it refuses the
+		// records. Nothing of them changes.
+		statements("0044_conflict"),
 		// A person says whether they trust a project, and nothing begins without their yes. Those connected
 		// until now have it. An older build would start work without the answer, so it refuses the records.
-		statements("0044_trust",
+		statements("0045_trust",
 			"alter table projects add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
 			"alter table connections add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
 			"update projects set trust = 'yes' where disconnected = 0"),

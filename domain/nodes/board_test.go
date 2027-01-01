@@ -10,6 +10,8 @@ import (
 
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // team is a board with a stage outside, of the policy.
@@ -562,5 +564,46 @@ func TestABoardWithTheTokenOfAProgramUsesNoSavedOne(t *testing.T) {
 			}
 			return err
 		}))
+	}
+}
+
+// A resolution that sent nothing says nothing of where the task stands: the stage that waits outside for
+// the run before it still holds the card, and the start of the failed one does not move it.
+func TestAFailedResolutionHidesNoStageOfTheRunBefore(t *testing.T) {
+	t.Parallel()
+	waiting := func(p *process.Process) {
+		for class, route := range p.Routes {
+			route.External = []external.Stage{{Name: "qa", Signal: external.Person}}
+			p.Routes[class] = route
+		}
+	}
+	h, old := waitingMerge(t, nodes.Free, process.T1, waiting)
+	h.stands(old, func(r *nodes.Run) { r.Issue = "FP-1" })
+	b := &board{harness: h, setup: team(t, external.Free), open: map[string]string{"a": "FP-1"}}
+	b.allow()
+	next := h.resolveOf(old.ID)
+	h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
+	// The wait is older than the yes to the board, so the card stays where it is.
+	if got := b.card("FP-1").Want.Column; got != "" {
+		t.Errorf("the card is moved to %q", got)
+	}
+}
+
+// Nor does its start keep the card from the column of the request, which is open still.
+func TestTheCardOfAFailedResolutionStandsWithItsRequest(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	b := &board{harness: h, setup: team(t, external.Free), open: map[string]string{"a": "FP-1"}}
+	b.allow()
+	old := h.started(nodes.Free, process.T1, "")
+	h.stands(old, func(r *nodes.Run) { r.Issue = "FP-1" })
+	h.finishes(1)
+	b.rests("the request is open", "FP-1", "In Progress", "In Review")
+	next := h.resolveOf(old.ID)
+	b.rests("its conflict is taken up", "FP-1", "In Review", "In Progress")
+	h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
+	if got := b.card("FP-1").Want.Column; got != "In Review" {
+		t.Errorf("the card belongs in %q", got)
 	}
 }

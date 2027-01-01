@@ -24,7 +24,8 @@ Goal: a pull request that needs more work gets it. Done when: on GitHub a collea
 
 - [ ] Reel asks for the review — on GitHub, once the checks have passed (after: The agreement — the reviewer is named there)
 - [ ] Remarks open a round — the agent gets the words of people who may write, fixes what it agrees with in the same branch and drafts answers for the rest (after: The agreement — it allows two rounds without a new yes)
-- [ ] A red CI or a conflict opens a round — shown at every level, sorted out first, and run once more where the change has nothing to do with it (after: Remarks open a round — it is the same round)
+- [ ] `REEL-82-the-autopilot-resolves-a-conflict` — A conflict of an autopilot's pull request is resolved by a run of its own — read by another agent and sent into the same pull request
+- [ ] A red CI, or a conflict of a run started by hand, opens a round — shown at every level, sorted out first, and run once more where the change has nothing to do with it (after: Remarks open a round — it is the same round)
 - [ ] Take a pull request — one made outside Reel is led after a press (after: Remarks open a round — what is taken goes through it)
 - [ ] The merge closes the task — for a run started by hand too, as an autopilot's is closed today, and where a task stays open the page says why (after: The agreement — the yes to it is given there)
 - [ ] fog: rounds on GitLab — Reel reads no reviews there yet, and what its approvals and discussions say of a round is not known

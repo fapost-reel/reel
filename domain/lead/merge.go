@@ -269,6 +269,10 @@ func (d due) required() (out []string) {
 	return out
 }
 
+// resolves reports whether a conflict of the run's pull request is taken up by another run, which a
+// route with no reader for the resolution never is.
+func (d due) resolves() bool { return !d.manual && !d.run.Release && d.run.Route.HasReReview() }
+
 // notProven is why a pull request is left open whose named check did not pass.
 func notProven(check string, named []artifacts.CIRow) string {
 	var what []string
@@ -293,6 +297,8 @@ const (
 	silent look = "silent"
 	// underway is a look that found the forge merging.
 	underway look = "underway"
+	// conflicted is a look that found a conflict with the base, which no run has taken up yet.
+	conflicted look = "conflicted"
 )
 
 // told reports whether the forge answered with something that would settle the pull request at a
@@ -348,6 +354,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	}
 	// A release's branch is never brought up to date: its notes would not tell what joined it.
 	w.renews = !d.run.Release
+	w.resolves = d.resolves()
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if w.over() {
@@ -383,7 +390,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		if v.merged {
 			l.landed(ctx, d.run.ID, proof)
 		} else {
-			if d.run.Release && v.reason == isBehind {
+			if d.run.Release && (v.reason == isBehind || v.reason == conflicts) {
 				v.reason = nodes.LeftMoved
 			}
 			l.ended(ctx, d.run.ID, false, v.reason)
@@ -408,7 +415,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		if state.Head != pull.Commit {
 			base, recorded, pull.Commit = last.Base, pull.Commit, w.previous
 		}
-		l.update(ctx, d, pull, state.Base, base, recorded)
+		return l.update(ctx, d, pull, state.Base, base, recorded, v.next, w.over() && before == conflicted)
 	}
 	return v.next
 }
@@ -504,13 +511,14 @@ func (l *Leader) landed(ctx context.Context, run string, end forge.Ending) {
 }
 
 // update brings the branch of a run's pull request, which holds pull.Commit, up to date with into.
-// base and recorded are those of an update that is done again, "" of a new one. What it does not
-// settle is for the next look.
-func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string) {
+// base and recorded are those of an update that is done again, "" of a new one. A conflict is taken up
+// by another run where that may be. What it does not settle is for the next look, which next says: a
+// conflict that stands stays known, and with last no further look waits for it.
+func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string, next look, last bool) look {
 	// With the gate shut the next look does it.
 	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})
 	if err != nil {
-		return
+		return next
 	}
 	defer leave()
 	record := func(commit, base string, held bool) error {
@@ -520,29 +528,64 @@ func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestCo
 		case err != nil:
 			return err
 		case to != reach.Merge:
-			return errors.New(lowered)
+			return fmt.Errorf("%w: %s", errMeanwhile, lowered)
 		case recorded != "" && commit != recorded:
 			return fmt.Errorf("%w: the commit cannot be built again as it was recorded: has the name or e-mail git commits under changed?", forge.ErrRefused)
 		}
 		return l.Engine.UpdatePull(ctx, d.run.ID, pull.Commit, commit, base, held)
 	}
 	err = l.Outbox.Update(ctx, d.root, d.account, pull, into, base, record)
-	// A fault of the setup or a push that a rule of the forge refuses would meet the same again.
-	var fault interface{ Fault() executors.Failure }
-	lasting := func() bool {
-		return !errors.Is(err, forge.ErrUnknown) && errors.As(err, &fault) &&
-			(fault.Fault().Kind == executors.Validation || fault.Fault().Kind == executors.Configuration)
-	}
 	switch {
 	case err == nil || ctx.Err() != nil:
+		return ""
 	case errors.Is(err, forge.ErrConflict):
+		if d.resolves() {
+			return l.resolve(ctx, d, pull, into, last)
+		}
 		l.ended(ctx, d.run.ID, false, conflicts)
-	case errors.Is(err, forge.ErrRefused), lasting():
-		why := string(artifacts.Redact([]byte(strings.TrimPrefix(strings.TrimPrefix(err.Error(), forge.ErrRefused.Error()+": "), "ship: "))))
-		l.ended(ctx, d.run.ID, false, "its branch could not be brought up to date: "+why)
-	default:
-		l.log().Warn("the branch could not be brought up to date", "run", d.run.ID, "error", err)
+		return ""
+	case errors.Is(err, nodes.ErrRefused) && d.pull.Tries >= nodes.MaxPullUpdates:
+		l.ended(ctx, d.run.ID, false, behindAgain(d.pull.Tries))
+		return ""
+	case errors.Is(err, forge.ErrRefused), lasting(err):
+		l.ended(ctx, d.run.ID, false, "its branch could not be brought up to date: "+cause(err))
+		return ""
 	}
+	// A hold or a lowered level ends the wait in the person's own words at the next look.
+	if last && (errors.Is(err, errMeanwhile) || errors.Is(err, nodes.ErrRefused)) {
+		return next
+	}
+	if last {
+		l.ended(ctx, d.run.ID, false, nodes.ConflictIn(nil)+": "+cause(err))
+		return ""
+	}
+	l.log().Warn("the branch could not be brought up to date", "run", d.run.ID, "error", err)
+	// A conflict that was seen is still there as far as anybody knows.
+	if next == conflicted {
+		return next
+	}
+	return ""
+}
+
+// lasting reports a fault of the setup, or a push that a rule of the forge refuses: either would meet
+// the same again.
+func lasting(err error) bool {
+	var fault interface{ Fault() executors.Failure }
+	return !errors.Is(err, forge.ErrUnknown) && errors.As(err, &fault) &&
+		(fault.Fault().Kind == executors.Validation || fault.Fault().Kind == executors.Configuration)
+}
+
+// cause is an error as the reason of an end says it.
+func cause(err error) string {
+	said := err.Error()
+	for _, port := range []string{forge.ErrRefused.Error() + ": ", nodes.ErrRefused.Error() + ": ", "ship: "} {
+		said = strings.TrimPrefix(said, port)
+	}
+	return string(artifacts.Redact([]byte(said)))
+}
+
+func behindAgain(updates int) string {
+	return fmt.Sprintf("%s again after it was brought up to date %d times", isBehind, updates)
 }
 
 const (
@@ -563,9 +606,11 @@ type wait struct {
 	// there was none, level the project's level when the look began.
 	commit, previous string
 	level            reach.Level
-	// renews says that a branch that fell behind is brought up to date, updates how often it was.
-	renews  bool
-	updates int
+	// renews says that a branch that fell behind is brought up to date, updates how often it was, and
+	// resolves that a conflict is taken up by another run.
+	renews   bool
+	resolves bool
+	updates  int
 	// quiet is since commit has been waited for.
 	quiet time.Duration
 	// waited is since the pull request is waited for, within how long it may be, noChecks after how
@@ -659,10 +704,17 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 		return verdict{act: renew}
 	case w.level != reach.Merge:
 		return over(lowered)
-	case state.Conflict:
+	case state.Conflict && !w.resolves:
 		return over(conflicts)
+	// A clean update may settle it, and else another run does: the limit of updates and that of the wait
+	// are not asked here, so that what ends it names the conflict.
+	case state.Conflict:
+		return verdict{act: renew, next: conflicted}
 	case state.Failed > 0:
 		return over("a check failed")
+	// The forge may say of a conflict that it found before only that the branch is behind.
+	case state.Behind && before == conflicted:
+		return verdict{act: renew, next: conflicted}
 	// Before the checks are waited for: those of a commit that cannot be merged need not end, and
 	// waiting for them could leave too little time for the next one's.
 	case state.Behind:
@@ -674,7 +726,7 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 		case !w.renews:
 			return over(isBehind)
 		case w.updates >= nodes.MaxPullUpdates:
-			return over(fmt.Sprintf("%s again after it was brought up to date %d times", isBehind, w.updates))
+			return over(behindAgain(w.updates))
 		case w.over():
 			return over(tooLate)
 		}
@@ -772,6 +824,9 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull, d.required()); {
 	case err == nil:
 		l.ended(ctx, d.run.ID, true, "")
+	// Nothing ends here: the next look sees the conflict.
+	case errors.Is(err, forge.ErrConflict):
+		l.log().Warn("the merge met a conflict", "run", d.run.ID, "error", err)
 	case errors.Is(err, forge.ErrRefused):
 		// What was refused may be a check that turned red since the look.
 		if state, again := l.Outbox.State(ctx, d.root, d.account, pull, nil); again == nil {

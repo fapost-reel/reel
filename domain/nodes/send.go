@@ -46,6 +46,22 @@ func (e *Engine) Sending(ctx context.Context, run string) (to reach.Level, show 
 	return to, show, yes, err
 }
 
+// Shipping is Sending for the stage that is about to push: it also asks whether the project is still
+// trusted, since a no can come after the stage was claimed.
+func (e *Engine) Shipping(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error) {
+	var r Run
+	err = e.Store.Read(ctx, func(tx Tx) (err error) {
+		if r, err = tx.Run(run); err != nil {
+			return err
+		}
+		return trusted(tx, r.Project, "")
+	})
+	if err != nil {
+		return "", false, "", err
+	}
+	return e.Sending(ctx, run)
+}
+
 func (c *change) sending(r Run) (to reach.Level, show bool, yes string, err error) {
 	p, err := c.Project(r.Project)
 	if err != nil {
@@ -127,15 +143,19 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 // levelLowered begins the reason of such a run.
 const levelLowered = "the level is "
 
-// holdUnproven stops a run whose level was lowered, after its verification, below the pull request whose
-// check a criterion waits for. No yes sends it: the run waits at its verification again, the node of ship is
-// over and no attempt of it is spent.
+// holdUnproven stops a run whose level was lowered, after its verification, below the pull request
+// whose check a criterion waits for, or whose conflict it resolves. No yes sends it: the run waits at
+// its verification again, the node of ship is over and no attempt of it is spent.
 func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
 	if to == reach.PullRequest || to == reach.Merge {
 		return false, nil
 	}
 	named, err := NamedOf(c, r.ID)
-	if err != nil || len(named) == 0 {
+	if err != nil {
+		return false, err
+	}
+	resolves, err := Resolves(c, *r)
+	if err != nil || len(named) == 0 && !resolves {
 		return false, err
 	}
 	var what []string
@@ -143,6 +163,10 @@ func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
 		what = append(what, row.What+" is proven only by the check `"+row.Check+"` of a pull request")
 	}
 	why := fmt.Sprintf(levelLowered+"%s now, so no pull request is opened, and %s: raise the level and press \"Verify again\"", to, strings.Join(what, ", "))
+	// A resolution goes into the request that is there, or nowhere.
+	if resolves {
+		why = fmt.Sprintf(levelLowered+"%s now, so the resolution of the conflict is not sent to its pull request: raise the level and press \"Verify again\"", to)
+	}
 	if err := c.moveNode(r, n, NodeCancelled, "the level was lowered"); err != nil {
 		return false, err
 	}

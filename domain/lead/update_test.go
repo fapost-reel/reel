@@ -258,7 +258,6 @@ func TestAnUpdateThatEndsTheWait(t *testing.T) {
 		set  func(*world, *outbox)
 		says string
 	}{
-		"a conflict":               {func(_ *world, o *outbox) { o.conflict = true }, "conflicts"},
 		"a push the forge refuses": {func(_ *world, o *outbox) { o.updateErr = fault{executors.Validation} }, "could not be brought up to date: validation"},
 		"another base":             {func(_ *world, o *outbox) { o.state.Base = "release" }, "default branch"},
 		"somebody's commit": {func(_ *world, o *outbox) {

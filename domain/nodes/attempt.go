@@ -162,6 +162,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var checked string
 	// released is the digest of what a release's run is told, changed that of its change so far.
 	var released, changed string
+	// conflict is the digest of the conflict that the node was given to resolve.
+	var conflict string
 	// agreed says that the node was given what a person agreed about its stage.
 	var agreed bool
 	var node Node
@@ -196,6 +198,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 				released = in.Digest
 			case artifacts.Change:
 				changed = in.Digest
+			case artifacts.Conflict:
+				conflict = in.Digest
 			}
 		}
 		project, err = tx.Project(run.Project)
@@ -219,6 +223,16 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		}
 		if err := answered(listed, res.Artifact); err != nil {
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
+	// A change that resolves a conflict answers for every file of it and holds no marker.
+	if status == AttemptCompleted && conflict != "" && res.Kind == artifacts.Change {
+		why, err := e.unresolved(ctx, conflict, res.Artifact)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: why}
 		}
 	}
 	// The specification of T4 is read by a person at the gate, so it is held to that form. A run begun
@@ -443,6 +457,27 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	return e.writeClass(ctx, run.ID)
 }
 
+// unresolved says why a change does not resolve the conflict, "" when it does.
+func (e *Engine) unresolved(ctx context.Context, conflict string, change []byte) (string, error) {
+	content, err := e.Content.Get(ctx, conflict)
+	if err != nil {
+		return "", err
+	}
+	// Reel wrote it: one that cannot be read is its fault and not the report's.
+	given, err := artifacts.ParseConflict(content)
+	if err != nil {
+		return "", err
+	}
+	made, err := artifacts.ParseChange(change)
+	if err == nil {
+		err = artifacts.CheckResolved(given, made)
+	}
+	if err != nil {
+		return err.Error(), nil
+	}
+	return "", nil
+}
+
 // output is what a stage wrote, kept and ready to be published. answers is what the autopilot
 // would answer when the output is questions.
 type output struct {
@@ -588,7 +623,8 @@ func (c *change) count(r *Run, failure bool) error {
 		return nil
 	}
 	if failure {
-		runs, err := continued(c, *r)
+		// A run that resolves a conflict fails on its own: the one before it had done its work.
+		runs, err := followed(c, *r, ContinuedOnFresh)
 		if err != nil {
 			return err
 		}
@@ -679,6 +715,10 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 		}
 	}
 	if out.opened != "" {
+		// Before the run says it opened it: to what reads the journal the request is never closed between.
+		if err := c.handOver(r); err != nil {
+			return err
+		}
 		if err := c.once(r, PullOpened, out.opened, PullOpened); err != nil {
 			return err
 		}

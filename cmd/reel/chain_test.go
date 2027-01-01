@@ -159,8 +159,14 @@ func (p plainTrees) Changes(_ context.Context, repo string) (paths []string, err
 
 func (p plainTrees) Remove(context.Context, workspace.Tree) error { return nil }
 
-func (p plainTrees) Put(context.Context, workspace.Tree, string, []byte) (string, error) {
-	return "", errors.New("the chain continues no run")
+func (p plainTrees) Put(_ context.Context, tree workspace.Tree, _ string, patch []byte) (string, error) {
+	cmd := exec.Command("git", "apply", "--index", "--whitespace=nowarn")
+	cmd.Dir, cmd.Stdin = tree.Path, strings.NewReader(string(patch))
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", errors.New(string(out))
+	}
+	return strings.TrimSpace(gitOut(p.t, tree.Path, nil, "write-tree")), nil
 }
 
 // wholeChain takes a task from the page's "Run" to a pull request with the given sandbox and

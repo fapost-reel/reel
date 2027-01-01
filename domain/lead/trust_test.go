@@ -368,3 +368,18 @@ func TestANoBetweenTheWayInAndThePush(t *testing.T) {
 		})
 	})
 }
+
+// A conflict that a pull request meets during a no is taken up by nobody, and not by the later yes.
+func TestANoStartsNoRunForAConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		_, stop := p.sent()
+		defer stop()
+		p.trust(false)
+		p.conflicts()
+		settle()
+		p.trust(true)
+		settle()
+		p.one()
+	})
+}

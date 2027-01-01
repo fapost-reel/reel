@@ -248,7 +248,7 @@ func ledgerFindings(rows []Finding, mirrored int64) []jigformat.LedgerFinding {
 	return out
 }
 
-// signing is the review to sign for a run, nil while there is none. The run is the task's newest,
+// signing is the review to sign for a run, nil while there is none. The run is the task's last that counts,
 // neither cancelled, failed nor replaced, and has ended or stands past the last reader of its route
 // at a stage that neither writes nor reads the change. Nothing blocks, and the change read last is
 // the one written last.
@@ -258,7 +258,10 @@ func (c *change) signing(r *Run) (*signing, error) {
 		return nil, nil
 	}
 	runs, err := c.Runs(RunFilter{Project: r.Project, Task: r.Task})
-	if err != nil || runs[len(runs)-1].ID != r.ID {
+	if err != nil {
+		return nil, err
+	}
+	if last, err := LastCounted(c, runs); err != nil || last.ID != r.ID {
 		return nil, err
 	}
 	out, lastReader := &signing{}, -1

@@ -45,8 +45,10 @@ func PauseOf(tx Tx, r Run) (asked Decision, stands bool, err error) {
 				return d, d.Choice == pauseDecision, nil
 			}
 		}
-		if r.Previous == "" {
-			return asked, false, nil
+		// A pause of the run whose conflict this one resolves ended when the wait for its merge went on.
+		resolves, err := Resolves(tx, r)
+		if err != nil || r.Previous == "" || resolves {
+			return asked, false, err
 		}
 		if r, err = tx.Run(r.Previous); err != nil {
 			return asked, false, err

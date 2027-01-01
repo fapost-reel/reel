@@ -358,6 +358,10 @@ export interface Run extends RunEntry {
     previous: string
     /** The run whose work this one continues on a newer commit, "" when none. */
     continues?: string
+    /** The run whose pull request this one resolves a conflict of, and the newest run that was started to
+     *  resolve a conflict of this one's; "" when none. */
+    resolves?: string
+    resolved_by?: string
     /** "" for the full route. */
     depth?: string
     /** The highest class of the runs before, when the work came down from it. */
@@ -396,8 +400,9 @@ export interface Run extends RunEntry {
     unchecked?: string[] | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null; macOnly?: string[] | null; proven?: { what: string; check: string }[] | null } | null
-    /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
-    merge: { merged: boolean; reason: string; left: number } | null
+    /** How the wait for a merge ended; null while it has not. left names an end that left it open,
+     *  next that the run that resolved its conflict leads it since. */
+    merge: { merged: boolean; reason: string; left: number; next?: boolean } | null
 }
 
 /** The checks of the project that Reel itself ran; without are the profiles it does not run. */

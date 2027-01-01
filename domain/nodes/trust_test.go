@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // trust gives the project of the harness a person's answer.
@@ -214,4 +215,53 @@ func TestNoRunIsWrittenReadyWithoutAYes(t *testing.T) {
 			t.Errorf("a run made %s: %v", status, err)
 		}
 	}
+}
+
+// A no holds a run that resolves a conflict, ready or running, and its sending into the pull request that
+// is open; a later yes starts neither.
+func TestANoHoldsAResolvingRun(t *testing.T) {
+	held := func(t *testing.T, h *harness, run string) {
+		t.Helper()
+		h.must(h.engine.SetTrust(h.ctx, h.project, "", true))
+		if got := h.run(run); got.Status != nodes.RunWaiting || got.Need != nodes.NeedPaused {
+			t.Errorf("%s %s after the yes", got.Status, got.Need)
+		}
+	}
+	t.Run("ready", func(t *testing.T) {
+		h, _, next := conflicted(t, nodes.Free, process.T1)
+		h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+		held(t, h, next.ID)
+	})
+	t.Run("running", func(t *testing.T) {
+		h, _, next := conflicted(t, nodes.Free, process.T1)
+		h.onward()
+		attempt := h.claim(next.ID)
+		h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+		_, _, _, err := h.engine.Shipping(h.ctx, next.ID)
+		untrusted(t, "the push", err)
+		h.must(h.engine.Finish(h.ctx, attempt.ID, resolution(2)))
+		// The next stage is not begun: taking it is where the pause holds.
+		_, _ = h.engine.Claim(h.ctx, h.node(next.ID).ID)
+		held(t, h, next.ID)
+		_, _, _, err = h.engine.Shipping(h.ctx, next.ID)
+		h.must(err)
+	})
+	t.Run("about to begin", func(t *testing.T) {
+		h, old := waitingMerge(t, nodes.Free, process.T1)
+		seen, err := h.engine.MayResolve(h.ctx, old.ID)
+		h.must(err)
+		h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+		if _, err := h.engine.Resolve(h.ctx, seen, collision(), "/work/trees/resolving", nodes.Begun{Level: reach.Merge}); err == nil {
+			t.Error("it began after the no")
+		}
+		h.must(h.engine.SetTrust(h.ctx, h.project, "", true))
+		// The person turns the autopilot on again: the merge that was held is still theirs to let go.
+		h.must(h.engine.SetAutopilot(h.ctx, h.project, nodes.Free))
+		if _, err := h.tryResolve(old.ID, collision()); err == nil {
+			t.Error("it began after the yes")
+		}
+		if n := len(h.runsOf("a")); n != 1 {
+			t.Errorf("%d runs", n)
+		}
+	})
 }

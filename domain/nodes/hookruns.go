@@ -407,7 +407,15 @@ func (e *Engine) UnplannedScripts(ctx context.Context) (out []MergeScripts, err 
 					}
 					planned[momentOf(record)] = true
 				}
+				resolves, err := Resolves(tx, r)
+				if err != nil {
+					return err
+				}
 				for _, moment := range ScriptMoments {
+					// A resolution opens nothing: the request was there.
+					if resolves && momentEvent(moment) == PullOpened {
+						continue
+					}
 					i := slices.IndexFunc(said, func(e journal.Event) bool { return e.Type == momentEvent(moment) })
 					if i < 0 || planned[moment] {
 						continue
@@ -448,6 +456,9 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 			return err
 		}
 		if ok, err := counts(c, p, event); err != nil || !ok {
+			return err
+		}
+		if resolves, err := Resolves(c, r); err != nil || resolves && event.Type == PullOpened {
 			return err
 		}
 		if s, err := ScriptsOf(c, run, moment); err != nil || s.Planned {
