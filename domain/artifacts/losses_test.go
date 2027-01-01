@@ -114,14 +114,19 @@ func TestWhatTheCountCannotSeeIsAskedAbout(t *testing.T) {
 	}
 }
 
-func TestAReadingOfAResolutionAsksNothing(t *testing.T) {
+func TestAQuestionOfAReadingIsFound(t *testing.T) {
 	t.Parallel()
 	const report = "---\nresult: passed\nfindings: 0\n---\n# Review\n## Findings\nNone\n"
-	for more, refused := range map[string]bool{"": false, "\n## Questions\nNone.\n": false, "\n## Questions\nNone of main's edit remains, is that right?\n": true,
-		"\n## Question for the person (not a finding)\nWhich wording is meant?\n": true, "\n### Open questions\nWhich?\n": true,
-		"\n## Questions\n### About a.go\nIs it lost?\n": true, "\n## Questions\nNone\n## Checks\nThe build passes.\n": false, "\n## Questions\n1. Is losing it acceptable?\n": true} {
-		if err := artifacts.CheckAsksNothing([]byte(report + more)); (err != nil) != refused {
-			t.Errorf("%q: %v", more, err)
+	for more, want := range map[string]string{
+		"": "", "\n## Questions\nNone.\n": "", "\n## Questions\n\n## Checks\nThe build passes.\n": "",
+		"\n## Questions\n1. Is losing it\n   acceptable?\n":               "1. Is losing it acceptable?",
+		"\n## Questions\nNone of main's edit remains, is that right?\n":   "None of main's edit remains, is that right?",
+		"\n## Question for the person (not a finding)\nWhich is meant?\n": "Which is meant?",
+		"\n### Open questions\nWhich?\n## Checks\nThe build passes.\n":    "Which?",
+		"\n## Questions\n### About a.go\nIs it lost?\n## Checks\nPass.\n": "### About a.go Is it lost?",
+	} {
+		if got := artifacts.AskedIn([]byte(report + more)); got != want && !(want != "" && strings.HasSuffix(got, strings.TrimPrefix(want, "### About a.go "))) {
+			t.Errorf("%q: %q", more, got)
 		}
 	}
 }
@@ -160,6 +165,9 @@ func TestOnlyALossIsNamed(t *testing.T) {
 		"- `a.go` | the edit of main, for both cannot hold": true, "- a.go | nothing of main's edit remains": true,
 		"- a.go | None: main's guard had to go": true, "- a.go | Nothing, except that the timeout of main is gone": true, "- a.go | Nothing is lost but the guard": true,
 		"None": false, "- a.go | none": false, "- a.go | nothing was lost, both edits stand": false, "- a.go | No edit is lost.": false,
+		"- a.go | None, both edits stand": false, "- a.go | none (both edits stand)": false, "- a.go | nothing lost": false,
+		"- a.go | No edit of either side is lost": false, "- a.go | nothing was lost, the only change is the order": false,
+		"- a.go | No edits were lost, although the timeout of main had to go": true,
 	} {
 		got := artifacts.NamedLosses("report\n## Lost\n" + line + "\n")
 		if len(got) == 1 != want || want && (got[0].Path != "a.go" || !got[0].Sure) {
@@ -179,23 +187,17 @@ func TestAMovedLineThatIsDroppedIsNamed(t *testing.T) {
 	}
 }
 
-// After the reading no line that holds an edit goes, in whatever words, and the rest of the file may change.
-func TestALineThatWasReadIsNotTakenOut(t *testing.T) {
+// A word a side took away and the result has again is told beside any other loss of the file.
+func TestAWordThatIsBackIsNamed(t *testing.T) {
 	t.Parallel()
-	edit := func(to ...string) string { return patchOf("a.md", []string{"main", "stale"}, to) }
-	both := artifacts.BothChanged{Path: "a.md", Task: patchOf("a.md", []string{"base"}, []string{"task"}), Main: patchOf("a.md", []string{"base"}, []string{"main"})}
-	for name, c := range map[string]struct {
-		read, written string
-		want          int
-	}{
-		"another line is mended":       {edit("task and main", "stale"), edit("task and main", "fresh", "more"), 0},
-		"the joined line is rewritten": {edit("task and main", "stale"), edit("task", "stale"), 1},
-		"the line of main goes":        {patchOf("a.md", nil, []string{"task"}), patchOf("a.md", []string{"main"}, []string{"task"}), 1},
-		"all of the document goes":     {edit("task and main", "stale"), patchOf("a.md", []string{"main", "stale"}, nil), 1},
-		"the day of the look is set":   {edit("task and main", "reviewed_at: 2026-12-31"), edit("task and main", "reviewed_at: 2027-01-01"), 0},
-	} {
-		if got := artifacts.TakenOut(conflictOf(both), resolved(c.read), resolved(c.written)); len(got) != c.want {
-			t.Errorf("%s: %q", name, got)
-		}
+	both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{"retry twice never again", "name := old(1)"}, []string{"retry thrice never again", "name := mine(1)"}),
+		Main: patchOf("a.go", []string{"retry twice never again", "name := old(1)"}, []string{"retry twice again", "name := theirs(1)"})}
+	got := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{"retry twice again", "name := theirs(1)"}, []string{"retry thrice never again", "name := ours(1)"})))
+	var what string
+	for _, l := range got {
+		what += l.What
+	}
+	if !strings.Contains(what, "never") {
+		t.Errorf("%+v", got)
 	}
 }

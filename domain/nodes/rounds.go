@@ -680,6 +680,9 @@ func (c *change) recordReview(r *Run, n *Node) error {
 	if err != nil {
 		return err
 	}
+	if err := c.keepAsked(r, n, content); err != nil {
+		return err
+	}
 	steps, err := c.history(r)
 	if err != nil {
 		return err

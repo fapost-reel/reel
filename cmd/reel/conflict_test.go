@@ -56,7 +56,12 @@ func (a rivalAgent) Start(ctx context.Context, req executors.Request) (executors
 		put(a.t, code, req.Run.Task+"\n")
 		res.Artifact = a.change(req, "The line is rewritten.")
 	case "consolidate":
-		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", req.Run.Task+".md"), knowledgeDoc(req.Run.Task, "summary: The line.\n"))
+		// The run that resolves the conflict has the document already, and what it makes of it nobody reads.
+		doc, summary := filepath.Join(req.Tree, ".ai", "knowledge", req.Run.Task+".md"), "The line"
+		if _, err := os.Stat(doc); err == nil {
+			summary = "Written after the reading"
+		}
+		put(a.t, doc, knowledgeDoc(req.Run.Task, "summary: "+summary+".\n"))
 		res.Artifact = a.change(req, "Written down.")
 	case "re-review":
 		said := "---\nresult: passed\nfindings: 0\n---\n# Review\n## Findings\nNone\n"
@@ -203,6 +208,11 @@ func TestTheAutopilotResolvesAConflictBetweenTwoTasks(t *testing.T) {
 	}
 	if code := gitOut(t, repo.bare, nil, "show", "main:code.txt"); code != "alpha\nbeta\n" {
 		t.Errorf("main holds %q", code)
+	}
+	for _, id := range []string{"alpha", "beta"} {
+		if doc := gitOut(t, repo.bare, nil, "show", "main:.ai/knowledge/"+id+".md"); !strings.Contains(doc, "summary: The line.") {
+			t.Errorf("main holds %q", doc)
+		}
 	}
 	if len(runs) != 3 || len(rivals.pulls()) != 2 {
 		t.Fatalf("%d runs, %d pull requests: %+v", len(runs), len(rivals.pulls()), runs)

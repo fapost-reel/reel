@@ -29,11 +29,11 @@ func wordsIn(line string) []string {
 // lossesShown is how many lines of one file a loss names.
 const lossesShown = 3
 
-// What a line under "## Lost" says that names no loss: the whole of it, or its beginning with no
-// exception after it.
+// What a line under "## Lost" says that names no loss, unless it goes on to name one. It may be read
+// wrong: what Reel counts does not hang on it.
 var (
-	nothingLost = regexp.MustCompile(`(?i)^[\W_]*((none|nothing|n/a)[\W_]*$|(no edits?|nothing) (is|are|was|were) lost\b)`)
-	exception   = regexp.MustCompile(`(?i)\b(except|but|apart|only|other than|besides)\b`)
+	nothingLost = regexp.MustCompile(`(?i)^[\W_]*(no edits?|none|nothing|n/a)\b`)
+	yetLost     = regexp.MustCompile(`(?i)\b(except|but|although|though|however|apart|besides|other than|had to|gone|dropped|removed|remains?)\b`)
 )
 
 // NamedLosses are the edits a report says under "## Lost" are not in the result, one for each file.
@@ -45,7 +45,7 @@ func NamedLosses(summary string) (out []Loss) {
 		for _, l := range p.lines[1:] {
 			entry, item := strings.CutPrefix(l.text, "- ")
 			path, what, two := strings.Cut(entry, "|")
-			if item && two && !blank(what) && (!nothingLost.MatchString(what) || exception.MatchString(what)) {
+			if item && two && !blank(what) && (!nothingLost.MatchString(what) || yetLost.MatchString(what)) {
 				out = append(out, Loss{Path: strings.Trim(strings.TrimSpace(path), "`"), What: oneLine(what), Sure: true})
 			}
 		}
@@ -111,55 +111,6 @@ func Losses(c ConflictContent, change ChangeContent) (out []Loss) {
 		}
 	}
 	return joined(out)
-}
-
-// TakenOut are the lines of a resolution that hold an edit, of either side or of both in words of its
-// own, and that what was written after its reading lacks. Every other line of a file may change.
-func TakenOut(c ConflictContent, read, written ChangeContent) (out []string) {
-	before, _ := patchParts(read.Patch)
-	after, _ := patchParts(written.Patch)
-	paths := []string{}
-	for _, f := range c.Files {
-		paths = append(paths, f.Path)
-	}
-	for _, f := range c.Both {
-		if !slices.Contains(paths, f.Path) {
-			paths = append(paths, f.Path)
-		}
-	}
-	for _, path := range paths {
-		var main fileLines
-		for _, f := range c.Both {
-			if f.Path == path {
-				main = linesOf(f.Main)
-			}
-		}
-		was, is := linesOf(before[path]), linesOf(after[path])
-		for _, l := range slices.Concat(was.added, main.added) {
-			// The date of the last look at a document is the stage's to set.
-			edit := more(was, l.line) > 0 || more(main, l.line) > 0
-			if edit && len(wordsIn(l.line)) > 0 && !strings.HasPrefix(l.line, "reviewed_at: ") && more(was, l.line) > more(is, l.line) {
-				out = append(out, path+": "+shortened(strings.TrimSpace(l.line), lostLine))
-			}
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-// more is how much more often a line stands in a file after a change than before it.
-func more(f fileLines, line string) (n int) {
-	for _, l := range f.added {
-		if l.line == line {
-			n++
-		}
-	}
-	for _, l := range f.removed {
-		if l.line == line {
-			n--
-		}
-	}
-	return n
 }
 
 // lostWords compares how often each word stands in the result with how often the two sides together
@@ -234,15 +185,16 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 			said[sure] = append(said[sure], fmt.Sprintf(side.form, strings.TrimSpace(l.line)))
 		}
 	}
-	// A word out of count that no line above holds is told by itself.
+	// A word out of count that no line above holds is told by itself, with what is sure where that is.
 	var rest []string
 	for w := range words {
-		if !told[w] && (lacks[w] || back[w] && len(said) == 0) {
+		if !told[w] && (lacks[w] || back[w]) {
 			rest = append(rest, w)
 		}
 	}
 	if slices.Sort(rest); len(rest) > 0 {
-		said[false] = append(said[false], fmt.Sprintf("these words do not stand as often as both sides make them: %q", strings.Join(rest, " ")))
+		sure := len(said[true]) > 0
+		said[sure] = append(said[sure], fmt.Sprintf("these words do not stand as often as both sides make them: %q", strings.Join(rest, " ")))
 	}
 	for _, sure := range []bool{true, false} {
 		lines := said[sure]

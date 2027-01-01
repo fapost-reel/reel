@@ -1,11 +1,15 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/knowledge"
 )
 
 const (
@@ -102,9 +106,24 @@ func (c *change) conflictGiven(r Run) (*artifacts.ConflictContent, error) {
 	return &out, err
 }
 
-// lostByKnowledge names the edits that the knowledge stage of a resolving run took out of the change
-// it was given: nobody reads what it writes.
-func (e *Engine) lostByKnowledge(ctx context.Context, run Run, verified, written artifacts.ChangeContent) (out []string, err error) {
+// keepAsked has what the reader of a resolution asks stand in the ledger and the journal: it holds
+// nothing, and without stops nobody would see it in the report.
+func (c *change) keepAsked(r *Run, n *Node, report []byte) error {
+	id, err := c.conflictOf(*r)
+	asked := artifacts.AskedIn(report)
+	if err != nil || id == "" || asked == "" {
+		return err
+	}
+	asked = cutTo("the reader of the resolution asks: "+asked, 2*ignoredLimit)
+	if _, err := c.keep(nodeScope(r, n), journal.Reel, Finding{Severity: "P2", Status: FindingOpen, Where: "-", FoundBy: "review", Summary: asked}); err != nil {
+		return err
+	}
+	return c.event(nodeScope(r, n), "conflict.asked", asked)
+}
+
+// heldFiles are the files that the knowledge stage of a resolving run changed though the resolution
+// had written them or git had merged them: what it writes nobody reads. None in any other run.
+func (e *Engine) heldFiles(ctx context.Context, run Run, report []byte) (out []string, err error) {
 	var conflict *artifacts.ConflictContent
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		conflict, err = (&change{Tx: tx, ctx: ctx, content: e.Content}).conflictGiven(run)
@@ -113,8 +132,43 @@ func (e *Engine) lostByKnowledge(ctx context.Context, run Run, verified, written
 	if err != nil || conflict == nil {
 		return nil, err
 	}
-	for _, line := range artifacts.TakenOut(*conflict, verified, written) {
-		out = append(out, line+": this line of the resolved conflict was read and holds somebody's edit, and nobody reads what this stage writes: put it back word for word, and write beside it")
+	written, err := artifacts.ParseChange(report)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	read, _, err := e.changeWritten(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	held := artifacts.ChangedPaths(read.Patch)
+	for _, f := range conflict.Files {
+		held = append(held, f.Path)
+	}
+	for _, f := range conflict.Both {
+		held = append(held, f.Path)
+	}
+	for _, f := range conflict.Joined {
+		held = append(held, f.Path)
+	}
+	return slices.DeleteFunc(artifacts.ChangedBetween(read.Patch, written.Patch), func(path string) bool { return !slices.Contains(held, path) }), nil
 }
+
+// putBack gives each held document of after the content the change had left it with. refused are the
+// held files that cannot be put back so: what is none of the knowledge, or is there no more.
+func putBack(held []string, left knowledge.Base, after *knowledge.Base) (back knowledge.Edits, refused []string) {
+	back = knowledge.Edits{}
+	docs := maps.Clone(after.Docs)
+	for _, path := range held {
+		was, had := left.Docs[path]
+		is, has := after.Docs[path]
+		if !had || !has || bytes.Equal(was, is) {
+			refused = append(refused, path+heldWhy)
+			continue
+		}
+		back[path], docs[path] = was, was
+	}
+	after.Docs = docs
+	return back, refused
+}
+
+const heldWhy = ": it is part of the resolved conflict, which was read, and nobody reads what this stage writes: put it back as it was"

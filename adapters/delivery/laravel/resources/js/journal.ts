@@ -233,6 +233,7 @@ const kinds: Record<string, Row> = {
     'task.closed': plain('own', 'The task is closed', 'completed'),
     'task.left_open': own('The task stays open'),
     'conflict.edit_lost': own('An edit does not stand in the resolved conflict', 'failed', 'fail'),
+    'conflict.asked': own('The reader of the resolution asks a question'),
     'finding.left_out': line('Findings left out'),
     'finding.line_ignored': line('A line of the report was not read as a finding'),
     'notice.ended': row('line', (e) => {

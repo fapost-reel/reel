@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -71,9 +72,19 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 			err = fmt.Errorf("judging the knowledge took too long: %v", err)
 		}
 	}()
-	before, err := e.Source.Knowledge(ctx, project.Path, run.BaseCommit)
-	if err != nil || len(before.Docs) == 0 {
+	held, err := e.heldFiles(ctx, run, report)
+	if err != nil {
 		return nil, err
+	}
+	before, err := e.Source.Knowledge(ctx, project.Path, run.BaseCommit)
+	if err != nil {
+		return nil, err
+	}
+	if len(before.Docs) == 0 {
+		if len(held) > 0 {
+			return nil, knowledge.Refusal(strings.Join(held, heldWhy+"\n") + heldWhy)
+		}
+		return nil, nil
 	}
 	team, err := e.Team(ctx, run.Project, run.BaseCommit)
 	if err != nil {
@@ -99,13 +110,16 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 	if !found {
 		change, edited = written, artifacts.ChangedPaths(written.Patch)
 	}
-	lost, err := e.lostByKnowledge(ctx, run, change, written)
-	if err != nil {
-		return nil, err
+	var left knowledge.Base
+	if len(held) > 0 {
+		if left, err = e.Keeper.Left(ctx, project.Path, change); err != nil {
+			return nil, err
+		}
 	}
 	day := e.Now().Local().Format(time.DateOnly)
 	var judged knowledge.Settled
 	finished, inTree, err := e.Keeper.Settle(ctx, project.Path, run.Tree, change, written, func(after knowledge.Base, outside []string) (knowledge.Edits, error) {
+		back, lost := putBack(held, left, &after)
 		judged = knowledge.Settle(before, after, named, day, !team.FrontmatterOptional)
 		if refused := slices.Concat(lost, touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused); len(refused) > 0 {
 			if more := len(refused) - refusedLines; more > 0 {
@@ -113,13 +127,18 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 			}
 			return nil, knowledge.Refusal(strings.Join(refused, "\n"))
 		}
-		return judged.Edits, nil
+		// What Reel marks in a document stands on what the document was put back to.
+		maps.Copy(back, judged.Edits)
+		return back, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	out = &consolidated{said: said(judged, day), lines: artifacts.ParseAuthor(written.Summary),
-		edited: slices.DeleteFunc(edited, func(p string) bool { return !strings.HasPrefix(p, knowledgeFolder) })}
+		edited: slices.DeleteFunc(edited, func(p string) bool { return !strings.HasPrefix(p, knowledgeFolder) || slices.Contains(held, p) })}
+	for _, path := range held {
+		out.said = append(out.said, path+": not updated, for it is part of the resolved conflict and nobody reads what is written now")
+	}
 	if !inTree {
 		out.said[0] += "; the files in the tree stay as the agent wrote them"
 	}

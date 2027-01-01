@@ -221,11 +221,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		if err != nil {
 			return err
 		}
-		err = answered(listed, res.Artifact)
-		if err == nil && conflict != "" {
-			err = artifacts.CheckAsksNothing(res.Artifact)
-		}
-		if err != nil {
+		if err := answered(listed, res.Artifact); err != nil {
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
 	}

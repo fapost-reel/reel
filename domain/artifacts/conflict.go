@@ -85,7 +85,7 @@ Other work went into the base branch while this pull request waited. Your tree s
 the work of this task merged into it, and git's conflict markers stand where the two could not be settled. Make the
 tree right: keep what both sides did, in one line too where both changed one. The task was written before the other work
 came in: a line it quotes, or a test that holds it, is right once the other side's edit stands in it as well, and is no
-reason to drop that edit. Reel counts the words of both sides in the result, and what is lost is never merged. Leave no
+reason to drop that edit, nor is a finding that asks for the quoted line. Reel counts the words of both sides in the result, and what is lost is never merged. Leave no
 marker, and look at the files listed below that have none: a deletion, a rename and a binary file show none.
 
 Your report has a section "## Conflicts" with one line for each "file" below, in this form, no part empty:
@@ -101,9 +101,10 @@ const readTold = `# A conflict with the base branch was resolved
 
 The change merges the work of this task with what went into the base branch meanwhile. Compare it with both sides
 yourself, edit by edit: "task" and "main" below are what each side did to the files both changed. An edit of either side
-that is lost is a P1, of a comment too, whatever the task says: it was written before the other work came in, so a line it
-quotes is right once the other side's edit stands in it as well. Nobody answers a question about a resolution: what may be
-lost is a P1, and the report has no section of questions. A P1 of the ledger that says an edit "may be lost" was found by
+that is lost is a P1, of a comment too, whatever the task says. The task was written before the other work came in: a line
+it quotes "exactly" is right once the other side's edit stands in it as well. That the line is not word for word the one of
+the task, because it holds the other side's edit too, is no finding of any severity: asking for it would undo that edit.
+Nobody answers a question about a resolution, so what may be lost is a P1 and not a question. A P1 of the ledger that says an edit "may be lost" was found by
 Reel: "repaired" means the edit stands in the result, in other words too, and the evidence quotes them; else "not repaired".
 The count names only what it found and never stands for your own reading: it
 does not see the order of lines, empty lines or the newline at the end of a file. Answer for every line and file it names.
@@ -124,26 +125,25 @@ func ConflictForVerify(c ConflictContent) ([]byte, error) { return encodeConflic
 // ForeignCommit begins every message that somebody else's commit is in the branch of a pull request.
 const ForeignCommit = "the branch holds another commit"
 
-// CheckAsksNothing refuses a reading of a resolution that asks a person something: without stops
-// nobody sees it, and the loss it may speak of would be merged.
-func CheckAsksNothing(report []byte) error {
-	in, asked := 0, ""
+// AskedIn is what a report asks a person, on one line, "" for nothing.
+func AskedIn(report []byte) string {
+	in, asked := 0, []string{}
 	for _, l := range markdown(string(report)) {
 		if level, title := l.heading(); level > 0 && (in == 0 || level <= in) {
 			if in = 0; strings.HasPrefix(title, "question") || strings.HasPrefix(title, "open question") {
 				in = level
 			}
 		} else if in > 0 {
-			asked += l.text
+			asked = append(asked, l.text)
 		}
 	}
-	if said := strings.TrimSpace(asked); said != "" && !noQuestion.MatchString(said) {
-		return errors.New("artifacts: the review asks a question, and nobody sees one about a resolved conflict: an edit that is lost, or may be, is a P1 under ## Findings; leave every section of questions out")
+	if said := oneLine(strings.Join(asked, " ")); !noQuestion.MatchString(said) {
+		return said
 	}
-	return nil
+	return ""
 }
 
-var noQuestion = regexp.MustCompile(`(?i)^[\W_]*(none|nothing|n/a|no questions?)[\W_]*$`)
+var noQuestion = regexp.MustCompile(`(?i)^[\W_]*(none|nothing|n/a|no questions?)?[\W_]*$`)
 
 // EncodeConflict writes a conflict artifact: a text an agent reads, each value behind its length,
 // so that nothing written inside one can pass for a boundary.
