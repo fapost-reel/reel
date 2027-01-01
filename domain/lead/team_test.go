@@ -756,7 +756,7 @@ func TestABaseBranchIsANameGitTakes(t *testing.T) {
 }
 
 // Before the yes a person is told what will not go on once the change is in the file, and no more than that: the
-// project's scripts stop no run, only the changes that pass no gate.
+// project's scripts stop the changes that pass no gate, and a run only where one of them is not there or fails.
 func TestAChangeSaysWhatItStops(t *testing.T) {
 	const runs, changes = "starts no run", "opens no pull request"
 	for name, c := range map[string]struct {
@@ -767,7 +767,7 @@ func TestAChangeSaysWhatItStops(t *testing.T) {
 		"no forge":       {map[string][]string{"forge": {"none"}}, []string{runs, "forge: none"}, changes},
 		"another branch": {map[string][]string{"git.base_branch": {"develop"}}, []string{runs, `"develop"`, `"main"`, "GitHub"}, changes},
 		"the same one":   {map[string][]string{"git.base_branch": {"main"}}, nil, ""},
-		"a script":       {map[string][]string{"hooks.ready": {"a.sh"}}, []string{changes, "hooks.ready"}, runs},
+		"a script":       {map[string][]string{"hooks.ready": {"a.sh"}}, []string{changes, "hooks.ready", "Runs go on while each script is there and passes."}, runs},
 		"both":           {map[string][]string{"forge": {"none"}, "hooks.ship": {"a.sh"}}, []string{runs, "forge: none"}, "Runs go on"},
 		"a limit":        {map[string][]string{"hooks.timeout": {"1m"}}, nil, ""},
 	} {

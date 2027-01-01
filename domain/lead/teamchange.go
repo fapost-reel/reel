@@ -272,7 +272,7 @@ func (l *Leader) holds(ctx context.Context, c changing) (string, error) {
 	}
 	if team.Ungated(c.to) != nil {
 		return fmt.Sprintf("Once this is in the file, Reel opens no %s for a change made on its pages, such as one of these settings: the scripts of hooks.ready, "+
-			"hooks.consolidate and hooks.ship run only over the work of a run. To send one, choose the level Commit or Branch. Runs go on.", l.Outbox.Words(ctx, c.project.Path).Request), nil
+			"hooks.consolidate and hooks.ship run only over the work of a run. To send one, choose the level Commit or Branch. Runs go on while each script is there and passes.", l.Outbox.Words(ctx, c.project.Path).Request), nil
 	}
 	return "", nil
 }
