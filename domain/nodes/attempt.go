@@ -592,7 +592,13 @@ func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) e
 	}
 	if stage, _ := r.Route.Stage(n.Stage); stuck == "" && !stage.ActsOutside {
 		list, err := c.Attempts(n.ID)
-		if err != nil || len(list) < n.MaxAttempts {
+		// What waited for the provider is no attempt without stops. In the other modes it is, or it would
+		// be repeated for ever.
+		used := len(list)
+		if r.Mode == AutopilotFree {
+			used = spent(list)
+		}
+		if err != nil || used < n.MaxAttempts {
 			return err
 		}
 	}
@@ -653,21 +659,18 @@ func (c *change) count(r *Run, failure bool) error {
 		}
 	} else {
 		// A run that completed answers the failures that suspended.
-		if p.Failures >= failuresToSuspend && byItself(p) {
-			p.Suspended = ""
+		lifts := p.Failures >= failuresToSuspend && byItself(p)
+		if p.Failures = 0; lifts {
+			return c.liftSuspension(p)
 		}
-		p.Failures = 0
 	}
 	if err := c.UpdateProject(p); err != nil {
 		return err
 	}
-	switch {
-	case p.Suspended == suspended:
-		return nil
-	case p.Suspended == "":
-		return c.resumed(p.ID)
+	if p.Suspended != suspended {
+		return c.event(journal.Scope{Project: p.ID}, suspendedEvent, p.Suspended)
 	}
-	return c.event(journal.Scope{Project: p.ID}, suspendedEvent, p.Suspended)
+	return nil
 }
 
 // lost handles an attempt of unknown outcome, the last of its node. What is known about its process

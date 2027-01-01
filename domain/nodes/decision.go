@@ -624,13 +624,13 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		if !due && r.Need == NeedReview && r.Route.HasReReview() {
 			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or cancel the run", ErrRefused)
 		}
-		return e.repeat(c, &r, &n)
+		return e.repeat(c, &r, &n, "")
 	})
 }
 
-// repeat is Repeat of a run that may be repeated, by whoever writes the change.
-func (e *Engine) repeat(c *change, r *Run, n *Node) error {
-	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry"}); err != nil {
+// repeat is Repeat of a run that may be repeated, by whoever writes the change and for the reason they give.
+func (e *Engine) repeat(c *change, r *Run, n *Node, reason string) error {
+	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry", Reason: reason}); err != nil {
 		return err
 	}
 	// An agreement that could not be carried out yet takes a new node, attempts left or not.

@@ -144,12 +144,15 @@ func (t *transcript) understand(line []byte) {
 				Type   string `json:"rateLimitType"`
 				// ResetsAt is in seconds since the epoch.
 				ResetsAt int64 `json:"resetsAt"`
+				// Overage is the status of the paid use past the limit.
+				Overage string `json:"overageStatus"`
 			} `json:"rate_limit_info"`
 		}
 		_ = json.Unmarshal(line, &limit)
 		// The status of the whole says whether requests are refused; one window's "rejected" does not.
+		// Where paid use goes on past the limit they are not.
 		switch status := limit.Info.Status; {
-		case status == "rejected" && limit.Info.ResetsAt > 0:
+		case status == "rejected" && limit.Info.ResetsAt > 0 && !strings.HasPrefix(limit.Info.Overage, "allowed"):
 			t.resets = time.Unix(limit.Info.ResetsAt, 0)
 		case status != "":
 			t.resets = time.Time{}

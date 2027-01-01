@@ -72,7 +72,7 @@ Decided with the owner at the gate of the core model.
 ## Consequences
 
 - Several crashes of the daemon in one night can suspend the autopilot without a fault of the tasks; the person
-  lifts it. That is the price of not going through the whole queue with a runtime that always breaks off.
+  lifts it, or without stops a task that completes. That is the price of not going through the whole queue with a runtime that always breaks off.
 - What the lost attempt cost is paid, and its work is kept and not used. An ordinary failure of the repeat closes the run.
 - A change of a `.gitignore`, a check in a container while Docker is not up, and a cut before the attempt named its tree still
   wait for a person.

@@ -26,7 +26,7 @@ func (h *Handler) Set(r *web.Request) *web.Response {
 	return answer(h.Engine.SetAutopilot(r, r.PathValue("project"), nodes.Switch(form.To)))
 }
 
-// Resume lifts a suspension.
+// Resume lifts a suspension, or has the runs that wait for the provider try now.
 func (h *Handler) Resume(r *web.Request) *web.Response {
 	return answer(h.Engine.ResumeAutopilot(r, r.PathValue("project")))
 }

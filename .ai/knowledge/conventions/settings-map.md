@@ -186,7 +186,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
 | `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
-| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included, but without stops one that met the provider's limit or no network |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |

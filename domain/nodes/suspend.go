@@ -3,11 +3,9 @@ package nodes
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 )
@@ -28,10 +26,8 @@ const (
 	triedEvent = "autopilot.tried"
 	// resumedEvent is written when a suspension is lifted, by a person or by Reel.
 	resumedEvent = "autopilot.resumed"
-	// nothingSent begins the failure of a stage that acts outside and may be repeated all the same.
-	nothingSent = "nothing was sent: "
-	firstTry    = 30 * time.Minute
-	longestTry  = 4 * time.Hour
+	firstTry     = 30 * time.Minute
+	longestTry   = 4 * time.Hour
 )
 
 // suspendsAt reports whether a failure of this kind would hit every next task the same way.
@@ -52,43 +48,85 @@ func byItself(p Project) bool {
 	return p.Autopilot == Free && p.Suspended != "" && p.Tampered == "" && !strings.HasPrefix(p.Suspended, GitFilesChanged)
 }
 
-// suspension is the newest suspension of a project and the tries since.
-func suspension(tx Tx, project string) (since journal.Event, tries []journal.Event, err error) {
-	all, err := tx.ProjectEvents(project, []string{suspendedEvent, triedEvent})
-	for _, e := range all {
-		if e.Type == suspendedEvent {
-			since, tries = e, nil
-		} else {
-			tries = append(tries, e)
-		}
-	}
-	return since, tries, err
+// suspension is what the records say of a project that is suspended.
+type suspension struct {
+	// began is the event of it, tries those of the tries since.
+	began journal.Event
+	tries []journal.Event
+	// refused are the autopilot's runs that wait since then because access was refused. While there is one
+	// no new task is taken: it would only be refused too. may are those Reel may repeat by itself, and
+	// outside says that one of the others stands at a stage that acts outside, which no mode repeats.
+	refused, may []Run
+	outside      bool
 }
 
-// NextTry is when Reel tries a suspended project again by itself: false when it does not.
+func suspensionOf(tx Tx, project string) (s suspension, err error) {
+	all, err := tx.ProjectEvents(project, []string{suspendedEvent, triedEvent})
+	if err != nil {
+		return s, err
+	}
+	for _, e := range all {
+		if e.Type == suspendedEvent {
+			s.began, s.tries = e, nil
+		} else {
+			s.tries = append(s.tries, e)
+		}
+	}
+	waiting, err := tx.Runs(RunFilter{Project: project, Status: RunWaiting})
+	if err != nil {
+		return s, err
+	}
+	for _, r := range waiting {
+		if !r.Mode.Autopilot() || r.Need != NeedAccess {
+			continue
+		}
+		waited, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{"run." + string(RunWaiting)}, After: s.began.Seq, Limit: 1})
+		if err != nil {
+			return s, err
+		}
+		if len(waited) == 0 {
+			continue
+		}
+		made, err := tx.Nodes(r.ID)
+		if err != nil {
+			return s, err
+		}
+		stage, _ := r.Route.Stage(made[len(made)-1].Stage)
+		_, cancelling, err := CancelAsked(tx, r.ID)
+		if err != nil {
+			return s, err
+		}
+		_, paused, err := PauseOf(tx, r)
+		if err != nil {
+			return s, err
+		}
+		s.refused, s.outside = append(s.refused, r), s.outside || stage.ActsOutside
+		if r.Mode == AutopilotFree && !stage.ActsOutside && !cancelling && !paused {
+			s.may = append(s.may, r)
+		}
+	}
+	return s, nil
+}
+
+// NextTry is when Reel tries a suspended project again by itself: false when it does not, as where every
+// run that was refused access is a person's to repeat.
 func NextTry(tx Tx, p Project) (at time.Time, ok bool, err error) {
 	if !byItself(p) {
 		return at, false, nil
 	}
-	since, tries, err := suspension(tx, p.ID)
-	if err != nil || since.Seq == 0 {
+	s, err := suspensionOf(tx, p.ID)
+	if err != nil || s.began.Seq == 0 || len(s.refused) > 0 && len(s.may) == 0 {
 		return at, false, err
 	}
-	last := since
-	if len(tries) > 0 {
-		last = tries[len(tries)-1]
-	}
+	last := append([]journal.Event{s.began}, s.tries...)[len(s.tries)]
 	// A run that failed since is a newer sign that the cause holds.
 	failed, err := tx.RunEvents(EventFilter{Every: true, After: last.Seq, Types: []string{failureCounted}})
-	if err != nil {
-		return at, false, err
-	}
 	for _, e := range failed {
 		if e.Project == p.ID {
 			last = e
 		}
 	}
-	return last.OccurredAt.Round(0).Add(min(firstTry<<min(len(tries), 3), longestTry)), true, nil
+	return last.OccurredAt.Round(0).Add(min(firstTry<<min(len(s.tries), 3), longestTry)), err == nil, err
 }
 
 // TryDue reports whether a try of a suspended project may be made now: its time has come and no run of
@@ -102,11 +140,14 @@ func TryDue(tx Tx, p Project, now time.Time) (bool, error) {
 	return n == 0, err
 }
 
-// resumed writes that Reel lifted a suspension.
-func (c *change) resumed(project string) error {
+// liftSuspension ends a suspension by itself.
+func (c *change) liftSuspension(p Project) error {
 	defer func(by journal.Actor) { c.by = by }(c.by)
-	c.by = journal.Autopilot
-	return c.event(journal.Scope{Project: project}, resumedEvent, "")
+	c.by, p.Suspended = journal.Autopilot, ""
+	if err := c.UpdateProject(p); err != nil {
+		return err
+	}
+	return c.event(journal.Scope{Project: p.ID}, resumedEvent, "")
 }
 
 // tryStart is the start of a new task as the try of a suspended project. After failed runs it stays
@@ -115,69 +156,13 @@ func (c *change) tryStart(p Project, task string) error {
 	if p.Failures >= failuresToSuspend {
 		return c.event(journal.Scope{Project: p.ID}, triedEvent, "task "+task)
 	}
-	p.Suspended = ""
-	if err := c.UpdateProject(p); err != nil {
-		return err
-	}
-	return c.resumed(p.ID)
-}
-
-// refused are the runs of a project without stops that wait since its newest suspension because access
-// was refused, and may be repeated by Reel: a stage that acts outside only where nothing was sent.
-func (c *change) refused(project string) (out []Run, err error) {
-	since, _, err := suspension(c, project)
-	if err != nil {
-		return nil, err
-	}
-	waiting, err := c.Runs(RunFilter{Project: project, Status: RunWaiting})
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range waiting {
-		if r.Mode != AutopilotFree || r.Need != NeedAccess {
-			continue
-		}
-		waited, err := c.RunEvents(EventFilter{Run: r.ID, Types: []string{"run." + string(RunWaiting)}, Limit: 1})
-		if err != nil {
-			return nil, err
-		}
-		n, err := c.lastNode(r.ID)
-		if err != nil {
-			return nil, err
-		}
-		list, err := c.Attempts(n.ID)
-		if err != nil {
-			return nil, err
-		}
-		stage, _ := r.Route.Stage(n.Stage)
-		// A run whose repeat would be refused is left for a person: the refusal would take the whole try with
-		// it, and in worked the result that just succeeded.
-		if _, cancelling, err := c.cancelRequest(r.ID); err != nil || cancelling {
-			if err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if r.Route.Gated() && stage.Output == artifacts.Change {
-			if yes, err := c.approved(&r); err != nil || !yes {
-				if err != nil {
-					return nil, err
-				}
-				continue
-			}
-		}
-		unsent := slices.ContainsFunc(list[max(len(list)-1, 0):], func(a Attempt) bool {
-			return strings.HasPrefix(strings.TrimPrefix(a.Failure.Message, "ship: "), nothingSent)
-		})
-		if len(waited) > 0 && waited[0].Seq > since.Seq && (!stage.ActsOutside || unsent) {
-			out = append(out, r)
-		}
-	}
-	return out, nil
+	return c.liftSuspension(p)
 }
 
 // tryAgain repeats the stage of a run that was refused access, as the try of its project.
 func (e *Engine) tryAgain(c *change, run string) error {
+	defer func(by journal.Actor) { c.by = by }(c.by)
+	c.by = journal.Autopilot
 	r, n, err := c.waiting(run, NeedAccess)
 	if err != nil {
 		return err
@@ -186,65 +171,53 @@ func (e *Engine) tryAgain(c *change, run string) error {
 	if err := c.event(journal.Scope{Project: r.Project}, triedEvent, r.ID); err != nil {
 		return err
 	}
-	return e.repeat(c, &r, &n)
+	return e.repeat(c, &r, &n, "access was refused, and after a pause Reel tries again by itself")
 }
 
-// TryAccess makes the try of a suspended project with a run that waits because access was refused:
-// the runs in turn, one at a time. It reports whether there are such runs, so that no new task is
-// taken beside them.
+// TryAccess makes the try of a suspended project with a run that waits because access was refused: the
+// runs in turn, one at a time. It reports whether there are such runs, repeatable or not, so that no new
+// task is taken beside them.
 func (e *Engine) TryAccess(ctx context.Context, project string) (there bool, err error) {
 	err = e.write(ctx, journal.Autopilot, func(c *change) error {
 		p, err := c.Project(project)
 		if err != nil || !byItself(p) {
 			return err
 		}
-		runs, err := c.refused(project)
-		if err != nil || len(runs) == 0 {
-			return err
-		}
-		there = true
-		due, err := TryDue(c, p, c.now)
-		if err != nil || !due {
+		s, err := suspensionOf(c, project)
+		there = len(s.refused) > 0
+		if err != nil || len(s.may) == 0 {
 			return err
 		}
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
 		if err != nil || e.GoesFirst(p, ready) {
 			return err
 		}
-		_, tries, err := suspension(c, project)
-		if err != nil {
+		if due, err := TryDue(c, p, c.now); err != nil || !due {
 			return err
 		}
-		return e.tryAgain(c, runs[len(tries)%len(runs)].ID)
+		return e.tryAgain(c, s.may[len(s.tries)%len(s.may)].ID)
 	})
 	return there, err
 }
 
 // worked lifts the suspension of a project whose newest try repeated this run, now that an attempt of
-// it completed, and repeats the others that were refused.
+// it completed, and repeats the others that were refused. Failed runs that suspended it are answered by
+// a run that completes alone, and a refusal at a stage that acts outside by a person.
 func (e *Engine) worked(c *change, r *Run) error {
 	p, err := c.Project(r.Project)
-	if err != nil || !byItself(p) || p.Failures >= failuresToSuspend {
+	if err != nil || !byItself(p) {
 		return err
 	}
-	_, tries, err := suspension(c, p.ID)
-	if err != nil || len(tries) == 0 || tries[len(tries)-1].Reason != r.ID {
+	s, err := suspensionOf(c, p.ID)
+	if err != nil || len(s.tries) == 0 || s.tries[len(s.tries)-1].Reason != r.ID {
 		return err
 	}
-	others, err := c.refused(p.ID)
-	if err != nil {
-		return err
+	if p.Failures < failuresToSuspend && !s.outside {
+		if err := c.liftSuspension(p); err != nil {
+			return err
+		}
 	}
-	defer func(by journal.Actor) { c.by = by }(c.by)
-	c.by = journal.Autopilot
-	p.Suspended = ""
-	if err := c.UpdateProject(p); err != nil {
-		return err
-	}
-	if err := c.resumed(p.ID); err != nil {
-		return err
-	}
-	for _, other := range others {
+	for _, other := range s.may {
 		if err := e.tryAgain(c, other.ID); err != nil {
 			return err
 		}

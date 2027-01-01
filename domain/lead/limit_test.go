@@ -89,6 +89,28 @@ func TestALimitUsesUpNoTask(t *testing.T) {
 	}
 }
 
+// A fault of its own that follows a limit is the stage's first attempt, and the next one is made.
+func TestALimitLeavesTheAttemptsOfAStage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		kinds := []executors.ErrorKind{executors.ProviderLimit, executors.Network, executors.Network, executors.Crash}
+		w := limited(t, func() *turn {
+			if len(kinds) == 0 {
+				return nil
+			}
+			failed := outOfReach(kinds[0])
+			kinds = kinds[1:]
+			return &failed
+		}, "a")
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if r := w.runs()[0]; r.Status != nodes.RunCompleted || w.projectNow().Failures != 0 {
+			t.Error(w.state(r.ID))
+		}
+	})
+}
+
 // resetting is a world whose first attempt meets a limit that the provider says ends after in.
 func resetting(t *testing.T, in time.Duration, starts *[]time.Time) (w *world, reset time.Time) {
 	reset = time.Now().Add(in)

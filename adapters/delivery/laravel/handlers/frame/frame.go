@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -159,26 +160,15 @@ func Projects(tx nodes.Tx) ([]Project, error) {
 // the provider, the first of them to go on.
 func (a *Autopilot) tries(tx nodes.Tx, p nodes.Project) error {
 	at, ok, err := nodes.NextTry(tx, p)
-	if err != nil || p.Suspended != "" {
-		if ok {
-			a.Again = &at
-		}
-		return err
+	if err == nil && p.Suspended == "" {
+		var why executors.ErrorKind
+		at, why, err = nodes.Postponed(tx, p.ID)
+		a.Waits, ok = string(why), !at.IsZero()
 	}
-	runs, err := tx.Runs(nodes.RunFilter{Project: p.ID, Status: nodes.RunRunning})
-	if err != nil {
-		return err
+	if ok {
+		a.Again = &at
 	}
-	for _, r := range runs {
-		until, why, err := nodes.PostponedOf(tx, r)
-		if err != nil {
-			return err
-		}
-		if !until.IsZero() && (a.Again == nil || until.Before(*a.Again)) {
-			a.Again, a.Waits = &until, string(why)
-		}
-	}
-	return nil
+	return err
 }
 
 // Load reads the frame of a project, inside the transaction of the page it stands around.

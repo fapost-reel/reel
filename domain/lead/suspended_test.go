@@ -8,6 +8,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // breaking is a world whose agent ends every attempt with a fault of the kind while broken holds.
@@ -243,36 +244,109 @@ func TestTheOtherRunsFollowATryThatWorked(t *testing.T) {
 	})
 }
 
-// A stage that sends is repeated by itself only where it is known that nothing was sent.
+// A stage that sends is never repeated by itself, and no other task is worked up to the same refusal.
 func TestAStageThatActsOutsideIsNotTriedAgain(t *testing.T) {
-	for message, ships := range map[string]int{"the forge answered 401": 1, "nothing was sent: no login": 5, "ship: nothing was sent: no login": 5} {
-		t.Run(message, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				w := newWorld(t)
-				w.queue("a", 0)
-				w.agent.do = func(req executors.Request) turn {
-					if req.Executor.Runtime != executors.Reel {
-						return turn{}
-					}
-					return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Authentication, Message: message}}}
-				}
-				w.autopilot(nodes.Free)
-				stop := w.daemon(w.store)
-				defer stop()
-				time.Sleep(8 * time.Hour)
-				synctest.Wait()
-				got := 0
-				for _, req := range w.agent.requests() {
-					if req.Executor.Runtime == executors.Reel {
-						got++
-					}
-				}
-				if got != ships {
-					t.Errorf("sent %d times: %s", got, w.state(w.runs()[0].ID))
-				}
-			})
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		for i, id := range []string{"a", "b", "c", "d"} {
+			w.queue(id, i)
+		}
+		broken, sent := true, 0
+		w.agent.do = func(req executors.Request) turn {
+			if req.Stage != process.Ship {
+				return turn{}
+			}
+			if sent++; !broken {
+				return turn{}
+			}
+			return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "nothing was sent: git has no user.name"}}}
+		}
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		if len(w.runs()) != 1 || sent != 1 || w.projectNow().Suspended == "" {
+			t.Fatalf("%d runs, sent %d times, suspended %q", len(w.runs()), sent, w.projectNow().Suspended)
+		}
+		p := w.projectNow()
+		w.read(func(tx nodes.Tx) error {
+			_, tries, err := nodes.NextTry(tx, p)
+			if tries {
+				t.Error("the page promises a try that never comes")
+			}
+			return err
 		})
-	}
+		// With the run gone nothing stands in the way of a new task.
+		broken = false
+		w.must(w.engine(w.store).Cancel(w.ctx, w.runs()[0].ID, "no"))
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if len(w.runs()) != 4 || w.projectNow().Suspended != "" {
+			t.Errorf("%d runs, suspended %q", len(w.runs()), w.projectNow().Suspended)
+		}
+	})
+}
+
+// A person's pause on the refused run holds the try, and no new task goes past it.
+func TestAPausedRunIsNotTried(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.queue("b", 1)
+		broken := true
+		breaking(w, executors.Authentication, &broken)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		w.must(w.engine(w.store).Pause(w.ctx, w.runs()[0].ID, ""))
+		time.Sleep(8 * time.Hour)
+		synctest.Wait()
+		if r := w.runs()[0]; len(w.runs()) != 1 || r.Need != nodes.NeedAccess || w.agentStarts() != 1 {
+			t.Errorf("%d runs, started %d times: %s", len(w.runs()), w.agentStarts(), w.state(r.ID))
+		}
+	})
+}
+
+// Runs refused access beside three that failed follow too, once one of them went through.
+func TestRefusedRunsFollowAfterThreeFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.must(w.engine(w.store).SetParallel(w.ctx, w.project, 5))
+		broken := true
+		w.agent.do = func(req executors.Request) turn {
+			if !broken {
+				return turn{}
+			}
+			if req.Run.Task == "a" || req.Run.Task == "b" {
+				return outOfReach(executors.Authentication)
+			}
+			return outOfReach(executors.Validation)
+		}
+		for _, id := range []string{"a", "b", "c", "d", "e"} {
+			w.auto(id, nodes.Free)
+		}
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(20 * time.Minute)
+		synctest.Wait()
+		if w.projectNow().Failures != 3 {
+			t.Fatalf("%d failures", w.projectNow().Failures)
+		}
+		broken = false
+		time.Sleep(3 * time.Hour)
+		synctest.Wait()
+		for _, r := range w.runs() {
+			if (r.Task == "a" || r.Task == "b") && r.Status != nodes.RunCompleted {
+				t.Errorf("%s: %s", r.Task, w.state(r.ID))
+			}
+		}
+		if s := w.projectNow().Suspended; s != "" {
+			t.Errorf("suspended %q", s)
+		}
+	})
 }
 
 func TestARestartKeepsTheDeadlineOfATry(t *testing.T) {

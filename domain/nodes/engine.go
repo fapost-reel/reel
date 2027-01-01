@@ -355,20 +355,8 @@ func (e *Engine) ResumeAutopilot(ctx context.Context, project string) error {
 			return err
 		}
 		if p.Suspended == "" && p.Failures == 0 {
-			runs, err := c.Runs(RunFilter{Project: project, Status: RunRunning})
-			if err != nil {
+			if until, _, err := Postponed(c, project); err != nil || until.IsZero() {
 				return err
-			}
-			waits := false
-			for _, r := range runs {
-				until, _, err := PostponedOf(c, r)
-				if err != nil {
-					return err
-				}
-				waits = waits || !until.IsZero()
-			}
-			if !waits {
-				return nil
 			}
 		}
 		p.Suspended, p.Failures = "", 0
@@ -859,7 +847,7 @@ func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int
 	})
 }
 
-// SuspendAutopilot stops an autopilot that is on from taking tasks, for a reason no retry mends.
+// SuspendAutopilot stops an autopilot that is on from taking tasks, for a reason that the next task would meet too.
 // One that is suspended already is told so only where this was its try: the reason is then the new one.
 func (e *Engine) SuspendAutopilot(ctx context.Context, project, reason string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {

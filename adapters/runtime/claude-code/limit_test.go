@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,7 @@ func TestTheResetOfALimitThatRefusedIsKept(t *testing.T) {
 		"the newest refusal":     {[]string{limit("rejected", "1700000000"), limit("rejected", "1800000000"), refused}, executors.ProviderLimit, reset},
 		"allowed again":          {[]string{limit("rejected", "1800000000"), limit("allowed", "1800000000"), refused}, executors.ProviderLimit, time.Time{}},
 		"one window alone":       {[]string{limit("allowed_warning", "1800000000"), vague}, executors.Unknown, time.Time{}},
+		"paid past the limit":    {[]string{strings.Replace(limit("rejected", "1800000000"), `"status":"rejected",`, `"status":"rejected","overageStatus":"allowed",`, 1), vague}, executors.Unknown, time.Time{}},
 		"a login that failed":    {[]string{limit("rejected", "1800000000"), login}, executors.Authentication, time.Time{}},
 		"a turn that ended well": {[]string{limit("rejected", "1800000000"), done}, "", time.Time{}},
 	} {

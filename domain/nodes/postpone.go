@@ -98,3 +98,19 @@ func PostponedOf(tx Tx, r Run) (until time.Time, why executors.ErrorKind, err er
 	}
 	return until, list[len(list)-1].Failure.Kind, nil
 }
+
+// Postponed is the first time a running run of the project goes on that waits for the provider or the
+// network, and why it waits: zero when none does.
+func Postponed(tx Tx, project string) (first time.Time, why executors.ErrorKind, err error) {
+	runs, err := tx.Runs(RunFilter{Project: project, Status: RunRunning})
+	for _, r := range runs {
+		until, kind, err := PostponedOf(tx, r)
+		if err != nil {
+			return first, why, err
+		}
+		if !until.IsZero() && (first.IsZero() || until.Before(first)) {
+			first, why = until, kind
+		}
+	}
+	return first, why, err
+}

@@ -58,6 +58,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A run held by a red check is continued on a newer commit by `domain/lead/fresh.go`, on the request of the page and not from the loop: the tree
   has no run until it is written, so nothing is made before the sweep of a start is over. The checkout of the old run is taken back after the
   records are written, and once more at a start if Reel fell in between. `Leader.Parting` has to be set wherever a leader serves the page.
+- Without stops a run that met the provider's limit or no network stays `running` and `follow` starts nothing for it until the time in its newest
+  `run.postponed` (`nodes.PostponedOf`). A suspended project is looked at again when `nodes.TryDue` says so, and `Suspended` is cleared only once the try worked. Whoever
+  reads `Suspended` as "nothing starts" asks that too; whoever adds a stop for access decides in `suspensionOf` whether Reel may repeat it
+  (adr-20270101-without-stops-a-limit-and-a-suspension-pass-by-themselves).
 - When the store fails to give or take something, the leader has to look again without a new event (`lookAgain`). A
   run would otherwise stand still until something else happens.
 - A result is written on a context that outlives the daemon's stop. A stop waits up to 15 seconds for an agent and 30
