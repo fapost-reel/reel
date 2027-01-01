@@ -586,32 +586,39 @@ func (l *Leader) activate(ctx context.Context) {
 		slices.SortStableFunc(runs, func(a, b nodes.Run) int {
 			return cmp.Or(urgency(a)-urgency(b), cmp.Compare(stopped[a.ID], stopped[b.ID]), strings.Compare(a.Task, b.Task))
 		})
-		lost := false
+		p, err := l.project(ctx, project)
+		free, lost := err == nil && p.Autopilot == nodes.Free, false
 		for _, r := range runs {
 			if len(queue.Alone) > 0 && !slices.Contains(queue.Alone, r.Task) {
 				if !l.alone[r.ID] {
 					l.alone[r.ID] = true
 					l.log().Info("an answered run waits for a hotfix, which runs alone", "run", r.ID, "hotfix", strings.Join(queue.Alone, ", "))
 				}
-				l.Engine.Stuck(r.ID, true)
+				l.Engine.Stuck(r.ID, nodes.StuckBehind)
 				l.lookLater(ctx)
 				continue
 			}
 			delete(l.alone, r.ID)
 			// Those behind one that waits for its base wait with it, and take no place either.
 			if lost {
-				l.Engine.Stuck(r.ID, true)
+				l.Engine.Stuck(r.ID, nodes.StuckBehind)
 				continue
 			}
 			err := l.baseHeld(ctx, r)
-			l.Engine.Stuck(r.ID, err != nil)
 			if err != nil {
+				l.Engine.Stuck(r.ID, nodes.StuckBase)
 				l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
-				lost = true
+				// Without stops each goes on by its own base.
+				lost = !free
 				l.lookLater(ctx)
 				continue
 			}
+			// Without stops it is set once it is known, or a run that fails at every look would be stuck by turns.
+			if !free {
+				l.Engine.Stuck(r.ID, "")
+			}
 			_, on, err := l.Engine.Activate(ctx, r.Project, r.ID)
+			var stuck nodes.StuckWhy
 			switch {
 			// One without a yes was paused with the answer; only a press just before it is here.
 			case err == nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrUntrusted):
@@ -622,7 +629,12 @@ func (l *Leader) activate(ctx context.Context) {
 			default:
 				l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 				l.lookAgain()
+				// Only where it then holds no new task: a stuck run gives its place of the machine away.
+				if free {
+					stuck = nodes.StuckFault
+				}
 			}
+			l.Engine.Stuck(r.ID, stuck)
 			// The run that goes on may be a hotfix, which holds those behind it from now.
 			if on {
 				if now, err := l.Engine.Queue(ctx, project); err == nil {

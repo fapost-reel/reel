@@ -427,7 +427,7 @@ function loadOlder() {
                         <p>{{ own.reason }}</p>
                         <button type="button" class="btn small" :disabled="busy" @click="settle(own, 'decline')">Dismiss the proposal</button>
                     </div>
-                    <MergeAsk :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
+                    <MergeAsk :asked="run.asked" :own="run.own" :free="run.mode === 'free'" :busy="busy" @answer="act('merge', $event)" />
                 </template>
                 <LeftDock v-else-if="run.pullLeft?.waits" :left="run.pullLeft" :busy="busy" @again="act('check-again', { left: $event })" />
                 </template>

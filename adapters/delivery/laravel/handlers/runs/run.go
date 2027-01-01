@@ -83,6 +83,8 @@ type Run struct {
 	Asked *Asked `json:"asked"`
 	// Own is what is known of the checks Reel ran itself, null when it ran them all or nothing is sent.
 	Own *OwnChecks `json:"own"`
+	// Unchecked is what did not run here of a run without stops that was merged, or is about to be.
+	Unchecked []string `json:"unchecked"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
 	// Scripts are the project's scripts of the run's merge; null when there are none.
@@ -149,6 +151,8 @@ type Asked struct {
 	Version Version `json:"version"`
 	// Left are the names of what its verification left to CI, none when everything ran here.
 	Left []string `json:"left"`
+	// MacOnly names, by package, the tests built for macOS alone that did not run here.
+	MacOnly []string `json:"macOnly"`
 	// Proven are the criteria that only a check of the pull request proves.
 	Proven []Proven `json:"proven"`
 	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
@@ -432,12 +436,21 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
 			return l, err
 		}
+		if l.Asked.MacOnly, err = nodes.MacOnlyOf(tx, run.ID); err != nil {
+			return l, err
+		}
 		named, err := nodes.NamedOf(tx, run.ID)
 		if err != nil {
 			return l, err
 		}
 		for _, row := range named {
 			l.Asked.Proven = append(l.Asked.Proven, Proven{row.What, row.Check})
+		}
+	}
+	// One that was left open was not merged, and of one that is asked the question says it.
+	if !standing.Left && l.Asked == nil {
+		if l.Unchecked, err = nodes.UncheckedOf(tx, run.ID); err != nil {
+			return l, err
 		}
 	}
 	// A yes to a commit that was updated since is still where the wait counts from.

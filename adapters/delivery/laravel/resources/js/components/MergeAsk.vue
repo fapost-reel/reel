@@ -7,10 +7,10 @@ import Icon from './Icon.vue'
 
 /**
  * A finished run whose checks passed: whether its pull request is merged is the person's to say. An
- * autopilot run asks for a raise of the version, for checks that did not run here and for work that Reel
- * did not check itself, so the question says which.
+ * autopilot run asks for a raise of the version, and one with stops also for checks that did not run here
+ * and for work that Reel did not check itself, so the question says which.
  */
-const props = defineProps<{ asked: NonNullable<Run['asked']>; own?: OwnChecks | null; busy: boolean }>()
+const props = defineProps<{ asked: NonNullable<Run['asked']>; own?: OwnChecks | null; busy: boolean; free?: boolean }>()
 // The answer names the commit that was shown, so that it fits no other.
 const emit = defineEmits<{ answer: [data: { commit: string; merge: boolean }] }>()
 
@@ -32,7 +32,7 @@ function answer(merge: boolean) {
     <section class="dock" aria-label="Waiting for you">
         <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
         <p><b>{{ missing ? `The checks on ${forge.service} passed, but ${missing}.` : 'The checks passed.' }} {{ why }}Merge it?</b></p>
-        <p v-if="missing">Reel merges by itself only what it checked itself, and a green CI does not say what it ran.</p>
+        <p v-if="missing && !free">Reel merges by itself only what it checked itself, and a green CI does not say what it ran.</p>
         <p v-if="asked.updated">
             The branch had fallen behind, so Reel merged the default branch into it. The checks passed on this commit.
         </p>
@@ -56,6 +56,15 @@ function answer(merge: boolean) {
                         <li v-for="(p, i) in asked.proven" :key="i">{{ p.what }}: proven by the check <code>{{ p.check }}</code></li>
                     </ul>
                     A green CI does not say that it ran them. If CI does not run on macOS, nobody checked the tests that are for macOS alone.
+                </dd>
+            </template>
+            <template v-if="asked.macOnly?.length">
+                <dt>For macOS only</dt>
+                <dd>
+                    <ul>
+                        <li v-for="line in asked.macOnly" :key="line"><code>{{ line }}</code></li>
+                    </ul>
+                    Not run here. Reel does not know whether CI ran them.
                 </dd>
             </template>
         </dl>

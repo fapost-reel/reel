@@ -420,7 +420,8 @@ type PullStanding struct {
 	Yes time.Time
 	// Updates are the commits made since the run sent its pull request, the oldest first, and
 	// Tries how many of them count towards MaxPullUpdates. Answered is when a person last said yes
-	// about whichever commit, or had the pull request looked at again: the wait counts from it.
+	// about whichever commit or had the pull request looked at again, or Reel took its question back:
+	// the wait counts from it.
 	Updates  []PullUpdate
 	Tries    int
 	Answered time.Time
@@ -449,7 +450,7 @@ func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && 
 // time and the updates anew; the commits that were made for the branch stay known.
 func PullOf(tx Tx, run string) (p PullStanding, err error) {
 	const answered = "decision." + mergeDecision
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullOpened, PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, PullUnwatched, answered}})
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullOpened, PullReady, PullUpdated, PullAgain, PullUnasked, pullHeld, PullMerged, PullLeft, PullUnwatched, answered}})
 	if err != nil {
 		return p, err
 	}
@@ -473,6 +474,8 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 			p.Unwatched = true
 		case PullAgain:
 			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt, Sent: p.Sent}
+		case PullUnasked:
+			p.Commit, p.Yes, p.Answered = "", time.Time{}, e.RecordedAt
 		case answered:
 			// An answer is taken only about the commit that was asked about last (answerMerge).
 			if e.Reason == mergeDecision {

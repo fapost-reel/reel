@@ -226,6 +226,10 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 	if len(refused) == 0 {
 		return true, nil
 	}
+	// Before the line names them: it sorts them in place and has room for only so many.
+	if c.left() {
+		c.macOnly(refused)
+	}
 	c.refuse(r, check, packages(refused)+": not judged here, and may hold real faults; the sandbox or the closed network refused them")
 	if c.left() && g.passed && len(fail) == 0 && len(held) == 0 {
 		r.line(check, "pass", note+", the other packages")

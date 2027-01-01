@@ -112,7 +112,12 @@ watch(
                         </SettingRow>
                         <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
                             <Dropdown id="set-level" v-model="fields.level.value" :options="levels(said).map((l) => ({ value: l.level, name: l.name }))" :disabled="level.busy.value" @change="level.save()" />
-                            <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
+                            <template #means>
+                                How far Reel takes the work. {{ levelMeans(autopilot.reach) }}
+                                <span v-if="autopilot.position === 'free' && autopilot.reach === 'merge'">
+                                    Without stops, Reel merges once the checks of the {{ said.request }} passed, also where it could not run every test here. It names what did not run.
+                                </span>
+                            </template>
                         </SettingRow>
                         <SettingRow v-if="own.accessClosedBy" name="Access of checks">
                             Closed
@@ -125,7 +130,7 @@ watch(
                                 can read and change what listens there without a password, such as a local database, and a port its test opens
                                 answers on your local network too. Through a service on this Mac that has a way out, that code may reach the
                                 internet. A second Reel on this Mac, Reel Next, is closed to it, but for the proxies of its agents. Open checks run one at a time, and the agent's rights
-                                stay as they are. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run.
+                                stay as they are. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run, unless the autopilot runs without stops.
                             </template>
                         </SettingRow>
                         <SettingRow name="Tasks at a time" field="set-parallel" :refusal="parallel.refusal()">

@@ -12,7 +12,8 @@ paths:
   - adapters/delivery/laravel/resources/js/components/MergeAsk.vue
   - adapters/delivery/laravel/resources/js/components/NodePanel.vue
   - adapters/delivery/laravel/resources/js/levels.ts
-summary: Where Reel ran no check of the project itself, or does not run one of its profiles, nothing is merged without a person's yes, on autopilot too; a green CI does not count, and not known means held.
+summary: Where Reel ran no check of the project itself, or does not run one of its profiles, nothing is merged without a person's yes, but by a run without stops, which records it; a green CI does not count as Reel's, and not known means held.
+reviewed_at: 2027-01-01
 ---
 # Work Reel did not check itself waits for a person before the merge
 
@@ -40,6 +41,8 @@ its roadmap (Phase 9) asks that nothing be merged there without a person.
 - **Not known means held**: a run whose verification was written before Reel kept this, a word this Reel does not know, and a route with no
   verification.
 - **While a person is asked, the run keeps its place in the project**, as every pull request that waits to be merged.
+- **Since 2027-01-01 a run without stops is not asked**: it merges on a green CI with a record of what Reel did not check
+  (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down). This decision holds for a run with stops.
 - **Where no check at all runs on the pull request nothing changes**: it is left open with that reason, and a person merges it on the forge. A yes
   there would have Reel merge what it did not merge before.
 

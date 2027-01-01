@@ -25,6 +25,9 @@ const stoppable = computed(() => (props.run?.stoppable && props.run.stoppable.no
 // A merge can be held while it is waited for, and not while the person is asked about it.
 const holdable = computed(() => merge.value !== '' && props.run?.status === 'completed' && !props.run.merge && !props.run.held && !props.run.asked && !!props.run.mergeSince)
 
+// What did not run here of a merge nobody is asked about, on the node the merge is told at.
+const unchecked = computed(() => (merge.value ? (props.run?.unchecked ?? []) : []))
+
 // Where the wait for a merge stands, on the node that opened the pull request, and how a pull request
 // ended that Reel does not merge. Merged is not accepted, so nothing here has the colour of that.
 const merge = computed(() => {
@@ -42,7 +45,7 @@ const merge = computed(() => {
     const waited = duration(Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.mergeSince)))
     // An autopilot run asks too where the version is raised, or may be, and where Reel did not check the work.
     const { known, file } = props.node.output.pull.version
-    if (((run.mode === 'manual' && !run.oneYes) || !known || file || missing) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
+    if (((run.mode === 'manual' && !run.oneYes) || !known || file || (missing && run.mode !== 'free')) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
     return 'Waiting for the checks to merge, ' + waited
 })
 
@@ -98,6 +101,12 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                 </dd>
             </dl>
             <p v-if="merge" class="merge" role="status">{{ merge }}</p>
+            <div v-if="unchecked.length" class="c2">
+                <p>Not run here. Reel does not know whether CI ran all of it.</p>
+                <ul>
+                    <li v-for="name in unchecked" :key="name"><code>{{ name }}</code></li>
+                </ul>
+            </div>
             <HoldMerge v-if="holdable" :key="run!.id" :busy="!!busy" @hold="emit('hold', $event)" />
             <template v-if="merge && run?.merge?.left">
                 <p class="c2">Reel can look at it again and merge it by the same rules, as long as the branch holds the commit Reel sent or made.</p>

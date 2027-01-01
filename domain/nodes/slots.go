@@ -1,6 +1,9 @@
 package nodes
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // Two limits say how many autopilot runs run at a time: the project's and the machine's. A manual
 // run is counted by neither.
@@ -53,23 +56,55 @@ func (c *change) takeSlot(project string) error {
 // Stuck records whether a ready run cannot go on for now, as the leader found it: such a run takes no
 // place of the machine, so that it stops no other project. It is not stored: a daemon that starts
 // finds it again.
-func (e *Engine) Stuck(run string, stuck bool) {
+func (e *Engine) Stuck(run string, why StuckWhy) {
 	stuckRuns.Lock()
 	defer stuckRuns.Unlock()
 	if e.stuck == nil {
-		e.stuck = map[string]bool{}
+		e.stuck = map[string]StuckWhy{}
 	}
-	if stuck {
-		e.stuck[run] = true
+	if why == "" {
+		delete(e.stuck, run)
 	} else {
+		e.stuck[run] = why
+	}
+}
+
+// StuckWhy is why a ready run cannot go on for now, "" for one that can.
+type StuckWhy string
+
+const (
+	// StuckBehind is one that waits for another run or a hotfix, and goes on by itself after it.
+	StuckBehind StuckWhy = "behind"
+	// StuckBase is one whose base no repository gives, StuckFault one that could not be set going.
+	StuckBase  StuckWhy = "base"
+	StuckFault StuckWhy = "fault"
+)
+
+// BaseBack says that the base of a ready run can be had, and reports whether the run was stuck for it.
+func (e *Engine) BaseBack(run string) bool {
+	stuckRuns.Lock()
+	defer stuckRuns.Unlock()
+	was := e.stuck[run] == StuckBase
+	if was {
 		delete(e.stuck, run)
 	}
+	return was
+}
+
+// GoesFirst reports whether one of the runs of a project that were answered goes before a new task of
+// it. While the project's autopilot is without stops, one that cannot go on by itself does not: nothing
+// waits there for what a person may have to mend.
+func (e *Engine) GoesFirst(p Project, ready []Run) bool {
+	return slices.ContainsFunc(ready, func(r Run) bool {
+		why := e.stuckWhy(r.ID)
+		return p.Autopilot != Free || why == "" || why == StuckBehind
+	})
 }
 
 // stuckRuns guards Engine.stuck. It is apart from the engine, which stays a value that can be copied.
 var stuckRuns sync.Mutex
 
-func (e *Engine) isStuck(run string) bool {
+func (e *Engine) stuckWhy(run string) StuckWhy {
 	stuckRuns.Lock()
 	defer stuckRuns.Unlock()
 	return e.stuck[run]
@@ -90,7 +125,7 @@ func (e *Engine) MachineRoom(tx Tx) (int, error) {
 	waiting := map[string]int{}
 	spoken := 0
 	for _, r := range ready {
-		if e.isStuck(r.ID) {
+		if e.stuckWhy(r.ID) != "" {
 			continue
 		}
 		if waiting[r.Project]++; at.running[r.Project]+waiting[r.Project] <= at.limit[r.Project] {

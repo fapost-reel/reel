@@ -14,6 +14,7 @@ paths:
   - "adapters/store/**"
   - "adapters/delivery/laravel/handlers/settings/**"
 summary: The team's settings stand in .ai/config.yaml and are read from a run's commit; a person's and the machine's in Reel's database; Reel changes the file by a pull request the person saw.
+reviewed_at: 2027-01-01
 ---
 # The team's settings stand in Jig's file, a person's own in Reel's database, and Reel changes the file by pull request
 
@@ -39,7 +40,8 @@ in Reel with no Jig at all. Approved by the owner at the gate, 2026-12-23.
 - **A rule of the team that Reel cannot follow yet holds it back.** With `git.flow: staging` no run starts. With project
   hooks, `forge: none` or another base branch than the default one on the forge, no pull request is opened.
 - **Two limits**: a project's tasks at a time, 1 unless set, and the machine's running autopilot runs, 16 unless set. A pull request
-  that waits to be merged takes a place of its project and none of the machine. When the machine has fewer free places
+  that waits to be merged takes a place of its project and none of the machine; without stops not while a person is asked about it
+  (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down). When the machine has fewer free places
   than projects want, the project that has gone longest without starting an autopilot run is first.
 - **A run's branch is named by the team's template**, `task/{id}` unless set, with the run's number added when the name is
   taken. It is chosen once, at the start.

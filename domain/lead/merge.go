@@ -24,17 +24,18 @@ const (
 )
 
 // Merging comes after a run and is no stage of it: it holds no process, though the autopilot takes no
-// new task into its place until it has ended (nodes.PlacesTaken). All there is
-// to know of it is read from the store, so a restart or a failed write loses nothing: what has no
-// event yet is looked at again.
+// new task into its place until it has ended, or without stops until a person is asked about it
+// (nodes.PlacesTaken). All there is to know of it is read from the store, so a restart or a failed
+// write loses nothing: what has no event yet is looked at again.
 //
 // A merge made by somebody else is found by watch.go where this wait is not.
 //
 // A manual run's pull request is merged only after a person's yes, and so is one of the autopilot
-// that raises the version or cannot be told not to, that left a check to CI, or that Reel did not check
-// itself: a green CI does not say what it ran. Once its checks have passed they are asked, the
-// forge is left alone until they answer, and after a yes the checks are looked at anew, for as long
-// as after ship.
+// that raises the version or cannot be told not to. With stops so is one that left a check to CI or
+// that Reel did not check itself: a green CI does not say what it ran. Without stops such a one is merged
+// once its checks pass, and what did not run here is recorded first. Where a person is asked, the forge
+// is left alone until they answer, and after a yes the checks are looked at anew, for as long as after
+// ship.
 //
 // A branch that fell behind its base, where the base's rules want it up to date, is brought up to
 // date and its checks are waited for again. From then on the pull request is waited for by the new
@@ -140,6 +141,8 @@ type due struct {
 	named []artifacts.CIRow
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
+	// macOnly names the tests built for macOS alone that did not run here.
+	macOnly []string
 	// within is the project's wait for checks, freed when a release last let go of the merges: the
 	// wait of what it held begins there.
 	within time.Duration
@@ -187,6 +190,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if d.own, err = nodes.OwnChecksOf(tx, r.ID); err != nil {
 				return err
 			}
+			if d.macOnly, err = nodes.MacOnlyOf(tx, r.ID); err != nil {
+				return err
+			}
 			made, err := tx.Nodes(r.ID)
 			if err != nil {
 				return err
@@ -213,6 +219,44 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 		return nil
 	})
 	return out, err
+}
+
+// asks reports whether a person is asked before pull is merged; held says that its last update raises
+// the version, or that this is not known.
+func (d due) asks(pull artifacts.PullRequestContent, held bool) bool {
+	// A release raises the version by what it is, and the yes to its notes was to that.
+	raised := pull.Version.Holds() && !(d.run.Release && d.oneYes)
+	switch {
+	case d.manual && !d.oneYes, raised, held:
+		return true
+	case d.run.Mode == nodes.AutopilotFree:
+		return false
+	}
+	// With stops, work that Reel did not all check itself is the person's.
+	return len(d.left) > 0 || !d.own.All()
+}
+
+// unrecorded reports whether something did not run here that the autopilot without stops records before
+// it merges.
+func (d due) unrecorded() bool {
+	return d.run.Mode == nodes.AutopilotFree && (len(d.left) > 0 || !d.own.All() || len(d.macOnly) > 0)
+}
+
+// unask takes back the question about a merge that would not be asked now, such as one of before the
+// rule changed. What was sent that cannot be read leaves the question.
+func (l *Leader) unask(ctx context.Context, d due) {
+	content, err := l.Engine.Content.Get(ctx, d.output)
+	var pull artifacts.PullRequestContent
+	if err == nil {
+		pull, err = artifacts.ParsePullRequest(content)
+	}
+	n := len(d.pull.Updates)
+	if err != nil || d.asks(pull, n > 0 && d.pull.Updates[n-1].Held) || ctx.Err() != nil {
+		return
+	}
+	if err := l.Engine.Unask(context.WithoutCancel(ctx), d.run.ID, d.pull.Commit); err != nil {
+		l.log().Error("the question about a merge could not be taken back", "run", d.run.ID, "error", err)
+	}
 }
 
 // required are the names of the checks that have to pass before the run's pull request is merged.
@@ -267,8 +311,11 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	}
 	// While it is a person who is waited for, the forge is not asked about.
 	if d.pull.Waits() {
-		if d.now != reach.Merge {
+		switch {
+		case d.now != reach.Merge:
 			l.ended(ctx, d.run.ID, false, lowered)
+		case d.run.Mode == nodes.AutopilotFree:
+			l.unask(ctx, d)
 		}
 		return ""
 	}
@@ -342,13 +389,17 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 			l.ended(ctx, d.run.ID, false, v.reason)
 		}
 	case mergeIt:
-		// A release is the person's in every mode, and so is work that Reel did not check itself.
-		// A release raises the version by what it is, and the yes to its notes was to that.
-		raised := pull.Version.Holds() && !(d.run.Release && d.oneYes)
-		if (d.manual && !d.oneYes || raised || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
+		if d.pull.Yes.IsZero() && d.asks(pull, last.Held) {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""
+		}
+		if d.unrecorded() {
+			// Nothing is merged without its record: the next look tries again.
+			if err := l.Engine.RecordUnchecked(context.WithoutCancel(ctx), d.run.ID, pull.Commit); err != nil {
+				l.log().Error("what did not run here could not be written, so nothing is merged yet", "run", d.run.ID, "error", err)
+				return before
+			}
 		}
 		l.mergeNow(ctx, d, pull)
 	case renew:
@@ -712,7 +763,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		standing, err = nodes.PullOf(tx, d.run.ID)
 		return err
-	}); err != nil || standing.Held || l.Talking(d.run.ID) {
+	}); err != nil || standing.Held || standing.Ended || l.Talking(d.run.ID) {
 		return
 	}
 	// A release may have been pressed since the look began.

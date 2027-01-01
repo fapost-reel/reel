@@ -52,7 +52,7 @@ type Engine struct {
 	MayAdd, MayDrive func(ctx context.Context, path string) error
 
 	// stuck are the ready runs that cannot go on, see Stuck.
-	stuck map[string]bool
+	stuck map[string]StuckWhy
 }
 
 func newID() string { return uuid.NewV7().String() }
@@ -631,7 +631,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 		if err != nil {
 			return "", err
 		}
-		if len(ready) > 0 {
+		if e.GoesFirst(p, ready) {
 			return "", fmt.Errorf("%w: a run that is ready goes before a new task", ErrRefused)
 		}
 		runs, err := c.Runs(RunFilter{Project: project, Task: task})

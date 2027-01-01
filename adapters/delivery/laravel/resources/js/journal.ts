@@ -202,6 +202,7 @@ const kinds: Record<string, Row> = {
     'checkout.left': own('In the checkout'),
     'checkout.restored': plain('own', 'Reel put the checkout back as it was'),
     'checks.left': row('line', (e) => ({ parts: leftToCI(e.reason) })),
+    'checks.mac_only': row('line', (e) => ({ parts: e.reason ? told('Built for macOS only, not run here', e.reason.split('\n').join('; ')) : ['No test for macOS alone is left unrun'] })),
     'checks.named': row('line', (e) => ({ parts: namedInCI(e.reason) })),
     'checks.ran': row('line', (e) => {
         const [much, ...profiles] = e.reason.split(' ')
@@ -252,6 +253,8 @@ const kinds: Record<string, Row> = {
         ? { parts: ['The channel of the team: ' + e.reason], icon: 'unknown', tone: 'unknown' }
         : { parts: ['The message to the team that was not asked about is no longer due'] }),
     'external.ended': row('own', (e) => ({ parts: ['The wait outside ended: ' + e.reason], icon: 'completed', tone: 'plain' })),
+    'merge.unchecked': row('own', (e) => ({ parts: told('To be merged without these having run here', e.reason), icon: 'pending' })),
+    'pull.unasked': row('own', (_, a) => ({ parts: ['Reel took back its question about merging the ' + a.forge.request], icon: 'ready' })),
     'pull.checks': row('own', (e, a) => ({ parts: told('The checks of the ' + a.forge.request, e.reason), icon: 'pending' })),
     'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
     'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),

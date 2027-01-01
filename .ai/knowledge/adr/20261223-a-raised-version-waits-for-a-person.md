@@ -17,7 +17,7 @@ paths:
   - adapters/delivery/laravel/resources/js/levels.ts
   - adapters/delivery/laravel/resources/js/components/NodePanel.vue
 summary: Every change that raises the project's version, a minor one too, is merged only after a person's yes; it is told from the sent commit, and not known means held.
-reviewed_at: 2026-12-23
+reviewed_at: 2027-01-01
 ---
 # A change that raises the version waits for a person
 
@@ -42,7 +42,8 @@ decided on 2026-12-23: hold every one.
 - **Not known means held.** That is a version file that is a link, JSON whose version cannot be read, a git that did not
   answer, and work that was sent before Reel looked.
 - **While a person is asked, the run keeps its place in the project**, as every pull request that waits to be merged
-  (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps). Either answer frees it.
+  (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps). Either answer frees it. Since 2027-01-01 a run without stops
+  keeps none while it is asked about (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 
 It replaces, for such a change alone, two sentences of adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks: that
 the autopilot goes to the level by itself, and that an autopilot with stops merges by itself too. The rest of it stands.
@@ -61,7 +62,7 @@ each table of a TOML file by itself, and a version that moved between two tables
 
 ## Consequences
 
-- With one task at a time, a release that nobody answers stops the queue of its project until it is merged or left open.
+- With one task at a time, a release that nobody answers stops the queue of its project until it is merged or left open, but without stops.
 - A version kept anywhere else, such as in source code or in a package below the root, is not seen, as in Jig. Nor is
   one that a TOML file writes with a dotted key, as `project.version = "1.0.0"`.
 - Work sent by an older Reel and not yet merged at the update asks once.

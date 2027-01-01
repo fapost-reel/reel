@@ -101,14 +101,14 @@ func (l *Leader) taking(ctx context.Context) {
 }
 
 // wants reports whether a project's autopilot would take a task now: it is on, nothing suspends it
-// and no run that was answered waits for a place, which goes first.
+// and no run that was answered waits for a place, which goes first (nodes.Engine.GoesFirst).
 func (l *Leader) wants(ctx context.Context, project string) (p nodes.Project, wants bool, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		if p, err = tx.Project(project); err != nil {
 			return err
 		}
 		ready, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunReady})
-		wants = p.Autopilot != nodes.Off && p.Suspended == "" && len(ready) == 0 && p.Trust.Allows() == nil
+		wants = p.Autopilot != nodes.Off && p.Suspended == "" && !l.Engine.GoesFirst(p, ready)
 		return err
 	})
 	return p, wants, err
@@ -498,10 +498,17 @@ func (l *Leader) rescue(ctx context.Context, t *taker, project string) error {
 		}
 		return err == nil, err
 	}
+	// It goes on before a new task is taken, and nothing else tells the leader to look at it.
+	back := func(r nodes.Run) {
+		delete(t.gone, r.ID)
+		if l.Engine.BaseBack(r.ID) {
+			l.lookAgain()
+		}
+	}
 	var lost []nodes.Run
 	for _, r := range ready {
 		if has, _ := held(r); has {
-			delete(t.gone, r.ID)
+			back(r)
 		} else {
 			lost = append(lost, r)
 		}
@@ -544,7 +551,7 @@ func (l *Leader) rescue(ctx context.Context, t *taker, project string) error {
 		case ctx.Err() != nil:
 			return nil
 		case has:
-			delete(t.gone, r.ID)
+			back(r)
 		case err != nil:
 			cannot(err)
 		case !seen:

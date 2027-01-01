@@ -322,8 +322,8 @@ describe('a run whose merge is for the person', () => {
     })
 
     it('says why it waits where Reel did not check the work itself', () => {
-        const ask = (own: OwnChecks | null, left: string[] | null = null) =>
-            show({ run: { ...done, mode: 'free', own, asked: { ...done.asked!, left } }, waiting: null, runs: [entry({})] }).find('.dock').text()
+        const ask = (own: OwnChecks | null, left: string[] | null = null, mode = 'stop') =>
+            show({ run: { ...done, mode, own, asked: { ...done.asked!, left } }, waiting: null, runs: [entry({})] }).find('.dock').text()
         const why = 'Reel merges by itself only what it checked itself, and a green CI does not say what it ran.'
         for (const [own, lack] of [
             [{ known: true, ran: false, without: null }, 'Reel ran none of its own'],
@@ -336,6 +336,8 @@ describe('a run whose merge is for the person', () => {
         expect(ask({ known: true, ran: false, without: null }, ['go: tests'])).toContain('but Reel ran none of its own. Merge it?')
         expect(ask(null)).toContain('The checks passed. Merge it?')
         expect(ask(null)).not.toContain(why)
+        // Without stops it is asked for the version alone, and merges by itself what it did not check.
+        expect(ask({ known: true, ran: false, without: null }, null, 'free')).not.toContain(why)
     })
 
     it('says that the version is raised, from what to what, or that Reel cannot tell', () => {

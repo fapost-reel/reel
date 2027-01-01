@@ -231,6 +231,12 @@ describe('what a record alone would get wrong', () => {
         expect(list).toHaveLength(1)
     })
 
+    it('says what did not run of a merge nobody is asked about, without saying it is merged', () => {
+        const words = text(said('merge.unchecked', 'go: tests (go test) — the sandbox refused it').parts)
+        expect(words).toContain('go: tests (go test) — the sandbox refused it')
+        expect(words).not.toContain('is merged')
+    })
+
     it('does not give the agent what Reel wrote', () => {
         const list = entries([event('artifact.published', { node: 'h', reason: 'refusal' })], about({ stages: [stage('ship', 'h', 'completed')] }))
         expect(text(list[0].parts)).toBe('ship: a script of the project refused')
