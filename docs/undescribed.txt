@@ -1,0 +1,15 @@
+# Pages of Reel that no page of the documentation describes yet. The list only gets shorter.
+adapters/delivery/laravel/resources/js/pages/Connect.vue
+adapters/delivery/laravel/resources/js/pages/Conversations.vue
+adapters/delivery/laravel/resources/js/pages/Empty.vue
+adapters/delivery/laravel/resources/js/pages/Error.vue
+adapters/delivery/laravel/resources/js/pages/Flow.vue
+adapters/delivery/laravel/resources/js/pages/Knowledge.vue
+adapters/delivery/laravel/resources/js/pages/Machine.vue
+adapters/delivery/laravel/resources/js/pages/NewTask.vue
+adapters/delivery/laravel/resources/js/pages/Project.vue
+adapters/delivery/laravel/resources/js/pages/Projects.vue
+adapters/delivery/laravel/resources/js/pages/Release.vue
+adapters/delivery/laravel/resources/js/pages/Reviews.vue
+adapters/delivery/laravel/resources/js/pages/Settings.vue
+adapters/delivery/laravel/resources/js/pages/Specs.vue

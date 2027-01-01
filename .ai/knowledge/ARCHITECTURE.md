@@ -172,7 +172,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the repository by its files and gives git a stand-in for its shared folder, so the folder's own settings are never read (RULES.md).
 - **The form of a patch** (`internal/gitpatch`) — one place for the adapter that writes down a run's change, the one that puts it into another
   tree and the one that tells a conflict of a pull request (`adapters/runtime/ship`), so that a patch can be compared byte for byte.
-- **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the packages by
+- **Which tests run when** — tests only, nothing of the program: `internal/verifymap` also holds `docs/` to the code (convention-documentation-follows-the-code); `.ai/verify/go.map`, held to the packages by
   `internal/verifymap`, for a short check; `make mac` for those of the heavy tests that a change reaches and CI cannot check, and whole a heavy package whose own file changed, chosen by `scripts/mac-passed`, which also keeps what they passed on;
   `scripts/in-turn`, which every check on a Mac goes through, one at a time in a checkout and on its share of the processor, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration);
   `domain/jigformat/jigtest` holds the one copy of Jig that tests run or install (feature-jigformat).

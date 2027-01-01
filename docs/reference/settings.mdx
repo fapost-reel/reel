@@ -1,0 +1,67 @@
+---
+title: Settings
+description: Every setting of Reel, whose it is and where it is changed.
+---
+
+{/* Generated from the code, do not edit: REEL_DOCS=write scripts/in-turn go test ./internal/verifymap -run TestTheReferenceIsWhatTheCodeSays -count=1 */}
+
+## Team settings
+
+Shared by everybody in the project, in its `.ai/config.yaml`.
+
+| Setting | What it does | Default | Range |
+| --- | --- | --- | --- |
+| `git.branch_template` | The name of the branch a run works on, where \{id} stands for the task's id; change it on Settings, tab Team. | `task/{id}` | — |
+| `worktree.carry` | Files and folders git ignores that are copied into the tree a run works in; change them on Settings, tab Team. | — | — |
+| `verify.full_run` | Where all of the project's checks run: On this Mac (`local`), or In CI (`ci`), where Reel checks only what changed and leaves the rest to CI; change it on Settings, tab Team. | `local` | — |
+| `git.base_branch` | The branch the team's work goes into; if it is not the default branch on GitHub or GitLab, Reel opens no pull request. Set it in .ai/config.yaml. | — | — |
+| `git.flow` | How the team's changes reach its main branch; with staging Reel starts no run. Set it in .ai/config.yaml. | `direct` | — |
+| `forge` | With none, Reel opens no pull request; any other value changes nothing, because the address of the repository chooses GitHub or GitLab. Set it in .ai/config.yaml. | `auto` | — |
+| `hooks.ready` | The project's own scripts that must pass after the checks, before a change counts as verified. Set them in .ai/config.yaml. | — | — |
+| `hooks.consolidate` | The project's own scripts that must pass after the run has written down what it learned. Set them in .ai/config.yaml. | — | — |
+| `hooks.ship` | The project's own scripts that must pass before anything is committed or sent. Set them in .ai/config.yaml. | — | — |
+| `hooks.timeout` | How long each of the project's scripts may run, where 0 means no limit. Set it in .ai/config.yaml. | `5m` | — |
+| `profiles` | Which sets of checks Reel runs on a change, such as go or node; generic alone checks nothing. Set it in .ai/config.yaml. | `generic` | — |
+| `knowledge.require_frontmatter` | Whether every knowledge document a run writes has to begin with a block of fields that describes it. Set it in .ai/config.yaml. | `true` | — |
+| `checkout.busy_ttl` | How long a Jig session counts as at work, while Reel neither takes its task nor starts by hand in its checkout. Set it in .ai/config.yaml. | `12h` | — |
+| `task.issue_pattern` | The pattern that finds the number of a tracker issue at the start of a task's id, which the commit and the pull request then name. Set it in .ai/config.yaml. | — | — |
+
+## Your settings for a project
+
+Your own, for one project, on this Mac.
+
+| Setting | What it does | Default | Range |
+| --- | --- | --- | --- |
+| `level` | Level: how far Reel takes the work of a run, from showing it to you first up to merging it; change it on Settings, tab Yours. | `merge` | — |
+| `autopilot` | Autopilot: whether Reel takes tasks from the queue by itself, and whether it stops to ask you; switch it at the top of the page. | `off` | — |
+| `parallel` | Tasks at a time: how many runs of the autopilot work in this project at once; change it on Settings, tab Yours. | `1` | 1 to 64 |
+| `checks_wait` | Wait for checks: how many minutes Reel waits for a pull request's checks before it gives up a merge; change it on Settings, tab Yours. | `30` | 1 to 1440 |
+| `account` | Account: the GitHub or GitLab account the project's work is sent as; choose it on Settings, tab Yours. | — | — |
+| `route_depth` | Route depth: how much of its route a task takes unless it says so itself, where lean leaves out the plan of a T2 task; change it on Flow, tab Process. | `full` | — |
+| `trust` | Trust: whether you trust this project, without which nothing starts in it; answer on Settings, tab Yours. | — | — |
+| `check_access` | Access of checks: whether the checks that run on this Mac can reach its ports, which are closed unless you open them; change it on Settings, tab Yours. | `closed` | — |
+| `home_tools` | Tools in your home folder: which versions of Node, Python or PHP from your home folder the project's runs may read; choose them on Settings, tab Yours. | — | — |
+| `check_place` | Where the checks run: on this Mac or in the container the project lives in; choose it on Settings, tab Yours. | — | — |
+| `models` | General model, Conversations model and the model of each stage: which model does the work; choose them on the page Flow. | — | — |
+| `conversations` | Conversations: whether the agent you talk with remembers the whole task or starts anew every time; change it on Flow, tab Process. | `one` | — |
+
+## Settings of this Mac
+
+For every project on this Mac.
+
+| Setting | What it does | Default | Range |
+| --- | --- | --- | --- |
+| `machine_parallel` | Runs at a time: how many runs of the autopilot work at once on this Mac, over all projects; change it on This Mac. | `16` | 1 to 64 |
+| `spoken_language` | Agents speak: the language agents talk to you and write their questions and designs in; unless chosen, they follow the language you write in. Change it on This Mac. | — | — |
+| `documents_language` | Documents: the language of knowledge, code comments, reports and pull requests in a project that names none; change it on This Mac. | — | — |
+| `node_token` | Node token: what the agents of Reel sign in to Claude with, kept in the Keychain; This Mac shows when it was saved and how to replace it. | — | — |
+| `slack_token` | Slack: your own token for the messages Reel sends your team and for finding those that ask you for a review, kept in the Keychain; save it on This Mac. | — | — |
+| `tracker_tokens` | Tokens of trackers: your own tokens for the team boards Reel reads and moves, kept in the Keychain; add one in a project's Settings and remove it on This Mac. | — | — |
+| `telegram_token` | Telegram bot: the token of your own bot that sends you messages, kept in the Keychain; save it on This Mac. | — | — |
+| `telegram_chat` | Chat: the Telegram chat your bot writes to; choose it on This Mac. | — | — |
+| `notify_autopilot` | Runs of the autopilot: whether Telegram tells you about the runs the autopilot started; change it on This Mac. | `on` | — |
+| `notify_manual` | Runs you start: whether Telegram tells you about the runs you started yourself; change it on This Mac. | `off` | — |
+| `notify_mac` | On this Mac: whether macOS notifies you when a run or a request for your review waits for you; change it on This Mac. | `on` | — |
+| `address` | Address: where Reel's page is served; This Mac shows it, and reel serve --port changes it. | — | — |
+| `data_dir` | Data folder: where Reel keeps its records and the trees its runs work in; This Mac shows it, and reel serve --data changes it. | — | — |
+| `start_at_login` | Start at login: whether Reel starts when you log in to this Mac and comes back after a crash; change it on This Mac or with reel login. | `off` | — |
