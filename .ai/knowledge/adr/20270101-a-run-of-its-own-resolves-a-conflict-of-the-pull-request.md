@@ -119,7 +119,8 @@ file is checked.
 - A conflict costs a stage of writing, a reading, a verification and the whole CI again.
 - A merge by hand is noticed as late as any watched one, minutes to hours; until then the resolving run spends an agent. Its ship refuses all the same.
 - A P0 or a P1 found in a resolving run that was then cancelled keeps the task open after the merge: Reel takes no finding back by itself.
-- The end of a conversation that held the merge counts as "Check again", for the count of resolutions too.
+- The end of a conversation that held the merge counts as "Check again", for the count of resolutions too. Without stops it does not where the pull request became
+  the person's meanwhile (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - A pull request merged by hand in the seconds while the resolution is being sent keeps that commit in a merged branch; the page says that what was merged
   does not hold it.
 - An older build refuses the records: the empty migration `0044_conflict` closes the way back.

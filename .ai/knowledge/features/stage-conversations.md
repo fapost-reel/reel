@@ -41,7 +41,7 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
   (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - A hold of the merge made for a conversation carries the reason `TalkHold`. Only such a hold is let go by a conversation's end, through
   "Check again", so the wait for the checks begins anew. After a deliberate end that takes until the next turn of the loop of merges, up to 30 seconds.
-  Without stops it is not let go where the level, the autopilot, the trust or files of git changed since the hold; the page says so.
+  Without stops it is not let go where the level, the autopilot, the trust or files of git changed since the hold: it stays open as held, and "Check again" is the way on.
 - The next conversation about a run waits until the end of the last one is written and what it held is let go of (`settled`, at most 15 seconds): two
   ends at once would settle each other's hold. `TalkStarted` writes the missing end of a lost one first. `letting` is taken before `talkMu`, and
   neither is held over a wait.

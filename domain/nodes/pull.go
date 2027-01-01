@@ -295,7 +295,7 @@ func (e *Engine) checkAgain(ctx context.Context, run string, left int64, talked 
 				return err
 			}
 			if theirs, err := theirsSince(c, r, held.Seq); err != nil || theirs {
-				return errors.Join(err, refused("something else than the conversation held the merge meanwhile"))
+				return errors.Join(err, refused("the level, the autopilot, the trust or files of git changed during the conversation, so press \"Check again\" to have it merged"))
 			}
 		}
 		ends, err := c.RunEvents(EventFilter{Run: run, Types: []string{PullLeft}, Limit: 1})
