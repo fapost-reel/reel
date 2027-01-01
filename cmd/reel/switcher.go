@@ -173,7 +173,7 @@ func (s *switcher) MoveToMain(ctx context.Context, commit string, wait bool) err
 	return s.begin(ctx, commit, false, "", wait, func(ctx context.Context) error {
 		current, err := s.folder.Read(state.Current)
 		if err == nil && (current.Main == nil || current.Release != nil) {
-			_, err = keepBeforeMain(ctx, s.folder, current, time.Now())
+			_, err = keepBeforeMain(ctx, s.folder, current, time.Now(), s.engine)
 		}
 		if err != nil {
 			return fmt.Errorf("the copy of Reel as it is cannot be made: %w", err)

@@ -34,6 +34,8 @@ const { switching, busy, refusal, press } = useSwitching()
 const managed = computed(() => (switching.value?.managed ? switching.value : null))
 /** Something is under way, so that the press waits for it. */
 const waits = computed(() => props.reel.inTheWay.length > 0 || !!managed.value?.busy)
+/** What a press that waits waits for: runs alone only end their stages, and go on after the switch. */
+const ends = computed(() => (props.reel.inTheWay.length && props.reel.inTheWay.every((w) => w.kind === 'run') ? 'when the stage ends' : 'when it ends'))
 const failedOffer = computed(() => !!managed.value?.failed && managed.value.failed.commit === managed.value.offer?.commit)
 /** The switch under way is one to main, which has a row of its own. */
 const toMain = computed(() => !!managed.value?.phase && managed.value.target === managed.value.main?.commit)
@@ -113,7 +115,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                         </details>
                     </template>
                 </SettingRow>
-                <MainLine :managed="managed" :number="number" :waits="waits" :busy="busy" :refusal="managed.onMain || toMain ? refusal : ''" @press="press" />
+                <MainLine :managed="managed" :number="number" :waits="waits" :ends="ends" :busy="busy" :refusal="managed.onMain || toMain ? refusal : ''" @press="press" />
                 <SettingRow v-if="!managed.onMain && !toMain" name="New release" :refusal="refusal">
                     <template v-if="managed.offer">
                         <code>{{ managed.offer.version }}</code>
@@ -134,7 +136,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                             <p>
                                 <button v-if="failedOffer" type="button" class="btn" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">Try again</button>
                                 <button v-else type="button" class="btn primary" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">
-                                    {{ waits ? 'Switch when it ends' : 'Switch to ' + managed.offer.version }}
+                                    {{ waits ? 'Switch ' + ends : 'Switch to ' + managed.offer.version }}
                                 </button>
                             </p>
                         </template>
@@ -146,7 +148,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                         <template v-else-if="managed.offer.missing.length">From main as it was on {{ moment(managed.offer.at) }}. It cannot be switched to: {{ managed.offer.missing.join(', and ') }}. Run <code>make stable</code> again in Reel’s own repository to ask once more.</template>
                         <template v-else>
                             From main as it was on {{ moment(managed.offer.at) }}. Its checks passed on GitHub and on this Mac.
-                            <template v-if="managed.phase === 'waiting'"> To switch sooner, pause the run: its stage ends first, and it goes on after the switch when you resume it.</template>
+                            <template v-if="managed.phase === 'waiting'"> A run ends the stage it is at, and goes on with the next one by itself after the switch.</template>
                             <template v-else-if="waits && !managed.phase">
                                 <b>Not now:</b>{{ ' ' }}
                                 <template v-if="reel.inTheWay.length">
@@ -171,7 +173,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                     <code>{{ called(managed.previous.commit, managed.versions) }}</code>
                     <p>
                         <button type="button" class="btn" :disabled="busy || !!managed.phase || !!managed.previous.why" @click="press('/reel/back', { wait: waits })">
-                            {{ waits && !managed.previous.why ? 'Go back when it ends' : 'Go back to ' + called(managed.previous.commit, managed.versions) }}
+                            {{ waits && !managed.previous.why ? 'Go back ' + ends : 'Go back to ' + called(managed.previous.commit, managed.versions) }}
                         </button>
                     </p>
                     <template #means>

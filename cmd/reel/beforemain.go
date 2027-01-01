@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/builds"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/internal/putfile"
 )
 
@@ -83,9 +84,51 @@ func goBackCommand(data string) string {
 // quoted is the word for a shell.
 func quoted(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
 
+// holdWork has nothing begin by itself from the records in dir, a copy. By the time it is used main may have sent and merged what they
+// call unfinished or do not know at all, and the person may have said no to a merge they still await. So each project waits for the
+// person's yes anew, which switches the autopilot off and holds merges, scripts and changes of files; the yes sets nothing going. That no passes
+// over runs that wait for the person, so every unfinished run is paused too.
+func holdWork(ctx context.Context, engine *nodes.Engine, dir string) (err error) {
+	store, err := sqlite.Open(ctx, dir)
+	if err != nil {
+		return err
+	}
+	// Closed, the records are whole in their one file, which is all that the script takes.
+	defer func() { err = errors.Join(err, store.Close()) }()
+	e := *engine
+	e.Store, e.Way = store, &nodes.WorkGate{}
+	var runs []nodes.Run
+	var projects []nodes.Project
+	if err := store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if projects, err = tx.Projects(); err == nil {
+			runs, err = tx.Runs(nodes.RunFilter{})
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, r := range runs {
+		if r.Status.Finished() {
+			continue
+		}
+		// One that is being cancelled is refused, and begins nothing anyway.
+		if err := e.Pause(ctx, r.ID, "This Mac went back from main: what became of this run there is not in these records."); err != nil && !errors.Is(err, nodes.ErrRefused) {
+			return err
+		}
+	}
+	for _, p := range projects {
+		if p.Trust == nodes.TrustYes {
+			if err := e.SetTrust(ctx, p.ID, "", false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // keepBeforeMain copies the records as they are and the build that runs, laid out as the data folder is, and returns where. The
 // copy gets its name last, so one that is there is whole.
-func keepBeforeMain(ctx context.Context, folder local.Folder, b builds.Build, now time.Time) (dir string, err error) {
+func keepBeforeMain(ctx context.Context, folder local.Folder, b builds.Build, now time.Time, engine *nodes.Engine) (dir string, err error) {
 	program, err := folder.Program(b.Commit)
 	if err != nil {
 		return "", err
@@ -104,6 +147,9 @@ func keepBeforeMain(ctx context.Context, folder local.Folder, b builds.Build, no
 		}
 	}()
 	if err := sqlite.CopyTo(ctx, folder.Data, partial); err != nil {
+		return "", err
+	}
+	if err := holdWork(ctx, engine, partial); err != nil {
 		return "", err
 	}
 	copied := local.Folder{Data: partial}

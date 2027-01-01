@@ -56,7 +56,9 @@ for now.
 - A build of `main` that migrated the records and worked can only be mended by a newer one. The release before it comes back from `before-main/`, without
   what Reel wrote since.
 - A build that serves and then falls over has no page to press on: until Reel takes an earlier build by itself, only `go-back.sh`, typed on the Mac itself, helps.
-- After `go-back.sh` the records are older than the world: a run that waited at the move and went on since has a tree, and maybe a pull request, its records do not know.
+- After `go-back.sh` the records are older than the world: a run that was not finished at the move, or a task with no run then, may have been
+  sent since, and a person may have left open a pull request whose merge was awaited. So in the copy every project a person trusted is not trusted (adr-20270101-a-person-says-once-whether-they-trust-a-project),
+  which switches its autopilot off and holds its merges and scripts, and every unfinished run is paused. The person says yes to each project again and lets each go on. Scripts after a merge that is found only then may run once more.
 - `make stable` on such a Mac puts a release among the builds, and the page does not show it while `main` runs.
 - The developers no longer live on releases, so a move from one release to the next has to be tried before it is shipped.
 - 20 copies of the records from before migrations stay instead of 5, since `main` brings them more often.

@@ -16,8 +16,14 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
+	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
+	"github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/builds"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/internal/putfile"
 )
 
 // mainLineOf is a line whose newer build was made of main and plays what is named.
@@ -262,7 +268,7 @@ func TestTheCommandBringsTheReleaseBackWithoutReel(t *testing.T) {
 	must(t, err)
 	must(t, os.WriteFile(program, []byte("#!/bin/sh\nexit 1\n"), 0o700))
 
-	back := l.start("", "sh", "-c", command+` "$@"`, "sh")
+	back := l.start("", "sh", "-c", "exec "+command+` "$@"`, "sh")
 	back.serving(t, 1)
 	if s := l.state(); s.Current != older || l.migrated() || worked(t, l.data, "before.main") != 1 || worked(t, l.data, "on.main") != 0 {
 		t.Fatalf("%+v: %s", s, back.out.String())
@@ -295,7 +301,7 @@ func TestTheWayBackCutOffAtAnyMoveIsFinishedByASecondRun(t *testing.T) {
 		must(t, os.CopyFS(l.data, os.DirFS(whole)))
 		b, err := l.folder().Read(older)
 		must(t, err)
-		dir, err := keepBeforeMain(t.Context(), l.folder(), b, time.Now())
+		dir, err := keepBeforeMain(t.Context(), l.folder(), b, time.Now(), plainEngine)
 		must(t, err)
 		must(t, l.folder().Save(builds.State{Current: later, Previous: older}))
 		must(t, l.folder().FollowMain(true, time.Now()))
@@ -341,6 +347,53 @@ func TestTheWayBackCutOffAtAnyMoveIsFinishedByASecondRun(t *testing.T) {
 	}
 }
 
+var plainEngine = &nodes.Engine{Version: "reel-test", Now: time.Now}
+
+// A run that stood between two stages at the move comes back paused and its project waits for a yes, since main may have finished that run, and
+// other tasks, meanwhile. On main all goes on.
+func TestNothingGoesOnByItselfFromTheCopy(t *testing.T) {
+	t.Parallel()
+	l, ctx := mainLineOf(t, "good"), context.Background()
+	store, err := sqlite.Open(ctx, l.data)
+	must(t, err)
+	e := &nodes.Engine{Version: "reel-test", Store: store, Content: files.New(l.data), Tasks: jig.Tasks{Now: time.Now}, Source: processtest.New(), Now: time.Now}
+	repo := newRepository(t)
+	project, err := e.AddProject(ctx, repo.path)
+	must(t, err)
+	must(t, e.SetTrust(ctx, project.ID, "", true))
+	must(t, e.SetAutopilot(ctx, project.ID, nodes.Free))
+	must(t, e.CreateTask(ctx, project.ID, nodes.NewTask{ID: "a", Title: "A change", Goal: "It changes.", Class: process.T1}))
+	r, err := e.StartManual(ctx, project.ID, "a", strings.TrimSpace(gitOut(t, repo.path, nil, "rev-parse", "HEAD")))
+	must(t, err)
+	b, err := l.folder().Read(older)
+	must(t, err)
+	dir, err := keepBeforeMain(ctx, l.folder(), b, time.Now(), e)
+	must(t, err)
+	must(t, store.Close())
+	// As the script does: the one file, and nothing SQLite keeps beside it.
+	alone := t.TempDir()
+	must(t, putfile.Copy(filepath.Join(dir, sqlite.File), filepath.Join(alone, sqlite.File)))
+	for data, want := range map[string]nodes.RunStatus{l.data: nodes.RunRunning, alone: nodes.RunWaiting} {
+		store, err := sqlite.Open(ctx, data)
+		must(t, err)
+		var got nodes.Run
+		var p nodes.Project
+		must(t, store.Read(ctx, func(tx nodes.Tx) (err error) {
+			if p, err = tx.Project(project.ID); err == nil {
+				got, err = tx.Run(r.ID)
+			}
+			return err
+		}))
+		must(t, store.Close())
+		if got.Status != want || want == nodes.RunWaiting && got.Need != nodes.NeedPaused {
+			t.Errorf("%s: %s %s", data, got.Status, got.Need)
+		}
+		if held := want == nodes.RunWaiting; (p.Autopilot == nodes.Off) != held || (p.Trust == nodes.TrustNo) != held {
+			t.Errorf("%s: the autopilot is %s, the trust %s", data, p.Autopilot, p.Trust)
+		}
+	}
+}
+
 // A choice that cannot be read is said, offers releases as before, and a press writes it anew.
 func TestAnUnreadableChoiceIsNoChoice(t *testing.T) {
 	t.Parallel()
@@ -367,7 +420,7 @@ func TestACopyThatFailsLeavesNothing(t *testing.T) {
 	must(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if dir, err := keepBeforeMain(ctx, l.folder(), b, time.Now()); err == nil {
+	if dir, err := keepBeforeMain(ctx, l.folder(), b, time.Now(), plainEngine); err == nil {
 		t.Fatal("made", dir)
 	}
 	entries, err := os.ReadDir(filepath.Join(l.data, beforeMainDir))

@@ -11,6 +11,8 @@ const props = defineProps<{
     number?: string
     /** Something is under way, so that the press waits for it. */
     waits: boolean
+    /** When that is over, as the button says it. */
+    ends: string
     busy: boolean
     refusal: string
 }>()
@@ -22,7 +24,7 @@ const failed = computed(() => (props.managed.failed?.commit === offer.value?.com
 const label = computed(() => {
     if (failed.value) return 'Try again'
     const to = props.managed.onMain ? 'Switch to ' + short(offer.value!.commit) : 'Move to main'
-    return props.waits ? to + ' when it ends' : to
+    return props.waits ? to + ' ' + props.ends : to
 })
 const move = () => emit('press', '/reel/switch', { commit: offer.value!.commit, wait: props.waits, main: true })
 </script>
@@ -64,7 +66,7 @@ const move = () => emit('press', '/reel/switch', { commit: offer.value!.commit, 
             <pre class="script-text"><code>{{ managed.goBack }}</code></pre>
             <p>
                 Keep that line outside Reel<template v-if="!managed.onMain">; the press writes the script</template>. It brings back {{ number && !managed.onMain ? number : 'the release this Mac left' }}
-                with its records as they were at the move and starts it. What Reel wrote since is set aside, not deleted.
+                with its records as they were at the move and starts it. There every project waits for your yes, its autopilot is off and its unfinished runs are paused: look first at what main has sent since. What Reel wrote since is set aside, not deleted.
             </p>
             <p v-if="managed.onMain"><code>make main</code> in Reel’s own repository builds the newest commit whose checks passed. “Back to releases” switches nothing now: this build goes on, and the next release made after it is offered here.</p>
         </template>
