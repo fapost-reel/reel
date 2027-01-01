@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, whyUntrusted } from '../trust'
 import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, ref } from 'vue'
 import { useAction } from '../actions'
@@ -162,7 +163,7 @@ function choose(login: string) {
                 <div class="actions">
                     <Link class="btn ghost" :href="'/projects/' + project.id">Cancel</Link>
                     <button type="button" class="btn" :disabled="busy" @click="create(false)">Add to queue</button>
-                    <button type="button" class="btn primary" :disabled="busy || !startPossible" @click="create(true)">Create and start</button>
+                    <button type="button" class="btn primary" :disabled="busy || !startPossible || !!whyUntrusted(project.trust)" :aria-describedby="whyUntrusted(project.trust) ? trustBar : undefined" @click="create(true)">Create and start</button>
                 </div>
             </div>
         </template>

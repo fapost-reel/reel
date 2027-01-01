@@ -60,11 +60,11 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	props["own"] = own{Jig: noJig == nil, Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
 	// Read from the database alone, so that a live refresh can ask for it.
-	// The address of the repository stands beside the question about trust, read as text.
-	props["address"] = inertia.Lazy(func(ctx context.Context) (string, error) {
-		address, _ := foldergit.Origin(ctx, "git", p.Path)
-		return address, nil
-	})
+	// The address of the repository stands beside the question about trust, read as text, and only while
+	// the question stands.
+	if p.Trust != nodes.TrustYes {
+		props["origin"], _ = foldergit.Origin(r, "git", p.Path)
+	}
 	props["teamChange"], props["boardChange"] = shown(changes), shown(boards)
 	// Lazy, so that a live refresh of the frame asks git nothing.
 	props["team"] = inertia.Lazy(func(ctx context.Context) (team, error) { return h.team(ctx, p), nil })

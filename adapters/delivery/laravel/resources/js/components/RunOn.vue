@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, useUntrusted } from '../trust'
 import { computed, watch } from 'vue'
 import { useForge } from '../forge'
 import { useStart } from '../start'
@@ -25,6 +26,8 @@ watch(
         refusal.value = ''
     },
 )
+
+const untrusted = useUntrusted()
 </script>
 
 <template>
@@ -34,7 +37,7 @@ watch(
         <button type="button" class="btn" :disabled="busy" @click="emit('act', 'resume', {})">Take the pause back</button>
     </template>
     <template v-else-if="again">
-        <button type="button" class="btn primary" :disabled="beginning || switching?.phase === 'waiting'" @click="start(run.task)">Run again</button>
+        <button type="button" class="btn primary" :disabled="beginning || switching?.phase === 'waiting' || !!untrusted" :aria-describedby="untrusted ? trustBar : undefined" @click="start(run.task)">Run again</button>
         <span v-if="beginning" class="c2" role="status">Starting. Reel asks git and {{ forge.service }} first, which takes a few seconds.</span>
         <p v-if="refusal && !logins.length" class="run-reason tone-fail" role="alert">{{ refusal }}</p>
         <Window v-if="logins.length" title="Choose an account" @close="logins = []">

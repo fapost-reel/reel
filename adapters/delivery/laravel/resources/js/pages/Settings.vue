@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrustSettings from '../components/TrustSettings.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { ask } from '../actions'
@@ -21,7 +22,7 @@ import { frameProps, reload, useLive } from '../socket'
 import type { Accounts, Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null; boardChange?: TeamChange | null }>()
+const props = defineProps<Frame & { origin?: string; own: Own; team: Team; teamChange?: TeamChange | null; boardChange?: TeamChange | null }>()
 
 const address = (path: string) => '/projects/' + props.project.id + path
 // The words of the project's forge; `forge` below is what came with the logins.
@@ -99,6 +100,7 @@ watch(
         </template>
         <!-- Hidden and not taken away: what was typed and not sent yet stays. -->
         <div v-show="!ofTeam" class="settings">
+            <TrustSettings :project="project" :address="origin" />
             <section aria-labelledby="own-settings">
                 <h2 id="own-settings">Your settings for {{ project.name }}</h2>
                 <p class="set-note c3">On this Mac only. Each one is saved as soon as you change it.</p>

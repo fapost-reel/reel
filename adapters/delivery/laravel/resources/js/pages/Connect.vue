@@ -12,6 +12,7 @@ import ConnectRead from '../components/ConnectRead.vue'
 import ConnectTracker from '../components/ConnectTracker.vue'
 import Icon from '../components/Icon.vue'
 import LineMark from '../components/LineMark.vue'
+import TrustAsk from '../components/TrustAsk.vue'
 import Rail from '../components/Rail.vue'
 import type { ChosenBoard } from '../boardSetup'
 import { connectAt, useFolderWindow, type Look } from '../connect'
@@ -158,7 +159,7 @@ const asksTracker = computed(() => !!props.tracker && !look.value?.project)
 const form = computed(() => !reading.value && (!look.value || look.value.state === 'refused'))
 const step = computed(() => {
     const state = reading.value ? undefined : look.value?.state
-    if (!state || state === 'refused') return 0
+    if (!state || state === 'refused' || state === 'trust') return 0
     if (view.value === 'read' || view.value === 'knowledge') return 2
     return state === 'plan' || state === 'connected' || state === 'pull' ? 1 : steps.value.length - 1
 })
@@ -203,6 +204,15 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                         <button v-if="look?.add" type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add without changing it' }}</button>
                     </div>
                 </form>
+            </div>
+            <div v-else-if="look?.state === 'trust'" class="content">
+                <div class="cn-form">
+                    <TrustAsk :key="look.path" :project="look.project" :path="look.path" :address="look.address" :trust="look.trust ?? ''" @answered="read(look.path)" />
+                    <p v-if="add.refusal.value" class="tone-fail" role="alert">{{ add.refusal.value }}</p>
+                    <div v-if="look.trust === 'no' && look.add" class="actions">
+                        <button type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add to the list, not trusted' }}</button>
+                    </div>
+                </div>
             </div>
             <ConnectPlan
                 v-else-if="view === 'jig'" :key="shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"

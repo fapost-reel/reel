@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { whyUntrusted } from '../trust'
 import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
@@ -179,6 +180,7 @@ const short = (commit: string) => commit.slice(0, 7)
 
 /** Why a release cannot be prepared, "" where the branch and the level let it. Tasks it waits for say so themselves. */
 const cannot = computed(() => {
+    if (whyUntrusted(props.project.trust)) return whyUntrusted(props.project.trust)
     if (unread.value) return 'The main branch was not read, so nothing can be prepared.'
     if (undecided.value) return 'Say which tags are this project’s releases.'
     return ''
