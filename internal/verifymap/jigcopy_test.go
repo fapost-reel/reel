@@ -30,7 +30,6 @@ var jigsNamed = map[string]string{
 	"adapters/project/git/connect_test.go neverJig":                                                    "a mention in a made-up project",
 	"adapters/project/git/parity_test.go TestResolveGivesWhatJigGives":                                 "a path given to be resolved, not a file that is read",
 	"adapters/runtime/claude-code/checks_darwin_test.go libraryInTree":                                 "where the made-up project holds the copy's library",
-	"cmd/reel-build/release_test.go TestStableTakesWhatCITagged":                                       "the words of a command that is not run",
 	"cmd/reel/attach_test.go TestANoLeavesTheProjectAsItWas":                                           "the names of Jig's files in the project the test installs the copy into",
 	"cmd/reel/attach_test.go TestAttachWorkDetachLeavesJigClean":                                       "the names of Jig's files in the project the test installs the copy into",
 	"cmd/reel/attach_test.go TestWithoutAPersonNothingIsMade":                                          "the names of Jig's files in the project the test installs the copy into",
