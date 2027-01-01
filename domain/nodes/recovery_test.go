@@ -352,3 +352,52 @@ func TestRecoverTellsWhyAndStopsWithTheDaemon(t *testing.T) {
 		t.Errorf("%s %q", run.Need, run.Reason)
 	}
 }
+
+// A second cut says that it was Reel that stopped and that the stage was repeated already, not only that
+// the outcome is unknown.
+func TestLostWhySaysThatReelStopped(t *testing.T) {
+	why := func(h *harness, run string) (said string) {
+		h.Helper()
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) {
+			r, err := tx.Run(run)
+			if err != nil {
+				return err
+			}
+			said, err = nodes.LostWhy(tx, r)
+			return err
+		}))
+		return said
+	}
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	h.claim(r.ID)
+	h.must(h.engine.Recover(h.ctx, proven))
+	if said := why(h, r.ID); h.run(r.ID).Status != nodes.RunRunning || said != "" {
+		t.Errorf("a run that goes on: %q", said)
+	}
+	h.claim(r.ID)
+	h.must(h.engine.Recover(h.ctx, proven))
+	stopped := "Reel itself stopped while " + h.node(r.ID).Stage + " was under way."
+	want := stopped + " The stage had already been repeated once after an attempt whose end nobody knows."
+	if said := why(h, r.ID); said != want {
+		t.Errorf("the second cut: %q", said)
+	}
+
+	// A person's press is not Reel's repeat.
+	m := newHarness(t, nodes.Off)
+	byHand := m.manual("a")
+	m.claim(byHand.ID)
+	m.must(m.engine.Recover(m.ctx, proven))
+	stopped = "Reel itself stopped while " + m.node(byHand.ID).Stage + " was under way."
+	if said := why(m, byHand.ID); said != stopped {
+		t.Errorf("a run by hand: %q", said)
+	}
+
+	// An attempt that the agent's own program lost is not Reel's stop.
+	o := newHarness(t, nodes.Off)
+	own := o.manual("a")
+	o.end(own.ID, executors.Result{Status: executors.Undetermined})
+	if said := why(o, own.ID); o.run(own.ID).Need != nodes.NeedUnknown || said != "" {
+		t.Errorf("the agent's own loss (%s): %q", o.run(own.ID).Need, said)
+	}
+}

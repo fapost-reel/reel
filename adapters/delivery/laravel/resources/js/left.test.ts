@@ -2,6 +2,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
+import NodePanel from './components/NodePanel.vue'
 import QueueCard from './components/QueueCard.vue'
 import QueueRow from './components/QueueRow.vue'
 import RunRow from './components/RunRow.vue'
@@ -64,6 +65,16 @@ describe('a pull request Reel left, in the queue', () => {
             expect(none.findAll('a').map((l) => l.attributes('href'))).toEqual(['/projects/p/runs/r1'])
         }
     })
+
+    it('says "no data" on the card and on the row for an address that cannot be opened', () => {
+        for (const view of [QueueCard, QueueRow]) {
+            for (const unusable of ['', 'javascript:alert(1)']) {
+                const page = mount(view, { props: { item: item({ pullLeft: left({ url: unusable }) }), queue, autopilot, at: '/projects/p', under: true } })
+                expect(page.text()).toContain('Pull request no data')
+                expect(page.find('.nod').attributes('title')).toBe('Its address cannot be read.')
+            }
+        }
+    })
 })
 
 const entry = (more: Partial<RunEntry> = {}): RunEntry => ({
@@ -108,6 +119,24 @@ describe('the run page of a left pull request', () => {
         expect(dock.find('a[href="' + url + '"]').text()).toBe('#7 on GitHub')
         await dock.findAll('button').find((b) => b.text() === 'Check again')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/runs/r1/check-again', { left: 42 }]])
+    })
+
+    it('says "no data" for an address that cannot be opened', async () => {
+        const page = show(left({ url: '' }))
+        await tab(page, 'Your decision')!.trigger('click')
+        const nod = page.find('.dock .nod')
+        expect(nod.exists()).toBe(true)
+        expect(nod.attributes('title')).toBe('Its address cannot be read.')
+    })
+
+    // The server sends no end where Reel would refuse the press.
+    it('offers no "Check again" in the panel of the ship stage without an end to name', () => {
+        const node = { id: 'n', stage: 'ship', status: 'completed', inputs: [], attempts: [], executor: { runtime: 'reel', provider: '', model: '' }, instructionVersion: 'v', output: { id: 'o', kind: 'pull_request', digest: 'd'.repeat(64), size: 1, text: '', error: '', truncated: false, binary: false, gone: false, pull: { url, number: 7, branch: 'b', commit: 'c'.repeat(40), local: false, leftOut: [], version: { known: true, file: '', old: '', new: '' } } } }
+        const panel = (end: number) => mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left()), merge: { merged: false, reason: 'x', left: end } } } as never })
+        const presses = (end: number) => panel(end).findAll('button').map((b) => b.text())
+        expect(panel(0).text()).toContain('Not merged: x')
+        expect(presses(0)).not.toContain('Check again')
+        expect(presses(42)).toContain('Check again')
     })
 
     it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {

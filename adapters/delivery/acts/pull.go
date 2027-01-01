@@ -2,6 +2,7 @@ package acts
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -46,19 +47,70 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 	if err != nil || !ok {
 		return nil, err
 	}
+	again, err := OffersAgain(tx, r, left.Reason)
+	if err != nil {
+		return nil, err
+	}
 	do := "Reel does not look at it again: merge it yourself, or close it."
-	if left.Again {
+	if again {
 		do = `Once the reason is gone, press "Check again" on the page of its run: Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
 	}
-	again := left.Again
 	switch {
 	// Another look ends the same way, and a merge by hand would publish notes that leave something out.
 	case left.Reason == nodes.LeftMoved:
-		do, again = `Press "Add them to the notes" on the page of the release.`, false
+		do = `Press "Add them to the notes" on the page of the release.`
 	case nodes.MayBeMerged(left.Reason):
 		do = "See first whether it was merged. " + do
 	}
 	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Waits: left.Waits, Again: again, End: left.End, at: left.At}, nil
+}
+
+// OffersAgain says whether "Check again" is offered for a pull request left open for the reason: Reel
+// would take the press, and another look may end otherwise.
+func OffersAgain(tx nodes.Tx, r nodes.Run, reason string) (bool, error) {
+	// A release whose notes fell behind the branch ends the same way again.
+	if reason == nodes.LeftMoved {
+		return false, nil
+	}
+	return nodes.TakesCheckAgain(tx, r, reason)
+}
+
+// LeftBy is the left pull request that speaks for a task, and the run it is of.
+type LeftBy struct {
+	Run string
+	Left
+}
+
+// LeftPulls is, by task, the pull request Reel stopped leading: that of the task's newest run that was not
+// called off and is not over with no pull request still open. Any other such run speaks for its task too,
+// and says nothing of one.
+func LeftPulls(tx nodes.Tx, project string) (map[string]LeftBy, error) {
+	runs, err := tx.Runs(nodes.RunFilter{Project: project})
+	if err != nil {
+		return nil, err
+	}
+	out, spoken := map[string]LeftBy{}, map[string]bool{}
+	for _, r := range slices.Backward(runs) {
+		if spoken[r.Task] || r.Status == nodes.RunCancelled || r.Status == nodes.RunFailed || r.Status == nodes.RunSuperseded {
+			continue
+		}
+		p, err := nodes.PullOf(tx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == nodes.RunCompleted && !p.Open() {
+			continue
+		}
+		spoken[r.Task] = true
+		left, err := ReadLeft(tx, r, p)
+		if err != nil {
+			return nil, err
+		}
+		if left != nil {
+			out[r.Task] = LeftBy{Run: r.ID, Left: *left}
+		}
+	}
+	return out, nil
 }
 
 // Pull does one thing to the pull request of a finished run of the project, if it still stands as

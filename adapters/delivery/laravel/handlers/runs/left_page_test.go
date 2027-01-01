@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -41,5 +42,39 @@ func TestTheRunPageIsSentTheLeftPullRequest(t *testing.T) {
 	}
 	if got := read(); got.PullLeft != nil || got.Runs[0].PullLeft != nil {
 		t.Errorf("after the press: %+v", got.PullLeft)
+	}
+}
+
+// The panel of the ship stage offers "Check again" by merge.left, so it is sent only where Reel would take
+// the press and another look may end otherwise.
+func TestNoCheckAgainThatReelWouldRefuse(t *testing.T) {
+	t.Parallel()
+	e, _ := shipping(t, reach.Merge)
+	left := func(r nodes.Run) int64 {
+		var run struct{ Merge *struct{ Left int64 } }
+		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+		if run.Merge == nil {
+			e.Fatal("the run says nothing of its merge")
+		}
+		return run.Merge.Left
+	}
+	moved := shippedForMerge(e, "a", strings.Repeat("0", 40))
+	e.Must(e.Engine.Pull(e.Ctx, moved.ID, false, nodes.LeftMoved))
+	if got := left(moved); got != 0 {
+		t.Errorf("notes that fell behind: %d", got)
+	}
+	lowered := shippedForMerge(e, "b", strings.Repeat("0", 40))
+	e.Must(e.Engine.Pull(e.Ctx, lowered.ID, false, "a check failed"))
+	if got := left(lowered); got == 0 {
+		t.Error("no press where Reel takes it")
+	}
+	e.Must(e.Engine.SetReach(e.Ctx, e.Project.ID, reach.PullRequest))
+	if got := left(lowered); got != 0 {
+		t.Errorf("a lowered level: %d", got)
+	}
+	// A watch that ended afterwards names the same end.
+	e.Must(e.Engine.Unwatch(e.Ctx, lowered.ID, "the pull request was closed"))
+	if got := left(lowered); got != 0 {
+		t.Errorf("closed at a lowered level: %d", got)
 	}
 }

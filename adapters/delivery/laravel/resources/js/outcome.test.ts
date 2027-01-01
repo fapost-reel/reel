@@ -46,6 +46,17 @@ describe('an unknown outcome', () => {
         expect(page.emitted('act')).toEqual([['repeat', { node: 'n2', stop: 7 }]])
     })
 
+    it('says "no data" where the record holds no cause, and the cause where it does', async () => {
+        const bare = await dock([step])
+        expect(bare.find('.nod[title="The record does not say why."]').exists()).toBe(true)
+        const cause = 'Reel itself stopped while implement was under way.'
+        const said = await dock([step], { reason: cause })
+        expect(said.text()).toContain(cause)
+        expect(said.find('.nod').exists()).toBe(false)
+        const running = await dock([step], { reason: 'the process of a lost attempt may still run', stillRuns: true })
+        expect(running.find('.nod[title="The record does not say why."]').exists()).toBe(false)
+    })
+
     it('says what it does not know', async () => {
         const page = await dock([{ ...step, process: 'may_run', files: 'busy' }], { stillRuns: true })
         expect(page.text()).toContain('May still be running. Nothing new was started in the same files.')

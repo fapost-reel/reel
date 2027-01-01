@@ -36,8 +36,12 @@ func RunsOf(tx nodes.Tx, project, task string) ([]TaskRun, error) {
 		if err != nil {
 			return nil, err
 		}
+		reason, err := acts.ReasonOf(tx, r)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, TaskRun{PullLeft: left, ID: r.ID, Status: string(r.Status), Need: string(r.Need), AsksMerge: acts.MergeAsked(r, pull),
-			Reason: r.Reason, CreatedAt: r.CreatedAt})
+			Reason: reason, CreatedAt: r.CreatedAt})
 	}
 	return out, nil
 }

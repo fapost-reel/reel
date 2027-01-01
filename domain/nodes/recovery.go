@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -15,6 +16,10 @@ type Proof struct {
 	// Why is told to the person where the run then waits with an unknown outcome.
 	Why string
 }
+
+// daemonStopped is the reason of the event of an attempt that Recover found still active. LostWhy reads it in
+// old records too, so the words stay.
+const daemonStopped = "the daemon stopped"
 
 // Recover is run when the daemon starts, before anything else claims an attempt. Every attempt
 // still active was lost, a scheduled one included: its process may have started before anybody
@@ -62,7 +67,7 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 				continue
 			}
 			a.Failure.Kind = executors.Unknown
-			if err := c.moveAttempt(&r, &n, &a, AttemptUnknown, "the daemon stopped"); err != nil {
+			if err := c.moveAttempt(&r, &n, &a, AttemptUnknown, daemonStopped); err != nil {
 				return err
 			}
 			p := proofs[a.ID]
@@ -164,4 +169,40 @@ func (c *change) lostFacts(r *Run, n *Node, attempt string, s *Situation) (cance
 	}
 	_, stopped, err = StopOf(c, r.ID, attempt)
 	return cancel, cancelled, stopped, err
+}
+
+// LostWhy says, of a run that waits with an unknown outcome, that it was Reel that stopped under the stage,
+// and that the stage was repeated already: "" where Reel did not lose the last attempt.
+func LostWhy(tx Tx, r Run) (string, error) {
+	if r.Status != RunWaiting || r.Need != NeedUnknown || r.Reason == StillRuns {
+		return "", nil
+	}
+	made, err := tx.Nodes(r.ID)
+	if err != nil || len(made) == 0 {
+		return "", err
+	}
+	n := made[len(made)-1]
+	list, err := tx.Attempts(n.ID)
+	if err != nil || len(list) == 0 || list[len(list)-1].Status != AttemptUnknown {
+		return "", err
+	}
+	last := list[len(list)-1].ID
+	events, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{"attempt." + string(AttemptUnknown)}})
+	if err != nil || !slices.ContainsFunc(events, func(e journal.Event) bool { return e.Attempt == last && e.Reason == daemonStopped }) {
+		return "", err
+	}
+	said, earlier := "Reel itself stopped while "+n.Stage+" was under way.", 0
+	for _, a := range list[:len(list)-1] {
+		if a.Status == AttemptUnknown {
+			earlier++
+		}
+	}
+	// Not "Reel repeated it": a person may have.
+	switch {
+	case earlier == 1:
+		said += " The stage had already been repeated once after an attempt whose end nobody knows."
+	case earlier > 1:
+		said += fmt.Sprintf(" The stage had already been repeated %d times after attempts whose end nobody knows.", earlier)
+	}
+	return said, nil
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import { useForge } from '../forge'
 import { how, name, neededBy, runOf, standing, target, unmet, words } from '../queue'
 import type { Held } from '../starts'
 import type { Autopilot, Queue, QueueItem } from '../types'
@@ -33,6 +34,7 @@ const props = defineProps<{
     /** What holds its start by hand, if Reel said. */
     held?: Held
 }>()
+const forge = useForge()
 const emit = defineEmits<{
     toggle: []
     pause: []
@@ -78,7 +80,7 @@ function grab(event: DragEvent) {
         <Status :said="standing(item, queue)" />
         <div class="queue-why c2">
             <p v-if="said">{{ said }} <Command v-if="!under && item.hold === 'paused' && !item.pauseAsked" :text="'jig task resume ' + item.id" /></p>
-            <p v-if="item.pullLeft?.url"><PullLink :url="item.pullLeft.url" /></p>
+            <p v-if="item.pullLeft">{{ forge.Request }} <PullLink :url="item.pullLeft.url" /></p>
             <ul v-if="!under && unmet(item).length">
                 <li v-for="w in unmet(item)" :key="w.ref + w.on">
                     Waits for <b>{{ target(w.on) }}</b>, which {{ how(w) }}. <span class="c3">Why: {{ w.reason.replace(/\.$/, '') }}.</span>

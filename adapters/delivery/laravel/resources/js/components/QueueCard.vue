@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
+import { useForge } from '../forge'
 import { how, name, pausable, resumable, runnable, runOf, target, unmet, words } from '../queue'
 import type { Held } from '../starts'
 import type { Autopilot, Queue, QueueItem } from '../types'
@@ -26,6 +27,7 @@ const props = defineProps<{
     /** What holds its start by hand, if Reel said. */
     held?: Held
 }>()
+const forge = useForge()
 const emit = defineEmits<{ open: []; start: []; pause: []; move: [by: -1 | 1]; grab: []; release: []; over: [event: DragEvent]; drop: [] }>()
 
 // A task without a heading has its id for a title, which the card says already.
@@ -60,7 +62,7 @@ function grab(event: DragEvent) {
             <span v-if="next" class="board-next">Goes next</span>
         </div>
         <p v-if="said" class="board-why c2">{{ said }} <Command v-if="inJig" :text="'jig task resume ' + item.id" /></p>
-        <p v-if="item.pullLeft?.url" class="board-why"><PullLink :url="item.pullLeft.url" /></p>
+        <p v-if="item.pullLeft" class="board-why">{{ forge.Request }} <PullLink :url="item.pullLeft.url" /></p>
         <template v-if="!item.started">
             <p v-for="w in unmet(item)" :key="w.ref + w.on" class="board-why c2" :title="w.reason"><Icon name="link" />After <b>{{ target(w.on) }}</b>, which {{ how(w) }}</p>
         </template>
