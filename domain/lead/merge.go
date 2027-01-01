@@ -64,6 +64,7 @@ func (l *Leader) merging(ctx context.Context) {
 			key := d.run.ID + " " + d.pull.Answered.String()
 			seen[key] = l.merge(ctx, d, before[key])
 		}
+		l.lookAtLeft(ctx)
 		// A wait that a conversation held and that has just ended begins anew.
 		l.release(ctx)
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
@@ -597,7 +598,7 @@ func behindAgain(updates int) string {
 const (
 	lowered   = nodes.LeftLowered
 	conflicts = "it conflicts with its base branch"
-	isBehind  = "it is behind its base branch"
+	isBehind  = nodes.LeftBehind
 	youHeld   = nodes.LeftHeld
 	// The page tells an end by these first words from one that is certain.
 	unasked  = nodes.LeftUnasked
@@ -676,7 +677,7 @@ func over(reason string) verdict { return verdict{act: end, reason: reason} }
 // request that is green: a daemon that was stopped or a machine that slept past it looks as at any
 // other time.
 func judge(w wait, state forge.State, err error, before look) verdict {
-	tooLate := "it could not be merged within " + span(w.within)
+	tooLate := nodes.LeftTooLate + span(w.within)
 	switch {
 	// Reel's own request may be what it carries out: neither the level nor the limit makes that undone.
 	case errors.Is(err, forge.ErrMerging):

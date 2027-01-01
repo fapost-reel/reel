@@ -151,7 +151,7 @@ func (e *Engine) SetTrust(ctx context.Context, project, folder string, yes bool)
 			return err
 		}
 		if off {
-			if err := c.event(journal.Scope{Project: p.ID}, "autopilot.switched", string(Off)); err != nil {
+			if err := c.event(journal.Scope{Project: p.ID}, autopilotSwitched, string(Off)); err != nil {
 				return err
 			}
 		}

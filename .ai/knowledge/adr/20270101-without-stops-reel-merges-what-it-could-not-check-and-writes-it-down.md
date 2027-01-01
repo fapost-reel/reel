@@ -41,7 +41,8 @@ Only for a run in the mode without stops (`free`), but where a point says otherw
 - **A clean review is** no open P0 or P1, and every review the route has passed. T0 and T1 have none, and get none for this.
 - **A run that waits for a person keeps no place from the next task.** That is one about whose merge a person is asked, and one that was answered and cannot go on, as when its base cannot be had. For
   the second the switch of the project decides and not the mode the run began with, since it is the next task that waits. Once it can go on it goes first again, and one held by a hotfix never lost its turn. A
-  pull request that waits for its checks still keeps one.
+  pull request that waits for its checks still keeps one, but for a look of Reel's own at one it had left
+  (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - **A question asked before this is taken back** (`pull.unasked`) where nobody would be asked now, and the wait for the checks counts anew.
 - **"Leave open" pressed while Reel looks at the pull request holds**: the end of the wait is read once more right before the merge.
 - A project that is without stops already stays so; the settings say what it means.
