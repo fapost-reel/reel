@@ -380,6 +380,7 @@ var otherWays = []struct {
 	{"internal/foldergit/foldergit_test.go", "TestAHookNamedInTheSettingsDoesNotRun", 2, false, "CI's git is new enough"},
 	{"internal/foldergit/foldergit_test.go", "TestOrdinaryFoldersAreReadAsGitReadsThem", 1, false, "CI's git has reftable"},
 	{"internal/verifymap/ci_test.go", "TestCIRunsWhatANarrowedCheckLeaves", 1, false, "CI has node"},
+	{"internal/verifymap/docs_test.go", "TestAChangeOfADescribedPageReachesItsDocumentation", 2, false, "CI runs it on a pull request"},
 	{"internal/verifymap/map_test.go", "built", 1, false, "asks for both systems"},
 }
 

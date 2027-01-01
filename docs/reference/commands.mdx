@@ -1,0 +1,30 @@
+---
+title: Commands
+description: Every command of reel, as reel help prints it.
+---
+
+{/* Generated from the code, do not edit: REEL_DOCS=write scripts/in-turn go test ./internal/verifymap -run TestTheReferenceIsWhatTheCodeSays -count=1 */}
+
+```text
+Usage:
+  reel serve [--port 4747] [--data DIR] [--assets DIR] [--no-open] [--next]
+      run the daemon until interrupted and open its page in the browser; when a daemon runs
+      already, only open its page. --no-open leaves the browser alone.
+      --next runs the line "next" beside your stable Reel, for trying Reel itself: records of
+      its own, the port 4749 unless --port says another, no messages.
+  reel login [on [--data DIR] [--port 4747] | off | stop]
+      start Reel when you log in to this Mac and after a crash; alone it says how that stands.
+      stop ends the Reel that was started this way.
+  reel mcp [--data DIR]
+      the tools of the daemon for an agent, over standard input and output: started by an agent's
+      client, not by hand.
+  reel attach [FOLDER] [--data DIR]
+      put Reel in Jig's place in the project of the folder, this one unless named: shows what
+      goes, asks about each file you edited, and makes one commit on a new branch.
+  reel detach [FOLDER] [--data DIR]
+      the way back: Jig as it was before, in one commit on a new branch.
+  reel version
+      the release number, where "make stable" found this build to be one; else that of the last
+      release with a "+" and the commit.
+  reel help
+```

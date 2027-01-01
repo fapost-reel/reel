@@ -1,0 +1,22 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Reel",
+  "colors": {
+    "primary": "#2450C8",
+    "light": "#7DA0FF",
+    "dark": "#2450C8"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Pages",
+        "pages": ["pages/queue"]
+      },
+      {
+        "group": "Reference",
+        "pages": ["reference/commands", "reference/settings", "reference/agent-tools"]
+      }
+    ]
+  }
+}
