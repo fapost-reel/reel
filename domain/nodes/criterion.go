@@ -49,6 +49,12 @@ func wordsOf(tx Tx, r Run, kind string) (out, gone []Pressed, err error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		// What was accepted of the change before a conflict says nothing of the one that resolves it. A document
+		// the person left out stays out of the same pull request.
+		if kind == criterionDecision && run.ID != r.ID && slices.ContainsFunc(list, func(d Decision) bool { return d.Kind == conflictDecision }) {
+			out, gone = nil, nil
+			continue
+		}
 		for _, d := range list {
 			if d.Kind != kind {
 				continue

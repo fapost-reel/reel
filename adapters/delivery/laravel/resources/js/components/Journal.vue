@@ -17,6 +17,7 @@ const props = defineProps<{
     outside?: Outside[]
     root: string
     repairs: number
+    resolves?: boolean
     /** The server's time as the page holds it, for what still goes on. */
     now: number
 }>()
@@ -25,7 +26,7 @@ defineEmits<{ older: [] }>()
 const forge = useForge()
 // The clock ticks each second and is read by the template alone, so the records are not grouped again for it.
 const list = computed(() =>
-    entries(props.events, { stages: props.stages, outside: props.outside, history: props.history, root: props.root, repairs: props.repairs, forge: forge.value }),
+    entries(props.events, { stages: props.stages, outside: props.outside, history: props.history, root: props.root, repairs: props.repairs, forge: forge.value, resolves: props.resolves }),
 )
 
 const passed = (from: number, to: number | null) => duration(Math.max(0, (to ?? props.now) - from))

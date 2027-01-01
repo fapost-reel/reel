@@ -238,6 +238,7 @@ func TestContract(t *testing.T) {
 			Move:        func(sha string) { do(func() { s.pulls[0]["head"].(object)["sha"] = sha }) },
 			MoveOnMerge: func(sha string) { do(func() { s.onMerge = sha }) },
 			Unheeded:    func() { do(func() { s.unheeded = true }) },
+			Conflict:    func() { do(func() { s.pulls[0]["mergeable_state"] = "dirty" }) },
 		}
 		return stand
 	})

@@ -1,0 +1,86 @@
+---
+id: adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request
+type: adr
+status: accepted
+date: 2027-01-01
+domains: []
+paths:
+  - "domain/nodes/**"
+  - "domain/lead/**"
+  - domain/artifacts/conflict.go
+  - "adapters/runtime/ship/**"
+  - "adapters/forge/**"
+summary: An autopilot run whose pull request conflicts is followed by a run that stands on the fresh default branch, resolves it, is read in every class and sends a two-parent commit into the same pull request; at most two in a row.
+---
+# A conflict of a pull request with the default branch is resolved by a run of its own
+
+## Context
+
+Two tasks of the autopilot that change the same lines could not both be merged without a person: the second pull request stayed
+open with "it conflicts with its base branch". Jig has an agent resolve it. In Reel nobody but a program stands at a merge, and a
+resolution is work nobody has read or checked. The owner asked for it, 2027-01-01 ("without the resolving of conflicts we cannot
+move over either"), and accepted the design by a retelling of it.
+
+## Decision
+
+- **A conflict is taken up by another run of the same task**, `Previous` of which is the run whose pull request conflicts. It stands on
+  the tip the forge named, in a tree of Reel's own that holds git's merge with its markers, and begins at the stage that wrote the
+  change. The run before stays completed. Its decision `conflict`, which holds the two commits, alone says what the next run is for.
+- **An ordinary update is tried first.** Only what git cannot join calls an agent. A conflict first seen in the merge call is taken up
+  at the next look.
+- **Only for runs of the autopilot** that are led to the merge. Not for a release, whose notes are written again, nor for a manual run, a change
+  of a shared file, or a route with no reader of repairs. None begins while the autopilot is off or suspended: Reel looks
+  again until the limit of the wait, then the pull request is the person's. One that began goes on to its end.
+- **The writer gets the artifact `conflict`**: the files, what each side did to them and what was merged meanwhile. Its report answers for each file, and a
+  change with a marker left or a file not answered for is refused.
+- **Every resolution is read by another agent, in every class**, in its own run: what was read before it was another change. No way leads to
+  ship past that reading, after a repair neither.
+- **Reel's count of lines is a hint.** It names lines that seem lost, and when it names none that proves nothing. No text says that nothing was lost.
+- **It is sent into the pull request that is there**, as a commit with two parents, without force, and only while the branch holds the commit that was
+  resolved. A commit of somebody else, or a pull request that is closed or merged, sends nothing. Below the level Pull request the run waits.
+- **The pull request is handed over in the transaction that ends ship**: the earlier runs are watched no longer, their waits outside end with no next
+  one, and a merge is written for the new run alone. Before that the earlier run is watched, and a merge or a close by hand asks for
+  the cancel of the resolving run in the same transaction.
+- **At most two resolutions since a person last had the pull request looked at again.** The third conflict is the person's, with the names of the files.
+- **A resolving run that failed or was cancelled is passed over** wherever the last run of a task says how its work stands: the merge of
+  the run before it releases what waits and closes the task, and "Check again" is offered there.
+- **It never turns into a run of another class or onto a newer commit**: it would lose the commit its branch holds. A raise waits for a person in every
+  mode; they keep the class, or cancel and press "Check again".
+- The approval of the design goes along, for its text is the same. What a person accepted as proven well enough does not: it was said of another change.
+  A document they left out of what was sent stays out, and every later stage is told so.
+
+It changes, and leaves the rest standing:
+
+- of adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch: that a conflict leaves the pull request open, and that any later run refuses
+  "Check again";
+- of adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change: that only a person continues a run, and with the same change only. That Reel merges
+  nothing inside a file stands: an agent writes it and another reads it;
+- of adr-20261222-reel-ships-the-work-itself: the commit of ship may have a second parent, the one the branch holds;
+- of adr-20261225-a-merge-counts-whoever-made-it: a run that handed its pull request over is not watched;
+- of adr-20261223-a-merge-releases-the-tasks-that-wait: which run is the last;
+- of adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task: that without stops a raise starts a run by itself, and that a route has a reader only where
+  its class has one;
+- of adr-20261225-an-external-stage-is-events-after-a-completed-run: that the end of one wait begins the next.
+
+Differences from Jig: the one who reads the resolution is not the one who wrote it; the limit and a foreign commit are the program's to guard; the note on each
+file is checked.
+
+## Alternatives
+
+- An agent called from the loop of merges, with no run — rejected: it would need its own checks, reading, records, places and recovery.
+- Opening the completed run again — rejected: what is finished never changes, and its checks spoke of another base.
+- Beginning the task anew on the fresh branch — rejected: the work, its approval and its pull request would be lost.
+- Rebasing with a forced push — rejected: nothing is ever forced.
+- Taking one side by rule, or `rerere` — rejected: it loses the other side without a word.
+- Refusing any change that lacks a line of either side — rejected: where both changed one value, one line goes rightly.
+
+## Consequences
+
+- A conflict costs a stage of writing, a reading, a verification and the whole CI again.
+- A merge by hand is noticed as late as any watched one, minutes to hours; until then the resolving run spends an agent. Its ship refuses all the same.
+- A P0 or a P1 found in a resolving run that was then cancelled keeps the task open after the merge: Reel takes no finding back by itself.
+- The end of a conversation that held the merge counts as "Check again", for the count of resolutions too.
+- A pull request merged by hand in the seconds while the resolution is being sent keeps that commit in a merged branch; the page says that what was merged
+  does not hold it.
+- An older build refuses the records: the empty migration `0044_conflict` closes the way back.
+- Tried with git and a forge of the tests. On GitLab it was never tried.

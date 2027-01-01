@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -35,6 +36,26 @@ func TestAMovedBaseIsTriedAgain(t *testing.T) {
 		}
 		if !c.refused && executors.FailureOf(err).Kind != executors.Network {
 			t.Errorf("%s: %q", name, executors.FailureOf(err).Kind)
+		}
+	}
+}
+
+// GitHub may call a pull request clean until it is asked to merge it, when another was merged just before.
+func TestAConflictSeenAtTheMergeIsNoRefusal(t *testing.T) {
+	t.Parallel()
+	for state, conflict := range map[string]bool{"dirty": true, "unknown": false} {
+		h := newHub()
+		h.runs = []object{run("build", "completed", "success", 1, 1, 1)}
+		h.merge = func(w http.ResponseWriter, r *http.Request) {
+			h.pull["mergeable_state"] = state
+			answer(405, `{"message":"Pull Request is not mergeable"}`)(w, r)
+		}
+		err := h.client(t).Merge(context.Background(), repo, "first", 7, head, nil)
+		if err == nil || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrConflict) != conflict || len(h.puts()) != 1 {
+			t.Errorf("%s: %v, sent %v", state, err, h.puts())
+		}
+		if !conflict && executors.FailureOf(err).Kind != executors.Network {
+			t.Errorf("%s: %q", state, executors.FailureOf(err).Kind)
 		}
 	}
 }

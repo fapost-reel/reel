@@ -104,7 +104,8 @@ type Forge interface {
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
 	// other success is ErrUnknown.
-	// A refusal of the forge is ErrRefused and says why, but one that passes by itself, such as a main
+	// A refusal of the forge is ErrRefused and says why, but a conflict with the base, seen before
+	// it asks for the merge or after the refusal, which is ErrConflict, and one that passes by itself, such as a main
 	// branch that moved a moment before or a branch that is behind its base, which is a failure to be
 	// tried again.
 	// Right before it merges it reads the required names again (see Missing), and refuses where one is not
@@ -287,7 +288,7 @@ var ErrRefused = errors.New("the forge refused")
 // known yet, so it is neither open nor merged.
 var ErrMerging = errors.New("the forge is merging it now")
 
-// ErrConflict says that a branch cannot be joined with its base without a person.
+// ErrConflict says that git cannot join a branch with its base by itself.
 var ErrConflict = errors.New("the branch conflicts with its base")
 
 // State is a pull request as the forge shows it.

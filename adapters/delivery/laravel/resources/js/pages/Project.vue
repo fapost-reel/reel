@@ -326,6 +326,20 @@ function loadOlder() {
                         <Link :href="'/projects/' + project.id + '/runs/' + run.continues">Open the earlier run</Link>
                     </span>
                 </p>
+                <p v-if="run.resolves" class="banner quiet">
+                    <Icon name="pending" />
+                    <span class="banner-text">
+                        This run resolves a conflict in the pull request of an earlier one.
+                        <Link :href="'/projects/' + project.id + '/runs/' + run.resolves">Open the earlier run</Link>
+                    </span>
+                </p>
+                <p v-if="run.resolved_by" class="banner quiet">
+                    <Icon name="pending" />
+                    <span class="banner-text">
+                        A run was started that resolves a conflict in this pull request.
+                        <Link :href="'/projects/' + project.id + '/runs/' + run.resolved_by">Open that run</Link>
+                    </span>
+                </p>
                 <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
                 <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
                 <HeldSaid v-if="holds.held.value[run.task]" :held="holds.held.value[run.task]!" :asking="holds.asking.value" :at="'/projects/' + project.id" @again="holds.again()" />
@@ -354,7 +368,7 @@ function loadOlder() {
                 <div class="detail">
                     <OutsidePanel v-if="outside" :stage="outside" :review="run.review" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                     <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
-                    <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
+                    <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :resolves="!!run.resolves" :now="clock" @older="loadOlder" />
                 </div>
             </div>
             <div v-show="view === 'artifacts'" class="run-window">

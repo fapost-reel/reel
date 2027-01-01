@@ -803,7 +803,7 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 	switch p.MergeableState {
 	case "clean", "has_hooks", "unstable":
 	case "dirty":
-		return notMerged("it conflicts with its base")
+		return fmt.Errorf("%w: it conflicts with its base", forge.ErrConflict)
 	case "blocked":
 		return notMerged("a rule of the base branch still asks for something, such as a review")
 	case "behind":
@@ -850,6 +850,16 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 		// the next try may.
 		if res.status == http.StatusMethodNotAllowed && strings.Contains(res.message, "Base branch was modified") {
 			return failed(executors.Network, "not merged: "+res.message)
+		}
+		// Nor does it always know of a conflict before it is asked, when another one was merged just then.
+		if res.status == http.StatusMethodNotAllowed {
+			now, err := f.pullRequest(ctx, r, account, number)
+			if err == nil && now.MergeableState == "dirty" {
+				return fmt.Errorf("%w: it conflicts with its base", forge.ErrConflict)
+			}
+			if err == nil && (now.MergeableState == "unknown" || now.MergeableState == "") {
+				return failed(executors.Network, "not merged: "+res.message)
+			}
 		}
 		// A 403 may also ask to wait, which is no refusal.
 		if res.header.Get("Retry-After") == "" && res.header.Get("X-RateLimit-Remaining") != "0" {

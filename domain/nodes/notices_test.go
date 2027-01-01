@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -978,4 +979,22 @@ func TestACardWhosePlaceIsUnclearIsToldAsThat(t *testing.T) {
 	unclear("FP-1", "it is in Doing and Review", false)
 	b.read("FP-1", "In Progress")
 	heard("over")
+}
+
+// A conflict that Reel takes up is no request left open for a person. What is left open later is told.
+func TestAConflictThatIsTakenUpTellsNobody(t *testing.T) {
+	t.Parallel()
+	h, old := waitingMerge(t, nodes.Free, process.T1)
+	h.listen()
+	h.heard(nodes.ChannelTelegram)
+	next := h.resolveOf(old.ID)
+	if got := h.heard(nodes.ChannelTelegram); len(got) != 0 {
+		t.Errorf("the conflict: %q", got)
+	}
+	h.finishes(2)
+	h.heard(nodes.ChannelTelegram)
+	h.must(h.engine.Pull(h.ctx, next.ID, false, "a check failed"))
+	if got := h.heard(nodes.ChannelTelegram); len(got) != 1 || !strings.Contains(got[0], "left open") {
+		t.Errorf("left open later: %q", got)
+	}
 }

@@ -62,6 +62,10 @@ func (e *Engine) Evidence(ctx context.Context, run string) (*artifacts.Evidence,
 	if err != nil || !asked {
 		return nil, err
 	}
+	explained, err := e.explainedBefore(ctx, r)
+	if err != nil {
+		return nil, err
+	}
 	out := &artifacts.Evidence{Hotfix: r.Route.Depth == process.Hotfix}
 	for _, d := range documents {
 		text, err := e.Content.Get(ctx, d.Digest)
@@ -82,6 +86,49 @@ func (e *Engine) Evidence(ctx context.Context, run string) (*artifacts.Evidence,
 				out.Tests = append(out.Tests, p)
 			}
 		}
+	}
+	// A test explained before the conflict stays explained, and the run's own word of it wins.
+	for _, s := range explained {
+		if !slices.ContainsFunc(out.Skips, func(x artifacts.Skip) bool { return x.Path == s.Path }) {
+			out.Skips = append(out.Skips, s)
+		}
+	}
+	return out, nil
+}
+
+// explainedBefore are the tests that the runs whose conflicts r takes up said were not seen red, each by
+// the last change of that run, the newest run first.
+func (e *Engine) explainedBefore(ctx context.Context, r Run) (out []artifacts.Skip, err error) {
+	var written []artifacts.Envelope
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		before, err := resolved(tx, r)
+		if err != nil || len(before) == 0 {
+			return err
+		}
+		steps, err := (&change{Tx: tx}).history(&r)
+		if err != nil {
+			return err
+		}
+		for _, run := range before {
+			if at := steps.wrote(run.ID); at >= 0 {
+				written = append(written, steps[at].made)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range written {
+		text, err := e.Content.Get(ctx, a.Digest)
+		if err != nil {
+			return nil, err
+		}
+		made, err := artifacts.ParseChange(text)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, artifacts.Skips(made.Summary)...)
 	}
 	return out, nil
 }
@@ -166,8 +213,17 @@ func (c *change) missing(r *Run, at process.Stage) (out []string, err error) {
 	stages = stages[:max(end, 0)]
 	wrote := slices.IndexFunc(stages, func(s process.Stage) bool { return s.Output == artifacts.Change })
 	now := steps.last(artifacts.Change)
-	if wrote >= 0 && now.ID != "" && slices.ContainsFunc(stages[wrote+1:], func(s process.Stage) bool { return s.Output == artifacts.Review }) {
-		_, moved, err := c.unread(steps, now, true)
+	resolves, err := Resolves(c, *r)
+	if err != nil {
+		return nil, err
+	}
+	// A resolution is read in its own run, in every route.
+	seen := steps
+	if resolves {
+		seen = steps.of(r.ID)
+	}
+	if wrote >= 0 && now.ID != "" && (resolves || slices.ContainsFunc(stages[wrote+1:], func(s process.Stage) bool { return s.Output == artifacts.Review })) {
+		_, moved, err := c.unread(seen, now, true)
 		if err != nil {
 			return nil, err
 		}
@@ -296,6 +352,17 @@ func (e *Engine) signReady(ctx context.Context, run string) error {
 		if err != nil || runs[len(runs)-1].ID != run {
 			return err
 		}
+		// The mark of a run whose conflict this one resolves stands for this work too.
+		before, err := resolved(tx, r)
+		if err != nil {
+			return err
+		}
+		for _, old := range before {
+			said, err := tx.RunEvents(EventFilter{Run: old.ID, Types: []string{taskReady, taskReopened}, Limit: 1})
+			if err != nil || len(said) == 1 && said[0].Type == taskReady {
+				return err
+			}
+		}
 		p, err := tx.Project(r.Project)
 		root = p.Path
 		return err
@@ -342,26 +409,39 @@ func (e *Engine) signUnfinished(ctx context.Context) error {
 }
 
 // takenBack reports whether the task of a run is still marked ready for work that will not be merged.
-// A run that was replaced is answered for by the run that replaced it last, which is given back.
+// A run that was replaced is answered for by the run that replaced it last, which is given back, and
+// one whose conflict is taken up by the run that resolves it, unless that one sent nothing.
 func takenBack(tx Tx, r Run) (open bool, last Run, err error) {
-	for last = r; last.Status == RunSuperseded; {
-		next, err := Successor(tx, last)
-		if err != nil || next == "" {
-			return false, last, err
-		}
-		if last, err = tx.Run(next); err != nil {
-			return false, last, err
-		}
-	}
 	said := func(run string) (func(string) bool, error) {
 		events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{taskReady, taskReopened, TaskClosed, TaskLeftOpen}})
 		return func(kind string) bool {
 			return slices.ContainsFunc(events, func(ev journal.Event) bool { return ev.Type == kind })
 		}, err
 	}
+	// Asked first: every finished run is asked about at every turn, and few were ever marked.
 	of, err := said(r.ID)
 	if err != nil || !of(taskReady) || of(taskReopened) {
-		return false, last, err
+		return false, r, err
+	}
+	for last = r; ; {
+		if last.Status == RunSuperseded {
+			next, err := Successor(tx, last)
+			if err != nil || next == "" {
+				return false, last, err
+			}
+			if last, err = tx.Run(next); err != nil {
+				return false, last, err
+			}
+			continue
+		}
+		next, found, err := resolving(tx, last)
+		if err != nil {
+			return false, last, err
+		}
+		if !found {
+			break
+		}
+		last = next
 	}
 	end, err := said(last.ID)
 	// A last run that marked the task itself answers for it itself.
@@ -414,7 +494,12 @@ func (e *Engine) ReopenTask(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
-		later = runs[len(runs)-1].ID != last.ID
+		counted, err := LastCounted(tx, runs)
+		if err != nil {
+			return err
+		}
+		at := func(id string) int { return slices.IndexFunc(runs, func(o Run) bool { return o.ID == id }) }
+		later = at(counted.ID) > at(last.ID)
 		p, err := tx.Project(r.Project)
 		root = p.Path
 		return err

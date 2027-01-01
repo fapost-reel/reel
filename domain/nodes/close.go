@@ -78,7 +78,19 @@ func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err 
 		if err != nil {
 			return err
 		}
-		f.later = runs[len(runs)-1].ID != run
+		last, err := LastCounted(tx, runs)
+		if err != nil {
+			return err
+		}
+		f.later = last.ID != run
+		// A resolution that is still under way may end having sent nothing: this is asked again then.
+		if f.later && !last.Status.Finished() {
+			resolves, err := Resolves(tx, last)
+			f.open = !resolves
+			if err != nil || resolves {
+				return err
+			}
+		}
 		if f.returned, err = (&change{Tx: tx}).returned(runs); err != nil {
 			return err
 		}

@@ -53,6 +53,8 @@ type Merging struct {
 	ChecksOf func(branch string)
 	// Close has somebody close it unmerged.
 	Close func()
+	// Conflict has the pull request no longer join its base.
+	Conflict func()
 	// Underway has the forge still be merging when it answers the next merge. It is nil for a forge
 	// that merges at once.
 	Underway func()
@@ -163,6 +165,15 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			}
 		})
 	}
+	with("a conflict with the base is told apart from a refusal, and nothing is merged", func(t *testing.T, s Stand) {
+		s.Merging.Conflict()
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); !errors.Is(err, forge.ErrConflict) || errors.Is(err, forge.ErrRefused) || s.Merges() != 0 {
+			t.Errorf("%v, %d merges", err, s.Merges())
+		}
+		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, nil); err != nil || !state.Conflict || state.Merged {
+			t.Errorf("%+v %v", state, err)
+		}
+	})
 	with("a required check that is not on the commit holds the merge", func(t *testing.T, s Stand) {
 		state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, []string{"test", "lint"})
 		if err != nil || !slices.Equal(state.Missing, []string{"lint"}) {

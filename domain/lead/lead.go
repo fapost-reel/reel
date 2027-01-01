@@ -68,6 +68,10 @@ type Outbox interface {
 	// or configuration.
 	Update(ctx context.Context, root, account string, pull artifacts.PullRequestContent, into, base string,
 		record func(commit, base string, held bool) error) error
+	// Conflict joins what the branch of a pull request holds with into and says where the two could not
+	// be settled. It changes nothing. What a person has to see is forge.ErrRefused, and a branch that
+	// merges clean by now is a failure of the kind network.
+	Conflict(ctx context.Context, root, account string, pull artifacts.PullRequestContent, into string) (artifacts.Joined, error)
 	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
 	// one a pull request goes into.
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
@@ -1100,6 +1104,12 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		return req, told, err
 	}
 	req.Knowledge = told.Text
+	// A reader is told of a conflict with what the change kept of both sides, counted on all of it.
+	if stage.Output == artifacts.Review {
+		if err := forReader(req.Inputs); err != nil {
+			return req, told, err
+		}
+	}
 	// A reader is not led by the author's story. What it is told of the project was chosen from all
 	// of the change. A run begun before repairs goes on as it did.
 	for i, in := range req.Inputs {
@@ -1110,6 +1120,33 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 	}
 	return req, told, nil
+}
+
+// forReader puts in place of a conflict among the inputs what its reader is told of it.
+func forReader(inputs []executors.Input) error {
+	told, changed := -1, -1
+	for i, in := range inputs {
+		switch in.Kind {
+		case artifacts.Conflict:
+			told = i
+		// The reader of a repair is given the change before it too, and the present one last.
+		case artifacts.Change:
+			changed = i
+		}
+	}
+	if told < 0 || changed < 0 {
+		return nil
+	}
+	conflict, err := artifacts.ParseConflict(inputs[told].Content)
+	if err != nil {
+		return err
+	}
+	change, err := artifacts.ParseChange(inputs[changed].Content)
+	if err != nil {
+		return err
+	}
+	inputs[told].Content, err = artifacts.ConflictForReader(conflict, change)
+	return err
 }
 
 // checks are what the team's file says of the checks at the run's base, nil for a project whose only
