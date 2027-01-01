@@ -36,6 +36,25 @@ function all(old: string, next: string): Line[] {
     return out
 }
 
+/**
+ * The lines of one file's patch as git prints them, from its first "@@" on. The mark is the first
+ * character alone: what follows is the file's own, a "--" or a "@@" of it too.
+ */
+export function ready(patch: string): Line[] {
+    const out: Line[] = []
+    for (const raw of lines(patch)) {
+        const text = raw.replace(/\n$/, '')
+        const from = /^@@ -(\d+)/.exec(text)
+        if (from) {
+            if (out.length || Number(from[1]) > 1) out.push({ kind: 'gap', text: '' })
+        } else if (text.startsWith('\\')) {
+            const last = out.at(-1)
+            if (last) last.open = true
+        } else out.push({ kind: text[0] === '+' ? 'add' : text[0] === '-' ? 'del' : 'same', text: text.slice(1) })
+    }
+    return out
+}
+
 /** The changed lines with some unchanged ones around them; "gap" stands for what is left out. */
 export function diff(old: string, next: string, around = 3): Line[] {
     const full = all(old, next)

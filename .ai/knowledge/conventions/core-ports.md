@@ -316,7 +316,7 @@ attempt alone.
   the data folder with that path, and remove only the recorded path.
 - MUST give the named commit of the repository it is given with its history, and the carried paths of the project's
   folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
-  branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
+  branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, naming the files, and remove only a directory it made.
 - MUST, in `Fill`, only fill empty places of a tree no node has been in, bring no `.env` but those packages published in a named `node_modules` or `vendor`, no half of a folder and nothing git would take for the
   run's change, start no copy after its limit of time, and say of each path it did not take why, with no path of this machine.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
@@ -609,6 +609,11 @@ A message in a person's name cannot be called back, and the token may do more th
   mode kept. When any of them differs, nothing is written; that is said (`inTree` false) and is no error. A failure of
   the disk in the middle is an error and may leave some of them written.
 - MUST NOT decide what may be written, or change anything outside the edited documents.
+- `LeaveOut` MUST put each named document back as the base has it, a new one by removing it, in the knowledge's tree and patch first, give
+  `judge` the tree that remains, and only then write the run's tree, by the rule above. Here a file that differs is a refusal and not
+  `inTree` false: what is sent and the run's tree have to be one. Cut off in the middle and called again, it finishes.
+- `LeaveOut` MUST refuse with `nodes.ErrRefused`, and write nothing, a path outside `.ai/knowledge/`, one the knowledge did not change, one the
+  change did, and one that is no regular file or whose mode was changed. It MUST leave the report as it is.
 
 **ChangeReader** (`domain/nodes`)
 

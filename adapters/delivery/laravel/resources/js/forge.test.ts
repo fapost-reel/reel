@@ -61,7 +61,7 @@ function speaks(text: string, ...said: string[]) {
     expect(text).not.toMatch(/pull[ _]request|github|\bgh\b/i)
 }
 
-const preview = { error: '', repository: 'gitlab.example/g/p', account: 'ada', branch: 'task/a', base: 'main', title: '', body: '', files: [], leftOut: [], digest: 'd', to: 'branch' }
+const preview = { error: '', repository: 'gitlab.example/g/p', account: 'ada', branch: 'task/a', base: 'main', title: '', body: '', changes: [], leftOut: [], digest: 'd', to: 'branch' }
 const asked = { commit: 'c'.repeat(40), number: 7, url, version: { known: true, file: '', old: '', new: '' }, updated: false }
 const pull = { url, number: 7, branch: 'task/a', commit: 'c'.repeat(40), local: false, leftOut: [], version: asked.version }
 const artifact = (more: object) => ({ id: 'a', kind: 'pull_request', digest: 'd'.repeat(64), size: 1, text: '', error: '', truncated: false, binary: false, gone: false, pull: null, ...more })

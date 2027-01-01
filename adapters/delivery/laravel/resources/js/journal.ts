@@ -173,6 +173,7 @@ const kinds: Record<string, Row> = {
     'decision.agreement': decision(),
     'decision.criterion': decision(),
     'decision.send': decision(),
+    'decision.leave_out': row('own', (e) => ({ parts: [who(e.actor) + ' left ' + e.reason + ' out of what is sent'], icon: 'pending', tone: 'plain' })),
     'decision.wording': decision(),
     'decision.waive': decision(),
     'decision.class': decision(),

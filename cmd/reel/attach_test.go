@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/prepared"
 )
 
 // jigsProject is a repository with the Jig of jigtest installed, and this repository's own knowledge,
@@ -51,6 +52,10 @@ func jigsProject(t *testing.T) string {
 	}
 	jigtest.Install(t, root)
 	gitOut(t, root, nil, "init", "-q", "-b", "main")
+	// Else git packs so many new files in the background, while the test removes the folder.
+	if err := prepared.Quiet(filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
 	commitIn(t, root, "a project with Jig")
 	return root
 }

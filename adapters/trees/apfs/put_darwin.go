@@ -50,7 +50,7 @@ func (t *Trees) Put(ctx context.Context, tree workspace.Tree, was string, patch 
 			return refused(ctx, err)
 		}
 		if len(others) > 0 {
-			return fmt.Errorf("apfs: %w, which changed %s", workspace.ErrMoved, named(others))
+			return fmt.Errorf("apfs: %w, which changed %s", workspace.ErrMoved, named(others, namedLimit))
 		}
 		if _, err := git("read-tree", commit); err != nil {
 			return err
@@ -181,12 +181,12 @@ func otherwise(git gitpatch.Git, was, commit string, paths []string) ([]string, 
 	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return before[p] == now[p] }), err
 }
 
-// namedLimit is how many files a refusal names.
+// namedLimit is how many files a refusal of Put names.
 const namedLimit = 20
 
-func named(paths []string) string {
-	if len(paths) > namedLimit {
-		paths = append(paths[:namedLimit:namedLimit], "and "+strconv.Itoa(len(paths)-namedLimit)+" more")
+func named(paths []string, limit int) string {
+	if len(paths) > limit {
+		paths = append(paths[:limit:limit], "and "+strconv.Itoa(len(paths)-limit)+" more")
 	}
 	return strings.Join(paths, ", ")
 }

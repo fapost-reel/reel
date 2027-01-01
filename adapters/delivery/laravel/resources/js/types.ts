@@ -408,6 +408,20 @@ export interface OwnChecks {
 /** How far Reel takes the work of a run by itself. */
 export type Level = 'ask' | 'commit' | 'branch' | 'pull_request' | 'merge'
 
+/** What would be sent of one file. */
+export interface FileChange {
+    path: string
+    added: number
+    removed: number
+    /** The changed lines as git prints them, from the first "@@" on; where there are none, unshown says why. */
+    lines: string
+    unshown: string
+    /** Whether the person may leave it out. */
+    leavable: boolean
+    /** A document that was bound to other files, and not for this change. */
+    unrelated: boolean
+}
+
 /** What a run that waits to be seen would send, word for word. */
 export interface Preview {
     error: string
@@ -418,7 +432,7 @@ export interface Preview {
     /** Empty, as is the body, when no pull request would be opened. */
     title: string
     body: string
-    files: string[]
+    changes: FileChange[]
     leftOut: string[]
     /** Names all of this; the yes sends it back. */
     digest: string

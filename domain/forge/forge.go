@@ -151,11 +151,28 @@ type Preview struct {
 	Files, LeftOut []string
 	// Digest names all of the above: what is sent after a yes has the same.
 	Digest string
+	// Changes are what the commit does to each of Files, in their order, for a person to look at. The
+	// commit says it all, so the digest does not name them.
+	Changes []FileChange
 	// Words are the title, before the tracker's number, and the text, without Reel's last lines, as a
 	// person edits them; Own names Reel's own text, and Reworded says that the words are a person's.
 	Words    PullText
 	Own      string
 	Reworded bool
+}
+
+// FileChange is what a commit does to one file.
+type FileChange struct {
+	Path           string
+	Added, Removed int
+	// Lines are the changed lines as git prints them, from the first "@@" on and with no known key, and
+	// Unshown is the sentence that says why there are none.
+	Lines, Unshown string
+	// AfterChecks says that it is a document the stage that writes knowledge changed and the verified
+	// change did not: without it what is sent is still what was verified.
+	AfterChecks bool
+	// Unrelated says that only what it is bound to was changed, and not for this change (knowledge.Unrelated).
+	Unrelated bool
 }
 
 // PullText is what a person may write of a pull request.

@@ -248,6 +248,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/scripts_darwin.go` | `drained` 5 s for the end of the output after a stop |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
+| `adapters/trees/apfs/trees_darwin.go` | `mainNamedLimit` 5 files that stand in the way of a manual start are named, the rest counted |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
@@ -268,6 +269,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
+| `adapters/runtime/ship/look.go` | `fileShown` 256 KiB of the changed lines of one file are shown before the sending, `allShown` 2 MiB of all files together; past either a file is named with the reason |
 | `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
 | `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
 | `adapters/runtime/ship/body.go`, `domain/executors/executors.go` | `TextLimit` 60,000 characters of a pull request's text and `TitleLimit` 200 of its title; of an agent's words `sentenceLimit` 1000 for the goal and the why, `itemLimit` 500 for one line, `itemsShown` 12 lines of a list |

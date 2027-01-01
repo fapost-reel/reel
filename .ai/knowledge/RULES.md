@@ -31,9 +31,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. The one parameter written later is a node's executor: once, as its first attempt begins, and until then it is that of the route; the node of a change carried
-  into a continued run has no attempt and keeps the executor of the one that wrote it.
+  into a continued run, and that of the knowledge without what a person left out, has no attempt and keeps the executor of the one that wrote it.
   Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes,
-  adr-20261231-a-stage-takes-the-persons-model-as-it-starts)
+  adr-20261231-a-stage-takes-the-persons-model-as-it-starts,
+  adr-20270101-a-person-leaves-a-document-out-and-sends-other-work-back)
 - A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
   in its files, its input artifacts and the output of the project checks Reel ran in the same attempt, or the line that says why none ran, how the documents'
   paths describe the change, why its last attempt was refused, for a verification the names a row may leave open and the rows of what a person accepted and the names of what they took back, the languages the person chose and, where they chose none

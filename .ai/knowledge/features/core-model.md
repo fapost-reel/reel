@@ -108,7 +108,8 @@ together. A run is an entity of its own because one task may pass a route more t
 - "Not applicable" is a value nobody could have measured, such as the tokens of an attempt that ended before its agent began (`executors.Unused`);
   `unavailable` is one that was there and is not known. Attempts from before have `unavailable` for both, or no row where Reel ended them before the start.
 - Why a person sent a run back is `stage.sent_back`, beside the decision and written with it, with one word of a list (`BackCause`) that the page asks for and picks
-  none of beforehand. A return by an agreement of a conversation, one from before and a repair by Reel itself have none. A word is only added to the list, never renamed.
+  none of beforehand. A return by an agreement of a conversation, one from before and a repair by Reel itself have none.
+  "Send back" at the stop before ship does not ask for one yet, so its returns are missing where causes are counted. A word is only added to the list, never renamed.
 - The files `streams/<attempt>.jsonl` are the only source of the models, helpers, turns, context size and share of the
   subscription limit of an attempt: whoever cleans that folder reads these out first.
 - Every event names the version of Reel that wrote it, or the migration. Evaluators and trust boundaries have no records

@@ -443,6 +443,8 @@ type sending struct {
 	bare repo
 	who  []string
 	tree string
+	// verified is the tree of the change, before what the knowledge adds to it.
+	verified string
 	// repository, account and base are where the branch goes; none is set for a commit.
 	repository    forge.Repository
 	account, base string
@@ -486,7 +488,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if err != nil {
 		return none, err
 	}
-	out.tree, s.tree = tree, tree
+	out.tree, out.verified, s.tree = tree, in.change.Tree, tree
 	list, err := out.bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--name-only", s.request.BaseCommit+"^{tree}", tree)
 	if err != nil {
 		return none, refuse(executors.Validation, "%w", err)
@@ -607,7 +609,9 @@ func (r *Runtime) Preview(ctx context.Context, req executors.Request) (forge.Pre
 	if err != nil {
 		return none, err
 	}
-	return out.shown, nil
+	// Only who looks needs it: a ship sends the commit and not its description.
+	out.shown.Changes, err = r.looked(ctx, out.bare, req.BaseCommit, out.verified, out.tree)
+	return out.shown, err
 }
 
 // bounded are the contexts of a stretch of the ship: before ends at a cancel, whole only when the
@@ -1302,33 +1306,27 @@ func compose(ctx context.Context, bare repo, base string, change, written artifa
 		return fail(err)
 	}
 
-	raw, err := bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", change.Tree, written.Tree)
+	between, err := differing(ctx, bare, change.Tree, written.Tree)
 	if err != nil {
-		return fail(refuse(executors.Validation, "%w", err))
+		return fail(err)
 	}
 	var removed, set strings.Builder
-	fields := strings.Split(string(raw), "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		entry, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
-		if len(entry) != 5 {
-			return fail(refuse(executors.Unknown, "git listed the difference in a form of its own"))
-		}
-		mode, object, status := entry[1], entry[3], entry[4]
+	for _, d := range between {
 		switch {
 		// The path is compared exactly: one that differs in case is not the knowledge's.
-		case !strings.HasPrefix(path, knowledge):
-			if status == "A" {
-				left = append(left, path)
+		case !strings.HasPrefix(d.path, knowledge):
+			if d.status == "A" {
+				left = append(left, d.path)
 			} else {
-				changed = append(changed, path)
+				changed = append(changed, d.path)
 			}
-		case status == "D":
-			fmt.Fprintf(&removed, "0 %s\t%s\x00", strings.Repeat("0", len(base)), path)
-		case mode != "100644" && mode != "100755":
-			return fail(refuse(executors.Validation, "the knowledge holds what is not a regular file: %s", path))
+		case d.status == "D":
+			removed.WriteString(indexLine("0", strings.Repeat("0", len(base)), d.path))
+		case !ordinary(d.mode):
+			return fail(refuse(executors.Validation, "the knowledge holds what is not a regular file: %s", d.path))
 		default:
-			fmt.Fprintf(&set, "%s %s\t%s\x00", mode, object, path)
-			added = append(added, path)
+			set.WriteString(indexLine(d.mode, d.object, d.path))
+			added = append(added, d.path)
 		}
 	}
 	if _, err := bare.run(ctx, nil, "read-tree", change.Tree); err != nil {
@@ -1342,6 +1340,33 @@ func compose(ctx context.Context, bare repo, base string, change, written artifa
 	}
 	return tree, left, changed, added, nil
 }
+
+// difference is one file that two trees do not hold alike: its mode and object in the first and in
+// the second, and git's letter for what became of it.
+type difference struct {
+	path, oldMode, oldObject, mode, object, status string
+}
+
+func differing(ctx context.Context, bare repo, from, to string) (out []difference, err error) {
+	raw, err := bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", from, to)
+	if err != nil {
+		return nil, refuse(executors.Validation, "%w", err)
+	}
+	fields := strings.Split(string(raw), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		is := strings.Fields(strings.TrimPrefix(fields[i], ":"))
+		if len(is) != 5 {
+			return nil, refuse(executors.Unknown, "git listed the difference in a form of its own")
+		}
+		out = append(out, difference{fields[i+1], is[0], is[2], is[1], is[3], is[4]})
+	}
+	return out, nil
+}
+
+// indexLine is a line of update-index that puts an object at path; the mode 0 takes the path out.
+func indexLine(mode, object, path string) string { return mode + " " + object + "\t" + path + "\x00" }
+
+func ordinary(mode string) bool { return mode == "100644" || mode == "100755" }
 
 // oneCase refuses knowledge under a name that differs only in case from another of the tree: on
 // the person's disk the two would be one file.

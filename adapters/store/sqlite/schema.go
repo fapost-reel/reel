@@ -213,6 +213,9 @@ func migrations() []db.Migration {
 		// How each check of an attempt ended, and the time of it, is written with the attempt's result, since it
 		// cannot be had later. An older build does not know the records, so it refuses them.
 		statements("0042_check_results", checkRecords...),
+		// A person leaves a document out of what is sent, which is a decision of the run. An older build would
+		// not tell the next stage of it and could send the document after all, so it refuses the records.
+		statements("0043_leave_out"),
 		// A person says whether they trust a project, and nothing begins without their yes. Those connected
 		// until now have it. An older build would start work without the answer, so it refuses the records.
 		statements("0044_trust",

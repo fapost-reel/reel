@@ -16,7 +16,7 @@ import { day } from '../format'
 import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Read, type Start, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
 import { stopSentences } from '../stops'
-import type { Frame } from '../types'
+import type { Frame, Preview } from '../types'
 import '../../css/detail.css'
 import '../../css/queue.css'
 import '../../css/release.css'
@@ -274,25 +274,19 @@ watch(
 )
 const choice = computed(() => own.value.trim() || picked_.value)
 
-interface Preview {
-    error: string
-    files: string[]
-    digest: string
-    to: string
-    merges: boolean
-}
 /** What a yes would send, as the run's own page asks it. */
-const preview = ref<Preview | null>(null)
+type Looked = Pick<Preview, 'error' | 'changes' | 'digest' | 'merges'>
+const preview = ref<Looked | null>(null)
 const shownAt = computed(() => (state.value === 'ready' ? run.value!.id + ' ' + run.value!.node + ' ' + run.value!.stop : ''))
 async function look() {
     const of = shownAt.value
     preview.value = null
     if (!of) return
-    let got: Preview
+    let got: Looked
     try {
         got = await ask<Preview>(runAddress.value + '/preview')
     } catch {
-        got = { error: 'Reel does not answer, so what would be sent cannot be shown.', files: [], digest: '', to: '', merges: false }
+        got = { error: 'Reel does not answer, so what would be sent cannot be shown.', changes: [], digest: '' }
     }
     if (of === shownAt.value) preview.value = got
 }
@@ -305,7 +299,7 @@ function press(path: string, data: Record<string, unknown>) {
     post(path, data, { onFinish: () => void load() })
 }
 const answerNumber = () => press(runAddress.value + '/answer', { ...at.value, answers: [{ id: numberQuestion, choice: choice.value }] })
-const send = () => press(runAddress.value + '/send', { ...at.value, digest: preview.value!.digest, merge: preview.value!.merges })
+const send = () => press(runAddress.value + '/send', { ...at.value, digest: preview.value!.digest, merge: !!preview.value!.merges })
 const addToNotes = () => press('/projects/' + props.project.id + '/release/add', { run: run.value!.id })
 const cancelling = ref(false)
 const cancel = () => press(runAddress.value + '/cancel', { ...at.value })
@@ -632,10 +626,10 @@ const heldSaid = computed(() => {
                             <dt>Notes</dt><dd><code>{{ run.notesFile || 'none' }}</code></dd>
                             <dt>Tag</dt><dd><code>{{ run.tagRule || 'none' }}</code></dd>
                         </dl>
-                        <template v-if="preview?.files.length">
-                            <h2 class="queue-head">What the pull request changes <span class="c3">{{ preview.files.length }} files</span></h2>
+                        <template v-if="preview?.changes.length">
+                            <h2 class="queue-head">What the pull request changes <span class="c3">{{ preview.changes.length }} files</span></h2>
                             <ul>
-                                <li v-for="file in preview.files" :key="file" class="rel-line"><code>{{ file }}</code></li>
+                                <li v-for="c in preview.changes" :key="c.path" class="rel-line"><code>{{ c.path }}</code></li>
                             </ul>
                         </template>
                     </template>
