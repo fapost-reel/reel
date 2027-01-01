@@ -381,7 +381,7 @@ func LeftPullOf(tx Tx, r Run, p PullStanding) (left LeftPull, ok bool, err error
 	return left, true, err
 }
 
-// ownLooks is how often Reel looks again by itself at a pull request it left, since a person's last word.
+// ownLooks is how often Reel looks again by itself at a pull request it left, since a person last had it looked at.
 const ownLooks = 3
 
 // mayPass reports a reason that may be gone at another look: time ran out, the forge was silent or still
@@ -419,14 +419,19 @@ func mayLook(tx Tx, r Run, p PullStanding, left LeftPull) (at time.Time, talked 
 	if takes, err := TakesCheckAgain(tx, r, left.Reason); err != nil || !takes {
 		return at, false, err
 	}
-	// A switch, a level or a trust that was taken back and given again is a new word, not the old one.
-	said, err := tx.RunEvents(EventFilter{Types: []string{autopilotSwitched, reachChanged, projectTrusted, projectUntrusted, projectDisconnected}, After: left.End})
+	// What was once the person's comes back to Reel by "Check again" alone. So all that made it theirs since
+	// the end is asked of the records, and not only of how things stand now: a switch, a level or a
+	// trust that was taken back and given again, files that were looked at, a conversation that broke off.
+	said, err := tx.RunEvents(EventFilter{Types: []string{autopilotSwitched, reachChanged, projectTrusted, projectUntrusted, projectDisconnected, GitLooked}, After: left.End})
 	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return e.Project == r.Project }) {
 		return at, false, err
 	}
-	// A conversation that broke off may have ended in a no.
-	talk, broke, err := newestTalk(tx, r.ID)
-	if err != nil || broke && talk.Seq > left.End {
+	said, err = tx.RunEvents(EventFilter{Run: r.ID, Types: []string{talkEnded}, After: left.End})
+	if err != nil || slices.ContainsFunc(said, func(e journal.Event) bool { return strings.HasSuffix(e.Reason, " "+string(TalkBroke)) }) {
+		return at, false, err
+	}
+	talk, _, err := newestTalk(tx, r.ID)
+	if err != nil {
 		return at, false, err
 	}
 	again, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullAgain}})

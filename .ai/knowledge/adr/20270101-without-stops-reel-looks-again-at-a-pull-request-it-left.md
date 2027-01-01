@@ -25,14 +25,17 @@ itself). The rules below are the coordinator's and the agent's; the owner has no
 
 Only for a run without stops in a project without stops. Every other run behaves as before.
 
-- **Reel presses "Check again" itself**, 30 minutes, 1 hour and 2 hours after the end: three times since a person last had it looked at; no other word of theirs begins a new count. The wait begins anew
+- **Reel presses "Check again" itself**, 30 minutes, 1 hour and 2 hours after the end: three times since a person last had it looked at; no other word of theirs begins a new count, but the end of a conversation that held the
+  merge counts as that (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request). The wait begins anew
   by the same rules, so the commit Reel sent or made, the checks of that very commit, two green looks, the level, the trust and the questions of a person are
   asked as at any merge. Another commit on the branch or a red check ends it, and a raised version is asked about.
 - **Only a reason that may pass is looked at again**: the time ran out, the forge could not be asked or was still merging, or the branch fell behind again after its
   updates. A failed check, a conflict, a review the repository asks for, a closed or draft pull request and another commit are not.
+- **What became the person's comes back to Reel by "Check again" alone.** Nothing else that happens, and no state that is as it was before, begins a look.
 - **A person's word is never looked past.** "Leave open", a hold, and a level or an autopilot that was lowered are theirs. A switch of the autopilot, a change of the level, a trust
   given or withdrawn and a disconnection since the end put it in the person's hands for good, also where it was changed back: what stands then is a new word, and it was not said of this pull
-  request. So do a later run of the task and a conversation about the run that broke off. While one goes on, Reel does not look, and looks once it has ended.
+  request. So do a later run of the task and a conversation about the run that broke off, whatever came after it, and changed files of git, also once
+  they were looked at. While a conversation goes on, Reel does not look, and looks once it has ended.
 - **"Do not merge" is offered while Reel means to look again**, also during a conversation, and leaves it open as the person chose. Nothing is asked of the forge then: where the end before it
   left open that the merge went through, the new one says so too, and the person is told.
 - **That Reel means to look again is written with the end** (`pull.looks`), and only where it may. An end of before this rule has no such event and stays the person's, who was told so.

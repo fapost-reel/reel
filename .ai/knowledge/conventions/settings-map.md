@@ -194,7 +194,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |
 | `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" and after a look of Reel's own |
 | `domain/nodes/resend.go`, `domain/lead/resend.go`, `domain/nodes/suspend.go` | Without stops Reel repeats the sending of a run `resentAtMost` 3 times since a person's last word; one stop is looked at `resendLooks` 10 times, after 1, 3, 7, 15… minutes; while the project is suspended a run at ship is looked at `sendingLooks` 10 times |
-| `domain/nodes/pull.go` | `ownLooks` 3: how often Reel looks again by itself at a pull request it left, after 30 min, 1 h and 2 h, since a person's last word |
+| `domain/nodes/pull.go` | `ownLooks` 3: how often Reel looks again by itself at a pull request it left, after 30 min, 1 h and 2 h, since a person last had it looked at |
 | `domain/nodes/sawchecks.go` | `checkNames` 20 names of red checks are kept of one look, `checkName` 100 characters of each; the rest are counted |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
 | `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |

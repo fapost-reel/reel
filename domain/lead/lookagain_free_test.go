@@ -147,6 +147,18 @@ func TestReelDoesNotLookAgainWhereItMayNot(t *testing.T) {
 			w.talks(r, "talk.started", "t-1")
 			w.talks(r, "talk.ended", "t-1 "+string(nodes.TalkBroke))
 		}},
+		"a talk after one that broke off": {mode: nodes.Free, after: func(w *world, r string) {
+			for _, end := range []string{"t-1 " + string(nodes.TalkBroke), "t-2 " + string(nodes.TalkDone)} {
+				w.talks(r, "talk.started", end[:3])
+				w.talks(r, "talk.ended", end)
+			}
+		}},
+		"files of git were looked at": {mode: nodes.Free, after: func(w *world, _ string) {
+			var path string
+			w.read(func(tx nodes.Tx) error { p, err := tx.Project(w.project); path = p.Path; return err })
+			w.must(w.engine(w.store).HoldGit(w.ctx, path, []string{".git/config"}))
+			w.must(w.engine(w.store).Looked(w.ctx, w.project))
+		}},
 		"held after": {mode: nodes.Free, after: func(w *world, r string) { w.must(w.engine(w.store).HoldMerge(w.ctx, r, "no")) }},
 		"a later run": {mode: nodes.Free, after: func(w *world, _ string) {
 			w.agent.mu.Lock()
