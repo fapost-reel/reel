@@ -163,6 +163,13 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		if len(unsent) > 0 {
 			notes = append(notes, "Left out by the person, so not in this work: "+strings.Join(unsent, ", ")+".")
 		}
+		open, err := OpenOf(tx, run)
+		if err != nil {
+			return err
+		}
+		for _, row := range open {
+			notes = append(notes, "Not proven here: "+row.What+". By the agent's word it rests on "+row.Left+", which could not run here.")
+		}
 		left, err := LeftOf(tx, run)
 		if err != nil {
 			return err

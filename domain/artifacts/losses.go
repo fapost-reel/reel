@@ -19,7 +19,9 @@ type Loss struct {
 // brackets words is none, nor is the mark of a comment: two sentences joined lose nothing by it.
 var (
 	wordIn     = regexp.MustCompile(`[\p{L}\p{N}_]+|[!=<>+\-*/%&|^~?@$]+`)
-	lineMarker = regexp.MustCompile(`^\s*(//+|/\*+|\*+/?|#+|--|[-+]\s|<!--)`)
+	lineMarker = regexp.MustCompile(`^\s*(//+|/\*+|\*+/?|#+|--|[-+]\s|<!--)|\s*(\*/|-->)\s*$`)
+	blockMark  = regexp.MustCompile(`^(/\*+|\*+/|<!--|-->)$`)
+	reviewedAt = regexp.MustCompile(`^reviewed_at: \d{4}-\d\d-\d\d$`)
 )
 
 func wordsIn(line string) []string {
@@ -32,7 +34,7 @@ const lossesShown = 3
 // What a line under "## Lost" says that names no loss, unless it goes on to name one. It may be read
 // wrong: what Reel counts does not hang on it.
 var (
-	nothingLost = regexp.MustCompile(`(?i)^[\W_]*(no edits?|none|nothing|n/a)\b`)
+	nothingLost = regexp.MustCompile(`(?i)^[\W_]*(no edits?|no loss(es)?|none|nothing|n/a|both( edits| sides)?( of .{1,40})? (stand|hold|are kept))\b`)
 	yetLost     = regexp.MustCompile(`(?i)\b(except|but|although|though|however|apart|besides|other than|had to|gone|dropped|removed|remains?)\b`)
 )
 
@@ -113,15 +115,53 @@ func Losses(c ConflictContent, change ChangeContent) (out []Loss) {
 	return joined(out)
 }
 
+// reading gives the words of a line as the sides are compared by them. Where a side put a mark before a
+// line or took it away, as one that makes code a comment does, the mark is a word of every line that
+// begins as that one, and one that opens or closes a comment on a line of its own is a word always. A day
+// a document was last looked at is none where the result has the later of two.
+func reading(task, main, result fileLines) func(line string) []string {
+	marked, latest := map[string]bool{}, ""
+	for _, side := range []fileLines{task, main} {
+		for _, a := range side.added {
+			if reviewedAt.MatchString(a.line) {
+				latest = max(latest, a.line)
+			}
+			words := wordsIn(a.line)
+			if len(words) > 0 && slices.ContainsFunc(side.removed, func(r placed) bool {
+				was := wordsIn(r.line)
+				return len(was) > 0 && was[0] == words[0] && lineMark(r.line) != lineMark(a.line) && alike(was, words) && alike(words, was)
+			}) {
+				marked[words[0]] = true
+			}
+		}
+	}
+	dated := holds(result.added, latest) || holds(main.added, latest) && !holds(result.removed, latest)
+	return func(line string) []string {
+		words, mark := wordsIn(line), lineMark(line)
+		switch {
+		case dated && reviewedAt.MatchString(line):
+			return nil
+		case len(words) == 0 && blockMark.MatchString(mark):
+			return []string{mark + " "}
+		case len(words) > 0 && marked[words[0]]:
+			return append(words, strings.TrimSpace(mark+" "+words[0])+" ")
+		}
+		return words
+	}
+}
+
+func lineMark(line string) string { return strings.TrimSpace(lineMarker.FindString(line)) }
+
 // lostWords compares how often each word stands in the result with how often the two sides together
 // make it, all counted from the file they parted from: a loss that is sure, one in doubt, or none.
 // others are lines added to other files.
 func lostWords(path string, task, main, result fileLines, others []placed) (out []Loss) {
-	mine, theirs, got := wordCount(task), wordCount(main), wordCount(result)
+	read := reading(task, main, result)
+	mine, theirs, got := wordCount(task, read), wordCount(main, read), wordCount(result, read)
 	shared := map[string]int{}
 	for _, l := range task.added {
 		if holds(main.added, l.line) {
-			for _, w := range wordsIn(l.line) {
+			for _, w := range read(l.line) {
 				shared[w]++
 			}
 		}
@@ -148,7 +188,7 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 	// Written by neither side, with a word of neither.
 	var own []string
 	for _, l := range result.added {
-		if !holds(task.added, l.line) && !holds(main.added, l.line) && slices.ContainsFunc(wordsIn(l.line), func(w string) bool { return foreign[w] }) {
+		if !holds(task.added, l.line) && !holds(main.added, l.line) && slices.ContainsFunc(read(l.line), func(w string) bool { return foreign[w] }) {
 			own = append(own, l.line)
 		}
 	}
@@ -166,7 +206,7 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 		{result.removed, lacks, false, true, "the resolution took away what neither side did: %q"},
 	} {
 		for _, l := range side.lines {
-			words := wordsIn(l.line)
+			words := read(l.line)
 			stands := holds(result.added, l.line) || holds(main.added, l.line) && !holds(result.removed, l.line)
 			named := 0
 			for _, w := range words {
@@ -181,7 +221,7 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 			for _, w := range words {
 				told[w] = true
 			}
-			sure := !holds(others, l.line) && !slices.ContainsFunc(own, func(line string) bool { return alike(words, wordsIn(line)) })
+			sure := !holds(others, l.line) && !slices.ContainsFunc(own, func(line string) bool { return alike(words, read(line)) })
 			said[sure] = append(said[sure], fmt.Sprintf(side.form, strings.TrimSpace(l.line)))
 		}
 	}
@@ -239,15 +279,15 @@ func holds(lines []placed, line string) bool {
 }
 
 // wordCount is how much more often each word stands in a file after a change than before it.
-func wordCount(f fileLines) map[string]int {
+func wordCount(f fileLines, read func(string) []string) map[string]int {
 	out := map[string]int{}
 	for _, l := range f.added {
-		for _, w := range wordsIn(l.line) {
+		for _, w := range read(l.line) {
 			out[w]++
 		}
 	}
 	for _, l := range f.removed {
-		for _, w := range wordsIn(l.line) {
+		for _, w := range read(l.line) {
 			out[w]--
 		}
 	}

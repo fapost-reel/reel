@@ -1,15 +1,12 @@
 package nodes
 
 import (
-	"bytes"
 	"context"
-	"maps"
-	"slices"
+	"fmt"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
-	"github.com/fapost-reel/reel/domain/knowledge"
 )
 
 const (
@@ -121,54 +118,34 @@ func (c *change) keepAsked(r *Run, n *Node, report []byte) error {
 	return c.event(nodeScope(r, n), "conflict.asked", asked)
 }
 
-// heldFiles are the files that the knowledge stage of a resolving run changed though the resolution
-// had written them or git had merged them: what it writes nobody reads. None in any other run.
-func (e *Engine) heldFiles(ctx context.Context, run Run, report []byte) (out []string, err error) {
-	var conflict *artifacts.ConflictContent
-	err = e.Store.Read(ctx, func(tx Tx) error {
-		conflict, err = (&change{Tx: tx, ctx: ctx, content: e.Content}).conflictGiven(run)
-		return err
-	})
-	if err != nil || conflict == nil {
+// resolvedText is the report of the knowledge stage in a run that resolves a conflict.
+const resolvedText = "This run resolves a conflict with the base branch. The knowledge of the task was settled by its first run, and nothing was written here."
+
+// KnowledgeOfResolution is the result of the knowledge stage of a resolving run, nil for any other: the
+// change as it was read. Nobody reads what is written after that, so no agent runs and nothing is written.
+func (e *Engine) KnowledgeOfResolution(ctx context.Context, run Run) ([]byte, error) {
+	var is bool
+	if err := e.Store.Read(ctx, func(tx Tx) (err error) { is, err = Resolves(tx, run); return err }); err != nil || !is {
 		return nil, err
 	}
-	written, err := artifacts.ParseChange(report)
+	read, found, err := e.changeWritten(ctx, run)
 	if err != nil {
 		return nil, err
 	}
-	read, _, err := e.changeWritten(ctx, run)
-	if err != nil {
-		return nil, err
+	if !found {
+		return nil, fmt.Errorf("%w: the run has written no resolution", ErrRefused)
 	}
-	held := artifacts.ChangedPaths(read.Patch)
-	for _, f := range conflict.Files {
-		held = append(held, f.Path)
-	}
-	for _, f := range conflict.Both {
-		held = append(held, f.Path)
-	}
-	for _, f := range conflict.Joined {
-		held = append(held, f.Path)
-	}
-	return slices.DeleteFunc(artifacts.ChangedBetween(read.Patch, written.Patch), func(path string) bool { return !slices.Contains(held, path) }), nil
+	read.Summary = resolvedText
+	return artifacts.EncodeChange(read)
 }
 
-// putBack gives each held document of after the content the change had left it with. refused are the
-// held files that cannot be put back so: what is none of the knowledge, or is there no more.
-func putBack(held []string, left knowledge.Base, after *knowledge.Base) (back knowledge.Edits, refused []string) {
-	back = knowledge.Edits{}
-	docs := maps.Clone(after.Docs)
-	for _, path := range held {
-		was, had := left.Docs[path]
-		is, has := after.Docs[path]
-		if !had || !has || bytes.Equal(was, is) {
-			refused = append(refused, path+heldWhy)
-			continue
-		}
-		back[path], docs[path] = was, was
+// keepUnsound has the knowledge in a resolution that does not hold stand in the ledger as a P1: its
+// writer mends it, and it is read again.
+func (c *change) keepUnsound(r *Run, n *Node, why string) error {
+	if why == "" {
+		return nil
 	}
-	after.Docs = docs
-	return back, refused
+	_, err := c.keep(nodeScope(r, n), journal.Reel, Finding{Severity: "P1", Status: FindingOpen, Where: "-", FoundBy: "knowledge",
+		Summary: cutTo("the knowledge in the resolution does not hold: "+oneLine(why), 4*ignoredLimit)})
+	return err
 }
-
-const heldWhy = ": it is part of the resolved conflict, which was read, and nobody reads what this stage writes: put it back as it was"

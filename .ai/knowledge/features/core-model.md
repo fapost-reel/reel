@@ -88,7 +88,7 @@ together. A run is an entity of its own because one task may pass a route more t
   replaced for another class too. The base in a change is that of its own run, so a change read before is compared on the base its reader had.
 - A run that resolves a conflict (`conflict.go`, adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request) follows a completed run by its decision `conflict` and begins with a node that
   has no result yet, given the artifact `conflict`. Who asks for "the last run of a task" asks `LastCounted`; who reads what was reviewed of a resolution looks at its own run alone.
-  What its change lost of either side `countLosses` (`losses.go`) writes into the ledger after each writing, found by `count`.
+  What its change lost of either side `countLosses` (`losses.go`) writes into the ledger after each writing, found by `count`. No agent runs in the knowledge stage of that run: its result is `KnowledgeOfResolution`, and `settled` (`domain/lead/settled.go`) has the scripts of its gate judge it.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is. The number stands beside the fields, so that the build before reads the record as its own; what names none is
   of the first form, and a newer form is not guessed at (`keptForm`). What is kept by its digest is written once more after its form changed.

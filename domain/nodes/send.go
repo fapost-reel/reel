@@ -143,10 +143,23 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 // levelLowered begins the reason of such a run.
 const levelLowered = "the level is "
 
-// holdUnproven stops a run whose level was lowered, after its verification, below the pull request
-// whose check a criterion waits for, or whose conflict it resolves. No yes sends it: the run waits at
-// its verification again, the node of ship is over and no attempt of it is spent.
+// holdUnproven stops a run whose level was lowered, after its verification, below the pull request whose
+// check a criterion waits for, or whose conflict it resolves. So it does one with a criterion that goes on
+// unproven only without stops, when it opens no pull request or its mode was changed. No yes sends it: the
+// run waits at its verification again, the node of ship is over and no attempt of it is spent.
 func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
+	open, err := OpenOf(c, r.ID)
+	if err != nil {
+		return false, err
+	}
+	var left []string
+	for _, row := range open {
+		left = append(left, row.What+" could not be proven here")
+	}
+	if len(open) > 0 && r.Mode != AutopilotFree {
+		why := unprovenHere + strings.Join(left, ", ") + `, and the run is no longer on the autopilot without stops: press "Verify again" to judge it anew`
+		return c.holdShip(r, n, "the mode was changed", why)
+	}
 	if to == reach.PullRequest || to == reach.Merge {
 		return false, nil
 	}
@@ -155,26 +168,31 @@ func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
 		return false, err
 	}
 	resolves, err := Resolves(c, *r)
-	if err != nil || len(named) == 0 && !resolves {
+	if err != nil || len(named) == 0 && len(open) == 0 && !resolves {
 		return false, err
 	}
 	var what []string
 	for _, row := range named {
 		what = append(what, row.What+" is proven only by the check `"+row.Check+"` of a pull request")
 	}
+	what = append(what, left...)
 	why := fmt.Sprintf(levelLowered+"%s now, so no pull request is opened, and %s: raise the level and press \"Verify again\"", to, strings.Join(what, ", "))
 	// A resolution goes into the request that is there, or nowhere.
 	if resolves {
 		why = fmt.Sprintf(levelLowered+"%s now, so the resolution of the conflict is not sent to its pull request: raise the level and press \"Verify again\"", to)
 	}
-	if err := c.moveNode(r, n, NodeCancelled, "the level was lowered"); err != nil {
+	return c.holdShip(r, n, "the level was lowered", why)
+}
+
+func (c *change) holdShip(r *Run, n *Node, over, why string) (bool, error) {
+	if err := c.moveNode(r, n, NodeCancelled, over); err != nil {
 		return false, err
 	}
 	return true, c.wait(r, n, NeedVerification, why)
 }
 
-// LoweredAt is the verification a run waits at although the node of ship came after it: its level was
-// lowered below the pull request (holdUnproven).
+// LoweredAt is the verification a run waits at although the node of ship came after it: its level or its
+// mode was changed (holdUnproven).
 func LoweredAt(r Run, made []Node) (Node, bool) {
 	if r.Status != RunWaiting || r.Need != NeedVerification || len(made) == 0 || made[len(made)-1].Stage != process.Ship {
 		return Node{}, false
@@ -286,6 +304,11 @@ func (c *change) mergesOnYes(r Run) (bool, error) {
 	}
 	left, err := LeftOf(c, r.ID)
 	if err != nil || len(left) > 0 {
+		return false, err
+	}
+	// A criterion not proven here is not told of with the yes to sending.
+	open, err := OpenOf(c, r.ID)
+	if err != nil || len(open) > 0 {
 		return false, err
 	}
 	own, err := OwnChecksOf(c, r.ID)

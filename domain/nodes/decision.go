@@ -49,11 +49,11 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
 	switch s.Need {
 	case NeedAttempts:
-		refused, err := c.ungrounded(n)
+		ungrounded, refused, err := c.ungrounded(n)
 		if err != nil {
 			return "", err
 		}
-		s.Ungrounded = refused != ""
+		s.Ungrounded = ungrounded
 		foreign, err := c.foreign(r, n)
 		if err != nil {
 			return "", err
@@ -204,30 +204,30 @@ func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) erro
 // planUnchecked says that a plan went on without its reader.
 const planUnchecked = "plan.unchecked"
 
-// ungrounded is why the last attempt of a node was refused for a result that nothing bears out, "" when it
-// was not.
-func (c *change) ungrounded(n *Node) (string, error) { return c.refusedFor(n, artifacts.NoGrounds) }
-
-// refusedFor is why the last attempt was refused where that holds the words, else "".
-func (c *change) refusedFor(n *Node, words string) (string, error) {
+// ungrounded says whether an attempt of a node was refused for a result that nothing bears out, however
+// the later ones ended: none of them showed a fault. why is the refusal of the last attempt, "" for another end.
+func (c *change) ungrounded(n *Node) (any bool, why string, err error) {
 	attempts, err := c.Attempts(n.ID)
 	if err != nil || len(attempts) == 0 {
-		return "", err
+		return false, "", err
 	}
-	if last := attempts[len(attempts)-1]; last.Status == AttemptFailed && last.Failure.Kind == executors.Validation &&
-		strings.Contains(last.Failure.Message, words) {
-		return cutTo(last.Failure.Message, ignoredLimit), nil
+	refused := func(a Attempt) bool {
+		return a.Status == AttemptFailed && a.Failure.Kind == executors.Validation && strings.Contains(a.Failure.Message, artifacts.NoGrounds)
 	}
-	return "", nil
+	if last := attempts[len(attempts)-1]; refused(last) {
+		why = cutTo(last.Failure.Message, ignoredLimit)
+	}
+	return slices.ContainsFunc(attempts, refused), why, nil
 }
 
 // foreign says why a resolution was not sent, and what a person can do, where somebody else pushed
 // to the branch of its pull request: the same stage would be refused again. "" for any other reason.
 func (c *change) foreign(r *Run, n *Node) (string, error) {
-	refused, err := c.refusedFor(n, artifacts.ForeignCommit)
-	if err != nil || refused == "" {
+	attempts, err := c.Attempts(n.ID)
+	if err != nil || len(attempts) == 0 || !strings.Contains(attempts[len(attempts)-1].Failure.Message, artifacts.ForeignCommit) {
 		return "", err
 	}
+	refused := attempts[len(attempts)-1].Failure.Message
 	conflict, err := c.conflictGiven(*r)
 	if err != nil || conflict == nil {
 		return "", err

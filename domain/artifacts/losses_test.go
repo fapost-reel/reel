@@ -165,7 +165,8 @@ func TestOnlyALossIsNamed(t *testing.T) {
 		"- `a.go` | the edit of main, for both cannot hold": true, "- a.go | nothing of main's edit remains": true,
 		"- a.go | None: main's guard had to go": true, "- a.go | Nothing, except that the timeout of main is gone": true, "- a.go | Nothing is lost but the guard": true,
 		"None": false, "- a.go | none": false, "- a.go | nothing was lost, both edits stand": false, "- a.go | No edit is lost.": false,
-		"- a.go | None, both edits stand": false, "- a.go | none (both edits stand)": false, "- a.go | nothing lost": false,
+		"- a.go | Both edits stand": false, "- a.go | both edits of this line stand in the result": false, "- a.go | no loss": false,
+		"- a.go | Both edits had to go": true, "- a.go | None, both edits stand": false, "- a.go | none (both edits stand)": false, "- a.go | nothing lost": false,
 		"- a.go | No edit of either side is lost": false, "- a.go | nothing was lost, the only change is the order": false,
 		"- a.go | No edits were lost, although the timeout of main had to go": true,
 	} {
@@ -199,5 +200,63 @@ func TestAWordThatIsBackIsNamed(t *testing.T) {
 	}
 	if !strings.Contains(what, "never") {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A line that a side made a comment of, or took out of one, is another line than it was.
+func TestAMarkOfACommentIsAnEdit(t *testing.T) {
+	t.Parallel()
+	for name, form := range map[string]string{"go": "// charge(card)", "shell": "# charge(card)", "c": "/* charge(card) */", "sql": "-- charge(card)", "html": "<!-- charge(card) -->", "list": "- charge(card)"} {
+		const plain = "charge(card)"
+		for way, two := range map[string][2]string{"put": {plain, form}, "taken away": {form, plain}} {
+			was, is := two[0], two[1]
+			both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{was, "total = 1"}, []string{was, "total = 2"}), Main: patchOf("a.go", []string{was, "total = 1"}, []string{is, "total = 1"})}
+			lost := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{is, "total = 1"}, []string{was, "total = 2"})))
+			if len(lost) != 1 || !lost[0].Sure || !strings.Contains(lost[0].What, "charge(card)") {
+				t.Errorf("%s %s: %+v", name, way, lost)
+			}
+			if kept := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{is, "total = 1"}, []string{is, "total = 2"}))); len(kept) != 0 {
+				t.Errorf("%s %s, kept: %+v", name, way, kept)
+			}
+		}
+	}
+	// A block is commented out by marks on lines of their own, and a mark comes with another word.
+	for name, c := range map[string]struct{ was, is, lost, kept []string }{
+		"a block":           {[]string{"charge(card)", "total = 1"}, []string{"/*", "charge(card)", "*/", "total = 1"}, []string{"charge(card)", "total = 2"}, []string{"/*", "charge(card)", "*/", "total = 2"}},
+		"a mark and a word": {[]string{"charge(card)", "total = 1"}, []string{"// charge(card, now)", "total = 1"}, []string{"charge(card, now)", "total = 2"}, []string{"// charge(card, now)", "total = 2"}},
+	} {
+		both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", c.was, []string{"charge(card)", "total = 2"}), Main: patchOf("a.go", c.was, c.is)}
+		if got := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", c.is, c.lost))); len(got) == 0 {
+			t.Errorf("%s: nothing named", name)
+		}
+		if got := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", c.is, c.kept))); len(got) != 0 {
+			t.Errorf("%s, kept: %+v", name, got)
+		}
+	}
+	// The task edits the very line that main made a comment of.
+	both := artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{"charge(card)"}, []string{"charge(card, sum)"}), Main: patchOf("a.go", []string{"charge(card)"}, []string{"// charge(card)"})}
+	for line, want := range map[string]bool{"charge(card, sum)": true, "// charge(card, sum)": false} {
+		if got := artifacts.Losses(conflictOf(both), resolved(patchOf("a.go", []string{"// charge(card)"}, []string{line}))); len(got) > 0 != want {
+			t.Errorf("%s: %+v", line, got)
+		}
+	}
+}
+
+// The later of two days stands for both, the earlier one does not.
+func TestTwoDaysOfAReviewAreNoLoss(t *testing.T) {
+	t.Parallel()
+	day := func(d string) []string { return []string{"reviewed_at: 2026-12-" + d} }
+	for name, c := range map[string]struct {
+		task, main, result string
+		lost               bool
+	}{"the task's is later": {"30", "20", "30", false}, "main's is later": {"20", "30", "30", false}, "the earlier is taken": {"20", "30", "20", true}, "the old one is back": {"20", "30", "01", true}} {
+		both := artifacts.BothChanged{Path: "a.md", Task: patchOf("a.md", day("01"), day(c.task)), Main: patchOf("a.md", day("01"), day(c.main))}
+		change := ""
+		if c.main != c.result {
+			change = patchOf("a.md", day(c.main), day(c.result))
+		}
+		if got := artifacts.Losses(conflictOf(both), resolved(change)); len(got) > 0 != c.lost {
+			t.Errorf("%s: %+v", name, got)
+		}
 	}
 }

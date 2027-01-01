@@ -45,6 +45,8 @@ type line struct {
 	took
 	// old says that the check was red without the change too.
 	old bool
+	// unrun is the name of a check that could not run here because its program is not there.
+	unrun string
 }
 
 // result is what one profile came to.
@@ -82,6 +84,20 @@ func (r *result) line(check, state, note string) {
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
+
+// lacking is a check skipped for want of a program. Only where the search for it found none (gone) is the
+// check named as what could not run here.
+func (r *result) lacking(check, why string, gone bool) {
+	r.skip(check, why)
+	r.needsTool = true
+	if gone {
+		r.lines[len(r.lines)-1].unrun = r.profile + ": " + check
+	}
+}
+
+// notFound says that the shell searched for a program and found none. Any other failed end, as of a shell that
+// could not start, proves nothing.
+func notFound(search Done) bool { return search.Code == 1 && !search.Refused && !search.Late }
 
 // state is the worst of the states of the profile's lines, by the order of a verdict.
 func (r *result) state() string {
@@ -357,11 +373,25 @@ func (r *Report) saysWhatWasNotChecked() {
 	r.notes = append(r.notes, fmt.Sprintf("Reel checked nothing itself: it does not run the %s %s.", noun, strings.Join(unknown, ", ")))
 }
 
+// cannotRun are the names of what could not run here: checks whose program is missing, and nothing that began.
+// What the sandbox refused is none: a fault may stand beside the refusal, and what was printed does not tell
+// the two apart.
+func (r Report) cannotRun() (out []string) {
+	for _, p := range r.results {
+		for _, l := range p.lines {
+			if l.unrun != "" {
+				out = append(out, l.unrun)
+			}
+		}
+	}
+	return out
+}
+
 // Lines are the result lines, one for each check.
 func (r Report) Lines() (out []string) {
 	for _, p := range r.results {
 		for _, l := range p.lines {
-			out = append(out, l.text)
+			out = append(out, oneLined(l.text))
 		}
 	}
 	return out
@@ -394,7 +424,8 @@ func (r Report) summary() string {
 // text is the section: the lines, the output of the profiles that show says to quote, the summary and
 // the notes. Output is set in by four blanks: no line of it passes for a heading or a verdict.
 func (r Report) text(show func(*result) bool) string {
-	var out strings.Builder
+	var body strings.Builder
+	out := ownWords{&body}
 	for _, l := range r.Lines() {
 		out.WriteString(l + "\n")
 	}
@@ -431,8 +462,25 @@ func (r Report) text(show func(*result) bool) string {
 		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
 			".ai/verify/<profile>.map leave such a check to CI.\n")
 	}
-	return out.String()
+	// Nothing but this says what could not run here.
+	if lines := artifacts.CannotRunLines(r.cannotRun()); lines != "" {
+		body.WriteString("\n" + lines + "\n")
+	}
+	return body.String()
 }
+
+// ownWords writes what a section says, names of the project among it, so that no line of it reads as Reel's
+// own word of what could not run here.
+type ownWords struct{ to *strings.Builder }
+
+func (w ownWords) WriteString(s string) (int, error) {
+	return w.to.WriteString(artifacts.NotOfCannotRun(s))
+}
+
+func (w ownWords) Write(p []byte) (int, error) { return w.WriteString(string(p)) }
+
+// oneLined keeps a line one line, whatever name it holds.
+func oneLined(s string) string { return strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(s) }
 
 // It says what was seen and not whose fault it is, which two runs cannot prove.
 const oldAdvice = "A check marked \"" + artifacts.OldWords + "\" failed with the same words in a copy of the tree without the change, " +

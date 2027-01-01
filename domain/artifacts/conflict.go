@@ -85,7 +85,7 @@ Other work went into the base branch while this pull request waited. Your tree s
 the work of this task merged into it, and git's conflict markers stand where the two could not be settled. Make the
 tree right: keep what both sides did, in one line too where both changed one. The task was written before the other work
 came in: a line it quotes, or a test that holds it, is right once the other side's edit stands in it as well, and is no
-reason to drop that edit, nor is a finding that asks for the quoted line. Reel counts the words of both sides in the result, and what is lost is never merged. Leave no
+reason to drop that edit, nor is a finding that asks for the quoted line. Of two days of "reviewed_at" keep the later. Reel counts the words of both sides in the result, and what is lost is never merged. Leave no
 marker, and look at the files listed below that have none: a deletion, a rename and a binary file show none.
 
 Your report has a section "## Conflicts" with one line for each "file" below, in this form, no part empty:

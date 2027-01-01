@@ -227,6 +227,10 @@ func (s *shipping) join(ctx context.Context, out sending, in inputs, defuse func
 	if lines := artifacts.ConflictLines(in.change.Summary); len(lines) > 0 {
 		said = "## Conflicts\n" + strings.Join(lines, "\n")
 	}
+	// The text of the request is of the run before, so what this one leaves unchecked stands in its commit.
+	if notes := s.request.Run.Notes; len(notes) > 0 {
+		said = strings.TrimPrefix(said+"\n\n## Notes\n"+bullets(notes), "\n\n")
+	}
 	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, out.tree, "Merge "+c.Into+" into "+c.Branch, said, defuse,
 		c.Commit, c.Main); err != nil {
 		return sending{}, err

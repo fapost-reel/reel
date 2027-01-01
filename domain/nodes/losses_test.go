@@ -324,39 +324,21 @@ func TestAQuestionOfTheReaderIsKept(t *testing.T) {
 	}
 }
 
-// What the knowledge stage writes nobody reads, so what the resolution wrote stays as it was read: a
-// document is put back, and anything else is refused, in a project with no knowledge too.
-func TestKnowledgeLeavesTheResolutionAsItWasRead(t *testing.T) {
+// The knowledge of a resolution is the change as it was read. Where it does not hold, its writer mends
+// it and it is read again; what a script refuses goes back to the writer at once.
+func TestTheKnowledgeOfAResolutionIsWhatWasRead(t *testing.T) {
 	t.Parallel()
-	const other = ".ai/knowledge/features/b.md"
-	named := func(res executors.Result, path string) executors.Result {
-		c, err := artifacts.ParseChange(res.Artifact)
-		if err != nil {
-			panic(err)
-		}
-		c.Patch += strings.ReplaceAll(lineEdit(mainLine, taskLine), "a.go", path)
-		res.Artifact, _ = artifacts.EncodeChange(c)
-		return res
-	}
 	for name, c := range map[string]struct {
-		known   bool
-		more    string
-		writes  string
-		refused string
-		putBack bool
+		left    string
+		refused bool
 	}{
-		"a document of the resolution is put back": {known: true, more: doc, writes: bothLine, putBack: true},
-		"a file of the resolution is refused":      {known: true, writes: taskLine, refused: "a.go: it is part of the resolved conflict"},
-		"with no knowledge in the project too":     {writes: taskLine, refused: "a.go: it is part of the resolved conflict"},
-		"another document is written":              {known: true, more: other, writes: bothLine},
+		"it holds": {left: sound("")}, "a link leads nowhere": {left: sound("") + "[b](b.md)\n"}, "a script refuses": {left: sound(""), refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, nodes.Free)
-			k := &keeper{left: knows(map[string]string{doc: sound("") + "Both.\n"}), after: knows(map[string]string{doc: sound("") + "One.\n", other: strings.ReplaceAll(sound(""), "id: a", "id: b")})}
-			h.engine.Keeper = k
-			if c.known {
-				h.source.Knows = knows(map[string]string{doc: sound("") + "Main.\n"})
-			}
+			whole := knows(map[string]string{doc: sound("")})
+			k := &keeper{left: whole, after: whole}
+			h.engine.Keeper, h.source.Knows = k, knows(nil)
 			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
 			h.started(nodes.Free, process.T1, "", func(p *process.Process) {
 				for _, route := range p.Routes {
@@ -366,53 +348,42 @@ func TestKnowledgeLeavesTheResolutionAsItWasRead(t *testing.T) {
 				}
 			})
 			h.finishes(1)
-			old := h.last()
-			if old.Status != nodes.RunCompleted {
-				t.Fatalf("%s %s at %s: %+v", old.Status, old.Reason, h.stage(), h.attemptsOf(h.node(old.ID).ID))
-			}
-			conflict := collision()
-			conflict.Both = []artifacts.BothChanged{{Path: "a.go", Task: lineEdit(plainLine, taskLine), Main: lineEdit(plainLine, mainLine)}}
-			conflict.Joined = []artifacts.JoinedFile{{Path: doc, Mark: "m"}}
-			next, err := h.tryResolve(old.ID, conflict)
-			h.must(err)
-			h.onward()
-			h.send(named(wrote1(bothLine), doc))
+			next := h.oneLine(h.last().ID)
+			h.send(wrote1(bothLine))
 			h.goTo(process.ReReview)
 			h.send(clean())
 			h.send(proved())
 			h.goTo("consolidate")
-			node := h.node(next.ID)
-			res := wrote1(c.writes)
-			if c.more != doc {
-				res = named(res, doc)
+			k.after = knows(map[string]string{doc: c.left})
+			given, err := h.engine.KnowledgeOfResolution(h.ctx, h.run(next.ID))
+			h.must(err)
+			made, err := artifacts.ParseChange(given)
+			h.must(err)
+			if want, _ := artifacts.ParseChange(wrote1(bothLine).Artifact); made.Patch != want.Patch || made.Tree != want.Tree || !strings.Contains(made.Summary, "nothing was written here") {
+				t.Errorf("%+v", made)
 			}
-			if c.more != "" {
-				// Of the document itself the stage writes another line than the resolution did.
-				res = named(res, c.more)
-			}
-			if c.more == doc {
-				p, _ := artifacts.ParseChange(res.Artifact)
-				p.Patch = strings.Replace(p.Patch, "+"+taskLine+"\n", "+"+plainLine+"\n", 1)
-				res.Artifact, _ = artifacts.EncodeChange(p)
-			}
-			res.Kind = artifacts.Knowledge
-			h.send(res)
-			if c.refused != "" {
-				if tried := h.attemptsOf(node.ID); !strings.Contains(tried[0].Failure.Message, c.refused) {
-					t.Errorf("%+v", tried)
-				}
+			if c.refused {
+				h.send(refusal("failed", "hooks.consolidate: scripts/index.sh: fail (exited 1)"))
+				h.goTo("implement")
 				return
 			}
-			if tried := h.attemptsOf(node.ID); tried[0].Failure.Message != "" {
-				t.Fatal(tried[0].Failure.Message)
+			h.send(executors.Result{Status: executors.Completed, Kind: artifacts.Knowledge, Artifact: given})
+			if said := h.saidOf(next.ID, "knowledge.settled"); len(said) != 1 || !strings.Contains(said[0], "the knowledge was not changed") || len(k.edits) != 0 {
+				t.Errorf("%q, edits %v", said, k.edits)
 			}
-			h.goTo("ship")
-			if got := string(k.edits[doc]); strings.Contains(got, "Both.") != c.putBack {
-				t.Errorf("put back: %q", got)
+			if name == "it holds" {
+				h.goTo("ship")
+				return
 			}
-			if said := strings.Join(h.saidOf(next.ID, "knowledge.settled"), ""); strings.Contains(said, doc+": not updated") != c.putBack {
-				t.Errorf("%s", said)
+			h.goTo("implement")
+			found := h.findings()
+			if len(found) != 1 || found[0].Severity != "P1" || !strings.Contains(found[0].Summary, "b.md") {
+				t.Fatalf("%+v", found)
 			}
+			h.send(wrote1(bothLine + " "))
+			h.goTo(process.ReReview)
+			h.send(judging(found[0].ID, "repaired"))
+			h.goTo("verify")
 		})
 	}
 }

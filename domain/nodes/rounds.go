@@ -526,7 +526,12 @@ func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) e
 			if err != nil {
 				return err
 			}
-			if len(given) == 0 {
+			// In a run that resolves a conflict nobody writes there, so the change goes back at once.
+			resolves, err := Resolves(c, *r)
+			if err != nil {
+				return err
+			}
+			if len(given) == 0 && !resolves {
 				if err := c.newNode(r, stage, append(slices.Clone(n.Inputs), refusal.ID), n.ID); err != nil {
 					return err
 				}
@@ -576,9 +581,11 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 		if err != nil {
 			return err
 		}
-		if reading, err = c.passed(a); err != nil {
+		if reading, err = c.passed(r, a); err != nil {
 			return err
 		}
+		// A run turned free while it waits for what was not proven is sent back for that all the same.
+		reading = reading && !StoppedUnproven(*r)
 	}
 	if reading {
 		if c.unreadKnowledge, err = c.notGiven(from); err != nil {
@@ -596,7 +603,7 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 			return err
 		}
 		if reading {
-			passed, err := c.passed(a)
+			passed, err := c.passed(r, a)
 			if err != nil {
 				return err
 			}

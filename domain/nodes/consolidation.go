@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -33,6 +32,8 @@ type consolidated struct {
 	// edited are the documents the stage itself changed, lines what it says of findings.
 	edited []string
 	lines  artifacts.AuthorLines
+	// unsound is why the knowledge in a resolution, which nobody writes at this stage, does not hold.
+	unsound string
 }
 
 // judgeKnowledge judges the knowledge of an attempt. writing is the context the result is then
@@ -72,19 +73,17 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 			err = fmt.Errorf("judging the knowledge took too long: %v", err)
 		}
 	}()
-	held, err := e.heldFiles(ctx, run, report)
+	resolved, err := e.KnowledgeOfResolution(ctx, run)
 	if err != nil {
 		return nil, err
 	}
+	unchanged := &consolidated{said: []string{"the knowledge was not changed: this run resolves a conflict"}}
 	before, err := e.Source.Knowledge(ctx, project.Path, run.BaseCommit)
-	if err != nil {
-		return nil, err
-	}
-	if len(before.Docs) == 0 {
-		if len(held) > 0 {
-			return nil, knowledge.Refusal(strings.Join(held, heldWhy+"\n") + heldWhy)
+	if err != nil || len(before.Docs) == 0 {
+		if err == nil && resolved != nil {
+			return unchanged, nil
 		}
-		return nil, nil
+		return nil, err
 	}
 	team, err := e.Team(ctx, run.Project, run.BaseCommit)
 	if err != nil {
@@ -110,35 +109,31 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 	if !found {
 		change, edited = written, artifacts.ChangedPaths(written.Patch)
 	}
-	var left knowledge.Base
-	if len(held) > 0 {
-		if left, err = e.Keeper.Left(ctx, project.Path, change); err != nil {
-			return nil, err
-		}
-	}
 	day := e.Now().Local().Format(time.DateOnly)
 	var judged knowledge.Settled
 	finished, inTree, err := e.Keeper.Settle(ctx, project.Path, run.Tree, change, written, func(after knowledge.Base, outside []string) (knowledge.Edits, error) {
-		back, lost := putBack(held, left, &after)
 		judged = knowledge.Settle(before, after, named, day, !team.FrontmatterOptional)
-		if refused := slices.Concat(lost, touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused); len(refused) > 0 {
+		if refused := append(touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused...); len(refused) > 0 {
 			if more := len(refused) - refusedLines; more > 0 {
 				refused = append(refused[:refusedLines], fmt.Sprintf("and %d more", more))
 			}
 			return nil, knowledge.Refusal(strings.Join(refused, "\n"))
 		}
-		// What Reel marks in a document stands on what the document was put back to.
-		maps.Copy(back, judged.Edits)
-		return back, nil
+		if resolved != nil {
+			return nil, nil
+		}
+		return judged.Edits, nil
 	})
-	if err != nil {
-		return nil, err
+	if resolved != nil && errors.Is(err, knowledge.ErrInvalid) {
+		// Nobody wrote it at this stage, so to try again would end the same way.
+		unchanged.unsound = string(artifacts.Redact([]byte(err.Error())))
+		return unchanged, nil
+	}
+	if err != nil || resolved != nil {
+		return unchanged, err
 	}
 	out = &consolidated{said: said(judged, day), lines: artifacts.ParseAuthor(written.Summary),
-		edited: slices.DeleteFunc(edited, func(p string) bool { return !strings.HasPrefix(p, knowledgeFolder) || slices.Contains(held, p) })}
-	for _, path := range held {
-		out.said = append(out.said, path+": not updated, for it is part of the resolved conflict and nobody reads what is written now")
-	}
+		edited: slices.DeleteFunc(edited, func(p string) bool { return !strings.HasPrefix(p, knowledgeFolder) })}
 	if !inTree {
 		out.said[0] += "; the files in the tree stay as the agent wrote them"
 	}

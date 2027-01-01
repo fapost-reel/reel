@@ -49,11 +49,14 @@ move over either"), and accepted the design by a retelling of it.
   - A loss the writer names under `## Lost` is sure, beside what Reel counts and on an unchanged tree too. What the reader asks holds nothing: it is
     kept as a P2 and in the journal, for nobody answers it. A refusal of such a reading was tried, and ended a right resolution.
   - A reader is told that a line the task quotes word for word is no finding against the other side's edit in it.
+  - A mark before a line that makes it a comment, or a list's item, is part of it where a side only put the mark there or took it away. Marks that open
+    or close a comment on lines of their own count too. Of two days of `reviewed_at` the later stands for both.
   - The count sees neither the order of words nor an edit whose words the file holds elsewhere. When it names nothing that proves nothing, the
     reader is given Reel's count of lines as a hint as before, and no text says that nothing was lost.
-- **After the reading nobody writes into the resolution.** What the knowledge stage of a resolving run makes of a file the resolution or git's merge wrote,
-  Reel puts back as it was read, and names the document in the journal as not updated; what it cannot put back is refused, in a project with no knowledge too.
-  Only the marks Reel sets itself (a day of review, a replaced status) go into such a document.
+- **After the reading nobody writes into the resolution.** The task's first run settled its knowledge, so the knowledge stage of a resolving run starts no
+  agent: Reel writes its report itself, the change as it was read, and the journal says that the knowledge was not changed. The project's scripts of
+  `hooks.consolidate` and the check of the knowledge judge that very tree, which is the one that is sent. Knowledge that does not hold there, such as a link to
+  a document the default branch took away, is a P1 for the writer of the resolution, and a refusal of a script goes back to that writer at once: to repeat the stage would end the same way.
 - **Whoever verifies a resolution is given the conflict**: a criterion written before the other work came in is judged together with it.
 - **It is sent into the pull request that is there**, as a commit with two parents, without force, and only while the branch holds the commit that was
   resolved. A commit of somebody else, or a pull request that is closed or merged, sends nothing; for the first the page names the commit and the ways out,
@@ -94,15 +97,16 @@ file is checked.
 - Taking one side by rule, or `rerere` — rejected: it loses the other side without a word.
 - Refusing any change that lacks a line of either side — rejected: an edit joined into one line leaves neither side's line whole.
 - Leaving the judgement to the reader alone — tried until the trial above, rejected.
+- Letting the knowledge stage write, and putting back what it changed of the resolution — built and taken out: a document put back could fail the check, and a
+  script judged a tree that was not sent.
 - Letting a reader excuse any loss with a reason — rejected: the readers of the trial had a reason each time.
 
 ## Consequences
 
-- On the 71 merges with conflicts in this repository's own history the count named nothing in 35, asked the reader in 15 and was sure in 21, where
+- On the 71 merges with conflicts in this repository's own history the count named nothing in 36, asked the reader in 15 and was sure in 20, where
   people had taken one side or rewritten both: such a resolution is now repaired, then waits for a person. Of 392 results that took one side whole it was sure in 390 and asked in 2, and of
   single lines dropped from a right result it named 94 of 100; the rest were lines like `return err`, of which the file had another.
-- A document that the resolution touched and that the knowledge stage would correct stays uncorrected until another task does.
-- The knowledge stage may still change a document that only the default branch changed, as in every run that stands on it.
+- The knowledge is not updated in a resolving run: what the joining of two changes teaches waits for the next task that looks there.
 - A conflict costs a stage of writing, a reading, a verification and the whole CI again.
 - A merge by hand is noticed as late as any watched one, minutes to hours; until then the resolving run spends an agent. Its ship refuses all the same.
 - A P0 or a P1 found in a resolving run that was then cancelled keeps the task open after the merge: Reel takes no finding back by itself.

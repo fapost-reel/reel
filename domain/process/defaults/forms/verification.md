@@ -24,7 +24,7 @@ one line that begins with `- `, and its first field is one of five words:
 - proven | <what> | <what proves it>
 - broken | <what> | <what showed it>
 - accepted | <what> | <the person's words>
-- unproven | <what> | <why it cannot be proven here>
+- unproven | <what> | <why it cannot be proven here> | <what could not run here, as Reel wrote it>
 - ci | <what> | <the name left to CI, as Reel wrote it> | <the check that proves it>
 ```
 
@@ -53,5 +53,9 @@ Without such an agreement or press among what you were given, Reel refuses the r
 - you read in the files of CI that this very test runs in that check, on the system it is written for too.
 
 Otherwise write `unproven`.
+
+The last field of an `unproven` row is optional. Where `ci` is allowed, write `ci`. Add the field only where Reel names
+the very check that proves this criterion after `could not run here:`, for want of its program; leave it out otherwise.
+Without it the row may be sent back to you. It is no way round a check that can run, or a fault you saw: that is `broken`.
 
 The other sections are for people: Reel shows them and reads nothing into them.
