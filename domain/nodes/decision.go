@@ -624,39 +624,44 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		if !due && r.Need == NeedReview && r.Route.HasReReview() {
 			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or cancel the run", ErrRefused)
 		}
-		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry"}); err != nil {
-			return err
-		}
-		// An agreement that could not be carried out yet takes a new node, attempts left or not.
-		if from, owed, err := c.unmet(&r); err != nil {
-			return err
-		} else if owed {
-			return e.redo(c, &r, &from)
-		}
-		list, err := c.Attempts(n.ID)
-		if err != nil {
-			return err
-		}
-		stage, _ := r.Route.Stage(n.Stage)
-		switch {
-		// The node did its work and is finished: the stage is judged again by a new one.
-		// A stopped node is over too, and the new one has all its attempts.
-		case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks || r.Need == NeedStopped:
-			err = c.newNode(&r, stage, n.Inputs, n.ID)
-		// A stage of an agent's takes a new node, attempts left or not, so that it runs on the model
-		// chosen now: after a wrong name the old node would repeat the mistake.
-		case len(list) < n.MaxAttempts && stage.Executor.Runtime == executors.Reel:
-			err = c.moveNode(&r, &n, NodeRunning, "repeat")
-		default:
-			if err = c.moveNode(&r, &n, NodeFailed, "repeated as a new node"); err == nil {
-				err = c.newNode(&r, stage, n.Inputs, n.ID)
-			}
-		}
-		if err != nil {
-			return err
-		}
-		return c.goOn(&r)
+		return e.repeat(c, &r, &n, "")
 	})
+}
+
+// repeat is Repeat of a run that may be repeated, by whoever writes the change and for the reason they give.
+func (e *Engine) repeat(c *change, r *Run, n *Node, reason string) error {
+	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry", Reason: reason}); err != nil {
+		return err
+	}
+	// An agreement that could not be carried out yet takes a new node, attempts left or not.
+	if from, owed, err := c.unmet(r); err != nil {
+		return err
+	} else if owed {
+		return e.redo(c, r, &from)
+	}
+	list, err := c.Attempts(n.ID)
+	if err != nil {
+		return err
+	}
+	stage, _ := r.Route.Stage(n.Stage)
+	switch {
+	// The node did its work and is finished: the stage is judged again by a new one.
+	// A stopped node is over too, and the new one has all its attempts.
+	case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks || r.Need == NeedStopped:
+		err = c.newNode(r, stage, n.Inputs, n.ID)
+	// A stage of an agent's takes a new node, attempts left or not, so that it runs on the model
+	// chosen now: after a wrong name the old node would repeat the mistake.
+	case len(list) < n.MaxAttempts && stage.Executor.Runtime == executors.Reel:
+		err = c.moveNode(r, n, NodeRunning, "repeat")
+	default:
+		if err = c.moveNode(r, n, NodeFailed, "repeated as a new node"); err == nil {
+			err = c.newNode(r, stage, n.Inputs, n.ID)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return c.goOn(r)
 }
 
 // SentBack is written when a person sends a run back to an earlier stage and names why. Its reason

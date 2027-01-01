@@ -51,7 +51,7 @@ func (c *change) claimable(node string) (r Run, n Node, before []Attempt, err er
 	if err = c.notCancelled(r.ID); err != nil {
 		return
 	}
-	if before, err = c.Attempts(n.ID); err == nil && len(before) >= n.MaxAttempts {
+	if before, err = c.Attempts(n.ID); err == nil && spent(before) >= n.MaxAttempts {
 		err = fmt.Errorf("%w: the node has used its %d attempts", ErrRefused, n.MaxAttempts)
 	}
 	return
@@ -354,7 +354,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		if err != nil {
 			return err
 		}
-		c.taken = taken
+		c.taken, c.resets = taken, res.ResetsAt
 		a.Model, a.RuntimeVersion, a.TreeHash, a.Failure = res.Model, res.RuntimeVersion, res.TreeHash, failure
 		if err := c.moveAttempt(&r, &n, &a, status, string(failure.Kind)); err != nil {
 			return err
@@ -435,8 +435,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		}
 		switch status {
 		case AttemptCompleted:
-			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next)
-			return err
+			if classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next); err != nil {
+				return err
+			}
+			return e.worked(c, &r)
 		case AttemptUnknown:
 			return e.lost(c, &r, &n, Situation{}, "")
 		}
@@ -568,8 +570,9 @@ func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answ
 
 // failed handles an attempt that did not complete: the node may be tried again while it has
 // attempts left, unless it acts outside: what it did there is for a person to look at first. A
-// failure of access would only repeat itself, so the run waits for a person at once and no attempt
-// is left to burn the task with.
+// failure of access would only repeat itself, so the run waits at once and no attempt is left to burn
+// the task with. Without stops Reel tries that run again later, and a limit of the provider or a lost
+// network uses up no attempt.
 func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) error {
 	if suspendsAt(failure.Kind) {
 		if r.Mode.Autopilot() {
@@ -580,13 +583,23 @@ func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) e
 		_, err := e.settle(c, r, n, Situation{Need: NeedAccess}, pending{})
 		return err
 	}
+	// Ahead of the circles: the same words of a limit are no sign of one.
+	if waits, err := c.postpone(r, n); waits || err != nil {
+		return err
+	}
 	stuck, err := c.circling(r, n, failure)
 	if err != nil {
 		return err
 	}
 	if stage, _ := r.Route.Stage(n.Stage); stuck == "" && !stage.ActsOutside {
 		list, err := c.Attempts(n.ID)
-		if err != nil || len(list) < n.MaxAttempts {
+		// What waited for the provider is no attempt without stops. In the other modes it is, or it would
+		// be repeated for ever.
+		used := len(list)
+		if r.Mode == AutopilotFree {
+			used = spent(list)
+		}
+		if err != nil || used < n.MaxAttempts {
 			return err
 		}
 	}
@@ -609,7 +622,7 @@ func (c *change) suspend(project, reason string) error {
 	if err := c.UpdateProject(p); err != nil {
 		return err
 	}
-	return c.event(journal.Scope{Project: project}, "autopilot.suspended", reason)
+	return c.event(journal.Scope{Project: project}, suspendedEvent, reason)
 }
 
 // failureCounted is the event that marks a run as counted among the failures in a row.
@@ -646,13 +659,24 @@ func (c *change) count(r *Run, failure bool) error {
 			return err
 		}
 	} else {
-		p.Failures = 0
+		// A run that completed answers the failures that suspended, and no refusal of access: that one
+		// is tried again.
+		lifts := p.Failures >= failuresToSuspend && byItself(p)
+		if p.Failures = 0; lifts {
+			s, err := suspensionOf(c, p.ID)
+			if err != nil {
+				return err
+			}
+			if len(s.refused) == 0 {
+				return c.liftSuspension(p)
+			}
+		}
 	}
 	if err := c.UpdateProject(p); err != nil {
 		return err
 	}
 	if p.Suspended != suspended {
-		return c.event(journal.Scope{Project: p.ID}, "autopilot.suspended", p.Suspended)
+		return c.event(journal.Scope{Project: p.ID}, suspendedEvent, p.Suspended)
 	}
 	return nil
 }

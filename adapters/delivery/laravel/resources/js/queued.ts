@@ -32,7 +32,7 @@ function next(queued: Queued, routes: Routes, autopilot: Autopilot, forge: Forge
     if (!routes.error && !runnable(routes, queued.class))
         return 'There is no route' + (queued.class ? ' for ' + queued.class : '') + ' in this project yet, so the autopilot cannot run it.'
     if (autopilot.position === 'off') return 'The autopilot is off, so nothing starts it by itself. Switch it on, or start it with Run a task.'
-    if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts it until you lift that.'
+    if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts it until ' + (autopilot.again ? 'what suspended it works again.' : 'you lift that.')
     if (autopilot.reach === 'ask') return 'The autopilot takes it when its turn comes, and every run shows what it would send and waits for your yes.'
     const level = levels(forge).find((l) => l.level === autopilot.reach)?.name
     return 'The autopilot takes it when its turn comes and goes as far as ' + level + ', without asking you.'

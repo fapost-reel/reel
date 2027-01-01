@@ -109,6 +109,9 @@ type Bases interface {
 // namesWithin is how long an attempt waits for the forge's word on the names of its checks.
 const namesWithin = 30 * time.Second
 
+// waitLook is how long a run that waits for the provider goes without being looked at.
+const waitLook = 10 * time.Second
+
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
 // and all of them are required but the logger and the durations.
 type Leader struct {
@@ -725,11 +728,19 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 	for stop.Err() == nil {
 		var r nodes.Run
 		var node nodes.Node
+		var until time.Time
+		var paused bool
 		err := l.Engine.Store.Read(context.WithoutCancel(ctx), func(tx nodes.Tx) (err error) {
 			if seen, err = tx.LastEvent(); err != nil {
 				return err
 			}
 			if r, err = tx.Run(run); err != nil {
+				return err
+			}
+			if until, _, err = nodes.PostponedOf(tx, r); err != nil {
+				return err
+			}
+			if _, paused, err = nodes.PauseOf(tx, r); err != nil {
 				return err
 			}
 			list, err := tx.Nodes(run)
@@ -745,6 +756,16 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 		}
 		if r.Status != nodes.RunRunning {
 			return seen
+		}
+		// A run that waits for the provider. The deadline is a record, so it has no monotonic clock: the time
+		// this Mac slept counts, which Go's timers stand still for, and it is looked at again every 10 s. A
+		// pause goes to the claim at once, which honours it.
+		if left := time.Until(until); left > 0 && !paused {
+			select {
+			case <-stop.Done():
+			case <-time.After(min(left, waitLook)):
+			}
+			continue
 		}
 		kind, goOn := l.step(ctx, stop, r, node)
 		if !goOn {

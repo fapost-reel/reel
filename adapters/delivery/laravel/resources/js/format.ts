@@ -63,6 +63,12 @@ const labels: Record<string, string> = {
 }
 export const metricLabel = (metric: string) => labels[metric] ?? metric
 
+/** When Reel tries again by itself, as the end of a sentence. */
+export function tries(again: string, now: string): string {
+    if (Date.parse(again) <= Date.parse(now)) return 'now, or once the run under way ends'
+    return 'at ' + (day(again) === day(now) ? minutes(Date.parse(again)) : moment(again))
+}
+
 export const moment = (at: string | number) => day(at) + ', ' + minutes(new Date(at).getTime())
 
 export const words = (value: string) => value.replaceAll('_', ' ')

@@ -80,6 +80,8 @@ type change struct {
 	ran map[string]bool
 	// taken is the highest number the task's ledger holds, which a new finding goes above.
 	taken int
+	// resets is when the provider said the limit of the attempt that ended is lifted.
+	resets time.Time
 }
 
 // touch notes that the review files of a run's task may be behind once the transaction is in.
@@ -353,18 +355,24 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 	})
 }
 
-// ResumeAutopilot lifts a suspension. Only a person does.
+// ResumeAutopilot is a person's word to try now: it lifts a suspension and ends the wait of the runs
+// that wait for the provider.
 func (e *Engine) ResumeAutopilot(ctx context.Context, project string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		p, err := c.Project(project)
-		if err != nil || p.Suspended == "" && p.Failures == 0 {
+		if err != nil {
 			return err
+		}
+		if p.Suspended == "" && p.Failures == 0 {
+			if until, _, err := Postponed(c, project); err != nil || until.IsZero() {
+				return err
+			}
 		}
 		p.Suspended, p.Failures = "", 0
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, "autopilot.resumed", "")
+		return c.event(journal.Scope{Project: p.ID}, resumedEvent, "")
 	})
 }
 
@@ -623,10 +631,17 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 	}
 	return e.start(ctx, project, task, baseCommit, tree, begun, nil, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
+		due := false
+		if p.Suspended != "" {
+			var err error
+			if due, err = TryDue(c, p, c.now); err != nil {
+				return "", err
+			}
+		}
 		switch {
 		case p.Autopilot == Off:
 			return "", fmt.Errorf("%w: the autopilot of the project is off", ErrRefused)
-		case p.Suspended != "":
+		case p.Suspended != "" && !due:
 			return "", fmt.Errorf("%w: the autopilot is suspended: %s", ErrRefused, p.Suspended)
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: an autopilot run needs a tree of its own", ErrRefused)
@@ -654,6 +669,9 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 		room, err := e.roomForNew(c, project)
 		if err == nil && !room {
 			err = ErrNoSlot
+		}
+		if err == nil && due {
+			err = c.tryStart(p, task)
 		}
 		return mode, err
 	})
@@ -838,15 +856,26 @@ func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int
 	})
 }
 
-// SuspendAutopilot stops an autopilot that is on from taking tasks, for a reason no retry mends.
-// Only a person lifts it.
+// SuspendAutopilot stops an autopilot that is on from taking tasks, for a reason that the next task would meet too.
+// One that is suspended already is told so only where this was its try: the reason is then the new one.
 func (e *Engine) SuspendAutopilot(ctx context.Context, project, reason string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		p, err := c.Project(project)
 		if err != nil || p.Autopilot == Off {
 			return err
 		}
-		return c.suspend(project, reason)
+		if p.Suspended == "" {
+			return c.suspend(project, reason)
+		}
+		due, err := TryDue(c, p, c.now)
+		if err != nil || !due {
+			return err
+		}
+		p.Suspended = reason
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: project}, triedEvent, reason)
 	})
 }
 

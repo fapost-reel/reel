@@ -394,7 +394,8 @@ Use in: source code, schema, documentation.
 ## Autopilot
 
 The project's switch — off, with stops, without stops — under which Reel takes tasks from the queue itself. With
-stops a person decides where a run needs a decision; without stops the recommendation is taken.
+stops a person decides where a run needs a decision; without stops the recommendation is taken. Suspended it takes no task: until a person lifts that
+or, without stops, until what suspended it was tried again and works.
 
 Informal synonyms: unattended mode.
 Use in: source code, schema, API, documentation.

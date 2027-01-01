@@ -54,7 +54,7 @@ type Project struct {
 	Account string
 	// Reach is how far Reel takes the work of the project's runs.
 	Reach reach.Level
-	// Suspended is why the autopilot takes no new task, or "".
+	// Suspended is why the autopilot takes no new task, or "". Without stops Reel may lift it itself.
 	Suspended string
 	// Failures counts the autopilot runs that failed in a row.
 	Failures int
