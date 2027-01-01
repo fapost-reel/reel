@@ -9,7 +9,7 @@ defineProps<{ project: Project }>()
 </script>
 
 <template>
-    <div v-if="project.trust === '' || project.trust === 'no'" class="banner waits">
+    <div v-if="project.trust === '' || project.trust === 'no'" class="banner">
         <Icon name="unknown" class="tone-wait" />
         <span :id="trustBar" class="banner-text">
             <b>{{ trustState(project.trust) }}.</b> Nothing starts in this project before your yes: no run, conversation, autopilot or check.

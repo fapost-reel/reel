@@ -50,6 +50,8 @@ async function answer(yes: boolean) {
 </template>
 
 <style scoped>
+.trust-ask { line-height: 1.4; }
+.trust-ask > p { margin: 0 0 8px; }
 .trust-title { margin: 0 0 8px; }
 .trust-of { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0 0 8px; }
 .trust-of dd { margin: 0; overflow-wrap: anywhere; }

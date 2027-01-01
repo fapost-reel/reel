@@ -123,6 +123,7 @@ button, input { font: inherit; color: inherit; }
     white-space: nowrap; cursor: pointer;
 }
 .seg button[aria-pressed='true'] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line2); }
+.seg button:disabled { opacity: .45; cursor: default; }
 .view-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .tag {
