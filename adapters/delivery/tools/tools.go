@@ -85,7 +85,7 @@ func All() []Tool {
 		"existing": map[string]any{"type": "boolean", "description": "Queue a task an earlier file_tasks made and did not queue; only id, priority and after are read."},
 	})
 	return []Tool{
-		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions, questions about a card of the team's board, messages to the team and open proposals.", schema(nil, map[string]any{})},
+		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions, pull requests Reel stopped leading, questions about a card of the team's board, messages to the team and open proposals.", schema(nil, map[string]any{})},
 		{"queue", "The queue: each task's priority, order, waits and why it is held, the advised next one, and the revision a change needs." + untrusted, reading(map[string]any{})},
 		{"runs", "The unfinished runs and the last 20 finished ones." + untrusted, reading(map[string]any{})},
 		{"run", "One run: its stages, where and why it stands, whose pause, its question, tokens and cost. Ask this before saying why something stands." + untrusted,
@@ -96,7 +96,7 @@ func All() []Tool {
 		{"spec", "One specification: phases, items, waves, and the state of the tasks filed from it." + untrusted,
 			reading(map[string]any{"spec": str("Id from `specs`."),
 				"text": map[string]any{"type": "boolean", "description": "Give spec.md and roadmap.md too, exactly as the commit has them: what `propose` spec_edit replaces text of."}}, "spec")},
-		{"waiting", "Everything that waits for the person's press in a project, with the open proposals, and the last proposals that were decided." + untrusted, reading(map[string]any{})},
+		{"waiting", "Everything that waits for the person's press in a project, a pull request Reel stopped leading with its address and what can be done, with the open proposals, and the last proposals that were decided." + untrusted, reading(map[string]any{})},
 		{"file_tasks", "Create one or several tasks and queue them all in one write, with priorities and dependencies. Anything wrong writes nothing.",
 			schema([]string{"tasks"}, map[string]any{"tasks": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{
 				"type": "object", "additionalProperties": false, "required": []string{"id"}, "properties": newTask,

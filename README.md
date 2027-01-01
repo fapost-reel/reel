@@ -86,7 +86,8 @@ You may also add a folder without changing it. Only then, if the repository does
 To look around without a token or a project, run `make demo`: a page of its own with invented runs.
 
 `bin/reel help` lists the other commands. `make stable` builds the newest release instead of the sources you
-cloned, and `bin/reel login on` starts it when you log in.
+cloned, and `bin/reel login on` starts it when you log in. `make stable` asks GitHub with `gh`: with several
+accounts there, name the one for this clone with `git config reel.account <login>`.
 
 ## What is ahead
 

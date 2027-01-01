@@ -85,7 +85,7 @@ Use in: source code, schema, documentation.
 
 ## Waiting for you
 
-Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, questions about a board card, messages to the team, other stops and the proposals
+Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, pull requests Reel stopped leading, questions about a board card, messages to the team, other stops and the proposals
 that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects" and the tools
 `projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of what it is about: the run, the queue or
 the specifications. It has no page of its own.

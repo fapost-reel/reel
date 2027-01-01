@@ -25,8 +25,10 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
+	"github.com/fapost-reel/reel/adapters/forge/github"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/builds"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 const usage = "Usage: reel-build next|stable [--data DIR]\n" +
@@ -44,7 +46,7 @@ func main() {
 	context.AfterFunc(ctx, stop)
 	dir, err := os.Getwd()
 	if err == nil {
-		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout})
+		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout, forge: &github.Forge{}})
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reel-build: %v\n", err)
@@ -87,6 +89,8 @@ type maker struct {
 	repo string
 	run  func(ctx context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error)
 	out  io.Writer
+	// forge asks GitHub, and says how git signs in there.
+	forge *github.Forge
 }
 
 func run(ctx context.Context, args []string, m maker) error {
@@ -457,10 +461,43 @@ func move(from, to string) error {
 	return errors.Join(err, out.Close())
 }
 
+// account is origin's repository on GitHub and the account this clone asks it as: the one that
+// "git config reel.account" names, else the only one gh holds. Never the one gh has active.
+func (m maker) account(ctx context.Context) (forge.Repository, string, error) {
+	var none forge.Repository
+	origin, err := m.git(ctx, m.repo, "remote", "get-url", "origin")
+	if err != nil {
+		return none, "", fmt.Errorf("the address of origin cannot be read: %w", err)
+	}
+	// The address is in no error: it may hold a password.
+	r, ok, err := m.forge.Parse(ctx, origin)
+	if err != nil || !ok {
+		return none, "", errors.New("origin is no repository of GitHub")
+	}
+	account, err := m.git(ctx, m.repo, "config", "--local", "--default", "", "--get", "reel.account")
+	if err != nil || account != "" {
+		return r, account, err
+	}
+	logins, err := m.forge.Accounts(ctx, r)
+	switch {
+	case err != nil:
+		return none, "", err
+	case len(logins) == 0:
+		return none, "", errors.New("gh holds no account of github.com: sign in with `gh auth login`")
+	case len(logins) > 1:
+		return none, "", fmt.Errorf("gh holds several accounts, %s: name the one of this clone with `git config reel.account <login>`", strings.Join(logins, ", "))
+	}
+	return r, logins[0], nil
+}
+
 // github is what the check on GitHub came to for exactly this commit. Where GitHub cannot be asked,
 // or has not finished, it is unknown, never passed. It asks as this clone's own account.
 func (m maker) github(ctx context.Context, commit string) builds.Check {
-	said, err := m.checkRuns(ctx, commit, filepath.Join(m.repo, ".ai", "scripts", "jig"), "gh")
+	var said []byte
+	r, account, err := m.account(ctx)
+	if err == nil {
+		said, err = m.forge.CheckRuns(ctx, r, account, commit, check)
+	}
 	var status, conclusion string
 	if err == nil {
 		status, conclusion, err = newestRun(said, commit)
@@ -477,10 +514,11 @@ func (m maker) github(ctx context.Context, commit string) builds.Check {
 	return builds.Failed
 }
 
-// checkRuns asks GitHub, through the given program, for the runs of the check on the commit.
-func (m maker) checkRuns(ctx context.Context, commit, program string, args ...string) ([]byte, error) {
-	return m.run(ctx, m.repo, nil, program, append(args, "api",
-		"repos/{owner}/{repo}/commits/"+commit+"/check-runs?check_name="+check+"&per_page=100")...)
+// checkRuns asks GitHub for the runs of the check on the commit with gh and the token of CI's job,
+// which "tag" has: no account of a person is asked for there.
+func (m maker) checkRuns(ctx context.Context, commit string) ([]byte, error) {
+	return m.run(ctx, m.repo, nil, "gh", "api",
+		"repos/{owner}/{repo}/commits/"+commit+"/check-runs?check_name="+check+"&per_page=100")
 }
 
 // newestRun is the state of the check on the commit in GitHub's answer: a check that was run again

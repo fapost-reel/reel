@@ -18,6 +18,7 @@ paths:
   - adapters/delivery/laravel/resources/js/starts.ts
   - adapters/delivery/laravel/resources/js/components/HeldLine.vue
   - adapters/delivery/laravel/resources/js/components/HeldSaid.vue
+  - adapters/delivery/laravel/resources/js/components/PullLink.vue
 summary: "What the queue page lets a person arrange, as a board or a list: what each column and a drop on it mean, why a move over a group's edge changes the priority, and what it leaves to Jig."
 reviewed_at: 2027-01-01
 ---
@@ -52,6 +53,9 @@ the commands or the numbers behind the order.
   else it and the list of runs beside it would tell two stories. The advice does not speak of those.
 - A task whose stages are over while its merge or a script is ahead is under way too, and takes no pause here: one of the queue would hold neither. Of a task
   that runs again the new run speaks; the earlier one keeps its row in the list of runs.
+- A task whose pull request Reel stopped leading says why in place of the promise of a merge, with a link to it. It stands in "Waiting for you"
+  unless the person chose the end themself (left it open, lowered the level, held it), or a later run of the task goes on; a hold made by a
+  conversation that broke off counts as nobody's choice. It goes by itself: looked at again, merged, or seen closed by the watch.
 - A question about the card of the task's issue, or about a message to the team, puts it in "Waiting for you" whatever its run does. After a cancelled run it
   keeps the buttons of the backlog. Where the message asks, the name of the task leads to the run it stands under, which may be an earlier one.
 - One rule, `columnOf` in `queue.ts`, says the column. A pause stands before all else, then what asks the person.

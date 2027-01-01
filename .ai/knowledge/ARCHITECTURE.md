@@ -87,7 +87,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     each other; no framework;
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, for stable its
     checks, and the folder put in place last; `make follow`, the follower: it keeps a next of its own builds on origin's main
-    (adr-20261230-a-follower-keeps-next-on-main); `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`;
+    (adr-20261230-a-follower-keeps-next-on-main); `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`.
+    It asks GitHub through `adapters/forge/github`, as the account of the clone (convention-settings-map); `tag` asks with the token of its job;
   - `scripts/build-tools` — what `make build`, `next`, `follow` and `stable` run first: it names all a build lacks. The versions asked are stated
     in `go.mod` and the page's `package.json` alone;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;

@@ -54,7 +54,8 @@ the agent in an unattended run, 2026-12-26; the owner has not yet seen the page.
   page (`acts.SettledShown`).
 - `acts.ForPerson` is the one list and the one count of what waits for the person. The page, the rail, the `projects`
   tool and the `waiting` tool read it, and the all-projects page is to read it too. It counts waiting runs but paused
-  ones, finished runs whose merge is asked, and open proposals that stand alone.
+  ones, finished runs whose merge is asked or whose pull request Reel stopped leading (`nodes.LeftPullOf`), and open
+  proposals that stand alone.
 - A gate is only linked from the list: a design is approved on its run's page, where it is read whole
   (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown). A send and a merge are decided in the list on
   the same preview and question as on the run's page, so a yes still names what was shown.

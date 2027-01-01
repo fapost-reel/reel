@@ -17,6 +17,7 @@ import HeldSaid from '../components/HeldSaid.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
 import Judged from '../components/Judged.vue'
+import LeftDock from '../components/LeftDock.vue'
 import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
 import OutsidePanel from '../components/OutsidePanel.vue'
@@ -250,7 +251,7 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
 })
 
 /** Whether something waits for the person's word. A conversation holds the run and stands before any stop but a gate. */
-const stops = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked))))
+const stops = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked || !!props.run.pullLeft?.waits))))
 const decides = computed(() => stops.value || loose.value.length > 0)
 
 // Watched here, for the tabs ask what is above.
@@ -423,6 +424,7 @@ function loadOlder() {
                     </div>
                     <MergeAsk :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
                 </template>
+                <LeftDock v-else-if="run.pullLeft?.waits" :left="run.pullLeft" :busy="busy" @again="act('check-again', { left: $event })" />
                 </template>
             </div>
         </div>
