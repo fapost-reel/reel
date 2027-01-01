@@ -175,7 +175,7 @@ For the closed circle:
 
 Later, and the circle does not wait for it:
 
-- [ ] `claude-access-is-chosen` — Access to Claude is chosen — Reel asks, a subscription or an API key, when Claude is connected; the choice is a setting on This Mac, changed at any time; the secret stays in the Keychain, and Reel never goes over from one to the other by itself
+- [x] `claude-access-is-chosen` — Access to Claude is chosen — Reel asks, a subscription or an API key, when Claude is connected; the choice is a setting on This Mac, changed at any time; the secret stays in the Keychain, and Reel never goes over from one to the other by itself — dropped (2027-01-02): filed again as REEL-29-claude-access-is-chosen under its card's number
 
 For everybody, once the circle is through:
 
