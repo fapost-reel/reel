@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,8 +67,10 @@ type breakageDraft struct {
 	Run string `json:"run"`
 	// The stop it waits at: what is filled in is of that one.
 	Named
-	Title    string `json:"title"`
-	Goal     string `json:"goal"`
+	Title string `json:"title"`
+	Goal  string `json:"goal"`
+	// ID is one no task has yet, "" where none was found.
+	ID       string `json:"id"`
 	Depth    string `json:"depth"`
 	Priority int    `json:"priority"`
 }
@@ -130,7 +133,8 @@ func (h *Handler) breakage(ctx context.Context, project, run string) (*breakageD
 	if !ok {
 		return nil, "Nothing is filled in: the verification of the run names no red check."
 	}
-	return &breakageDraft{Run: run, Named: Named{Node: node, Stop: stop}, Title: title, Goal: goal, Depth: string(process.Hotfix)}, ""
+	return &breakageDraft{Run: run, Named: Named{Node: node, Stop: stop}, Title: title, Goal: goal,
+		ID: h.mendingID(ctx, project, strings.Trim(notOfID.ReplaceAllString(strings.ToLower(title), "-"), "-")), Depth: string(process.Hotfix)}, ""
 }
 
 // defect is the form of a task that mends what the mark of the address says, or why there is none. The
@@ -147,17 +151,19 @@ func (h *Handler) defect(ctx context.Context, project, run, mark string) (*defec
 		return nil, "Nothing is filled in. " + said(err)
 	}
 	title, goal := artifacts.Defect(found.ID, found.Task, d.Text)
-	return &defectDraft{Run: run, Mark: d.Mark, Title: title, Goal: goal, ID: h.mendingID(ctx, project, found.Task), Mending: d.Mending()}, ""
+	return &defectDraft{Run: run, Mark: d.Mark, Title: title, Goal: goal, ID: h.mendingID(ctx, project, "mend-"+strings.ToLower(found.Task)), Mending: d.Mending()}, ""
 }
 
-// mendingTries is how many numbers are tried for the id of a task that mends a defect of a task.
+// mendingTries is how many numbers are tried for the id of a task that mends a breakage or a defect.
 const mendingTries = 100
 
-// mendingID is an id no task of the project has for one that mends what the task broke, "" where every
-// one tried is taken. It is lower case, or a pattern of issue numbers would read the broken task's card off
-// it, and fits the 64 characters of an id.
-func (h *Handler) mendingID(ctx context.Context, project, task string) string {
-	stem := "mend-" + strings.ToLower(task)
+// notOfID is what the title of a breakage has and an id made of it does not.
+var notOfID = regexp.MustCompile(`[^a-z0-9]+`)
+
+// mendingID is the stem with the first number that makes it an id no task of the project has, "" where every
+// one tried is taken. It fits the 64 characters of an id. The stem is lower case, or a pattern of issue
+// numbers would read the broken task's card off it.
+func (h *Handler) mendingID(ctx context.Context, project, stem string) string {
 	for n := 1; n <= mendingTries; n++ {
 		number := "-" + strconv.Itoa(n)
 		id := strings.TrimRight(stem[:min(len(stem), 64-len(number))], ".-_") + number

@@ -775,6 +775,8 @@ export interface BreakageDraft {
     stop: number
     title: string
     goal: string
+    /** One no task has yet, "" where none was found. */
+    id: string
     depth: string
     priority: number
 }
