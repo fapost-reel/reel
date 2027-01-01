@@ -116,6 +116,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   socket. Checked by `adapters/runtime/claude-code/container_test.go`, `adapters/container/docker/command_test.go`,
   `adapters/sandbox/seatbelt/docker_darwin_test.go` and `domain/lead/checkplace_test.go`.
   (adr-20261225-checks-run-in-the-container-a-person-allowed)
+- Nothing of a project begins before a person's yes to it, and nothing new after their no: a run is held where its row is written, any other work in `Engine.Enter`, and a loop over
+  projects passes over one without a yes. `Trust.Allows` alone decides, and only a person on the page answers. Whoever adds a place that starts work adds it to
+  `internal/startgate/startgate_test.go`. Checked by it, `domain/nodes/trust_test.go`, `domain/lead/trust_test.go`, `adapters/delivery/tools/trust_test.go` and, with a planted
+  folder, `cmd/reel/trust_darwin_test.go`. (adr-20270101-a-person-says-once-whether-they-trust-a-project)
 - After a check in a container changed what git runs or Reel reads, nothing of Reel's starts git in that project outside a sandbox
   until a person has looked. Whoever adds a way to start git asks `workspace.GitHeld` first. Checked by
   `domain/nodes/checkplace_test.go` and `domain/lead/checkplace_test.go`. (adr-20261225-checks-run-in-the-container-a-person-allowed)
@@ -207,7 +211,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
   program, or a folder but the one a person is connecting, which the daemon looks at before it gives the ticket and of which the agent has a copy alone
   (`cmd/reel/reading_darwin_test.go`). No process of it is left when its page is gone; of a conversation about a project, when it has ended
-  (a press, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
+  (a press, a no to the project, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
   `adapters/delivery/laravel/terminal` (`live_test.go` among them), `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage`,
   `TestAClosedDialogLeavesNothing` and `TestADetachedConversationLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent,
   adr-20261226-a-project-conversation-lives-in-the-daemon)

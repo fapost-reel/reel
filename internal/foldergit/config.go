@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // carried are the settings of a repository git is given: each is data that says how its files and
@@ -103,6 +105,70 @@ func (s setting) no() bool {
 	}
 	return false
 }
+
+// Origin is the address of the remote "origin" of the repository at root, "" for none, without what an address
+// says of who asks, which may hold a password. It is read as text: nothing the folder names is started.
+func Origin(ctx context.Context, program, root string) (string, error) {
+	at, err := Find(root)
+	if err != nil {
+		return "", err
+	}
+	own, err := listed(ctx, program, at.Common+"/config")
+	if err != nil {
+		return "", err
+	}
+	address, found := "", false
+	for _, s := range own {
+		switch {
+		case s.key == "remote.origin.url" && !found:
+			address, found = s.value, true
+		// With these git goes elsewhere than the first address says.
+		case s.key == "remote.origin.url", s.key == "remote.origin.pushurl", strings.HasPrefix(s.key, "url."),
+			strings.HasPrefix(s.key, "include.") || strings.HasPrefix(s.key, "includeif."):
+			return "", errHidden
+		}
+	}
+	if strings.ContainsFunc(address, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return "", errHidden
+	}
+	return named(address)
+}
+
+// named is an address without who it says asks, with the host git goes to. Where the two cannot be told apart
+// it is an error, never a guess.
+func named(address string) (string, error) {
+	if who := inURL.FindStringSubmatch(address); who != nil {
+		rest := address[len(who[0]):]
+		// Some programs end the host at one of these, others read on to the "@".
+		if strings.ContainsAny(who[2], `?#\`) || strings.Contains(rest, "@") {
+			return "", errHidden
+		}
+		return who[1] + rest, nil
+	}
+	// "user@host:path", whose host ends at the first colon. Anything else with a slash first is a path.
+	host, path, ssh := strings.Cut(address, ":")
+	if !ssh || strings.Contains(host, "/") {
+		if ssh && strings.Contains(path, "@") {
+			return "", errHidden
+		}
+		return address, nil
+	}
+	host = host[strings.LastIndex(host, "@")+1:]
+	// "helper::address" starts a helper of git, which has an address of its own.
+	if strings.HasPrefix(path, ":") && !strings.HasPrefix(host, "[") {
+		return "", errHidden
+	}
+	if strings.Contains(path, "@") {
+		// What follows looks like another host, or is a password: the host alone is shown.
+		return host + ":…", nil
+	}
+	return host + ":" + path, nil
+}
+
+// inURL is who a URL says asks: the part before its host.
+var inURL = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/]*@)?`)
+
+var errHidden = errors.New("the address of origin does not say plainly which host it is")
 
 // settingsOf are the settings git is given of a repository.
 func settingsOf(ctx context.Context, program string, at Layout) ([]setting, error) {

@@ -123,6 +123,9 @@ func newReal(t *testing.T, goal string) *real {
 		Attempt: r.attempt.ID, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion, Instruction: instruction, Knowledge: told.Text,
 		Inputs: []executors.Input{{Kind: artifacts.Brief, Content: brief}}, Output: stage.Output, Tree: tree.Path, BaseCommit: commit,
 	}
+	if err := r.engine.SetTrust(ctx, project.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	return r
 }
 

@@ -46,6 +46,22 @@ func (e *Engine) Sending(ctx context.Context, run string) (to reach.Level, show 
 	return to, show, yes, err
 }
 
+// Shipping is Sending for the stage that is about to push: it also asks whether the project is still
+// trusted, since a no can come after the stage was claimed.
+func (e *Engine) Shipping(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error) {
+	var r Run
+	err = e.Store.Read(ctx, func(tx Tx) (err error) {
+		if r, err = tx.Run(run); err != nil {
+			return err
+		}
+		return trusted(tx, r.Project, "")
+	})
+	if err != nil {
+		return "", false, "", err
+	}
+	return e.Sending(ctx, run)
+}
+
 func (c *change) sending(r Run) (to reach.Level, show bool, yes string, err error) {
 	p, err := c.Project(r.Project)
 	if err != nil {

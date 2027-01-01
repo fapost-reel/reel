@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, whyUntrusted } from '../trust'
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useForge } from '../forge'
@@ -71,7 +72,9 @@ function post(path: string, data: Record<string, string> = {}) {
                     :key="p.to"
                     type="button"
                     :aria-pressed="frame.autopilot.position === p.to"
-                    :disabled="busy"
+                    :disabled="busy || (p.to !== 'off' && !!whyUntrusted(frame.project.trust))"
+                    :aria-describedby="p.to !== 'off' && whyUntrusted(frame.project.trust) ? trustBar : undefined"
+                    :title="p.to === 'off' ? undefined : whyUntrusted(frame.project.trust) || undefined"
                     @click="post('/autopilot', { to: p.to })"
                 >
                     {{ p.label }}

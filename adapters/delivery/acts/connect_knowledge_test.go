@@ -33,6 +33,7 @@ func read(t *testing.T) (*fixture, string, acts.Looked) {
 	f.must(os.WriteFile(filepath.Join(root, "money.js"), []byte("cents\n"), 0o644))
 	gitIn(t, root, "add", "-A")
 	gitIn(t, root, "commit", "-qm", "first")
+	f.must(f.engine.SetTrust(f.ctx, "", root, true))
 	f.keep(root, "", map[string]string{attach.Glossary: glossary, attach.Rules: rules})
 	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
@@ -154,6 +155,8 @@ func TestDecisionsWithNothingKeptDoNothing(t *testing.T) {
 	if f.kept(root) {
 		t.Fatal("forgotten and kept")
 	}
+	// The answer went with the connection, so it is given again.
+	f.must(f.engine.SetTrust(f.ctx, "", root, true))
 	if _, err := f.acts.Connect(f.ctx, "", root, shown); !errors.Is(err, attach.ErrMoved) || branches(t, root) != "" {
 		t.Errorf("%v", err)
 	}

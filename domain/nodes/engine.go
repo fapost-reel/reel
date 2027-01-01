@@ -302,12 +302,12 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 		if err := dropReading(c, p.Path); err != nil {
 			return err
 		}
-		known, back, err := c.connect(p.Path, kept.Account)
+		known, back, err := c.connect(p.Path, kept.Account, kept.Trust)
 		if err != nil || back {
 			p = known
 			return err
 		}
-		p.Account = kept.Account
+		p.Account, p.Trust = kept.Account, kept.Trust
 		if err := c.InsertProject(p); err != nil {
 			return err
 		}
@@ -321,9 +321,12 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 	if to != Off && to != Stops && to != Free {
 		return fmt.Errorf("%w: the autopilot switch has no position %q", ErrRefused, to)
 	}
-	if to != Off && e.MayDrive != nil {
+	if to != Off {
 		p, err := e.project(ctx, project)
 		if err != nil {
+			return err
+		}
+		if err := p.Trust.Allows(); err != nil {
 			return err
 		}
 		if err := e.Drivable(ctx, p.Path); err != nil {
@@ -337,6 +340,12 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 		}
 		if p.Autopilot == to {
 			return nil
+		}
+		// Asked again here: a no may have come since.
+		if to != Off {
+			if err := p.Trust.Allows(); err != nil {
+				return err
+			}
 		}
 		p.Autopilot = to
 		if err := c.UpdateProject(p); err != nil {

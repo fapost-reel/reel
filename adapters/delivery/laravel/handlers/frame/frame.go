@@ -27,6 +27,8 @@ type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Path string `json:"path"`
+	// Trust is the person's answer: "yes", "no", or "" while the project waits for it.
+	Trust nodes.Trust `json:"trust"`
 }
 
 type Autopilot struct {
@@ -141,7 +143,7 @@ func (f Frame) Props() inertia.Props {
 }
 
 func NewProject(p nodes.Project) Project {
-	return Project{ID: p.ID, Name: filepath.Base(p.Path), Path: p.Path}
+	return Project{ID: p.ID, Name: filepath.Base(p.Path), Path: p.Path, Trust: p.Trust}
 }
 
 func Projects(tx nodes.Tx) ([]Project, error) {

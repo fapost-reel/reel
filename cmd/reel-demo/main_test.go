@@ -143,7 +143,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 	var texts, markup int
 	err = store.Read(ctx, func(tx nodes.Tx) error {
 		projects, err := tx.Projects()
-		if err != nil || len(projects) != 4 {
+		if err != nil || len(projects) != 6 {
 			t.Fatalf("%d projects, %v", len(projects), err)
 		}
 		if projects[0].Suspended != "" || projects[1].Suspended == "" {

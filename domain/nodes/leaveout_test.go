@@ -403,3 +403,12 @@ func TestALeavingOutThatWasCutOffIsFinishedByTheSamePress(t *testing.T) {
 		t.Errorf("%q", written.Patch)
 	}
 }
+
+// It runs git in the run's tree, so it waits for a yes like everything else.
+func TestNothingIsLeftOutWithoutAYes(t *testing.T) {
+	l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
+	l.must(l.engine.SetTrust(l.ctx, l.project, "", false))
+	if err := l.engine.LeaveOut(l.ctx, l.run, []string{doc}); !errors.Is(err, nodes.ErrUntrusted) {
+		t.Errorf("%v", err)
+	}
+}

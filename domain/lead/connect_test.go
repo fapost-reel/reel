@@ -20,6 +20,8 @@ const connection = "cccccccccccccccccccccccccccccccccccccccc"
 
 // connectorFake stands for the repository and the forge of a connection, and for the folder's branch.
 type connectorFake struct {
+	// before runs before a push asks whether it may.
+	before func()
 	attach.Folder
 	branch   attach.Branch
 	attached bool
@@ -48,6 +50,9 @@ func (c *connectorFake) Attached(context.Context, string, string) (bool, error) 
 }
 
 func (c *connectorFake) PushReady(_ context.Context, root, account, branch, commit, parent string, may func() error) error {
+	if c.before != nil {
+		c.before()
+	}
 	if err := may(); err != nil {
 		return err
 	}
@@ -160,6 +165,7 @@ func TestAConnectionGoesOutAsTheAccountThatHolds(t *testing.T) {
 	}
 	// A folder that is no project takes the one chosen, and keeps it for the next press.
 	other := t.TempDir()
+	w.must(w.engine(w.store).SetTrust(w.ctx, "", other, true))
 	w.must(w.engine(w.store).KeepConnection(w.ctx, other, ""))
 	_, err = w.l.SendConnection(w.ctx, other, "ada", connection)
 	w.must(err)

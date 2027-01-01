@@ -13,6 +13,15 @@ func (e *Engine) Signs(ctx context.Context, run string) (bool, error) {
 	return f.sign != nil, err
 }
 
+// Insert and Update write a run's row through the gate, as every way into running does.
+func (e *Engine) Insert(ctx context.Context, r Run) error {
+	return e.write(ctx, journal.Reel, func(c *change) error { return c.InsertRun(r) })
+}
+
+func (e *Engine) Update(ctx context.Context, r Run) error {
+	return e.write(ctx, journal.Reel, func(c *change) error { return c.UpdateRun(r) })
+}
+
 // SettleFindings closes findings on the lines of a consolidation's report that wrote the documents.
 func (e *Engine) SettleFindings(ctx context.Context, run Run, node Node, report string, edited ...string) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {

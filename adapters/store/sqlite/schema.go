@@ -220,6 +220,12 @@ func migrations() []db.Migration {
 		// it for a run of another class and send it without the commit its branch holds, so it refuses the
 		// records. Nothing of them changes.
 		statements("0044_conflict"),
+		// A person says whether they trust a project, and nothing begins without their yes. Those connected
+		// until now have it. An older build would start work without the answer, so it refuses the records.
+		statements("0045_trust",
+			"alter table projects add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
+			"alter table connections add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
+			"update projects set trust = 'yes' where disconnected = 0"),
 	}
 }
 

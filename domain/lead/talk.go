@@ -48,7 +48,8 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 		return nil, err
 	}
 	// In the way of a stop from before its copy is made until it is closed.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	ending := &nodes.Ending{}
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkDialog, Project: project, Ending: ending})
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +85,9 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 		l.log().Error("a dialog could not be journalled", "project", project, "error", err)
 	}
 	talking = true
-	return &dialog{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep, tree: tree, leave: leave}, nil
+	open := &dialog{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep, tree: tree, leave: leave}
+	ending.With(func() { _ = open.Close(context.Background()) })
+	return open, nil
 }
 
 func (l *Leader) removeDialogTree(ctx context.Context, tree workspace.Tree) {

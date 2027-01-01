@@ -1,3 +1,4 @@
+import type { Trust } from './types'
 // Connecting a folder to Reel: what handlers/connect answers with, and the window that chooses a folder.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell } from './actions'
@@ -26,7 +27,7 @@ export interface Plan {
     described?: boolean
 }
 
-export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
+export type State = 'trust' | 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
 
 /** What an agent proposed for a folder without Jig; a yes to a document goes by its digest. */
 export interface Reading {
@@ -36,6 +37,9 @@ export interface Reading {
 }
 
 export interface Look {
+    /** The person's answer about the folder; while state is "trust" nothing else is shown. */
+    trust?: Trust
+    address?: string | null
     forge?: Forge | null
     state: State
     error: string
@@ -53,7 +57,7 @@ export interface Look {
 
 export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
 export interface Request { error: string; remote: string; pull: string; url: string; noOrigin?: boolean; accounts?: string[] | null; service?: string }
-export interface Row { path: string; name: string; state: string; why: string; since: string; reading: boolean }
+export interface Row { path: string; name: string; state: string; why: string; since: string; reading: boolean; trust?: Trust }
 
 export const connectAt = (path: string) => '/connect?path=' + encodeURIComponent(path)
 

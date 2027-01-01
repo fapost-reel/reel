@@ -469,9 +469,17 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 		if event.OccurredAt.Before(event.RecordedAt) {
 			record.Since = &event.OccurredAt
 		}
+		// A merge from before a no was taken back, and whose list was not made by then
+		// or which Reel saw only later, is held too.
+		answered, err := c.answeredAfterANo(p.ID)
+		if err != nil {
+			return err
+		}
 		for _, entry := range plan.Scripts {
 			one := planned{ScriptEntry: entry}
 			switch {
+			case event.Seq < answered.Seq || event.OccurredAt.Before(answered.RecordedAt):
+				one.Held = HeldUntrusted
 			case plan.Digest != p.ScriptsDigest:
 				one.Held = HeldChanged
 			case entry.Ask:
@@ -626,6 +634,9 @@ func (e *Engine) AskScript(ctx context.Context, run, path string, seq int64, pla
 		}
 		p, err := c.Project(r.Project)
 		if err != nil {
+			return err
+		}
+		if err := p.Trust.Allows(); err != nil {
 			return err
 		}
 		if plan.Digest == "" || p.ScriptsDigest != plan.Digest {

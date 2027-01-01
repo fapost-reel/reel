@@ -17,7 +17,9 @@ type Connection struct {
 	Path string
 	// Account is the one chosen to send its branch as, "" where none was.
 	Account string
-	At      time.Time
+	// Trust is the person's answer, which goes over to the project.
+	Trust Trust
+	At    time.Time
 }
 
 // FolderReading is what an agent proposed for a folder that is being connected. Its content is the caller's.

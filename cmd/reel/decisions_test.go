@@ -61,6 +61,9 @@ func TestDecisionsGoToAMergeAndAMovedTextDoesNot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := engine.SetTrust(ctx, project.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	if err := engine.SetAccount(ctx, project.ID, "ada"); err != nil {
 		t.Fatal(err)
 	}

@@ -141,6 +141,7 @@ func (p *page) folder() string {
 	p.Helper()
 	root, err := filepath.EvalSymlinks(p.TempDir())
 	p.Must(errors.Join(err, os.Mkdir(filepath.Join(root, ".git"), 0o700)))
+	p.Must(p.Engine.SetTrust(p.Ctx, "", root, true))
 	return root
 }
 

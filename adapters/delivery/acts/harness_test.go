@@ -91,6 +91,9 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := engine.SetTrust(ctx, p.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	m := &machine{engine: engine}
 	return &fixture{T: t, ctx: ctx, agent: nodes.As(ctx, journal.Who{Actor: journal.Agent, Conversation: "c-1", Client: "claude-code"}),
 		root: root, store: store, engine: engine, machine: m, acts: acts.New(engine, m, ""), project: p.ID}

@@ -367,7 +367,11 @@ func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, d
 		}
 		// The end is written whatever the gate says. A manual run that waited for it would be set going
 		// by it: while the gate is shut its hold stays, and the person goes on when it opens.
-		if r.Mode == Manual && r.Status == RunWaiting && r.Need == NeedDiscussed && c.passes() != nil {
+		if r.Mode == Manual && r.Status == RunWaiting && r.Need == NeedDiscussed && c.passes(r.Project) != nil {
+			return nil
+		}
+		// Without a yes nothing is lifted: the pause of the no stays for the person.
+		if trusted(c, r.Project, "") != nil {
 			return nil
 		}
 		return c.lift(&r, held, how == TalkBroke || how == TalkHeld)

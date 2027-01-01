@@ -36,7 +36,7 @@ func (e *Engine) DisconnectProject(ctx context.Context, project string) error {
 		if err := c.event(journal.Scope{Project: p.ID}, projectDisconnected, p.Path); err != nil {
 			return err
 		}
-		p.Disconnected, p.Autopilot = true, Off
+		p.Disconnected, p.Autopilot, p.Trust = true, Off, TrustWaits
 		return c.UpdateProject(p)
 	})
 }
@@ -148,7 +148,7 @@ func connectedRuns(tx Tx, f RunFilter) ([]Run, error) {
 
 // connect brings a disconnected project of the folder back, false when there is none. An account chosen
 // while the folder was being connected is the later word, and "" leaves the one it had.
-func (c *change) connect(path, account string) (Project, bool, error) {
+func (c *change) connect(path, account string, answer Trust) (Project, bool, error) {
 	gone, err := c.Disconnected()
 	if err != nil {
 		return Project{}, false, err
@@ -158,7 +158,7 @@ func (c *change) connect(path, account string) (Project, bool, error) {
 		return Project{}, false, nil
 	}
 	p := gone[at]
-	p.Disconnected = false
+	p.Disconnected, p.Trust = false, answer
 	if account != "" {
 		p.Account = account
 	}

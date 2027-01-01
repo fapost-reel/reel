@@ -503,3 +503,21 @@ func TestAReadingIsInTheWayOfAStop(t *testing.T) {
 		t.Errorf("after it: %+v", got)
 	}
 }
+
+// A no ends the reading of an issue that is under way.
+func TestANoEndsTheReading(t *testing.T) {
+	t.Parallel()
+	r := &reader{held: make(chan struct{})}
+	d := newDesk(t, r)
+	d.allowed()
+	t.Cleanup(func() { close(r.held) })
+	press, done := d.ask("SRD-12"), make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = press(d.Ctx)
+	}()
+	eventually(t, "no reading", func() bool { return len(r.calls()) == 1 })
+	d.Must(d.Engine.SetTrust(d.Ctx, d.Project.ID, "", false))
+	eventually(t, "the reading goes on", func() bool { return slices.Contains(d.events(), "issue.read stopped") })
+	<-done
+}
