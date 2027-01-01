@@ -48,6 +48,10 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return 'continued the run on a newer commit'
         case 'breakage':
             return 'filed ' + choice + ' to mend the red check'
+        case 'defect':
+            return choice === 'taken_back' ? 'took back the mark of a defect' : 'marked a defect'
+        case 'defect_task':
+            return 'filed ' + choice + ' to mend a defect'
         case 'cancel':
             return 'cancelled the run'
         case 'close':

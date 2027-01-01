@@ -141,6 +141,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/repeat", h.Runs.Repeat)
 	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
 	r.Post("/projects/{project}/runs/{run}/dismiss", h.Runs.Dismiss)
+	r.Post("/projects/{project}/runs/{run}/defect", h.Runs.MarkDefect)
+	r.Post("/projects/{project}/runs/{run}/defect/back", h.Runs.TakeDefectBack)
 	r.Post("/projects/{project}/runs/{run}/waive", h.Runs.Waive)
 	r.Post("/projects/{project}/runs/{run}/criterion", h.Runs.Criterion)
 	// The default branch is fetched and a tree is made from it.

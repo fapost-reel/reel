@@ -8,6 +8,7 @@ import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import CardPanel from '../components/CardPanel.vue'
 import ChannelPanel from '../components/ChannelPanel.vue'
+import Defects from '../components/Defects.vue'
 import Conversation from '../components/Conversation.vue'
 import CopyId from '../components/CopyId.vue'
 import Dock from '../components/Dock.vue'
@@ -173,11 +174,14 @@ function reread() {
 onMounted(() => window.addEventListener('focus', reread))
 onBeforeUnmount(() => window.removeEventListener('focus', reread))
 
+/** A task filed to mend a defect moves in runs of its own too, and stands on the run that broke. */
+const mended = () => props.run?.defects?.marks.some((d) => d.task)
+
 const connection = useLive({
     project: props.project.id,
     run: () => props.run?.id ?? '',
     // The task a run waits for moves in runs of its own, whose messages ask for the frame alone.
-    request: (part) => (part === 'run' ? runRequest() : { only: [...frameProps, ...(props.waiting?.breakage ? ['waiting'] : [])] }),
+    request: (part) => (part === 'run' ? runRequest() : { only: [...frameProps, ...(props.waiting?.breakage ? ['waiting'] : []), ...(mended() ? ['run'] : [])] }),
 })
 
 // Bars grow only while the page hears from Reel.
@@ -346,6 +350,7 @@ function loadOlder() {
                 <ReviewRounds v-if="run.review" :review="run.review" :clock="clock" />
                 <CardPanel v-if="run.card" :card="run.card" :busy="busy" @answer="act('card', $event)" />
                 <ChannelPanel v-if="run.channel" :key="run.id" :channel="run.channel" :busy="busy" @answer="act('message', $event)" />
+                <Defects v-if="run.defects" :key="run.id" :defects="run.defects" :project="project.id" :run="run.id" :busy="busy" @mark="act('defect', $event)" @back="act('defect/back', $event)" />
                 <div class="detail">
                     <OutsidePanel v-if="outside" :stage="outside" :review="run.review" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                     <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />

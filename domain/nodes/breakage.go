@@ -96,17 +96,24 @@ func BreakageOf(tx Tx, run Run, node string) (*Breakage, error) {
 	if b == nil {
 		return nil, nil
 	}
-	runs, err := tx.Runs(RunFilter{Project: run.Project, Task: b.Task})
+	b.Run, b.Open, b.Merged, err = standingOf(tx, run.Project, b.Task)
+	return b, err
+}
+
+// standingOf is how a task filed from a run stands: its newest run, "" while it has none, whether that
+// one is not finished, and whether the pull request of any run of the task is merged.
+func standingOf(tx Tx, project, task string) (newest string, open, merged bool, err error) {
+	runs, err := tx.Runs(RunFilter{Project: project, Task: task})
 	if err != nil {
-		return nil, err
+		return "", false, false, err
 	}
 	for _, r := range runs {
-		b.Run, b.Open = r.ID, !r.Status.Finished()
-		merged, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged}, Limit: 1})
+		newest, open = r.ID, !r.Status.Finished()
+		_, did, err := eventOf(tx, r.ID, PullMerged)
 		if err != nil {
-			return nil, err
+			return "", false, false, err
 		}
-		b.Merged = b.Merged || len(merged) > 0
+		merged = merged || did
 	}
-	return b, nil
+	return newest, open, merged, nil
 }

@@ -7,7 +7,7 @@ import (
 	"unicode"
 )
 
-// The limits of what a task of a breakage is made of, in runes.
+// The limits of what a task of a breakage, and the title of one of a defect, are made of, in runes.
 const (
 	breakageTitle = 100
 	breakageQuote = 6000

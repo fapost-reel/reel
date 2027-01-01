@@ -95,7 +95,7 @@ neither a figure nor what to make it of.
 | What the agent read and ran | derived | the stream; the events of an attempt may miss some |
 | Merge, its time, reviews on the forge | kept | `pull.*` |
 | Which check of the forge was red, how long it ran | derived | the forge, by the commit, for as long as it keeps them; the journal says only "a check failed" |
-| A defect found after the merge and the run that brought it | none | only a person knows it; until a page asks, `jig task finding add --found-by after-merge` |
+| A defect found after the merge and the run that brought it | kept | decisions `defect` and `defect_task`, where a person marked the merged run on its page. No mark is "not marked", never that there was none; a mark taken back is no defect |
 | How far a figure can be trusted | kept | availability and method of every observation; missing ones are counted |
 | Events of an attempt that were dropped | none | nothing counts them |
 

@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,6 +72,15 @@ type breakageDraft struct {
 	Priority int    `json:"priority"`
 }
 
+// defectDraft is what the form of a new task is filled with to mend what a merged run broke.
+type defectDraft struct {
+	// Run is the merged run, and Mark the mark of it that the created task is linked to.
+	Run   string `json:"run"`
+	Mark  int64  `json:"mark"`
+	Title string `json:"title"`
+	Goal  string `json:"goal"`
+}
+
 // New is the page of a new task.
 func (h *Handler) New(r *web.Request) *web.Response {
 	id := r.PathValue("project")
@@ -96,7 +106,9 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["tracker"] = inertia.Lazy(func(ctx context.Context) (trackerProp, error) { return h.trackerOf(ctx, project).trackerProp, nil })
 	query := r.URL.Query()
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
-	props["breakage"], props["breakageGone"] = h.breakage(r, id, query.Get("breakage"))
+	breakage, gone := h.breakage(r, id, query.Get("breakage"))
+	defect, why := h.defect(r, id, query.Get("defect"), query.Get("mark"))
+	props["breakage"], props["defect"], props["breakageGone"] = breakage, defect, cmp.Or(gone, why)
 	return inertia.Render("NewTask", props)
 }
 
@@ -115,6 +127,33 @@ func (h *Handler) breakage(ctx context.Context, project, run string) (*breakageD
 		return nil, "Nothing is filled in: the verification of the run names no red check."
 	}
 	return &breakageDraft{Run: run, Named: Named{Node: node, Stop: stop}, Title: title, Goal: goal, Depth: string(process.Hotfix)}, ""
+}
+
+// defect is the form of a task that mends what the mark of the address says, or why there is none. The
+// text is read from the records and is never in an address.
+func (h *Handler) defect(ctx context.Context, project, run, mark string) (*defectDraft, string) {
+	if run == "" {
+		return nil, ""
+	}
+	// An address with no number names no mark, and is told so.
+	number, _ := strconv.ParseInt(mark, 10, 64)
+	found, d, err := h.Engine.MayMendDefect(ctx, project, run, number)
+	if err != nil {
+		h.Log.Info("no task of a defect is filled in", "project", project, "run", run, "error", err)
+		return nil, "Nothing is filled in. " + said(err)
+	}
+	title, goal := artifacts.Defect(found.ID, found.Task, d.Text)
+	return &defectDraft{Run: run, Mark: d.Mark, Title: title, Goal: goal}, ""
+}
+
+// nameDefect writes down which task mends what the form says. The task stands whether or not it can.
+func (h *Handler) nameDefect(ctx context.Context, form newTaskForm, task string) {
+	if form.Defect == "" {
+		return
+	}
+	if err := h.Engine.NameDefectTask(context.WithoutCancel(ctx), form.Defect, form.Mark, task); err != nil {
+		h.Log.Warn("a run was not told which task mends what it broke", "run", form.Defect, "task", task, "error", err)
+	}
 }
 
 // nameBreakage writes down that the run waits for the task. The task stands whether or not it can.
@@ -212,6 +251,9 @@ type newTaskForm struct {
 	Breakage string `json:"breakage"`
 	// The stop of that run the form was filled in for.
 	Named
+	// Defect is the merged run whose Mark this task is to mend, "" for none.
+	Defect string `json:"defect"`
+	Mark   int64  `json:"mark"`
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -352,6 +394,15 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 			return frame.Fail(other)
 		}
 	}
+	if form.Defect != "" {
+		_, _, err := h.Engine.MayMendDefect(r, id, form.Defect, form.Mark)
+		if form.Breakage != "" {
+			err = fmt.Errorf("%w: one task mends a breakage or a defect, not both: open the form from one of them", nodes.ErrRefused)
+		}
+		if other := reasons.sort(err, task); other != nil {
+			return frame.Fail(other)
+		}
+	}
 	if len(reasons) > 0 {
 		return reasons.response()
 	}
@@ -377,13 +428,17 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	// Under the lock of a start, so that of two presses the second finds what the first made.
 	defer h.Acts.Starting()()
 	if !form.Start {
-		// What holds a run is waited for on its page.
-		if form.Breakage != "" {
-			page = "/projects/" + id + "/runs/" + form.Breakage
+		// What holds a run is waited for on its page, and what a run broke is shown on its own.
+		if run := cmp.Or(form.Breakage, form.Defect); run != "" {
+			page = "/projects/" + id + "/runs/" + run
 		}
 		return h.file(r, id, task, form, page)
 	}
 	run, err := h.Machine.StartNew(r, id, task)
+	// A checkout that is taken files the task instead, which names it there.
+	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+		h.nameDefect(r, form, task.ID)
+	}
 	return h.started(r, id, task, form, reasons, run, err, page, `Start it with "Run a task".`)
 }
 
@@ -431,6 +486,7 @@ func (h *Handler) file(r *web.Request, project string, task nodes.NewTask, form 
 	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
 		h.adopt(r, project, task.ID, form.Talk)
 		h.nameBreakage(r, form, task.ID)
+		h.nameDefect(r, form, task.ID)
 	}
 	if err == nil {
 		return web.Redirect(page)

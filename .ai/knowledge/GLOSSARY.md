@@ -349,6 +349,16 @@ the page of the run, which then waits for that task. It is not a repair: that on
 
 Use in: source code, interface, documentation.
 
+## Defect
+
+Something broken, found after a run's pull request was merged, that a person says the run brought. The person marks it on the
+page of that run, in their own words; one run may have several. A mark taken back is no defect and stays in the history. A run
+without a mark is "not marked", never one with no defects. It is no breakage, which is a red check that holds a run, and no
+finding, which a review gives before the merge.
+
+Informal synonyms: bug after the merge, escape.
+Use in: source code, interface, schema, documentation.
+
 ## Continued run
 
 A run that took the place of one held by a red check, on a newer commit of the default branch and with the same change, by a

@@ -16,6 +16,8 @@ paths:
   - domain/nodes/channel.go
   - domain/nodes/incoming.go
   - domain/nodes/trackers.go
+  - domain/nodes/defect.go
+  - adapters/delivery/laravel/resources/js/components/Defects.vue
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2027-01-01
 ---
@@ -218,6 +220,20 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A merge found on the forge is written by `Engine.Landed` alone, with the forge's time in `OccurredAt`; `Engine.Pull` writes the merge Reel just made.
   Whoever compares times of `pull.merged` has to choose between the two of the event.
 - The records of scripts carry their moment; none means `merged`, as records from before `opened` have none.
+
+## What a merged run broke
+
+- A person marks a merged run on its page (`domain/nodes/defect.go`). Merged is the run's `pull.merged` alone, never its status:
+  a completed run whose pull request is open takes no mark. No agent and no tool marks, takes back or names a task; the tools
+  show the marks. Nothing waits for a mark, and it files nothing by itself.
+- The records are decisions of the run: `defect` (`marked`, `taken_back`) and `defect_task`. A mark is named by the number of
+  its decision, and the records after it begin their reason with that number. The newest task of a mark holds.
+- "Not marked" is said of a merged run without a standing mark. It is never "no defects": nobody may have looked.
+- The task that mends a mark is filed from the page's form and then goes the ordinary way (feature-new-task-page). One whose link
+  could not be written stands all the same: the page offers to file one again, and the daemon's log has the fault.
+
+Jig writes such a thing as a finding of the task, `--found-by after-merge`, closed as `dismissed` when mistaken. Reel binds it to
+the run, asks for no severity or place, and takes it from a person alone.
 
 ## Stages outside Reel
 
@@ -489,6 +505,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
+- Marks of defects as decisions of the run. Rejected: a table, a migration for what a decision does already; one mark for a run,
+  where a second defect would have to take the first back; a task of a mark filed as a hotfix by default, where its depth and
+  priority are the person's to choose.
 - One command for the person: adr-20261222-everything-is-done-on-the-page. `reel mcp` is started by an agent's client:
   adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own.
 - `REEL_REAL=1 scripts/in-turn go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the

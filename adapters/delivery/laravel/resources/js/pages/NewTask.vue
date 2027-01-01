@@ -14,17 +14,26 @@ import { forgeWords } from '../forge'
 import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
-import type { BreakageDraft, Frame, Queued, Routes, Tracker } from '../types'
+import type { BreakageDraft, DefectDraft, Frame, Queued, Routes, Tracker } from '../types'
 
-const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker; breakage?: BreakageDraft | null; breakageGone?: string }>()
+const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker; breakage?: BreakageDraft | null; breakageGone?: string; defect?: DefectDraft | null }>()
 
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
 
-// Read once: the form stays the one the page was opened with.
-const breakage = props.breakage
-const { draft, clear } = useDraft(props.project.id, breakage ? breakage.run + '.' + breakage.node : '')
-if (breakage && JSON.stringify(draft) === JSON.stringify(emptyDraft())) {
-    Object.assign(draft, { title: breakage.title, goal: breakage.goal, depth: breakage.depth, priority: breakage.priority })
+// What the task mends, a red check or a defect, read once: the form stays the one the page was opened
+// with. It is let go when the task is made, for the form that stays on the screen is another task's.
+const mends = ref(props.breakage ?? props.defect ?? null)
+const breakage = computed(() => (mends.value && 'node' in mends.value ? mends.value : null))
+const defect = computed(() => (mends.value && 'mark' in mends.value ? mends.value : null))
+const key = () => {
+    if (breakage.value) return '.breakage.' + breakage.value.run + '.' + breakage.value.node
+    return defect.value ? '.defect.' + defect.value.run + '.' + defect.value.mark : ''
+}
+const { draft, clear } = useDraft(props.project.id, key())
+if (mends.value && JSON.stringify(draft) === JSON.stringify(emptyDraft())) {
+    const { title, goal } = mends.value
+    // The depth and the priority of the task of a defect are the person's own.
+    Object.assign(draft, { title, goal }, breakage.value && { depth: breakage.value.depth, priority: breakage.value.priority })
 }
 const { busy, refusal, post } = useAction()
 const address = (path: string) => '/projects/' + props.project.id + path
@@ -79,11 +88,13 @@ function create(start: boolean) {
         start,
         talk: draft.talk,
         ...(draft.card && { card: draft.card }),
-        ...(breakage && { breakage: breakage.run, node: breakage.node, stop: breakage.stop }),
+        ...(breakage.value && { breakage: breakage.value.run, node: breakage.value.node, stop: breakage.value.stop }),
+        ...(defect.value && { defect: defect.value.run, mark: defect.value.mark }),
     }
     post(address('/tasks'), data, {
         fields: 'Nothing was created. Correct the marked fields.',
         onSuccess: async () => {
+            mends.value = null
             clear()
             dialog.value?.done()
             // The message of the queue stands above the form.
@@ -94,6 +105,7 @@ function create(start: boolean) {
             // The task exists: sending the form again would only say that its id is taken.
             if (refused.saved) {
                 dialog.value?.done()
+                mends.value = null
                 return clear()
             }
             errors.value = Object.fromEntries(fields.filter((f) => refused[f]).map((f) => [f, refused[f]]))

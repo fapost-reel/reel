@@ -335,6 +335,8 @@ export interface Run extends RunEntry {
     card?: Card | null
     /** What was said to the team in its channel about its pull request; null while nothing was asked. */
     channel?: Channel | null
+    /** What a person said it broke after its merge; null while it is not merged. */
+    defects?: Defects | null
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
@@ -752,6 +754,42 @@ export interface BreakageDraft {
     goal: string
     depth: string
     priority: number
+}
+
+/** The task filed to mend a defect: its newest run, "" while it has none, and how that stands. */
+export interface DefectTask {
+    task: string
+    run: string
+    /** Its newest run is not finished. */
+    open: boolean
+    merged: boolean
+}
+
+/** One mark of a run: what a person said it broke, in their words. */
+export interface Defect {
+    mark: number
+    text: string
+    by: string
+    client?: string
+    at: string
+    takenBackAt?: string
+    task: DefectTask | null
+}
+
+/** Whether a person marked a merged run. "not marked" is no word that it broke nothing. */
+export interface Defects {
+    state: 'marked' | 'not marked'
+    /** Those that stand. */
+    marks: Defect[]
+    takenBack: Defect[]
+}
+
+/** What the form of a new task is filled with to mend what a merged run broke. */
+export interface DefectDraft {
+    run: string
+    mark: number
+    title: string
+    goal: string
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

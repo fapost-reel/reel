@@ -65,9 +65,10 @@ function keep(key: string, draft: Draft) {
     }
 }
 
-/** stop, when given, names the red check whose task is being filed: that form is kept apart from the person's own. */
-export function useDraft(project: string, stop = '') {
-    const key = 'reel.new-task.' + project + (stop && '.breakage.' + stop)
+/** of, when given, names what the task being filed mends, a red check or a defect: that form is kept apart from the person's own. */
+export function useDraft(project: string, of = '') {
+    const own = 'reel.new-task.' + project
+    let key = own + of
     const draft = reactive(read(key))
     // At once, not on the next tick: the page may be gone or reloaded before it.
     // A form the person emptied is another task's: what was said about this one does not go with it.
@@ -86,6 +87,10 @@ export function useDraft(project: string, stop = '') {
     function clear() {
         Object.assign(draft, emptyDraft())
         keep(key, draft)
+        // The task the form was kept apart for is made: what is typed into it from now on is the person's own.
+        if (key === own) return
+        key = own
+        Object.assign(draft, read(key))
     }
 
     return { draft, clear }

@@ -94,6 +94,13 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 		case criterionDecision:
 			// A press says the person's words; the taking back of one is told by its question.
 			_, i.Reason, _ = strings.Cut(d.Reason, " ")
+		case defectDecision:
+			// What follows a mark begins with its number; the mark is the person's words alone.
+			if d.Choice == defectTakenBack {
+				_, i.Reason, _ = strings.Cut(d.Reason, " ")
+			}
+		case defectTaskDecision:
+			_, i.Reason, _ = strings.Cut(d.Reason, " ")
 		case agreementDecision:
 			i.For, _, _ = strings.Cut(d.Reason, " ")
 			i.Reason = ""
