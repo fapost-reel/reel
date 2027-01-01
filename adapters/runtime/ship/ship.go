@@ -393,6 +393,8 @@ func (s *shipping) failed(err error) executors.Result {
 type inputs struct {
 	brief, verification []byte
 	change, knowledge   artifacts.ChangeContent
+	// conflict is set where the run resolves one: the work joins the branch of a pull request.
+	conflict *artifacts.ConflictContent
 }
 
 func (s *shipping) inputs() (in inputs, err error) {
@@ -424,6 +426,13 @@ func (s *shipping) inputs() (in inputs, err error) {
 	if in.change.Base != s.request.BaseCommit || in.knowledge.Base != s.request.BaseCommit {
 		return in, refuse(executors.Validation, "the change and the knowledge are not counted from the run's base commit")
 	}
+	if told := contents[artifacts.Conflict]; len(told) > 0 {
+		conflict, err := artifacts.ParseConflict(told)
+		if err != nil {
+			return in, refuse(executors.Validation, "the conflict: %w", err)
+		}
+		in.conflict = &conflict
+	}
 	return in, nil
 }
 
@@ -441,6 +450,12 @@ type sending struct {
 	shown forge.Preview
 	// version is what the commit does to the version; a merge waits for a person where it raises it.
 	version artifacts.VersionChange
+	// joins is the conflict the commit resolves, nil for an ordinary sending. title is then that of
+	// the pull request that is there, as far as the run can tell.
+	joins *artifacts.ConflictContent
+	title string
+	// arrived says that the branch holds the commit already: an earlier try sent it.
+	arrived bool
 }
 
 // prepare works out what to send, in dir. It changes nothing outside dir: a preview is this alone.
@@ -499,6 +514,11 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	// At the level commit no repository is asked for, and the texts stay as they are written.
 	defuse := func(text string) string { return s.runtime.defused(out.repository, text) }
 	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
+	if in.conflict != nil {
+		out.shown.Files, out.shown.LeftOut = files, left
+		out.title = withIssue(cut(defuse(title), titleLimit), run.Issue)
+		return s.join(ctx, out, in, defuse)
+	}
 	var text string
 	var parts bodyParts
 	if opensPull(level) {
@@ -523,7 +543,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		out.shown.Words = forge.PullText{Title: unbroken(title), Text: cut(unbroken(text), bodyLimit)}
 	}
 	title = withIssue(cut(defuse(title), titleLimit), run.Issue)
-	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title, defuse); err != nil {
+	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title, "", defuse, s.request.BaseCommit); err != nil {
 		return none, err
 	}
 	out.shown.Files, out.shown.LeftOut = files, left
@@ -603,8 +623,18 @@ func (s *shipping) bounded() (before, whole context.Context, stop context.Cancel
 	}
 }
 
-// run ships.
+// run ships. A run that resolves a conflict never ends as a fault of the settings, which would
+// suspend the project's autopilot: its own pull request is all that waits.
 func (s *shipping) run() executors.Result {
+	result := s.ship()
+	if result.Failure.Kind == executors.Configuration &&
+		slices.ContainsFunc(s.request.Inputs, func(i executors.Input) bool { return i.Kind == artifacts.Conflict }) {
+		result.Failure.Kind = executors.Validation
+	}
+	return result
+}
+
+func (s *shipping) ship() executors.Result {
 	before, whole, stop := s.bounded()
 	defer func() { stop() }()
 	dir, err := s.runtime.scratch(s.request.Attempt)
@@ -822,7 +852,19 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 	commit, branch := out.shown.Commit, out.shown.Branch
 	repository, account := out.repository, out.account
 	there := s.runtime.remote(s.program, out.bare.dir, repository, account)
-	pushed, err := pushBranch(before, whole, there, commit, branch, "", func() error { return s.beginPush(before, out.level) })
+	from, begin := "", func() error { return s.beginPush(before, out.level) }
+	if c := out.joins; c != nil {
+		from, begin = c.Commit, func() error {
+			// What was sent before is recorded as sent, whatever became of its pull request since.
+			if !out.arrived {
+				if err := s.stillOpen(before, out); err != nil {
+					return err
+				}
+			}
+			return s.beginPush(before, out.level)
+		}
+	}
+	pushed, err := pushBranch(before, whole, there, commit, branch, from, begin)
 	switch {
 	case errors.Is(err, forge.ErrUnknown):
 		return s.ended(executors.Undetermined, executors.Unknown, err.Error())
@@ -833,6 +875,11 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 	}
 	if pushed {
 		s.emit("pushed", branch+" "+commit)
+	}
+	if c := out.joins; c != nil {
+		// The pull request is there: none is opened, and its text stays.
+		s.emit("titled", out.title)
+		return s.recorded(out, forge.PullRequest{URL: c.URL, Number: c.Number}, false)
 	}
 	if !opensPull(out.level) {
 		return s.recorded(out, forge.PullRequest{}, false)
@@ -1358,8 +1405,11 @@ func identity(ctx context.Context, git, root string) (string, string, error) {
 
 // commit commits the tree on the base in the person's name. The same inputs give the same commit,
 // so that a repeated ship finds what it pushed. who is the committer, as git's variables.
-func (s *shipping) commit(ctx context.Context, bare repo, tree, title string, defuse func(string) string) (commit string, who []string, err error) {
+func (s *shipping) commit(ctx context.Context, bare repo, tree, title, more string, defuse func(string) string, parents ...string) (commit string, who []string, err error) {
 	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
+	if more != "" {
+		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(more))))), bodyLimit) + "\n"
+	}
 	// The forge acts on a commit message as on a body.
 	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
 		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(left))))), bodyLimit) + "\n"
@@ -1371,7 +1421,7 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string, de
 	if through := s.through(); through != "" {
 		message += "\n" + through + "\n"
 	}
-	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, s.request.BaseCommit)
+	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, parents...)
 }
 
 // through is the line that says how far a release's notes go, "" for other work: Jig reads it, and

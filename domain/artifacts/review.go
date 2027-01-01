@@ -299,6 +299,8 @@ var reportSections = map[string]bool{
 	"release":      true,
 	"what changed": false, "assumptions": false, "unfinished": false, "noticed": false,
 	nothingSection: false,
+	// A reader of a resolved conflict holds this against both sides.
+	conflictsSection: true,
 }
 
 // nothingSection is where an author says why no change of the tree mends what they were sent back for.

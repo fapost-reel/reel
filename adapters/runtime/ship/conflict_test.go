@@ -1,0 +1,334 @@
+package ship
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	projectgit "github.com/fapost-reel/reel/adapters/project/git"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// partedWorld is a world whose pull request and default branch changed the same places.
+type partedWorld struct {
+	*world
+	pull artifacts.PullRequestContent
+	main string
+}
+
+// onto commits what edit does to a branch of origin, from another one, in the node's clone.
+func (w *world) onto(branch, from, title string, edit func(dir string)) string {
+	w.t.Helper()
+	git(w.t, w.node, "fetch", "-q", w.origin, from)
+	git(w.t, w.node, "checkout", "-qf", "--detach", "FETCH_HEAD")
+	edit(w.node)
+	git(w.t, w.node, "add", "-A")
+	git(w.t, w.node, "commit", "-qm", title)
+	git(w.t, w.node, "push", "-q", w.origin, "HEAD:refs/heads/"+branch)
+	return git(w.t, w.node, "rev-parse", "HEAD")
+}
+
+func newParted(t *testing.T, mine, theirs func(w *world, dir string)) *partedWorld {
+	t.Helper()
+	w := newWorld(t)
+	w.ship.Copies = projectgit.Copies{Dir: filepath.Join(w.ship.Data, "bases")}
+	commit := w.onto(branch, "main", "the task", func(dir string) { mine(w, dir) })
+	main := w.onto("main", "main", "Another task went first", func(dir string) { theirs(w, dir) })
+	pr := forge.PullRequest{URL: "https://github.com/owner/name/pull/1", Number: 1}
+	w.forge.pulls[branch] = pr
+	return &partedWorld{w, artifacts.PullRequestContent{URL: pr.URL, Number: 1, Branch: branch, Commit: commit}, main}
+}
+
+// oneLine parts on the one line both sides rewrote.
+func oneLine(t *testing.T) *partedWorld {
+	t.Helper()
+	return newParted(t, func(w *world, dir string) { write(w.t, dir, "code.go", "package a\n\n// mine\n") },
+		func(w *world, dir string) { write(w.t, dir, "code.go", "package a\n\n// theirs\n") })
+}
+
+func (p *partedWorld) conflict() (artifacts.Joined, error) {
+	return p.ship.Conflict(context.Background(), p.person, "ada", p.pull, "main")
+}
+
+// resolved is a ship of the resolution that edit makes in main's tree.
+func (p *partedWorld) resolved(edit func(dir string), report string) executors.Request {
+	p.t.Helper()
+	joined, err := p.conflict()
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	content, err := artifacts.EncodeConflict(joined.Conflict)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	git(p.t, p.node, "checkout", "-qf", "--detach", p.main)
+	edit(p.node)
+	p.base = p.main
+	change := p.snapshot("Kept both.\n\n## Conflicts\n" + report)
+	req := p.request(change, change)
+	req.Inputs = append(req.Inputs, executors.Input{Kind: artifacts.Conflict, Content: content})
+	req.Run.Reach = reach.Merge
+	return req
+}
+
+const keptBoth = "- code.go | their line | my line\n"
+
+func (p *partedWorld) both(dir string) {
+	write(p.t, dir, "code.go", "package a\n\n// theirs\n// mine\n")
+}
+
+// Each kind of conflict is named with its file, and the merged tree lies in a patch from main's tip.
+func TestAConflictNamesItsFilesAndBothSides(t *testing.T) {
+	t.Parallel()
+	p := newParted(t, func(w *world, dir string) {
+		write(w.t, dir, "code.go", "package a\n\n// mine\n")
+		write(w.t, dir, "bin", "\x00mine")
+		write(w.t, dir, "crlf.txt", "a\r\nb\r\nmine\r\n")
+		git(w.t, dir, "rm", "-q", "old.txt")
+		git(w.t, dir, "mv", "moving.txt", "mine.txt")
+		write(w.t, dir, "only-mine.txt", "x\n")
+	}, func(w *world, dir string) {
+		write(w.t, dir, "code.go", "package a\n\n// theirs\n")
+		write(w.t, dir, "bin", "\x00theirs")
+		write(w.t, dir, "crlf.txt", "theirs\r\na\r\nb\r\n")
+		write(w.t, dir, "old.txt", "edited\n")
+		git(w.t, dir, "mv", "moving.txt", "theirs.txt")
+	})
+	before := dotGit(t, p.world)
+	j, err := p.conflict()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := j.Conflict
+	if c.Commit != p.pull.Commit || c.Main != p.main || c.Parted != p.base || c.Number != 1 || c.URL != p.pull.URL || c.Branch != branch || c.Into != "main" {
+		t.Errorf("%+v", c)
+	}
+	kinds := map[string]string{}
+	for _, f := range c.Files {
+		kinds[f.Path] = f.Kind
+	}
+	for path, kind := range map[string]string{"code.go": "contents", "bin": "binary", "old.txt": "modify/delete", "moving.txt": "rename/rename"} {
+		if !strings.Contains(kinds[path], kind) {
+			t.Errorf("%s: %q in %v", path, kinds[path], kinds)
+		}
+	}
+	// A file git joined by itself is shown too, for both sides changed it.
+	at := slices.IndexFunc(c.Both, func(b artifacts.BothChanged) bool { return b.Path == "crlf.txt" })
+	if at < 0 || !strings.Contains(c.Both[at].Task, "+mine") || !strings.Contains(c.Both[at].Main, "+theirs") {
+		t.Errorf("both: %+v", c.Both)
+	}
+	joined := func(name string) bool {
+		return slices.ContainsFunc(c.Joined, func(f artifacts.JoinedFile) bool { return f.Path == name && f.Mark != "" })
+	}
+	if !joined("only-mine.txt") || !joined("crlf.txt") || !slices.Equal(c.Merged, []string{"Another task went first"}) {
+		t.Errorf("joined %v, merged %v", c.Joined, c.Merged)
+	}
+	git(t, p.node, "checkout", "-qf", "--detach", p.main)
+	patch := filepath.Join(t.TempDir(), "patch")
+	if err := os.WriteFile(patch, []byte(j.Patch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, p.node, "apply", "--index", patch)
+	if got := git(t, p.node, "show", ":code.go"); !strings.Contains(got, "<<<<<<< "+p.pull.Commit) || !strings.Contains(got, ">>>>>>> "+p.main) {
+		t.Errorf("no markers: %q", got)
+	}
+	// The tree git merged, taken as a stage's work is, differs from what git merged in nothing.
+	p.base = p.main
+	taken, err := artifacts.ParseChange([]byte(p.snapshot("as git left it")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := artifacts.Unaccounted(c, taken); len(got.Dropped)+len(got.Otherwise)+len(got.Outside) != 0 {
+		t.Errorf("the same tree is told apart: %+v", got)
+	}
+	unchanged(t, p.world, before)
+}
+
+func TestACleanMergeAndAForeignCommitGiveNoConflict(t *testing.T) {
+	t.Parallel()
+	clean := newParted(t, func(w *world, dir string) { write(w.t, dir, "mine.txt", "x\n") },
+		func(w *world, dir string) { write(w.t, dir, "theirs.txt", "y\n") })
+	_, err := clean.conflict()
+	if err == nil || errors.Is(err, forge.ErrRefused) || executors.FailureOf(err).Kind != executors.Network {
+		t.Errorf("a clean merge: %v", err)
+	}
+	// A commit on top of the run's own: that one is still there, and the branch is not the run's.
+	p := oneLine(t)
+	theirs := p.onto(branch, branch, "somebody's", func(dir string) { write(t, dir, "extra.txt", "x\n") })
+	if _, err := p.conflict(); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), theirs) {
+		t.Errorf("a foreign commit: %v", err)
+	}
+	gone := oneLine(t)
+	git(t, gone.origin, "update-ref", "-d", "refs/heads/"+branch)
+	if _, err := gone.conflict(); !errors.Is(err, forge.ErrRefused) {
+		t.Errorf("no branch: %v", err)
+	}
+}
+
+// A resolution goes onto the branch as a merge of the two, without force and into the request that
+// is there, and a repeat comes to the same commit.
+func TestAResolutionIsShippedIntoTheSameRequest(t *testing.T) {
+	t.Parallel()
+	p := oneLine(t)
+	req := p.resolved(p.both, keptBoth)
+	shown, err := p.ship.Preview(context.Background(), req)
+	if err != nil || shown.Title != "" || shown.Body != "" {
+		t.Fatalf("%v: %+v", err, shown)
+	}
+	result, _ := run(t, p.ship, req)
+	pr := completed(t, result)
+	now := p.onOrigin()
+	if pr.Commit != now || now != shown.Commit || pr.Number != 1 || pr.URL != p.pull.URL || len(p.forge.opened) != 0 {
+		t.Fatalf("%+v, the branch holds %s, opened %v", pr, now, p.forge.opened)
+	}
+	if got := git(t, p.origin, "log", "-1", "--format=%P|%an|%s", now); got != p.pull.Commit+" "+p.main+"|Ada Person|Merge main into "+branch {
+		t.Errorf("%q", got)
+	}
+	if got := git(t, p.origin, "log", "-1", "--format=%b", now); !strings.Contains(got, "## Conflicts\n- code.go | their line | my line") {
+		t.Errorf("the message: %q", got)
+	}
+	again, _ := run(t, p.ship, req)
+	if got := completed(t, again); got.Commit != now || p.onOrigin() != now || len(p.forge.opened) != 0 {
+		t.Errorf("a repeat: %+v", got)
+	}
+	// The answer was lost and the request merged since: the work was sent, and that is what is said.
+	p.forge.over = map[int]forge.State{1: {Merged: true}}
+	again, _ = run(t, p.ship, req)
+	if got := completed(t, again); got.Commit != now || got.Number != 1 || p.onOrigin() != now {
+		t.Errorf("a repeat after the merge: %+v", got)
+	}
+}
+
+func TestAResolutionSendsNothingWhereItMayNot(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		report string
+		edit   func(p *partedWorld) func(string)
+		spoil  func(p *partedWorld)
+		say    string
+		// kind is Validation where none is named: a fault of the settings would suspend the project's
+		// autopilot, and only the account, which every run needs, is one.
+		kind executors.ErrorKind
+		ask  func(p *partedWorld, req *executors.Request)
+	}{
+		"no line for the file": {report: "None.\n", say: "code.go"},
+		"a marker in the text": {edit: func(p *partedWorld) func(string) {
+			return func(dir string) { write(p.t, dir, "code.go", "package a\n<<<<<<< "+p.pull.Commit+"\n") }
+		}, say: "code.go"},
+		// Only the lines of the change tell one that does not name this merge.
+		"a marker of another name": {edit: func(p *partedWorld) func(string) {
+			return func(dir string) { write(p.t, dir, "code.go", "package a\n<<<<<<< HEAD\n// mine\n") }
+		}, say: "code.go"},
+		// git shows no lines of such a file, so only its bytes tell.
+		"a marker in a file that is no text": {edit: func(p *partedWorld) func(string) {
+			return func(dir string) {
+				p.both(dir)
+				write(p.t, dir, "other.dat", "\x00\n>>>>>>> "+p.main+"\n")
+			}
+		}, say: "other.dat"},
+		"a commit of somebody's": {spoil: func(p *partedWorld) {
+			p.onto(branch, branch, "somebody's", func(dir string) { write(p.t, dir, "extra.txt", "x\n") })
+		}, say: "another commit"},
+		"the branch is deleted":   {spoil: func(p *partedWorld) { git(p.t, p.origin, "update-ref", "-d", "refs/heads/"+branch) }},
+		"the request is closed":   {spoil: func(p *partedWorld) { p.forge.over = map[int]forge.State{1: {Closed: true}} }, say: "open"},
+		"the request is merged":   {spoil: func(p *partedWorld) { p.forge.over = map[int]forge.State{1: {Merged: true}} }, say: "open"},
+		"the account is gone":     {spoil: func(p *partedWorld) { p.forge.accounts = nil }, kind: executors.Authentication},
+		"no name to commit under": {spoil: func(p *partedWorld) { git(p.t, p.person, "config", "user.name", "") }, say: "user.name"},
+		"the level is commit":     {ask: func(_ *partedWorld, req *executors.Request) { req.Run.Reach = reach.Commit }, say: "level"},
+		"another branch":          {ask: func(_ *partedWorld, req *executors.Request) { req.Run.Branch = "reel/other" }, say: "not of this run"},
+		"another base": {ask: func(p *partedWorld, req *executors.Request) {
+			last := &req.Inputs[len(req.Inputs)-1]
+			c, err := artifacts.ParseConflict(last.Content)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			c.Main = c.Parted
+			if last.Content, err = artifacts.EncodeConflict(c); err != nil {
+				p.t.Fatal(err)
+			}
+		}, say: "not of this run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := oneLine(t)
+			edit, report := p.both, keptBoth
+			if c.edit != nil {
+				edit = c.edit(p)
+			}
+			if c.report != "" {
+				report = c.report
+			}
+			req := p.resolved(edit, report)
+			if c.spoil != nil {
+				c.spoil(p)
+			}
+			if c.ask != nil {
+				c.ask(p, &req)
+			}
+			held := p.onOrigin()
+			result, _ := run(t, p.ship, req)
+			if c.kind == "" {
+				c.kind = executors.Validation
+			}
+			failedAs(t, name, result, c.kind, c.say)
+			if p.onOrigin() != held || len(p.forge.opened) != 0 {
+				t.Errorf("sent: the branch holds %q, held %q, opened %v", p.onOrigin(), held, p.forge.opened)
+			}
+		})
+	}
+}
+
+// The push is no force: a commit that arrives between the last look and it stays.
+func TestAResolutionLeavesACommitThatCameBeforeThePush(t *testing.T) {
+	t.Parallel()
+	p := oneLine(t)
+	req := p.resolved(p.both, keptBoth)
+	theirs := ""
+	p.forge.find = func(context.Context) error {
+		theirs = p.onto(branch, branch, "somebody's", func(dir string) { write(t, dir, "extra.txt", "x\n") })
+		return nil
+	}
+	result, _ := run(t, p.ship, req)
+	if result.Status != executors.Failed || theirs == "" || p.onOrigin() != theirs || len(p.forge.opened) != 0 {
+		t.Errorf("%s: %s; the branch holds %s, theirs is %s", result.Status, result.Failure.Message, p.onOrigin(), theirs)
+	}
+	if result.Failure.Kind == executors.Configuration {
+		t.Errorf("a fault of the settings: %s", result.Failure.Message)
+	}
+}
+
+// Git says of a folder split in two no file is unmerged, and writes that kind in a form of its own.
+func TestAConflictOfFoldersIsNamed(t *testing.T) {
+	t.Parallel()
+	tree := strings.Repeat("a", 40)
+	split := "1\x00d\x00CONFLICT(directory rename unclear split)\x00CONFLICT (directory rename split): d\n\x00"
+	_, files, err := unsettled(tree + "\x00\x00" + split)
+	if err != nil || len(files) != 1 || files[0] != (artifacts.ConflictFile{Path: "d", Kind: "directory rename unclear split"}) {
+		t.Errorf("alone: %v %+v", err, files)
+	}
+	_, files, err = unsettled(tree + "\x00100644 " + tree + " 1\tcode.go\x00\x001\x00code.go\x00CONFLICT (contents)\x00words\x00" + split)
+	if err != nil || len(files) != 2 || files[0].Path != "code.go" || files[1].Path != "d" {
+		t.Errorf("beside another: %v %+v", err, files)
+	}
+}
+
+// Two lines of a file in another encoding must not be told as one: the file is named as not counted.
+func TestAFileOfAnotherEncodingIsNotCounted(t *testing.T) {
+	t.Parallel()
+	p := newParted(t, func(w *world, dir string) { write(w.t, dir, "code.go", "\xd1\xf2\xee\n") },
+		func(w *world, dir string) { write(w.t, dir, "code.go", "\xc4\xe2\xe0\n") })
+	j, err := p.conflict()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := artifacts.Unaccounted(j.Conflict, artifacts.ChangeContent{}); !slices.Equal(got.Uncounted, []string{"code.go"}) {
+		t.Errorf("%+v", got)
+	}
+}

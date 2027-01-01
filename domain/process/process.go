@@ -281,7 +281,7 @@ func (r Route) Validate() error {
 		}
 		// The brief is the person's, the findings and a refusal are Reel's: a stage that wrote one would
 		// not be read by the next.
-		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Refusal}, s.Output) {
+		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Refusal, artifacts.Conflict}, s.Output) {
 			return fmt.Errorf("process: the stage %s cannot have the output %q", s.Name, s.Output)
 		}
 		if err := s.reads(made); err != nil {

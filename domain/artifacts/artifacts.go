@@ -45,6 +45,8 @@ const (
 	Issue Kind = "issue"
 	// Release is what a run that prepares a release is told, written by Reel at its start.
 	Release Kind = "release"
+	// Conflict is written by Reel for a run that resolves a conflict of its pull request with its base.
+	Conflict Kind = "conflict"
 )
 
 // SchemaVersion is the version of the forms Check knows.
@@ -82,5 +84,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal, Alternatives, Release}, k)
+	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal, Alternatives, Release, Conflict}, k)
 }
