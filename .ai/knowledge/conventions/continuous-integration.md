@@ -14,16 +14,23 @@ paths:
   - ".ai/verify/**"
   - "internal/verifymap/**"
   - ".ai/profiles/interface/**"
-summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-31
+summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check goes into a profile and into the workflow.
+reviewed_at: 2027-01-01
 ---
 # Continuous integration
 
 ## Practice
 
-- `.github/workflows/checks.yml` runs `.ai/scripts/jig verify` on Linux for every pull request and every
-  push to `main`. A new check goes into a Jig profile, not into the workflow, so a developer and CI run
-  the same checks; on a Mac they are narrowed to the change.
+- The job `checks` of `.github/workflows/checks.yml` runs on Linux for every pull request and every push to
+  `main`: `go vet ./...` and `go test ./...`, and for the interface `npm run types`, `npm run test` and
+  `npm run build`, each a step of its own that runs though an earlier check failed. It calls neither Jig nor a
+  profile.
+- **A new check goes into a profile of `.ai/profiles` and also as a step of the workflow**, so a developer and CI
+  run the same checks; on a Mac they are narrowed to the change. `internal/verifymap/ci_test.go` refuses a check
+  of a profile that has no step, and a step it does not name.
+- The interface's profile has its own `lib.sh` beside `verify.sh`, so it works without Jig. It keeps to the
+  protocol by which `jig verify` and Reel call a profile: the `JIG_VERIFY_*` variables, a line per check and the
+  exit status.
 - The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It alone may write to
   the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
@@ -42,7 +49,7 @@ reviewed_at: 2026-12-31
   as those of `.github/workflows/**` and the `Makefile` name `cmd/reel-build`. `go vet` still reads everything
   (`checks.static.narrowed` in `.ai/profiles/reel-go`), so a caller the change broke is named at once. The map is for macOS:
   on Linux `go vet` stops at the packages that build only there. CI runs every package and reads no map
-  (convention-checks-on-this-mac); `internal/verifymap/ci_test.go` holds the workflow and the plan of Jig to that.
+  (convention-checks-on-this-mac); `internal/verifymap/ci_test.go` holds the workflow to that.
 - **Of the interface the same short checks run the tests its changed files reach**, as `vitest related` finds them, and the types and the build
   whole, since neither can be narrowed. `.ai/profiles/interface/verify.sh` chooses. vitest does not follow an import with `?raw`: a JSON is
   looked for by its name in the tests, so a test names the fixture it reads. A manifest, a config, a deleted file or a file of an unknown kind
@@ -62,6 +69,10 @@ request is green without running it, so the author runs `make mac` and writes th
 
 ## Rationale
 
+- CI called `jig verify` until the project began to move from Jig to Reel: `.ai/scripts` goes when Reel takes
+  over, and Reel has no command that runs the profiles. Rejected: calling a profile's `verify.sh` from CI, as a
+  step for each command shows which one failed. The price: a check is written twice, and only the test holds the
+  two together.
 - `cmd/reel` imports everything and runs the whole program, so with all importers each edit of the core waited for it
   (about two minutes of one test package). With the direct importers alone a change in `domain/notices` still ran 7
   packages in 3 min 05 s, and CI ran them all again. The price of the map: a break that only a package which depends on

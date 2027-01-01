@@ -2,23 +2,39 @@ package verifymap
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.yaml.in/yaml/v4"
 )
+
+// inCI are the checks of the profiles as the job "checks" runs them, by the label of each check, in the
+// order of the steps. CI calls no profile, so this table holds the two together.
+var inCI = []struct{ label, run, dir string }{
+	{"go: static (go vet)", "go vet ./...", ""},
+	{"go: tests (go test)", "go test ./...", ""},
+	{"interface: types (vue-tsc)", "npm run types", laravel},
+	{"interface: tests (vitest)", "npm run test", laravel},
+	{"interface: build (vite)", "npm run build", laravel},
+}
 
 // A narrowed run on a Mac leaves the packages that depend on the change to CI. That holds only while CI
 // runs everything, and `go vet` here still reads the whole code.
 func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
-	// Jig opens these itself, and Go keeps a passed test until a file it read has changed.
+	// Jig and bash open some of these themselves, and Go keeps a passed test until a file it read has
+	// changed.
 	read := map[string]string{}
 	for _, file := range []string{".github/workflows/checks.yml", ".ai/config.yaml", mapFile,
-		".ai/profiles/reel-go/profile.yaml", ".ai/profiles/interface/verify.sh", ".ai/scripts/jig.mjs"} {
+		".ai/profiles/go/profile.yaml", ".ai/profiles/reel-go/profile.yaml",
+		".ai/profiles/interface/profile.yaml", ".ai/profiles/interface/verify.sh", ".ai/profiles/interface/lib.sh"} {
 		content, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {
 			t.Fatal(err)
@@ -26,22 +42,68 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 		read[file] = string(content)
 	}
 
-	t.Run("the workflow narrows nothing", func(t *testing.T) {
-		var runs []string
-		for line := range strings.Lines(read[".github/workflows/checks.yml"]) {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "#") {
-				continue
-			}
-			if strings.Contains(line, "jig verify") {
-				runs = append(runs, line)
-			}
-			if regexp.MustCompile(`\bCI\s*:`).MatchString(line) || strings.Contains(line, "continue-on-error") {
-				t.Errorf("checks.yml has %q: CI is to run every check, and fail on each", line)
+	// The steps are compared whole and the keys of the job are listed, so what narrows a check or hides its
+	// failure is refused, whatever its name. Only the versions of the actions are free.
+	t.Run("the workflow runs every check and narrows nothing", func(t *testing.T) {
+		var w map[string]any
+		if err := yaml.Unmarshal([]byte(read[".github/workflows/checks.yml"]), &w); err != nil {
+			t.Fatal(err)
+		}
+		triggers := map[string]any{"pull_request": nil, "push": map[string]any{"branches": []any{"main"}}}
+		if !reflect.DeepEqual(w["on"], triggers) {
+			t.Errorf("checks.yml runs on %v, and is to run on %v", w["on"], triggers)
+		}
+		jobs, _ := w["jobs"].(map[string]any)
+		job, _ := jobs["checks"].(map[string]any)
+		if job == nil {
+			t.Fatal("checks.yml has no job checks")
+		}
+		// Any other key can change what reports as "checks", which main asks for, where and with what a step
+		// runs, or whether its failure counts.
+		if keys, known := slices.Sorted(maps.Keys(job)), []string{"runs-on", "steps", "timeout-minutes"}; !slices.Equal(keys, known) {
+			t.Errorf("the job checks has the keys %q, and is to have %q", keys, known)
+		}
+		for _, key := range []string{"env", "defaults"} {
+			if v, ok := w[key]; ok {
+				t.Errorf("checks.yml has %s: %v", key, v)
 			}
 		}
-		if want := []string{"- run: .ai/scripts/jig verify"}; !slices.Equal(runs, want) {
-			t.Errorf("checks.yml runs %q, and is to run %q", runs, want)
+
+		want := []any{
+			map[string]any{"uses": "actions/checkout"},
+			map[string]any{"uses": "actions/setup-node", "with": map[string]any{"node-version": 24}},
+			map[string]any{"uses": "actions/setup-go", "with": map[string]any{"go-version-file": "go.mod"}},
+			map[string]any{"run": "npm ci", "working-directory": laravel},
+		}
+		for i, check := range inCI {
+			step := map[string]any{"run": check.run}
+			if check.dir != "" {
+				step["working-directory"] = check.dir
+			}
+			// A failed check does not keep the ones after it from running.
+			if i > 0 {
+				step["if"] = "${{ !cancelled() }}"
+			}
+			want = append(want, step)
+		}
+		got, _ := job["steps"].([]any)
+		for _, step := range got {
+			if s, _ := step.(map[string]any); s["uses"] != nil {
+				name, _ := s["uses"].(string)
+				s["uses"], _, _ = strings.Cut(name, "@")
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("the steps of the job checks are\n%v\nand are to be\n%v", got, want)
+		}
+	})
+
+	t.Run("the Go checks are of every package", func(t *testing.T) {
+		lines := strings.Split(read[".ai/profiles/go/profile.yaml"], "\n")
+		for _, want := range []string{"checks.static.full: vet ./...", "checks.tests.full: test ./..."} {
+			if !slices.Contains(lines, want) {
+				t.Errorf(".ai/profiles/go/profile.yaml has no line %q", want)
+			}
 		}
 	})
 
@@ -55,6 +117,9 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 	// The plan is asked of Jig itself: no check is started.
 	plan := func(t *testing.T, ci bool, args ...string) []string {
 		t.Helper()
+		if _, err := os.ReadFile(filepath.Join(root, ".ai/scripts/jig.mjs")); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := exec.LookPath("node"); err != nil {
 			if os.Getenv("CI") != "" {
 				t.Fatal(err)
@@ -78,14 +143,30 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 		return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 	}
 
-	t.Run("CI runs everything", func(t *testing.T) {
+	t.Run("every check of the profiles has a command in CI", func(t *testing.T) {
+		line := regexp.MustCompile(`^PLAN (.+?): (full|filtered|skip|conditional) \(`)
 		got := plan(t, true)
-		for _, check := range []string{"go: static (go vet)", "go: tests (go test)",
-			"interface: types (vue-tsc)", "interface: tests (vitest)", "interface: build (vite)"} {
-			want := "PLAN " + check + ": full "
-			if !slices.ContainsFunc(got, func(line string) bool { return strings.HasPrefix(line, want) }) {
-				t.Errorf("the plan in CI is\n%s\nand is to hold %q", strings.Join(got, "\n"), want)
+		var full, want []string
+		for _, l := range got {
+			switch m := line.FindStringSubmatch(l); {
+			case m == nil:
+				if strings.HasPrefix(l, "PLAN ") {
+					t.Errorf("%q: not a line of a plan this test knows", l)
+				}
+			case m[2] == "full":
+				full = append(full, m[1])
+			// The fallback profile has nothing to run.
+			case m[1] != "generic: repository":
+				t.Errorf("%q: a full run is to run it", l)
 			}
+		}
+		for _, check := range inCI {
+			want = append(want, check.label)
+		}
+		slices.Sort(full)
+		slices.Sort(want)
+		if !slices.Equal(full, want) {
+			t.Errorf("the plan is\n%s\nits full checks are %q, and CI runs %q", strings.Join(got, "\n"), full, want)
 		}
 	})
 

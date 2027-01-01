@@ -19,18 +19,30 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      # Jig needs Node 24.15 or later; the runner's default is older.
+      # The interface's packages and the tests that run Jig need Node 24.15 or later; the runner's default is older.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # The interface profile of jig verify needs the packages.
+      # The interface's checks need the packages.
       - run: npm ci
         working-directory: adapters/delivery/laravel
-      # The same command a developer runs, so CI and local checks cannot drift apart.
-      - run: .ai/scripts/jig verify
+      # The checks of the profiles in .ai/profiles; internal/verifymap/ci_test.go holds these steps to them.
+      - run: go vet ./...
+      # A failed check does not keep the ones after it from running.
+      - run: go test ./...
+        if: ${{ !cancelled() }}
+      - run: npm run types
+        if: ${{ !cancelled() }}
+        working-directory: adapters/delivery/laravel
+      - run: npm run test
+        if: ${{ !cancelled() }}
+        working-directory: adapters/delivery/laravel
+      - run: npm run build
+        if: ${{ !cancelled() }}
+        working-directory: adapters/delivery/laravel
 
   # Tags the merge that raised VERSION, with its notes. It alone may write, only on a push to main.
   release:
