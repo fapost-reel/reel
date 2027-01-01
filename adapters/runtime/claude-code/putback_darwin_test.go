@@ -359,12 +359,17 @@ func TestPutBackMakesAPackagesSealedFile(t *testing.T) {
 func TestPutBackTakesAwayTheFoldersOfALostAgent(t *testing.T) {
 	t.Parallel()
 	for name, script := range map[string]string{
-		"folders": "mkdir .claude .husky && echo x > .claude/settings.json && echo x > .husky/pre-commit",
-		"links":   "mkdir .agents && echo x > .agents/a && ln -s .agents .claude && ln -s .agents .husky",
+		"folders":                     "mkdir .claude .husky && echo x > .claude/settings.json && echo x > .husky/pre-commit",
+		"a folder in place of a link": "rm .linked/.husky && mkdir .linked/.husky && echo x > .linked/.husky/pre-commit",
+		"links":                       "mkdir .agents && echo x > .agents/a && ln -s .agents .claude && ln -s .agents .husky",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			l := lose(t, map[string]string{"a.txt": "a\n"}, nil, script)
+			l := lose(t, map[string]string{"a.txt": "a\n", ".linked/hooks/pre-commit": "true\n"}, func(tree string) {
+				if err := os.Symlink("hooks", filepath.Join(tree, ".linked", ".husky")); err != nil {
+					t.Fatal(err)
+				}
+			}, script)
 			if err := l.putBack(); err != nil {
 				t.Fatal(err)
 			}

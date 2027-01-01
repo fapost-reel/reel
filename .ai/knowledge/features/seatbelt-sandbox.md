@@ -51,12 +51,14 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
     anywhere, and a project's test that writes one into a temporary folder is refused under Reel. A template such as `settings.local.json.example` is free.
   - **Packages bring such files too** (`lib0` ships a `.claude/settings.local.json`), and an install that cannot take the old one away fails. So in `node_modules` and
     `vendor` they may be removed, and still not made: a folder made there could be moved. Not in a project that lies below a folder of such a name, where every path
-    would match. npm leaves the file out with a warning; `unzip`, which composer uses, ends with an error on such an archive. A put-back makes a removed one again and
+    would match. npm leaves the file out with a warning; on a package with such a file pnpm, yarn 1, go, uv and `unzip`, which composer uses,
+    end with an error. A put-back makes a removed one again and
     takes away what the agent made: its `git read-tree` alone runs without the rule and without the person's paths.
   - `.claude/settings.local.json`, where it is there, and husky's `.husky/_`, down to two folders deep, are closed by their path too, where they really lie, so that the
     folder is not moved away and a file that the person linked is not written by its other name. A path that is not there is not named: an agent may make `.claude` a
     link, and the sandbox refuses every command of an attempt that names a file through one. husky sets git's config first, which is closed, so its install gives up
-    before it writes there and ends well.
+    before it writes there and ends well. The price: a folder that holds one of these places is not moved, renamed or removed whole, nor is one above it (`mv web frontend`
+    with `web/.husky`); its files one by one are.
   - Seatbelt folds the case of letters as the disk does, `ſ` for `s` included.
   - The rule on names stands before those of `Hidden` and `Frozen`, and what it allows leaves `.git` out: of rules that match, the last one wins.
   - Reel's own copies of a tree are made without the rule.
@@ -66,6 +68,9 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
       teams share them as well, so git would have to be asked for each project;
     - a folder that is a link: the agent can put a folder of its own in the link's place, so husky's hooks behind a linked `.husky` are not safe;
     - a `.husky` that is deeper, or not there when the attempt begins; `mise.<env>.local.toml` and mise's `config.local.toml`; `.lefthook-local/`;
+    - a link that the person made of `.claude/settings.local.json` itself, where it leads to a file that is not there or through another link: the agent can make the one
+      or replace the other;
+    - the loss of a nested file of a sealed name: its folder can be moved into `vendor`, where it may be removed. No other content can be put there;
     - a second hard link that the person made; a package's own `.claude` moved to the root of a project that has none, whose content the agent does not choose;
     - `.envrc`, which direnv asks about after each change; installed packages and virtual environments, which an install has to write; a file that the project itself
       names and includes.

@@ -309,7 +309,9 @@ func (a *attempt) restore(ctx context.Context, program, tree string, differ []st
 	if err := syncFiles(a.limits.Tree, differ); err != nil {
 		return fmt.Errorf("the files are not on the disk yet: %w", err)
 	}
-	got, err := a.nameAnew(git)
+	// A folder may be a link again by now, through which no place may be named.
+	a.limits.Frozen = frozen(a.limits.Tree)
+	got, err := a.nameAnew(a.git(ctx, program))
 	if err == nil && got != tree {
 		err = errors.New("the files written are not the ones asked for")
 	}

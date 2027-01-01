@@ -65,5 +65,6 @@ When no person is there, Reel takes your recommendation. Never recommend somethi
 - Do not change `.reel/`.
 - The person's files that start their programs (`.claude/settings.local.json`, `.husky/_`, `lefthook-local.*`,
   `mise.local.toml`, `.envrc.local`, `.envrc.private`) are closed to writing. Where the task needs one changed,
-  name the file and the change in your result, for the person to make.
+  name the file and the change in your result, for the person to make. A folder with one of them in it, or with `.husky`, is not
+  moved or removed whole: move its other files one by one.
 - Never claim a check you did not run. Say what is unfinished or unknown.
