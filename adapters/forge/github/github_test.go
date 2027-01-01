@@ -481,3 +481,26 @@ func TestAGhThatDoesNotAnswerIsTriedAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRunsAreGitHubsAnswerAsItIs(t *testing.T) {
+	t.Parallel()
+	const said = `{"total_count":1,"check_runs":[{"id":7,"name":"all checks"}]}`
+	var asked, authorization string
+	f, seen := client(t, func(w http.ResponseWriter, r *http.Request) {
+		asked, authorization = r.Method+" "+r.RequestURI, r.Header.Get("Authorization")
+		io.WriteString(w, said)
+	})
+	got, err := f.CheckRuns(t.Context(), repo, "second", "task/x", "all checks")
+	if err != nil || string(got) != said {
+		t.Fatalf("%s %v", got, err)
+	}
+	if want := "GET /repos/owner/name/commits/task%2Fx/check-runs?check_name=all+checks&per_page=100"; asked != want {
+		t.Errorf("asked %s", asked)
+	}
+	if authorization != "Bearer "+token || !strings.Contains(seen(), "args: auth token --hostname github.com --user second\n") {
+		t.Errorf("not as the account:\n%s", seen())
+	}
+	if _, err := f.CheckRuns(t.Context(), repo, "nobody", "main", "checks"); !errors.Is(err, forge.ErrAccount) {
+		t.Error(err)
+	}
+}

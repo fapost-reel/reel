@@ -28,27 +28,31 @@ type released struct {
 	news []release.Section
 }
 
-// access has git take the access of this clone's own account, never of the one gh has active on the Mac.
-func (m maker) access() []string {
-	helper := "!cd '" + strings.ReplaceAll(m.repo, "'", `'\''`) + "' && .ai/scripts/jig gh auth git-credential"
-	return []string{"-c", "credential.helper=", "-c", "credential.helper=" + helper}
-}
-
-// clone makes a clone of origin's main in work. A release is read in its whole history, and with the
-// access of this clone's own account.
+// clone makes a clone of origin's main in work. A release is read in its whole history, from GitHub
+// with the access of this clone's own account. That GitHub answers that account is proved first:
+// else it would be found out only after the tests, which take minutes.
 func (m maker) clone(ctx context.Context, work string, history bool) (string, error) {
-	origin, err := m.run(ctx, m.repo, nil, "git", "remote", "get-url", "origin")
-	if err != nil {
-		return "", fmt.Errorf("the address of origin cannot be read: %w", err)
+	var from []string
+	if history {
+		r, account, err := m.account(ctx)
+		if err == nil {
+			_, err = m.forge.CheckRuns(ctx, r, account, "main", check)
+		}
+		if err != nil {
+			return "", fmt.Errorf("GitHub cannot be asked, so nothing was built: %w", err)
+		}
+		address, settings := m.forge.Remote(r, account)
+		from = append(settings, address)
+	} else {
+		origin, err := m.git(ctx, m.repo, "remote", "get-url", "origin")
+		if err != nil {
+			return "", fmt.Errorf("the address of origin cannot be read: %w", err)
+		}
+		from = []string{"--depth", "1", origin}
 	}
 	clone := filepath.Join(work, "reel")
-	args := []string{"clone", "--quiet", "--branch", "main"}
-	if history {
-		args = append(args, m.access()...)
-	} else {
-		args = append(args, "--depth", "1")
-	}
-	if _, err := m.run(ctx, work, nil, "git", append(args, strings.TrimSpace(string(origin)), clone)...); err != nil {
+	args := append([]string{"clone", "--quiet", "--branch", "main"}, from...)
+	if _, err := m.run(ctx, work, nil, "git", append(args, clone)...); err != nil {
 		return "", fmt.Errorf("origin's main cannot be cloned: %w", err)
 	}
 	return clone, nil
@@ -245,7 +249,7 @@ func (m maker) tag(ctx context.Context, checked string) error {
 
 	// The commit of this run passed, or the job would not have begun. An earlier one is asked about.
 	if r.commit != checked {
-		said, err := m.checkRuns(ctx, r.commit, "gh")
+		said, err := m.checkRuns(ctx, r.commit)
 		if err != nil {
 			return fmt.Errorf("%s is not tagged, since GitHub cannot be asked whether the check “%s” passed on %s: %w. The next push asks again", name, check, r.commit, err)
 		}
