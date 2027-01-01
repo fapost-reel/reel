@@ -3,9 +3,13 @@ package ship
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -331,4 +335,153 @@ func TestAFileOfAnotherEncodingIsNotCounted(t *testing.T) {
 	if got := artifacts.Unaccounted(j.Conflict, artifacts.ChangeContent{}); !slices.Equal(got.Uncounted, []string{"code.go"}) {
 		t.Errorf("%+v", got)
 	}
+}
+
+// Random edits, moves and renames of both sides and random resolutions of them: a file in conflict is
+// either named as not counted, or every line its count is sure to lack or to have back is named.
+func TestARandomLossIsNamedOrItsFileIsNotCounted(t *testing.T) {
+	t.Parallel()
+	const files, folders = 600, 40
+	dice := rand.New(rand.NewSource(68))
+	letter := func() string { return string(rune('a' + dice.Intn(7))) }
+	edit := func(in []string) (out []string) {
+		for _, line := range in {
+			switch dice.Intn(8) {
+			case 0:
+			case 1:
+				out = append(out, letter())
+			case 2:
+				out = append(out, line, letter())
+			default:
+				out = append(out, line)
+			}
+		}
+		// A block that is taken from one place and put in another.
+		if len(out) > 3 && dice.Intn(3) == 0 {
+			from := dice.Intn(len(out) - 2)
+			block := slices.Clone(out[from : from+2])
+			out = slices.Delete(out, from, from+2)
+			out = slices.Insert(out, dice.Intn(len(out)+1), block...)
+		}
+		return out
+	}
+	// A state is the files of one tree by name.
+	type state map[string][]string
+	diff := func(from, to state, args ...string) map[string]string {
+		dir := t.TempDir()
+		for side, files := range map[string]state{"a": from, "b": to} {
+			if err := os.Mkdir(filepath.Join(dir, side), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, lines := range files {
+				write(t, filepath.Join(dir, side), name, strings.Join(append(slices.Clone(lines), ""), "\n"))
+			}
+		}
+		// It says 1 where the two differ.
+		said, _ := tryGit(dir, "", append(append([]string{"diff", "--no-index", "--no-prefix", "--full-index"}, args...), "a", "b")...)
+		// Of two folders, unlike two trees, it names a renamed file with its folder.
+		said = strings.NewReplacer("\nrename from a/", "\nrename from ", "\nrename to b/", "\nrename to ").Replace(said)
+		out := map[string]string{"": said}
+		maps.Copy(out, artifacts.PatchByFile(said))
+		return out
+	}
+	count := func(lines []string, line string) (n int) {
+		for _, l := range lines {
+			if l == line {
+				n++
+			}
+		}
+		return n
+	}
+	counted, lost := 0, 0
+	check := func(where string, names []string, base, task, main, result state, joined string) {
+		t.Helper()
+		did, done := diff(base, task, "--no-renames"), diff(base, main, "--no-renames")
+		c := artifacts.ConflictContent{}
+		for _, name := range names {
+			if did[name] != "" && done[name] != "" {
+				c.Files = append(c.Files, artifacts.ConflictFile{Path: name})
+				c.Both = append(c.Both, artifacts.BothChanged{Path: name, Task: did[name], Main: done[name]})
+			}
+		}
+		got := artifacts.Unaccounted(c, artifacts.ChangeContent{Patch: diff(main, result, joined)[""]})
+		for _, f := range c.Both {
+			if slices.Contains(got.Uncounted, f.Path) {
+				continue
+			}
+			counted++
+			for i := range 7 {
+				line := string(rune('a' + i))
+				b, p, m, r := count(base[f.Path], line), count(task[f.Path], line), count(main[f.Path], line), count(result[f.Path], line)
+				wrong := r < b && p == b && m == b
+				switch {
+				case p >= b && m >= b && p+m > 2*b:
+					// Two equal additions may be one edit.
+					wrong = r < max(p, m)
+				case p <= b && m <= b && p+m < 2*b:
+					wrong = r > min(p, m)
+				case p != b || m != b:
+					wrong = r != p+m-b
+				}
+				if !wrong {
+					continue
+				}
+				lost++
+				if !slices.ContainsFunc(got.Lost, func(l artifacts.Lost) bool { return l.Path == f.Path && l.Line == line }) {
+					t.Errorf("%s %s: nothing is said of %q: base %v, task %v, main %v, result %v; named %+v",
+						where, f.Path, line, base[f.Path], task[f.Path], main[f.Path], result[f.Path], got.Lost)
+				}
+			}
+		}
+	}
+	random := func() (out []string) {
+		for range 3 + dice.Intn(9) {
+			out = append(out, letter())
+		}
+		return out
+	}
+	resolve := func(task, main []string) []string {
+		return [][]string{edit(main), edit(task), main, task, slices.Concat(task, main)}[dice.Intn(5)]
+	}
+
+	base, task, main, result := state{}, state{}, state{}, state{}
+	var names []string
+	for i := range files {
+		name := strconv.Itoa(i) + ".txt"
+		names = append(names, name)
+		base[name] = random()
+		task[name], main[name] = edit(base[name]), edit(base[name])
+		result[name] = resolve(task[name], main[name])
+	}
+	check("files", names, base, task, main, result, "--no-renames")
+
+	// Each side deletes, renames or edits two files that may be equal, and so does the resolution.
+	turn := func(in state) state {
+		out := maps.Clone(in)
+		for _, name := range slices.Sorted(maps.Keys(in)) {
+			switch dice.Intn(4) {
+			case 0:
+				delete(out, name)
+			case 1:
+				out["new-"+name] = edit(in[name])
+				delete(out, name)
+			default:
+				out[name] = edit(in[name])
+			}
+		}
+		return out
+	}
+	for i := range folders {
+		base := state{"f.txt": slices.Concat(random(), random())}
+		if base["h.txt"] = slices.Clone(base["f.txt"]); dice.Intn(2) == 0 {
+			base["h.txt"] = random()
+		}
+		task, main := turn(base), turn(base)
+		result := maps.Clone([]state{task, main, turn(task), turn(main)}[dice.Intn(4)])
+		check(fmt.Sprintf("folder %d", i), slices.Sorted(maps.Keys(base)), base, task, main, result, "--find-renames")
+	}
+	if counted < files/5 || lost < files/5 {
+		t.Errorf("the trial tries little: %d files counted, %d lines lost", counted, lost)
+	}
+	t.Logf("%d files counted, %d lines lost", counted, lost)
 }

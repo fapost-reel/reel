@@ -162,8 +162,8 @@ func TestTheCountNamesWhatWasLost(t *testing.T) {
 	}
 }
 
-// A file git merged by itself is held against what git made of it, and one whose lines nobody can
-// count is named: nothing of either side goes without a word.
+// A file git merged by itself is held against what git made of it, and one whose lines are not
+// counted is named.
 func TestTheCountNamesWhatItCannotCount(t *testing.T) {
 	part := func(path, blob, body string) string {
 		return "diff --git a/" + path + " b/" + path + "\nindex " + parted + ".." + strings.Repeat(blob, 40) + " 100644\n" + body
@@ -193,11 +193,17 @@ func TestTheCountNamesWhatItCannotCount(t *testing.T) {
 			t.Errorf("the reader is not told of %s", name)
 		}
 	}
-	// A rename is a change of both names: what it takes from the old one is missed there.
+	// Lines under a rename are counted from another file.
 	renamed := "diff --git a/a.go b/b.go\nsimilarity index 90%\nrename from a.go\nrename to b.go\nindex 1..2 100644\n" +
 		"--- a/a.go\n+++ b/b.go\n@@ -1 +1,2 @@\n-  x\n+mine\n+<<<<<<< HEAD\n"
-	if got := artifacts.Unaccounted(c, resolved(renamed)); !slices.Contains(got.Lost, artifacts.Lost{Path: "a.go", Side: "main", Line: "  x"}) {
-		t.Errorf("a line lost in a rename: %+v", got.Lost)
+	if got := artifacts.Unaccounted(c, resolved(renamed)); len(got.Lost) != 0 || !slices.Contains(got.Uncounted, "a.go") {
+		t.Errorf("a rename: %+v", got)
+	}
+	// The same file as git merged it, rename and all, is right as it is.
+	clean := c
+	clean.Files, clean.Joined = c.Files[1:], artifacts.JoinedFiles(renamed)
+	if got := artifacts.Unaccounted(clean, resolved(renamed)); len(got.Lost)+len(got.Otherwise)+len(got.Dropped) != 0 || slices.Contains(got.Uncounted, "a.go") {
+		t.Errorf("a rename git merged: %+v", got)
 	}
 	said := []string{"- a.go | m | t", "- bin | m | t", "- moved.txt | m | t"}
 	if err := artifacts.CheckResolved(c, resolved(renamed, said...)); err == nil {
@@ -317,5 +323,41 @@ func TestAFileOfAnotherTypeIsHeldToItsContent(t *testing.T) {
 	both := conflictOf(artifacts.BothChanged{Path: "x", Task: turned("1", "all"), Main: link(patchOf("x", []string{"to"}, []string{"there"}))})
 	if got := artifacts.Unaccounted(both, resolved(link(patchOf("x", nil, []string{"all"})))); !slices.Equal(got.Modes, []string{"x"}) {
 		t.Errorf("the type is lost: %+v", got)
+	}
+}
+
+// The reader is always told to compare both sides, and a count that names nothing is never given as
+// a proof.
+func TestTheReaderIsToldTheCountProvesNothing(t *testing.T) {
+	c := conflictOf(artifacts.BothChanged{Path: "a.go", Task: patchOf("a.go", []string{"old"}, []string{"mine"}), Main: patchOf("a.go", []string{"old"}, []string{"theirs"})})
+	for name, patch := range map[string]string{"nothing found": patchOf("a.go", nil, []string{"mine"}), "something found": patchOf("a.go", []string{"theirs"}, []string{"mine"})} {
+		told, err := artifacts.ConflictForReader(c, resolved(patch))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ReplaceAll(string(told), "\n", " "), "Compare it with both sides yourself") || strings.Contains(string(told), "which proves nothing") != (name == "nothing found") {
+			t.Errorf("%s: %s", name, told)
+		}
+	}
+}
+
+// One side moved a line and the other changed it: which of its copies is whose cannot be told.
+func TestAMovedLineTheOtherSideChangedIsNotCounted(t *testing.T) {
+	head := "diff --git a/a.go b/a.go\nindex 1..2 100644\n--- a/a.go\n+++ b/a.go\n"
+	move, drop := head+hunk(1, "-foo", "-log()", "-done")+hunk(9, "+foo", "+log()", "+done"), head+hunk(2, "-log()")
+	for name, c := range map[string]struct{ task, main, result string }{
+		"the task's removal is undone": {drop, move, head + hunk(1, "+x")},
+		"main's removal is undone":     {move, drop, head + hunk(1, "-foo", "-done") + hunk(9, "+foo", "+log()", "+done")},
+		"main's removal is kept":       {move, drop, head + hunk(1, "-foo", "-done") + hunk(9, "+foo", "+done")},
+	} {
+		got := artifacts.Unaccounted(conflictOf(artifacts.BothChanged{Path: "a.go", Task: c.task, Main: c.main}), resolved(c.result))
+		if len(got.Lost) != 0 || !slices.Equal(got.Uncounted, []string{"a.go"}) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// A line the other side left alone is counted on.
+	other := artifacts.BothChanged{Path: "a.go", Task: head + hunk(2, "-gone"), Main: move}
+	if got := artifacts.Unaccounted(conflictOf(other), resolved(head+hunk(1, "+x"))); len(got.Uncounted) != 0 || len(got.Lost) != 1 || got.Lost[0].Line != "gone" {
+		t.Errorf("another line: %+v", got)
 	}
 }
