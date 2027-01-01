@@ -368,6 +368,14 @@ person's press "Continue on fresh main". It works in a tree of Reel's own. A run
 
 Use in: source code, documentation.
 
+## Resolving run
+
+A run of the autopilot that takes up the conflict of a completed run's pull request with the default branch. It stands on the tip of that branch in a tree of
+Reel's own, writes the **resolution**, has it read and sends it into the same pull request, which is its own from then on.
+
+Informal synonyms: conflict run, merge run (avoid).
+Use in: source code, documentation.
+
 ## Small fix
 
 A T0 task an agent's tool `small_fix` files and starts at once, never queued, as a manual run marked `Run.Fix` in a tree of

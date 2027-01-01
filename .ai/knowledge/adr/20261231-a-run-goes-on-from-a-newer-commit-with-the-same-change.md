@@ -50,6 +50,8 @@ the same thing again. Approved by the owner at the gate of REEL-8, 2026-12-30.
 - **Everything is asked and the tree is made before the old run is touched**: a base with nothing new, or one that lacks commits the run
   began from, the team's settings, the way out. A failure leaves the run waiting as it was and removes the tree.
 
+A run that resolves a conflict continues one too, by Reel's word and with another change (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request).
+
 It changes, and leaves the rest standing:
 
 - of adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown, that an approval belongs to its run: it holds in the runs that continue it;

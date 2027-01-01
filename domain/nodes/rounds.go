@@ -49,6 +49,11 @@ func (c *change) history(r *Run) (out history, err error) {
 	return out, nil
 }
 
+// of are the steps of one run.
+func (h history) of(run string) history {
+	return slices.DeleteFunc(slices.Clone(h), func(s step) bool { return s.Run != run })
+}
+
 // wrote is the place of the run's last node that wrote a change, or -1.
 func (h history) wrote(run string) int {
 	for i, s := range slices.Backward(h) {
@@ -139,9 +144,18 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 		}
 	}
 	if wrote >= 0 && steps[wrote].ID == n.ID {
+		resolves, err := Resolves(c, *r)
+		if err != nil {
+			return err
+		}
+		seen := steps
+		// A resolution is read whatever the class and whatever was read before it, which was another change.
+		if resolves {
+			seen = steps.of(r.ID)
+		}
 		before := slices.ContainsFunc(steps[:wrote], func(s step) bool { return own[s.Run] && s.made.Kind == artifacts.Review })
-		if before || blocking(list) && !slices.ContainsFunc(stages, reader) {
-			last, moved, err := c.unread(steps, steps[wrote].made, asksEvidence(r.Route))
+		if resolves || before || blocking(list) && !slices.ContainsFunc(stages, reader) {
+			last, moved, err := c.unread(seen, steps[wrote].made, asksEvidence(r.Route))
 			if err != nil {
 				return err
 			}
@@ -618,7 +632,7 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 }
 
 // repairs are the decisions to repair in the run's chain since a person last sent the change back, or
-// continued the run on a newer commit, which starts a round of its own.
+// the run was continued, on a newer commit or to resolve a conflict, which starts a round of its own.
 func (c *change) repairs(r *Run) (out []Decision, err error) {
 	runs, err := chain(c, *r)
 	if err != nil {
@@ -631,7 +645,7 @@ func (c *change) repairs(r *Run) (out []Decision, err error) {
 		}
 		for _, d := range list {
 			switch {
-			case d.Kind == "rework" && d.By == journal.Person, d.Kind == freshDecision:
+			case d.Kind == "rework" && d.By == journal.Person, d.Kind == freshDecision, d.Kind == conflictDecision:
 				out = nil
 			case d.Kind == "repair":
 				out = append(out, d)

@@ -345,6 +345,7 @@ attempt alone.
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST name in `State.Missing` each required name that no check of the last commit proves: where several have the name, every one has to be a success, and a skipped, neutral, cancelled or unfinished one is none.
   MUST read the required names again in `Merge` right before it merges and refuse without them. MUST give in `CheckNames` only names that `State` compares, word for word.
+- MUST say `ErrConflict` in `Merge`, and not `ErrRefused`, for a conflict with the base, also where the forge learns of it only when it is asked to merge.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
   else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file, of decisions on knowledge, of a roadmap, of a specification's text or of the section `board`, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
@@ -395,6 +396,12 @@ attempt alone.
 - MUST say `ErrConflict` for a conflict, and for what no repeat changes `ErrRefused` or a failure of the kind validation or
   configuration, such as a push the forge refuses; and leave the branch as it was then.
 - MUST NOT make a branch anew that was gone when it looked, or write into the person's repository.
+
+**Outbox** (`domain/lead`), `Conflict` of a branch with the one it goes into
+
+- MUST join the commit the branch holds with the tip the forge names in that very call, name every file git could not settle, give git's merged
+  tree as a patch from that tip, and change nothing anywhere.
+- MUST say `ErrRefused` where the branch is gone or holds another commit than the one it is given, and a failure of the kind network where the two join clean by now.
 
 **Bases** (`domain/lead`)
 

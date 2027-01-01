@@ -522,6 +522,9 @@ type outbox struct {
 	tip, identity string
 	conflict      bool
 	raises        bool
+	// collected is how often a conflict was read, and collectErr how reading it fails.
+	collected  int
+	collectErr error
 	// based are the bases each commit of an update holds.
 	based map[string][]string
 	// updateErr is how every update fails.
@@ -588,6 +591,30 @@ func (o *outbox) Update(_ context.Context, _, _ string, pull artifacts.PullReque
 		o.state.Head, o.state.Behind, o.state.Passed, o.state.Pending, o.state.Failed = commit, false, 0, 0, 0
 	}
 	return nil
+}
+
+// Conflict refuses what the adapter of git refuses: another head, another base, and a branch that
+// merges clean by now.
+func (o *outbox) Conflict(_ context.Context, _, _ string, pull artifacts.PullRequestContent, into string) (artifacts.Joined, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.collected++
+	var none artifacts.Joined
+	switch {
+	case o.collectErr != nil:
+		return none, o.collectErr
+	case into != "main":
+		return none, fmt.Errorf("%w: it no longer goes into the default branch", forge.ErrRefused)
+	case o.state.Head != pull.Commit:
+		return none, fmt.Errorf("%w: the branch holds another commit, %s", forge.ErrRefused, o.state.Head)
+	case !o.conflict:
+		return none, fault{executors.Network}
+	}
+	return artifacts.Joined{Patch: "patch of the merge", Conflict: artifacts.ConflictContent{
+		Branch: pull.Branch, Into: into, Commit: pull.Commit, Main: cmp.Or(o.tip, strings.Repeat("7", 40)),
+		Parted: strings.Repeat("5", 40), Number: pull.Number, URL: pull.URL,
+		Files: []artifacts.ConflictFile{{Path: "code.go", Kind: "contents"}},
+	}}, nil
 }
 
 func (o *outbox) Words(context.Context, string) forge.Words {

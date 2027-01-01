@@ -295,7 +295,11 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 			}
 			kept[task] = !MayTake(runs, returned)
 			if waited["task:"+task] && !returned && level != reach.Commit {
-				events, err := tx.RunEvents(EventFilter{Run: runs[len(runs)-1].ID, Types: []string{PullMerged}, Limit: 1})
+				last, err := LastCounted(tx, runs)
+				if err != nil {
+					return err
+				}
+				events, err := tx.RunEvents(EventFilter{Run: last.ID, Types: []string{PullMerged}, Limit: 1})
 				if err != nil {
 					return err
 				}

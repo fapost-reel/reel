@@ -343,7 +343,6 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			"no base":        {"base": object{}},
 			"another commit": {"head": object{"sha": strings.Repeat("cd", 20)}},
 			"blocked":        {"mergeable_state": "blocked"},
-			"a conflict":     {"mergeable_state": "dirty"},
 			"a draft":        {"draft": true},
 			"closed":         {"state": "closed"},
 		} {
@@ -352,6 +351,11 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			if err := merge(t, h); !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
 				t.Errorf("%s: %v, sent %v", name, err, h.puts())
 			}
+		}
+		dirty := newHub()
+		dirty.pull["mergeable_state"] = "dirty"
+		if err := merge(t, dirty); !errors.Is(err, forge.ErrConflict) || len(dirty.puts()) != 0 {
+			t.Errorf("a conflict: %v, sent %v", err, dirty.puts())
 		}
 		// Behind passes by itself: the branch is brought up to date.
 		behind := newHub()

@@ -374,6 +374,23 @@ func TestATeamChangeIsMergedWithoutChecksARunIsNot(t *testing.T) {
 	})
 }
 
+// A conflict that is first met at the merge of a file is told as the refusal it is there.
+func TestATeamChangeThatConflictsAtItsMergeIsLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		w.outbox.state = forge.State{Passed: 1}
+		w.outbox.mergeErrs = []error{forge.ErrConflict}
+		stop := w.daemon()
+		defer stop()
+		sent, err := w.send()
+		w.must(err)
+		settle()
+		if got := w.change(sent.ID); got.Reason != "GitHub refused to merge it: it conflicts with its base" {
+			t.Errorf("%s: %q", got.State, got.Reason)
+		}
+	})
+}
+
 // A rule of the branch holds a change with no checks as it holds any other.
 func TestATeamChangeIsLeftOpen(t *testing.T) {
 	for name, c := range map[string]struct {

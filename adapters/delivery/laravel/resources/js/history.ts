@@ -64,6 +64,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return 'left ' + choice + ' out of what is sent'
         case 'fresh_base':
             return 'continued the run on a newer commit'
+        case 'conflict':
+            return 'started a run to resolve the conflict'
         case 'breakage':
             return 'filed ' + choice + ' to mend the red check'
         case 'defect':
@@ -136,7 +138,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
 /** The reason on one line. One that was not named is said to be missing, but for what the page never asks one for. */
 export function why(entry: Intervention, talk = false): string {
     // What was agreed is named by a digest, and a conversation's hold has no reason to give.
-    if (talk || ['agreement', 'breakage', 'leave_out'].includes(entry.kind) || entry.question === takeBackQuestion) return ''
+    // Nor has Reel's word to resolve a conflict: what it keeps are the two commits.
+    if (talk || ['agreement', 'breakage', 'leave_out', 'conflict'].includes(entry.kind) || entry.question === takeBackQuestion) return ''
     // A proposal's event says the kind before the agent's reason, and a replaced one names the newer.
     if (entry.kind.startsWith('proposal.')) {
         if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()

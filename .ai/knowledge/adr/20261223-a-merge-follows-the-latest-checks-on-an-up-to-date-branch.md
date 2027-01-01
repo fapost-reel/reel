@@ -47,7 +47,8 @@ place is where a red commit once could be merged, so what is not known holds.
 - **The checks, the two green looks and the merge are then for the new commit alone**, by its full hash. A yes was for the commit
   that was shown: a manual run, and a change that raises the version, asks again.
 - **At most three updates for a run**, all within the one limit of the wait. A conflict, a commit of somebody else, a push the
-  forge refuses or a fourth time leaves the pull request open with the reason, and the branch as it is.
+  forge refuses or a fourth time leaves the pull request open with the reason, and the branch as it is. Since adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request
+  a conflict of an autopilot's run is taken up by another run.
 - **An update runs none of the project's `hooks.ship`**: they judged the work before it was sent, and the update adds only what is in the
   default branch already.
 - **A person may have a pull request that was left open looked at again** ("Check again" on the page, the event `pull.again`). The wait begins
@@ -66,7 +67,7 @@ already, and it is merged after a yes of its own.
 It replaces, for an update alone, of adr-20261224-the-projects-scripts-guard-three-gates, that the scripts of `ship` run before anything is
 sent, at every level: they passed the work itself, and the checks of the pull request judge the joined commit.
 
-Differences from Jig: the program updates the branch, not an agent, and resolves no conflict; Jig tells the latest run by its start
+Differences from Jig: the program updates the branch, not an agent, and an agent resolves a conflict in a run of its own; Jig tells the latest run by its start
 time and name, where a skipped re-run hides a failure; and a run in progress holds a check it has not listed yet. In Jig a person
 tells the agent to try again; here it is a button.
 

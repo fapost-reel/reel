@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // keeper is a repository of knowledge in memory: left as the change left it, after as the stage did.
@@ -435,5 +436,48 @@ func TestACoverageThatCannotBeWorkedOutIsSaid(t *testing.T) {
 	k.leftErr = errors.New("no repository")
 	if text := h.toldOf(r.ID); !strings.Contains(text, "could not be worked out") {
 		t.Errorf("%s", text)
+	}
+}
+
+// asked records the commits whose knowledge was read.
+type readAt struct {
+	*processtest.Source
+	commits *[]string
+}
+
+func (s readAt) Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error) {
+	*s.commits = append(*s.commits, commit)
+	return s.Source.Knowledge(ctx, root, commit)
+}
+
+// The knowledge a resolved run wrote is in the merge, and is judged with it once, on the new base.
+func TestTheKnowledgeOfAResolutionIsJudgedOnTheNewBase(t *testing.T) {
+	t.Parallel()
+	before := knows(nil)
+	k := &keeper{left: before, after: before}
+	h := newHarness(t, nodes.Free)
+	var commits []string
+	h.engine.Keeper, h.engine.Source = k, readAt{h.source, &commits}
+	h.source.Knows = before
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	// Which documents a stage was given is another matter.
+	h.started(nodes.Free, process.T1, "", func(p *process.Process) {
+		for _, route := range p.Routes {
+			for i := range route.Stages {
+				route.Stages[i].Knowledge = false
+			}
+		}
+	})
+	h.finishes(1)
+	old := h.last()
+	if old.Status != nodes.RunCompleted {
+		t.Fatalf("%s %s %q at %s", old.Status, old.Need, old.Reason, h.stage())
+	}
+	h.resolveOf(old.ID)
+	judged := k.judged
+	commits = nil
+	h.finishes(2)
+	if got := h.last(); got.Status != nodes.RunCompleted || k.judged != judged+1 || !slices.Contains(commits, newBase) || slices.Contains(commits, old.BaseCommit) {
+		t.Errorf("%s, judged %d times, knowledge of %v", got.Status, k.judged-judged, commits)
 	}
 }

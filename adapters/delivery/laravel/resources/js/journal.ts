@@ -47,6 +47,8 @@ export interface About {
     /** How often Reel sends a change back by itself. */
     repairs: number
     forge: ForgeWords
+    /** The run resolves a conflict: it sends into a request that is open already. */
+    resolves?: boolean
 }
 
 export const text = (parts: Part[]) => parts.map((p) => (typeof p === 'string' ? p : p.code)).join('')
@@ -195,6 +197,7 @@ const kinds: Record<string, Row> = {
     'decision.answer': decision(),
     'decision.rework': decision(),
     'decision.fresh_base': decision(),
+    'decision.conflict': decision(),
     'decision.breakage': decision(),
     'decision.defect': defect(),
     'decision.defect_task': defect(),
@@ -269,7 +272,7 @@ const kinds: Record<string, Row> = {
     'merge.unchecked': row('own', (e) => ({ parts: told('To be merged without these having run here', e.reason), icon: 'pending' })),
     'pull.unasked': row('own', (_, a) => ({ parts: ['Reel took back its question about merging the ' + a.forge.request], icon: 'ready' })),
     'pull.checks': row('own', (e, a) => ({ parts: told('The checks of the ' + a.forge.request, e.reason), icon: 'pending' })),
-    'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
+    'pull.opened': row('own', (e, a) => ({ parts: [(a.resolves ? 'Reel sent the resolution into the ' : 'Reel opened the ') + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
     'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),
     'pull.reviews_unread': row('own', (e, a) => ({ parts: told('The reviews of the ' + a.forge.request + ' cannot be read', unreadWhy(e.reason)), icon: 'unknown' })),
     'pull.ready': row('own', (_, a) => ({ parts: ['The ' + a.forge.request + ' is ready to merge'], icon: 'ready' })),

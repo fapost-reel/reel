@@ -15,6 +15,7 @@ const props = defineProps<{
     outside?: Outside[]
     root?: string
     repairs?: number
+    resolves?: boolean
     now?: number
 }>()
 defineEmits<{ older: [] }>()
@@ -27,7 +28,7 @@ const raw = ref(false)
 const shown = () => {
     const { events, stages, older, live } = props
     if (raw.value) return { events, stages, older, live }
-    return { events, stages, older, live, history: props.history, outside: props.outside, root: props.root ?? '', repairs: props.repairs ?? 0, now: props.now ?? 0 }
+    return { events, stages, older, live, history: props.history, outside: props.outside, root: props.root ?? '', repairs: props.repairs ?? 0, resolves: props.resolves, now: props.now ?? 0 }
 }
 </script>
 

@@ -105,7 +105,12 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 		if err != nil {
 			return action, err
 		}
-		if held || !p.higher.found {
+		// A run of another class would lose the pull request that a resolving run is to send to.
+		resolves, err := Resolves(c, *r)
+		if err != nil {
+			return action, err
+		}
+		if held || resolves || !p.higher.found {
 			action = Wait
 		}
 	}
@@ -366,6 +371,16 @@ func (c *change) enter(r *Run, next process.Stage, before string) error {
 		}
 		inputs = append(inputs, a.ID)
 	}
+	// The reader of a resolution is shown both sides, and what is sent names what it joins.
+	if next.Name == process.ReReview || next.Name == process.Ship {
+		conflict, err := c.conflictOf(*r)
+		if err != nil {
+			return err
+		}
+		if conflict != "" {
+			inputs = append(inputs, conflict)
+		}
+	}
 	if err := c.newNode(r, next, inputs, ""); err != nil {
 		return err
 	}
@@ -555,6 +570,9 @@ func (e *Engine) takeClass(ctx context.Context, before seen, p pending) error {
 		}
 		if err := e.classFree(c, r.ID); err != nil {
 			return err
+		}
+		if is, err := Resolves(c, r); err != nil || is {
+			return cmp.Or(err, fmt.Errorf("%w: a run of another class would not have the pull request whose conflict this one resolves: keep the class, or cancel the run and press \"Check again\" on the one before", ErrRefused))
 		}
 		if p.higher.unstartable {
 			why := strings.TrimPrefix(p.higher.err.Error(), "process: ")

@@ -366,14 +366,14 @@ func strip(r nodes.Run, made []nodes.Node, taken map[string]bool) []string {
 }
 
 // Taken are the stages of a route, by name, that a run took as done from the run it replaced: those
-// before its first node and, where it continues that run on a newer commit, all it passed over on the
-// way to where it went on.
+// before its first node and, where it continues that run's work, all it passed over on the way to where
+// it went on.
 func Taken(tx nodes.Tx, r nodes.Run, made []nodes.Node) (map[string]bool, error) {
 	out := map[string]bool{}
 	if r.Previous == "" || len(made) == 0 {
 		return out, nil
 	}
-	on, err := nodes.ContinuedOnFresh(tx, r.Previous)
+	on, err := nodes.Continues(tx, r.Previous)
 	if err != nil {
 		return nil, err
 	}

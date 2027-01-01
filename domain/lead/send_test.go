@@ -227,10 +227,11 @@ func TestWhyAPullRequestIsNotMerged(t *testing.T) {
 		want   string
 		merges int
 	}{
-		"closed":    {change: func(o *outbox) { o.state.Closed = true }, want: "closed"},
-		"draft":     {change: func(o *outbox) { o.state.Draft = true }, want: "draft"},
-		"other":     {change: func(o *outbox) { o.state.Head = strings.Repeat("9", 40) }, want: "another commit"},
-		"conflict":  {change: func(o *outbox) { o.state.Conflict = true }, want: "conflicts"},
+		"closed": {change: func(o *outbox) { o.state.Closed = true }, want: "closed"},
+		"draft":  {change: func(o *outbox) { o.state.Draft = true }, want: "draft"},
+		"other":  {change: func(o *outbox) { o.state.Head = strings.Repeat("9", 40) }, want: "another commit"},
+		// A route with no reader has no run resolve it.
+		"conflict":  {change: func(o *outbox) { o.state.Conflict, o.conflict = true, true }, want: "conflicts"},
 		"failed":    {change: func(o *outbox) { o.state.Failed, o.state.Passed = 1, 1 }, want: "a check failed"},
 		"no checks": {change: func(o *outbox) {}, after: 2 * time.Minute, want: "no check ran"},
 		"pending":   {change: func(o *outbox) { o.state.Pending, o.state.Passed = 1, 1 }, after: 30 * time.Minute, want: "within 30 minutes"},
