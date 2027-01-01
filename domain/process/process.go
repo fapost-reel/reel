@@ -48,7 +48,7 @@ type Stage struct {
 	Executor           executors.Executor
 	InstructionVersion string
 	// ActsOutside marks a stage that changes something beyond its tree, such as a push. Such a
-	// stage is never retried by itself.
+	// stage is never retried without a look at what came of it.
 	ActsOutside bool
 	// Checks has Reel run the project's checks before the agent of such a stage, one that writes a
 	// verification. A run begun before Reel ran them has it false.

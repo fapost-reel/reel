@@ -175,7 +175,7 @@ only grows too.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
-- MUST NOT set `Result.Checked` or `Result.Framed`: the leader does, from what it asked the attempt for.
+- MUST NOT set `Result.Checked`, `Result.Framed` or `Result.Returned`: the leader does, from what it asked the attempt for and that it came back.
 
 **Reader** (`domain/tracker`), of an issue
 
@@ -342,7 +342,7 @@ attempt alone.
 - MAY give the token of its program to a board of its own host, and of no other, for the caller to clear (`BoardToken` of `adapters/forge/github` and `adapters/forge/gitlab`). It says for which server, never whose the
   token is where the program knows but one for each server.
 - MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or
-  not.
+  not. Both MUST fail for an answer that is no list or only a part of one: "none" lets a sending be repeated.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST name in `State.Missing` each required name that no check of the last commit proves: where several have the name, every one has to be a success, and a skipped, neutral, cancelled or unfinished one is none.

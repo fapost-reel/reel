@@ -3,6 +3,7 @@ package lead
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +78,7 @@ type treeLook struct {
 }
 
 // standing is a run that waits, as the store has it: stop is the number of the event by which it began
-// to, node and last are told of an unknown outcome alone.
+// to, node and last are of its last stage.
 type standing struct {
 	run  nodes.Run
 	stop int64
@@ -87,12 +88,17 @@ type standing struct {
 }
 
 func (l *Leader) unknownAt(ctx context.Context, id string) (at standing, err error) {
+	return l.waitingAt(ctx, id, nodes.NeedUnknown)
+}
+
+// waitingAt is a run that waits for one of the needs, as a look takes it.
+func (l *Leader) waitingAt(ctx context.Context, id string, needs ...nodes.Need) (at standing, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		if at.run, err = tx.Run(id); err != nil {
 			return err
 		}
-		if at.run.Status != nodes.RunWaiting || at.run.Need != nodes.NeedUnknown {
-			return fmt.Errorf("%w: the run does not wait for an unknown outcome", nodes.ErrRefused)
+		if at.run.Status != nodes.RunWaiting || !slices.Contains(needs, at.run.Need) {
+			return fmt.Errorf("%w: the run does not wait for its sending or an unknown outcome", nodes.ErrRefused)
 		}
 		events, err := tx.RunEvents(nodes.EventFilter{Run: id, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})
 		if err != nil {

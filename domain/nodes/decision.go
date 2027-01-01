@@ -833,6 +833,14 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		if err := c.decide(Decision{Scope: runScope(&r), Kind: "mode", Question: "Who decides for this run?", Options: []string{string(AutopilotStop), string(AutopilotFree)}, Choice: string(mode)}); err != nil {
 			return err
 		}
+		// Nobody was told of it while it was Reel's to send again.
+		_, unsent, err := unsentOf(c, r)
+		if err == nil && unsent && r.Need != NeedAccess {
+			err = c.event(runScope(&r), sendingLeft, "")
+		}
+		if err != nil {
+			return err
+		}
 		r.Mode = mode
 		if err := c.UpdateRun(r); err != nil {
 			return err

@@ -96,7 +96,7 @@ are searched for.
   stopped or a missing container and for no Docker; `sudo` drops the mark, and root in a container cannot read the environment of
   another user's process. So a process raised by `sudo` that left the run's folder is not found, and in the project's own folder,
   where nothing is ended by folder, any process that dropped the mark stays.
-- A free autopilot may repeat a verification of unknown outcome once, though it can write outside the tree in a container: it sends nothing,
+- A free autopilot may repeat a verification of unknown outcome (since 2027-01-01 while it has attempts), though it can write outside the tree in a container: it sends nothing,
   the processes are proved gone first, and tests make their database anew.
 - The comparison of git's files cannot tell who changed them: a person's `git push -u` during a check holds git as well, and the words say so.
 - The comparison of git's files notices a change and does not prevent it, and reads no neighbour project and no `.ai/workspace`,

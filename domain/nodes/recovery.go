@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 )
@@ -129,28 +130,33 @@ func (e *Engine) writeClasses(ctx context.Context) error {
 	return nil
 }
 
-// WouldRepeat says whether lost would repeat an attempt, given that its process is proved stopped
-// and its tree is as it found it. Nothing is written, and it is false for a finished attempt.
-func (e *Engine) WouldRepeat(ctx context.Context, attempt string) (would bool, err error) {
+// WouldDo says what lost would do with an attempt, given that its process is proved stopped and its tree
+// is as it found it. Nothing is written, and it waits for a finished attempt.
+func (e *Engine) WouldDo(ctx context.Context, attempt string) (does Action, err error) {
+	does = Wait
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		c := &change{Tx: tx}
 		r, n, a, err := c.held(attempt)
 		if err != nil {
 			return err
 		}
-		would, err = c.wouldRepeat(&r, &n, &a)
+		does, err = c.wouldDo(&r, &n, &a)
 		return err
 	})
-	return would, err
+	return does, err
 }
 
-func (c *change) wouldRepeat(r *Run, n *Node, a *Attempt) (bool, error) {
+func (c *change) wouldDo(r *Run, n *Node, a *Attempt) (Action, error) {
 	if a.Status.Finished() {
-		return false, nil
+		return Wait, nil
 	}
-	s := Situation{ProcessStopped: true, CleanTree: true}
+	stage, _ := r.Route.Stage(n.Stage)
+	s := Situation{ProcessStopped: true, CleanTree: true, Reader: stage.Output == artifacts.PlanCheck}
 	_, cancelled, stopped, err := c.lostFacts(r, n, a.ID, &s)
-	return err == nil && !cancelled && !stopped && Decide(r.Mode, s) == Retry, err
+	if err != nil || cancelled || stopped {
+		return Wait, err
+	}
+	return Decide(r.Mode, s), nil
 }
 
 // lostFacts fills in what the records say about the repeat of a lost attempt: lost and the question
@@ -161,9 +167,12 @@ func (c *change) lostFacts(r *Run, n *Node, attempt string, s *Situation) (cance
 		return "", false, false, err
 	}
 	stage, _ := r.Route.Stage(n.Stage)
-	earlier := slices.ContainsFunc(list, func(a Attempt) bool { return a.Status == AttemptUnknown && a.ID != attempt })
 	s.Need, s.OwnTreeOnly = NeedUnknown, !stage.ActsOutside
-	s.RetriedBefore, s.AttemptsLeft = earlier, spent(list) < n.MaxAttempts
+	// Asked before it is written, the attempt is to be counted as the lost one it will be.
+	if i := slices.IndexFunc(list, func(a Attempt) bool { return a.ID == attempt }); i >= 0 {
+		list[i].Status = AttemptUnknown
+	}
+	s.AttemptsLeft = spent(list) < n.MaxAttempts
 	if cancel, cancelled, err = c.cancelRequest(r.ID); err != nil {
 		return "", false, false, err
 	}

@@ -611,7 +611,8 @@ func (f *Forge) list(ctx context.Context, r forge.Repository, account, head, sta
 		return nil, refused(r, account, http.MethodGet, res)
 	}
 	var found []pull
-	if err := json.Unmarshal(res.content, &found); err != nil {
+	// null is no list, and it must not read as none.
+	if err := json.Unmarshal(res.content, &found); err != nil || found == nil {
 		return nil, failed(executors.Network, "GitHub's list of pull requests cannot be read")
 	}
 	var all []forge.PullRequest
@@ -627,6 +628,10 @@ func (f *Forge) list(ctx context.Context, r forge.Repository, account, head, sta
 		if all = append(all, pr); len(all) == most {
 			break
 		}
+	}
+	// A full page of other branches is only a part of the list: ours may stand after it.
+	if len(all) == 0 && len(found) == 100 {
+		return nil, failed(executors.Network, "GitHub's list of pull requests is not whole")
 	}
 	return all, nil
 }
