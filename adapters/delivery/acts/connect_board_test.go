@@ -90,7 +90,8 @@ func TestNoYesToABoardComesWithItsConnection(t *testing.T) {
 	if seen.Place.State != nodes.PlaceAsked || seen.Place.Short != "BOOK" {
 		t.Errorf("the place is not said: %+v", seen.Place)
 	}
-	if len(f.connections()) != 0 {
+	// The folder is on the list since the answer.
+	if len(f.connections()) != 1 {
 		t.Errorf("a look and a place connect: %+v", f.connections())
 	}
 	_, err := f.acts.Connect(f.ctx, "", root, press)

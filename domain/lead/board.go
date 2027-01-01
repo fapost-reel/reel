@@ -163,7 +163,7 @@ func (l *Leader) lookAtBoards(ctx context.Context, turns map[string]*boardTurns,
 	}
 	ended = true
 	for _, p := range projects {
-		if ctx.Err() != nil || p.BoardDigest == "" || p.Tampered != "" {
+		if ctx.Err() != nil || p.BoardDigest == "" || p.Tampered != "" || p.Trust.Allows() != nil {
 			continue
 		}
 		port, overHTTP := l.opener(p)
@@ -280,14 +280,14 @@ func (l *Leader) lookAtBoard(ctx context.Context, port external.Board, p nodes.P
 		return fail(stuck)
 	}
 
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkBoard, Project: p.ID})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkBoard, Project: p.ID})
 	if err != nil {
 		return true
 	}
 	defer leave()
 	allowed := func() bool {
 		err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(p.ID); return err })
-		return err == nil && p.BoardDigest == setup.Digest && p.Tampered == ""
+		return err == nil && p.BoardDigest == setup.Digest && p.Tampered == "" && p.Trust.Allows() == nil
 	}
 	// The branch was asked meanwhile, and other projects before.
 	if !allowed() {

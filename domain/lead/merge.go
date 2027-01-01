@@ -174,8 +174,8 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			} else if err != nil {
 				return err
 			}
-			// Nothing of the forge is asked from a folder git is held off.
-			if p.Tampered != "" {
+			// Nothing of the forge is asked from a folder git is held off, or for a project without a yes.
+			if p.Tampered != "" || p.Trust.Allows() != nil {
 				continue
 			}
 			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing,
@@ -521,7 +521,7 @@ func (l *Leader) landed(ctx context.Context, run string, end forge.Ending) {
 // conflict that stands stays known, and with last no further look waits for it.
 func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string, next look, last bool) look {
 	// With the gate shut the next look does it.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})
 	if err != nil {
 		return next
 	}
@@ -807,7 +807,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 		return
 	}
 	// With the gate shut the next look does it.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Run: d.run.ID})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkMerge, Run: d.run.ID})
 	if err != nil {
 		return
 	}

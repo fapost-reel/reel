@@ -24,9 +24,9 @@ import (
 // gets a tree and a run when a place is free. The queue is a file of Jig's, so a change of it
 // leaves no event and is found by looking; the file is never written here.
 //
-// A mistake here repeats itself and spends tokens with nobody watching. So what only a person can
-// mend suspends the autopilot, a start that is refused leaves its task alone for a while, and
-// anything else waits a pause.
+// A mistake here repeats itself and spends tokens with nobody watching. So what would hit every next
+// task suspends the autopilot, a start that is refused leaves its task alone for a while, and
+// anything else waits a pause. Without stops a suspension is tried again by itself.
 
 // taker is what the looks at one project's queue remember. None of it outlives the daemon.
 type taker struct {
@@ -100,15 +100,27 @@ func (l *Leader) taking(ctx context.Context) {
 	}
 }
 
-// wants reports whether a project's autopilot would take a task now: it is on, nothing suspends it
-// and no run that was answered waits for a place, which goes first (nodes.Engine.GoesFirst).
+// takes reports a project that may be looked at for a task: one that is not suspended, or whose try is due.
+func takes(tx nodes.Tx, p nodes.Project) (bool, error) {
+	if p.Suspended == "" {
+		return true, nil
+	}
+	return nodes.TryDue(tx, p, time.Now())
+}
+
+// wants reports whether a project's autopilot would take a task now: it is on, nothing suspends it but
+// what is due to be tried again, and no run that was answered waits for a place, which goes first (nodes.Engine.GoesFirst).
 func (l *Leader) wants(ctx context.Context, project string) (p nodes.Project, wants bool, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		if p, err = tx.Project(project); err != nil {
 			return err
 		}
 		ready, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunReady})
-		wants = p.Autopilot != nodes.Off && p.Suspended == "" && !l.Engine.GoesFirst(p, ready)
+		if err != nil {
+			return err
+		}
+		idle, err := takes(tx, p)
+		wants = p.Autopilot != nodes.Off && idle && !l.Engine.GoesFirst(p, ready)
 		return err
 	})
 	return p, wants, err
@@ -141,8 +153,8 @@ func (l *Leader) open(ctx context.Context, t *taker, p nodes.Project) (queue []n
 // cheapest first: the database, the queue file, the forge for the base, git, GitHub, and then makes
 // the tree. An error is one that may pass by itself.
 func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, granted bool) error {
-	// While the gate is shut nothing is fetched and no tree is made.
-	if l.Engine.MayBegin(nodes.WorkRun) != nil {
+	// While the gate is shut, or without a yes to the project, nothing is fetched and no tree is made.
+	if l.Engine.MayBegin(ctx, nodes.WorkRun, project.ID) != nil {
 		return nil
 	}
 	// Before anything starts git in the project.
@@ -152,7 +164,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		if held.Autopilot == nodes.Off || held.Suspended != "" {
 			return nil
 		}
-		return l.suspend(ctx, held, "Files that git runs or Reel reads changed while checks ran in the container", nil,
+		return l.suspend(ctx, held, nodes.GitFilesChanged, nil,
 			"Look at them and press \"I have looked\" in the project's settings")
 	}
 	if err := l.rescue(ctx, t, project.ID); err != nil {
@@ -161,6 +173,16 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	p, wants, err := l.wants(ctx, project.ID)
 	if err != nil || !wants {
 		return err
+	}
+	// The try of a suspension goes to a run that was refused access, before any new task.
+	if p.Suspended != "" {
+		if err := l.Engine.Drivable(ctx, p.Path); err != nil {
+			l.sayHeld(t, p, []string{err.Error()})
+			return nil
+		}
+		if there, err := l.Engine.TryAccess(ctx, p.ID); there || err != nil {
+			return err
+		}
 	}
 	queue, open, held, err := l.open(ctx, t, p)
 	if errors.Is(err, nodes.ErrUnreadable) {
@@ -480,8 +502,12 @@ func (l *Leader) rescue(ctx context.Context, t *taker, project string) error {
 	}
 	var p nodes.Project
 	var ready []nodes.Run
+	var idle bool
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		if p, err = tx.Project(project); err != nil {
+			return err
+		}
+		if idle, err = takes(tx, p); err != nil {
 			return err
 		}
 		ready, err = tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunReady})
@@ -518,7 +544,7 @@ func (l *Leader) rescue(ctx context.Context, t *taker, project string) error {
 		return nil
 	}
 	// The reason it was suspended for stands on the page; a resume tries again.
-	if ctx.Err() != nil || p.Suspended != "" || time.Now().Before(t.ask) {
+	if ctx.Err() != nil || !idle || time.Now().Before(t.ask) {
 		return nil
 	}
 	pause := orElse(l.Pause, 30*time.Second)

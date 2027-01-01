@@ -257,7 +257,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 3. **Attach.** `reel attach`, or the page "Connect project", reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
    removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
    merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project. On the page a project
-   that never had Jig is connected too: an agent may read it and propose the shared documents, and the commit takes those a person accepted. A board of a tracker can be set up there too, and goes with the same commit; its moves are allowed after the merge
+   that never had Jig is connected too: once the person said that they trust the project (adr-20270101-a-person-says-once-whether-they-trust-a-project) an agent may read it and propose the shared documents, and the commit takes those a person accepted. A board of a tracker can be set up there too, and goes with the same commit; its moves are allowed after the merge
    (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
    Until the merge one press takes the connection back, there and here (adr-20261228-a-connection-is-taken-back-by-one-press).
 

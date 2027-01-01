@@ -210,7 +210,8 @@ func (h *Handler) readOne(r *web.Request, text string) (out oneReading) {
 	}
 
 	// In the way of a stop until its end is written.
-	leave, err := h.Engine.Enter(nodes.Work{Kind: nodes.WorkIssue, Project: project.ID, What: number})
+	ending := &nodes.Ending{}
+	leave, err := h.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkIssue, Project: project.ID, What: number, Ending: ending})
 	if err != nil {
 		return refuse(frame.Said(err))
 	}
@@ -220,7 +221,11 @@ func (h *Handler) readOne(r *web.Request, text string) (out oneReading) {
 		out.failed = frame.Fail(err)
 		return out
 	}
-	got, err := h.Issues.ReadIssue(ctx, req)
+	// A no ends the agent's reading, and its end is still written.
+	reads, end := context.WithCancel(ctx)
+	defer end()
+	ending.With(end)
+	got, err := h.Issues.ReadIssue(reads, req)
 	// The reader's only error is that it is busy: it started nothing and spent nothing.
 	if err != nil {
 		got = tracker.Reading{Outcome: tracker.Refused}

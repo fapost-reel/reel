@@ -9,9 +9,11 @@ import ConnectKnowledge from '../components/ConnectKnowledge.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
 import ConnectRead from '../components/ConnectRead.vue'
+import ConnectTakeBack from '../components/ConnectTakeBack.vue'
 import ConnectTracker from '../components/ConnectTracker.vue'
 import Icon from '../components/Icon.vue'
 import LineMark from '../components/LineMark.vue'
+import TrustAsk from '../components/TrustAsk.vue'
 import Rail from '../components/Rail.vue'
 import type { ChosenBoard } from '../boardSetup'
 import { connectAt, useFolderWindow, type Look } from '../connect'
@@ -50,6 +52,8 @@ const bare = ref(false)
  *  another plan is shown first. */
 const met = ref('')
 const agent = ref(false)
+/** The question before a connection is taken back from beside the question about trust. */
+const takingBack = ref(false)
 /** The answers on the documents of the look that is shown. */
 const decided = ref(new Map<string, boolean>())
 
@@ -158,7 +162,7 @@ const asksTracker = computed(() => !!props.tracker && !look.value?.project)
 const form = computed(() => !reading.value && (!look.value || look.value.state === 'refused'))
 const step = computed(() => {
     const state = reading.value ? undefined : look.value?.state
-    if (!state || state === 'refused') return 0
+    if (!state || state === 'refused' || state === 'trust') return 0
     if (view.value === 'read' || view.value === 'knowledge') return 2
     return state === 'plan' || state === 'connected' || state === 'pull' ? 1 : steps.value.length - 1
 })
@@ -203,6 +207,20 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                         <button v-if="look?.add" type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add without changing it' }}</button>
                     </div>
                 </form>
+            </div>
+            <div v-else-if="look?.state === 'trust'" class="content">
+                <div class="cn-form">
+                    <TrustAsk :key="look.path" :project="look.project" :path="look.path" :address="look.address" :trust="look.trust ?? ''" @answered="read(look.path)" />
+                    <p v-if="add.refusal.value" class="tone-fail" role="alert">{{ add.refusal.value }}</p>
+                    <template v-if="look.branch">
+                        <p>The branch <code>reel/attach</code> of a connection waits. It can be taken back without a yes.</p>
+                        <div class="actions"><button type="button" class="btn" @click="takingBack = true">Take it back</button></div>
+                        <ConnectTakeBack v-if="takingBack" :look="look" @close="takingBack = false" @taken="takingBack = false; taken()" />
+                    </template>
+                    <div v-if="look.trust === 'no' && look.add" class="actions">
+                        <button type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add to the list, not trusted' }}</button>
+                    </div>
+                </div>
             </div>
             <ConnectPlan
                 v-else-if="view === 'jig'" :key="shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"

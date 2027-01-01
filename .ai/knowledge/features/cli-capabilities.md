@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -162,6 +162,9 @@ All `mock` unless said otherwise; the fixture names are under the CLI's `testdat
   (`bare-no-key`).
 - Claude by default retries a 429 up to 10 times with growing delays, emitting `system/api_retry`; after
   40 s it was still retrying (`error-429-default`).
+- Claude's `rate_limit_event` has in `rate_limit_info` the `status` of the whole and `resetsAt`, when the window it names is reset (`success`, real). The CLI's own
+  description of the fields (2.1.358, not a recording) says that this status tells whether requests are refused, while `rejected` on one of `unifiedWindows`
+  alone does not, and that there is no such event with an API key. Reel takes the reset only while that status is `rejected`.
 - Codex retries 401 and 429 five times, emitting `error` events, then `turn.failed`; exit 1
   (`error-401`, `error-429`). An `error` item is also used for warnings in successful runs.
 - OpenCode exits 0 on a 401 after one `error` event (`error-401`). On a 429 it sent more than 40 requests in 40 s

@@ -57,6 +57,7 @@ func TestChangedFilesHoldGitUntilAPersonLooks(t *testing.T) {
 	root := t.TempDir()
 	p, err := h.engine.AddProject(h.ctx, root)
 	h.must(err)
+	h.must(h.engine.SetTrust(h.ctx, p.ID, "", true))
 	h.must(h.engine.SetAutopilot(h.ctx, p.ID, nodes.Free))
 	h.project = p.ID
 	t.Cleanup(func() { workspace.ReleaseGit(root) })

@@ -236,7 +236,7 @@ export function words(item: QueueItem, queue: Queue, autopilot: Autopilot): stri
             if (queue.alone.length) return 'Waits for ' + queue.alone[0] + ', the hotfix.'
             if (item.id !== queue.next) return ''
             if (autopilot.position === 'off') return 'The autopilot is off, so nothing starts by itself.'
-            if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts until you lift that.'
+            if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts until ' + (autopilot.again ? 'what suspended it works again.' : 'you lift that.')
             return 'The autopilot takes it when a place is free.'
         case 'waiting':
         case 'behind':

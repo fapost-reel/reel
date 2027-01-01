@@ -84,6 +84,9 @@ func (l *Leader) connectionOf(ctx context.Context, path, account string) (connec
 // mayOpen refuses a project whose level stops before a pull request. A folder that is no project has
 // none: the press is the yes.
 func (l *Leader) mayOpen(ctx context.Context, c connected) error {
+	if err := l.Engine.Trusted(ctx, c.project.ID, c.path); err != nil {
+		return err
+	}
 	if c.project.ID == "" {
 		return nil
 	}
@@ -154,7 +157,7 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	if err := l.mayOpen(ctx, c); err != nil {
 		return none, err
 	}
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: c.project.ID, What: path})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: c.project.ID, What: path, Folder: path})
 	if err != nil {
 		return none, err
 	}

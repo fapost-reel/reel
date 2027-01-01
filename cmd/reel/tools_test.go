@@ -60,7 +60,7 @@ func TestASessionLeadsAProjectThroughTheDaemon(t *testing.T) {
 	})
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	v.post("/", "/projects", map[string]string{"path": repo.path})
+	v.add(repo.path)
 	t.Chdir(repo.path)
 
 	said := ask(t, data,

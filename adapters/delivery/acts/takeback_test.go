@@ -170,7 +170,7 @@ func TestNoOtherPressOnTheFolderRunsBesideTakingBack(t *testing.T) {
 	}
 	w.must(w.press(w.ctx))
 	w.gone()
-	if err := <-sent; !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "waits to be sent") {
+	if err := <-sent; !errors.Is(err, nodes.ErrRefused) || !errors.Is(err, nodes.ErrUntrusted) {
 		t.Errorf("sent beside it: %v", err)
 	}
 }
@@ -288,6 +288,7 @@ func TestARepositoryWithNoCommitIsNotAdded(t *testing.T) {
 	if !errors.Is(seen.Why, attach.ErrNoCommit) || seen.Plan != nil {
 		t.Errorf("looked at: %+v", seen)
 	}
+	f.must(f.engine.SetTrust(f.ctx, "", root, true))
 	before := len(f.connections())
 	if _, err := f.acts.Connect(f.ctx, "", root, acts.Shown{}); err == nil || !strings.Contains(err.Error(), "has no commit yet") || len(f.connections()) != before {
 		t.Errorf("connected: %v", err)

@@ -21,11 +21,11 @@ func moment(s string) time.Time {
 	return t
 }
 
-const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent, scripts_digest, scripts_since, board_digest, board_since, board_leads, conversations, check_place, place_digest, place_consent, tampered, home_tools, disconnected, models"
+const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent, scripts_digest, scripts_since, board_digest, board_since, board_leads, conversations, check_place, place_digest, place_consent, tampered, home_tools, disconnected, models, trust"
 
 func scanProject(s scanner) (p nodes.Project, err error) {
 	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait, &p.Depth, &p.Access, &p.TrackerConsent, &p.ScriptsDigest, &p.ScriptsSince, &p.BoardDigest, &p.BoardSince, &p.BoardLeads, &p.Conversations,
-		&p.CheckPlace, &p.PlaceDigest, &p.PlaceConsent, &p.Tampered, &p.HomeTools, &p.Disconnected, &p.Models)
+		&p.CheckPlace, &p.PlaceDigest, &p.PlaceConsent, &p.Tampered, &p.HomeTools, &p.Disconnected, &p.Models, &p.Trust)
 	return p, err
 }
 
@@ -42,15 +42,15 @@ func (t *tx) Disconnected() ([]nodes.Project, error) {
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
-	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent,
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent,
 		p.ScriptsDigest, p.ScriptsSince, p.BoardDigest, p.BoardSince, p.BoardLeads, p.Conversations,
-		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected, p.Models)
+		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected, p.Models, p.Trust)
 }
 
 func (t *tx) UpdateProject(p nodes.Project) error {
-	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ?, scripts_digest = ?, scripts_since = ?, board_digest = ?, board_since = ?, board_leads = ?, conversations = ?, check_place = ?, place_digest = ?, place_consent = ?, tampered = ?, home_tools = ?, disconnected = ?, models = ? where id = ?",
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ?, scripts_digest = ?, scripts_since = ?, board_digest = ?, board_since = ?, board_leads = ?, conversations = ?, check_place = ?, place_digest = ?, place_consent = ?, tampered = ?, home_tools = ?, disconnected = ?, models = ?, trust = ? where id = ?",
 		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent, p.ScriptsDigest, p.ScriptsSince, p.BoardDigest, p.BoardSince, p.BoardLeads, p.Conversations,
-		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected, p.Models, p.ID)
+		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected, p.Models, p.Trust, p.ID)
 }
 
 func scanTask(s scanner) (v nodes.Task, err error) {

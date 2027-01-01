@@ -105,6 +105,9 @@ func TestAHeldProjectIsStillHeldAfterARestart(t *testing.T) {
 	if err == nil {
 		err = engine.HoldGit(ctx, p.Path, []string{".git/config"})
 	}
+	if err := engine.SetTrust(ctx, p.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	if err := errors.Join(err, store.Close()); err != nil {
 		t.Fatal(err)
 	}

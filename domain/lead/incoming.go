@@ -75,7 +75,7 @@ func (l *Leader) lookingForRequests(ctx context.Context) {
 				looks[p.ID] = &requestsLook{seen: map[string]seenPull{}, named: map[string]external.Mention{}}
 			}
 			look, now := looks[p.ID], l.Engine.Now()
-			if p.Tampered != "" || ctx.Err() != nil || now.Before(look.next) {
+			if p.Tampered != "" || p.Trust.Allows() != nil || ctx.Err() != nil || now.Before(look.next) {
 				continue
 			}
 			look.next = now.Add(requestsEvery)

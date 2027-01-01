@@ -157,6 +157,8 @@ only grows too.
   stop what it ran under the request's `Attempt`, and leave no process and no directory; fail rather than give a part.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
+- MUST give in `Result.ResetsAt` when the provider's limit that failed the attempt ends, and leave it zero where the provider named no time: the
+  run waits until then, so a guess would hold it.
 - MUST give in `Result.Lost` how many of its events did not fit, 0 when all did, and leave it nil where it did not count.
 - MUST give with its result how each check it ran ended, the project's scripts of a gate among them but for those of
   ship, which are not recorded: also when the checks did not finish, and with every other end of the attempt after a report

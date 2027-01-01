@@ -92,6 +92,7 @@ func newFixture(t *testing.T) *fixture {
 	p, err := f.engine.AddProject(f.ctx, "/work/app")
 	f.must(err)
 	f.project = p
+	f.must(f.engine.SetTrust(f.ctx, p.ID, "", true))
 	f.must(f.engine.SetAutopilot(f.ctx, p.ID, nodes.Free))
 	return f
 }

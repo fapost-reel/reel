@@ -25,9 +25,6 @@ type Parting interface {
 // which may be nil, is taken around the replacing alone.
 func (l *Leader) ContinueOnFresh(ctx context.Context, run string, hold func() (release func())) (nodes.Run, error) {
 	var none nodes.Run
-	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
-		return none, err
-	}
 	// The sweep of a start removes a tree that has no run, and this one has none until its run is written.
 	if !l.swept.Load() {
 		return none, errStarting
@@ -39,6 +36,9 @@ func (l *Leader) ContinueOnFresh(ctx context.Context, run string, hold func() (r
 	old := stuck.Run
 	p, err := l.project(ctx, old.Project)
 	if err != nil {
+		return none, err
+	}
+	if err := l.Engine.MayBegin(ctx, nodes.WorkRun, p.ID); err != nil {
 		return none, err
 	}
 	if p.Tampered != "" {

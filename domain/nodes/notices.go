@@ -166,6 +166,9 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		if err != nil || slices.ContainsFunc(all, func(later journal.Event) bool { return later.Project == e.Project }) {
 			return out, false, err
 		}
+		if told, err := toldBefore(tx, e); err != nil || told {
+			return out, false, err
+		}
 		return telling{kind: noticeSuspended}, true, nil
 	case e.Type == external.IncomingRequest:
 		kind, err := incomingKind(tx, e)
@@ -195,6 +198,16 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 	r, err := tx.Run(e.Run)
 	if err != nil {
 		return out, false, err
+	}
+	// A try of a suspended project repeats a run by itself: nothing of that is news.
+	var try journal.Event
+	if e.Type == "decision.retry" || e.Type == "run."+string(RunWaiting) && r.Need == NeedAccess {
+		if try, err = lastTry(tx, r.Project, r.ID); err != nil {
+			return out, false, err
+		}
+		if try.Seq != 0 && (e.Type != "decision.retry" || try.OccurredAt.Equal(e.OccurredAt)) {
+			return out, false, nil
+		}
 	}
 	switch e.Type {
 	case "run." + string(RunWaiting):

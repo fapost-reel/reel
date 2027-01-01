@@ -126,6 +126,7 @@ stages:
 		func() error { return d.cards(bookshelf) },
 		func() error { return d.messages(shop, bookshelf) },
 		func() error { return d.askedToReview(bookshelf) },
+		d.unanswered,
 	} {
 		if err := scene(); err != nil {
 			return err
@@ -161,8 +162,35 @@ func (d *demo) pause() error {
 // file is one a repository of the demo starts with.
 type file struct{ path, content string }
 
-// repository makes a git repository under the data directory and adds it as a project.
+// repository makes a git repository under the data directory and adds it as a project the person
+// trusts.
 func (d *demo) repository(name string, more ...file) (repository, error) {
+	r, err := d.added(name, more...)
+	if err != nil {
+		return r, err
+	}
+	return r, d.engine.SetTrust(d.ctx, r.ID, "", true)
+}
+
+// unanswered adds the projects nothing begins in: one that waits for the answer and one with a no.
+func (d *demo) unanswered() error {
+	for _, name := range []string{"newcomer", "stranger"} {
+		r, err := d.added(name)
+		if err == nil {
+			err = d.task(r, "greet", "Greet the reader", process.T1)
+		}
+		if err == nil && name == "stranger" {
+			err = d.engine.SetTrust(d.ctx, r.ID, "", false)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// added makes the repository and the project, about which nobody has answered yet.
+func (d *demo) added(name string, more ...file) (repository, error) {
 	root := filepath.Join(d.dir, "projects", name)
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return repository{}, err

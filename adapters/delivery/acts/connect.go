@@ -159,6 +159,51 @@ func repositoryAt(home, path string) (string, error) {
 	return path, nil
 }
 
+// SetTrust is a person's answer on the page, about a project or else about the folder at path.
+func (a *Acts) SetTrust(ctx context.Context, home, project, path string, yes bool) error {
+	if project != "" {
+		return a.Engine.SetTrust(ctx, project, "", yes)
+	}
+	path, err := repositoryAt(home, path)
+	if err != nil {
+		return err
+	}
+	a.adding.Lock()
+	defer a.adding.Unlock()
+	return a.Engine.SetTrust(ctx, "", path, yes)
+}
+
+// Question is what the answer about a folder is: the answer there is, "" while it waits for one.
+type Question struct {
+	Path  string
+	Trust nodes.Trust
+}
+
+// Asked reads the answer about a repository, an error for what is none. Nothing is asked of git.
+func (a *Acts) Asked(ctx context.Context, home, path string) (Question, error) {
+	path, err := repositoryAt(home, path)
+	if err != nil {
+		return Question{}, err
+	}
+	out := Question{Path: path}
+	err = a.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		out.Trust, err = nodes.TrustAt(tx, path)
+		return err
+	})
+	return out, err
+}
+
+// WaitingBranch is the branch of a connection that waits to be merged, false where there is none or it
+// cannot be read: what is shown beside the question about trust, so that it can be taken back.
+func (a *Acts) WaitingBranch(ctx context.Context, home, path string) (attach.Branch, bool) {
+	path, err := repositoryAt(home, path)
+	if err != nil || a.Folder == nil {
+		return attach.Branch{}, false
+	}
+	b, err := a.Folder.Branch(ctx, path)
+	return b, err == nil && (b.State == attach.BranchWaits || b.State == attach.BranchBehind)
+}
+
 // Listed is the project the folder is, "" for none, and whether AddProject takes it. It starts no git.
 func (a *Acts) Listed(ctx context.Context, home, path string) (project string, takes bool) {
 	path, err := repositoryAt(home, path)
@@ -441,7 +486,7 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 	} else if shown.Tracker != nil {
 		return none, errListed
 	}
-	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
+	leave, err := a.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path, Folder: path})
 	if err != nil {
 		return none, err
 	}
@@ -537,7 +582,7 @@ func (a *Acts) TakeBack(ctx context.Context, home, path, account string, taken f
 	if err != nil {
 		return err
 	}
-	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
+	leave, err := a.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path, Folder: path, Undo: true})
 	if err != nil {
 		return err
 	}

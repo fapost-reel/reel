@@ -634,6 +634,7 @@ func TestTheNameOfAProjectAndAStageAreCleaned(t *testing.T) {
 	key := "ghp_" + strings.Repeat("Ab1", 13)
 	p, err := h.engine.AddProject(h.ctx, "/work/"+key)
 	h.must(err)
+	h.must(h.engine.SetTrust(h.ctx, p.ID, "", true))
 	h.project = p.ID
 	r := h.manual("a")
 	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {

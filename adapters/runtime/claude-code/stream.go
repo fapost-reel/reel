@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 )
@@ -23,8 +24,10 @@ type transcript struct {
 	// model is the one the answers name, "" while none did: the first line only repeats the name that
 	// was asked for. unoffered says that the CLI has no such model for the person.
 	model, version string
-	unoffered      bool
-	end            *ending
+	// resets is when the limit that refuses requests is lifted, by the newest word of the provider.
+	resets    time.Time
+	unoffered bool
+	end       *ending
 	// junk says that some line could not be read.
 	junk bool
 }
@@ -139,9 +142,21 @@ func (t *transcript) understand(line []byte) {
 			Info struct {
 				Status string `json:"status"`
 				Type   string `json:"rateLimitType"`
+				// ResetsAt is in seconds since the epoch.
+				ResetsAt int64 `json:"resetsAt"`
+				// Overage is the status of the paid use past the limit.
+				Overage string `json:"overageStatus"`
 			} `json:"rate_limit_info"`
 		}
 		_ = json.Unmarshal(line, &limit)
+		// The status of the whole says whether requests are refused; one window's "rejected" does not.
+		// Where paid use goes on past the limit they are not.
+		switch status := limit.Info.Status; {
+		case status == "rejected" && limit.Info.ResetsAt > 0 && !strings.HasPrefix(limit.Info.Overage, "allowed"):
+			t.resets = time.Unix(limit.Info.ResetsAt, 0)
+		case status != "":
+			t.resets = time.Time{}
+		}
 		if status := limit.Info.Status; status != "" && status != "allowed" {
 			t.emit("limit", short(limit.Info.Type+" "+status))
 		}

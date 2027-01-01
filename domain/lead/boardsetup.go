@@ -73,6 +73,10 @@ func (l *Leader) chosen(ctx context.Context, at BoardAt) (asking, error) {
 	if err := l.setsUp(); err != nil {
 		return asking{}, err
 	}
+	// Every talk with a tracker in a setup begins here.
+	if err := l.Engine.Trusted(ctx, at.Project, at.Folder); err != nil {
+		return asking{}, err
+	}
 	a, err := l.of(at, at.Kind, forge.Repository{})
 	if err != nil || a.words.Host == "" {
 		return a, err
@@ -707,7 +711,7 @@ func (l *Leader) placing(ctx context.Context, at BoardAt, named string) (_ conte
 		}
 	}
 	l.places.Lock()
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkPlace, Project: at.Project, What: named})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkPlace, Project: at.Project, Folder: at.Folder, What: named})
 	if err != nil {
 		l.places.Unlock()
 		release()

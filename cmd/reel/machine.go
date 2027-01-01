@@ -110,7 +110,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	if real, err := filepath.EvalSymlinks(data); err == nil {
 		data = real
 	}
-	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending, Knows: git.KnowledgeOf}
+	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Shipping, Knows: git.KnowledgeOf}
 	engine.Forge, engine.Reader, engine.Keeper = shipping, shipping, shipping
 	// A yes to a release is taken only against the branch as the forge gives it then.
 	engine.Branch = shipping.Fresh

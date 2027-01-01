@@ -50,7 +50,9 @@ func newReadings(t *testing.T) *readings {
 	f := &bareFolder{branch: attach.BranchNone, plan: attach.Proposal{Base: base, Total: 214, Overview: []byte("Documents asked for: glossary, rules.\n"),
 		Plan: attach.Plan{Bare: true, Blank: []string{attach.Glossary, attach.Rules}}}}
 	l.Folder = f
-	return &readings{dialogs: d, l: l, folder: f, path: nodes.RealFolder(t.TempDir())}
+	r := &readings{dialogs: d, l: l, folder: f, path: nodes.RealFolder(t.TempDir())}
+	r.must(l.Engine.SetTrust(r.ctx, "", r.path, true))
+	return r
 }
 
 func (r *readings) start() (executors.Conversation, error) {

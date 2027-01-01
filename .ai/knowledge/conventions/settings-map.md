@@ -128,6 +128,7 @@ A decision is one of:
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
+| `trust` | project | Whether the person trusts the project, `yes` or `no`, nothing until they answer. Asked when its folder is connected; without a yes nothing begins (adr-20270101-a-person-says-once-whether-they-trust-a-project) |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node, pyenv's Python and Herd's PHP (`nvm/v20.12.2 pyenv/3.12.1 herd/php84`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | On the page "Flow", tab "Process". What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
@@ -186,7 +187,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
 | `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
-| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included, but without stops one that met the provider's limit or no network |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |
@@ -200,9 +201,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/artifacts/secretplaces.go` | `placesNamed` 3 places named of each kind of key a refusal found, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/disconnect.go` | `namedTasks` 3 tasks are named by the refusal to disconnect a project, the rest counted |
-| `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
+| `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row; without stops a suspension is tried again after `firstTry` 30 min, doubled to `longestTry` 4 h; the same reason is not told twice within 24 h |
+| `domain/nodes/postpone.go` | Without stops a run that met the provider's limit or no network waits for the reset the provider named, where that is less than 8 days away, else `firstWait` 30 s, doubled to `longestWait` 30 min; `answeredForgiven` 5 such attempts of a stage in which the provider had answered do not count against `max_attempts` |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
-| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification |
+| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification; `waitLook` 10 s between two looks at a run that waits for the provider |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |

@@ -58,7 +58,7 @@ func (l *Leader) tellingTheTeam(ctx context.Context) {
 			l.log().Error("the projects cannot be read", "error", err)
 		}
 		for _, p := range projects {
-			if p.Tampered == "" && ctx.Err() == nil {
+			if p.Tampered == "" && p.Trust.Allows() == nil && ctx.Err() == nil {
 				l.lookAtChannel(ctx, p, next)
 			}
 		}
@@ -342,7 +342,7 @@ func (l *Leader) SendMessage(ctx context.Context, run string, seq int64, text st
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error { r, err := tx.Run(run); project = r.Project; return err }); err != nil {
 		return err
 	}
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMessage, Project: project, Run: run})
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkMessage, Project: project, Run: run})
 	if err != nil {
 		return err
 	}

@@ -392,9 +392,9 @@ func TestADisconnectedProjectIsNotWatched(t *testing.T) {
 		if got := w.events(r.ID, lead.PullMerged); len(got) != 0 {
 			t.Fatalf("%+v", got)
 		}
-		if _, err := e.AddProject(w.ctx, root); err != nil {
-			t.Fatal(err)
-		}
+		back, err := e.AddProject(w.ctx, root)
+		w.must(err)
+		w.must(e.SetTrust(w.ctx, back.ID, "", true))
 		w.watched()
 		w.ended(r.ID, "")
 	})

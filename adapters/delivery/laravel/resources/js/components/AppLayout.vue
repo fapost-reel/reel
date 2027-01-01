@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { provideForge } from '../forge'
+import { provideTrust } from '../trust'
 import type { State } from '../live'
 import type { Frame } from '../types'
 import Rail from './Rail.vue'
 import SideList from './SideList.vue'
 import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
+import TrustBar from './TrustBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. A bare page has no list. */
 const props = defineProps<{ frame: Frame; connection: State; bare?: boolean; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'flow' | 'reviews' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
 provideForge(() => props.frame.forge)
+provideTrust(() => props.frame.project.trust)
 
 // On a narrow screen the list stands behind a button.
 const list = ref(false)
@@ -63,6 +66,7 @@ onBeforeUnmount(() => {
                 <slot name="title" />
             </TopBar>
             <SwitchBar />
+            <TrustBar :project="frame.project" />
             <div class="content">
                 <slot />
             </div>

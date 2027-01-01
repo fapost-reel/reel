@@ -37,6 +37,13 @@ func (a *attempt) outcome(cancelled, late bool, until time.Time, complaint strin
 	default:
 		res = a.collect(until)
 	}
+	// A turn that failed while requests were refused failed for the limit, whatever the CLI calls it.
+	if end != nil && end.IsError && res.Status == executors.Failed && !a.stream.resets.IsZero() {
+		switch res.Failure.Kind {
+		case executors.ProviderLimit, executors.Network, executors.Unknown:
+			res.Failure.Kind, res.ResetsAt = executors.ProviderLimit, a.stream.resets
+		}
+	}
 	res.Model, res.RuntimeVersion, res.TreeHash = a.stream.model, a.stream.version, a.result.TreeHash
 	res.Usage = usage(end)
 	return res

@@ -406,7 +406,7 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 // releaseOpen is the project, where nothing refuses every release of it now.
 func (l *Leader) releaseOpen(ctx context.Context, project string) (nodes.Project, error) {
 	var none nodes.Project
-	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
+	if err := l.Engine.MayBegin(ctx, nodes.WorkRun, project); err != nil {
 		return none, err
 	}
 	// The sweep of a start removes a tree that has no run, and this one has none until its run is written.

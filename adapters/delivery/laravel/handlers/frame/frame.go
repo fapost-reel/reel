@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -26,12 +27,18 @@ type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Path string `json:"path"`
+	// Trust is the person's answer: "yes", "no", or "" while the project waits for it.
+	Trust nodes.Trust `json:"trust"`
 }
 
 type Autopilot struct {
 	Position string `json:"position"`
 	// Suspended is why the autopilot takes no new task, or "".
 	Suspended string `json:"suspended"`
+	// Again is when Reel tries by itself: after a suspension, or the wait that Waits names.
+	Again *time.Time `json:"again"`
+	// Waits is why its running runs wait: "", "provider_limit" or "network".
+	Waits string `json:"waits"`
 	// Reach is the project's level: how far Reel takes the work of its runs.
 	Reach string `json:"reach"`
 }
@@ -136,7 +143,7 @@ func (f Frame) Props() inertia.Props {
 }
 
 func NewProject(p nodes.Project) Project {
-	return Project{ID: p.ID, Name: filepath.Base(p.Path), Path: p.Path}
+	return Project{ID: p.ID, Name: filepath.Base(p.Path), Path: p.Path, Trust: p.Trust}
 }
 
 func Projects(tx nodes.Tx) ([]Project, error) {
@@ -151,6 +158,21 @@ func Projects(tx nodes.Tx) ([]Project, error) {
 	return out, nil
 }
 
+// tries fills in when Reel goes on by itself: with a suspension, or else with the runs that wait for
+// the provider, the first of them to go on.
+func (a *Autopilot) tries(tx nodes.Tx, p nodes.Project) error {
+	at, ok, err := nodes.NextTry(tx, p)
+	if err == nil && p.Suspended == "" {
+		var why executors.ErrorKind
+		at, why, err = nodes.Postponed(tx, p.ID)
+		a.Waits, ok = string(why), !at.IsZero()
+	}
+	if ok {
+		a.Again = &at
+	}
+	return err
+}
+
 // Load reads the frame of a project, inside the transaction of the page it stands around.
 func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	f := Frame{Runs: []Run{}, Now: now}
@@ -160,6 +182,9 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	}
 	f.Project = NewProject(p)
 	f.Autopilot = Autopilot{Position: string(p.Autopilot), Suspended: p.Suspended, Reach: string(p.Reach)}
+	if err = f.Autopilot.tries(tx, p); err != nil {
+		return f, err
+	}
 	if f.Projects, err = Projects(tx); err != nil {
 		return f, err
 	}

@@ -9,7 +9,12 @@ import "fmt"
 // InsertRun writes a new run. One that runs passes where it replaces a run that was running.
 func (c *change) InsertRun(r Run) error {
 	if r.Status == RunRunning && !c.ran[r.Previous] {
-		if err := c.passes(); err != nil {
+		if err := c.passes(r.Project); err != nil {
+			return err
+		}
+	}
+	if r.Status == RunReady {
+		if err := trusted(c, r.Project, ""); err != nil {
 			return err
 		}
 	}
@@ -29,7 +34,13 @@ func (c *change) UpdateRun(r Run) error {
 		c.ran[r.ID] = true
 	}
 	if r.Status == RunRunning && !c.ran[r.ID] {
-		if err := c.passes(); err != nil {
+		if err := c.passes(r.Project); err != nil {
+			return err
+		}
+	}
+	// A run that stands ready would begin by itself at the next yes.
+	if r.Status == RunReady && before.Status != RunReady {
+		if err := trusted(c, r.Project, ""); err != nil {
 			return err
 		}
 	}
@@ -38,9 +49,12 @@ func (c *change) UpdateRun(r Run) error {
 
 // passes asks the gate whether a run may begin to run. A change that was made without one may not
 // set a run going.
-func (c *change) passes() error {
+func (c *change) passes(project string) error {
 	if c.way == nil {
 		return fmt.Errorf("%w: this change sets no run going", ErrRefused)
 	}
-	return c.way.may(WorkRun)
+	if err := c.way.may(WorkRun); err != nil {
+		return err
+	}
+	return trusted(c, project, "")
 }

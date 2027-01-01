@@ -882,6 +882,7 @@ func newWorld(t *testing.T) *world {
 	p, err := w.engine(w.store).AddProject(w.ctx, root)
 	w.must(err)
 	w.project = p.ID
+	w.must(w.engine(w.store).SetTrust(w.ctx, p.ID, "", true))
 	w.must(w.engine(w.store).SetAccount(w.ctx, p.ID, "octocat"))
 	return w
 }

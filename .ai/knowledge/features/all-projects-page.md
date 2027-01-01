@@ -39,7 +39,7 @@ Before it `/` opened one project, and what another one needed was seen only by g
   there, or the page slows down with every finished run. `TestFinishedRunsCostNoQuery` in `overview_test.go` holds it.
 - The queues are read at every refresh, unlike in the frame of a project's pages: a run that starts changes its queue too. The page therefore refreshes
   once a second at the most (`pause`).
-- A folder an agent has read stands under "Being connected" before it has a branch, since its documents wait there.
+- A folder an agent has read stands under "Being connected" before it has a branch, since its documents wait there. So does one the person answered about, with the answer where it is not a yes.
 - Adding a folder leads to its settings, and to the board there where the default branch describes one: its moves wait for a yes
   (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit).
 - "Being connected" (`BeingConnected.vue`, `GET /connect/rows`) starts git for each folder, so it is read when the page opens and when the

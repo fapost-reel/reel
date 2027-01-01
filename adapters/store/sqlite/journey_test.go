@@ -38,6 +38,7 @@ func newJourney(t *testing.T, position nodes.Switch) *journey {
 	p, err := j.engine.AddProject(j.ctx, j.root)
 	j.must(err)
 	j.project = p
+	j.must(j.engine.SetTrust(j.ctx, p.ID, "", true))
 	if position != nodes.Off {
 		j.must(j.engine.SetAutopilot(j.ctx, p.ID, position))
 	}

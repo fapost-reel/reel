@@ -27,6 +27,7 @@ func (w *world) second(mode nodes.Switch) nodes.Project {
 	w.t.Helper()
 	p, err := w.engine(w.store).AddProject(w.ctx, "/work/other")
 	w.must(err)
+	w.must(w.engine(w.store).SetTrust(w.ctx, p.ID, "", true))
 	w.must(w.engine(w.store).SetAccount(w.ctx, p.ID, "octocat"))
 	w.must(w.engine(w.store).SetAutopilot(w.ctx, p.ID, mode))
 	return p

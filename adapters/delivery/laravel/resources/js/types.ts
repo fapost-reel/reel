@@ -12,15 +12,22 @@ export interface Accounts {
     error: string
 }
 
+/** A person's answer whether they trust a project; "" while it waits for one. */
+export type Trust = '' | 'yes' | 'no'
+
 export interface Project {
     id: string
     name: string
     path: string
+    trust?: Trust
 }
 
 export interface Autopilot {
     position: 'off' | 'stops' | 'free'
     suspended: string
+    /** When Reel tries by itself: after a suspension, or the wait for the provider that waits names. */
+    again?: string | null
+    waits?: '' | 'provider_limit' | 'network'
     /** How far the autopilot takes the work of its runs. */
     reach: Level
 }
