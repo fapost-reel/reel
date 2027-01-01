@@ -427,6 +427,13 @@ One physical execution inside a node; a retry is a new attempt of the same node.
 Informal synonyms: try, execution.
 Use in: source code, schema, API, documentation.
 
+## Unfinished change
+
+What a lost attempt left in its tree, kept in the records before Reel puts the files back (`change.kept`). It is no artifact and no
+change: no stage is given it and nothing of it is sent.
+
+Use in: source code, interface, documentation.
+
 ## Stage round
 
 One time a stage is gone through in a run, each a node of its own. The page numbers it from the second on (`round 2`), in

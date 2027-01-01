@@ -368,7 +368,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			// Unknown is as when the attempt was lost and nobody could check: the process may
 			// still run, so the tree is not given up.
 			if status == AttemptUnknown {
-				return e.lost(c, &r, &n, Situation{})
+				return e.lost(c, &r, &n, Situation{}, "")
 			}
 			if status == AttemptCompleted {
 				if err := c.deliver(&r, &n, &a, out); err != nil {
@@ -419,7 +419,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next)
 			return err
 		case AttemptUnknown:
-			return e.lost(c, &r, &n, Situation{})
+			return e.lost(c, &r, &n, Situation{}, "")
 		}
 		return e.failed(c, &r, &n, failure)
 	})
@@ -613,40 +613,34 @@ func (c *change) count(r *Run, failure bool) error {
 	return nil
 }
 
-// lost handles an attempt of unknown outcome. What is known about its process comes in s.
-func (e *Engine) lost(c *change, r *Run, n *Node, s Situation) error {
+// lost handles an attempt of unknown outcome, the last of its node. What is known about its process
+// comes in s; why is the reason the run waits with, where there is more to say than "unknown".
+func (e *Engine) lost(c *change, r *Run, n *Node, s Situation, why string) error {
 	list, err := c.Attempts(n.ID)
 	if err != nil {
 		return err
 	}
-	stage, _ := r.Route.Stage(n.Stage)
-	unknown := len(slices.DeleteFunc(slices.Clone(list), func(a Attempt) bool { return a.Status != AttemptUnknown }))
-	s.Need, s.OwnTreeOnly = NeedUnknown, !stage.ActsOutside
-	s.RetriedBefore, s.AttemptsLeft = unknown > 1, len(list) < n.MaxAttempts
+	last := ""
+	if len(list) > 0 {
+		last = list[len(list)-1].ID
+	}
 	// A cancelled run is closed once its process is known to be gone, and never repeated.
-	reason, cancelled, err := c.cancelRequest(r.ID)
+	reason, cancelled, stopped, err := c.lostFacts(r, n, last, &s)
 	switch {
 	case err != nil:
 		return err
 	case cancelled && s.ProcessStopped:
 		return c.close(r, n, reason)
 	case cancelled:
-		return c.wait(r, n, NeedUnknown)
-	}
+		return c.wait(r, n, NeedUnknown, why)
 	// Nor is a stage a person stopped: proved gone it is stopped, otherwise the outcome stays unknown
 	// and no mode repeats it.
-	if len(list) > 0 {
-		_, stop, err := StopOf(c, r.ID, list[len(list)-1].ID)
-		switch {
-		case err != nil:
-			return err
-		case stop && s.ProcessStopped:
-			return e.stopped(c, r, n)
-		case stop:
-			return c.wait(r, n, NeedUnknown)
-		}
+	case stopped && s.ProcessStopped:
+		return e.stopped(c, r, n)
+	case stopped:
+		return c.wait(r, n, NeedUnknown, why)
 	}
-	_, err = e.settle(c, r, n, s, pending{})
+	_, err = e.settle(c, r, n, s, pending{stuck: why})
 	return err
 }
 

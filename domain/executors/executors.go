@@ -257,6 +257,16 @@ type Salvager interface {
 	// TreeHash names the tree of a request as it stands, the way an attempt names it before it
 	// starts (the event "tree"). Git runs in the node's sandbox.
 	TreeHash(context.Context, Request) (string, error)
+	// Unfinished gives the patch from the base commit to a tree as it stands, as Talker does. It writes
+	// nothing of the tree, and fails rather than give a patch with a known secret.
+	Unfinished(context.Context, Request) ([]byte, error)
+	// PutBack puts the tree back to the one TreeHash named, or leaves it as it was and says why: it
+	// writes no file when it cannot keep what was ignored before, when a file that no record holds
+	// stands in the way of one it would write, when the record does not hold byte for byte a file it
+	// would change or remove, or when it cannot read what the files held. It finishes what it began
+	// though ctx ends. It writes only in the tree and never in its .git, so only a tree Reel made is
+	// given to it.
+	PutBack(ctx context.Context, req Request, hash string) error
 	// Discard removes what a lost attempt left outside its tree. One that left nothing is no error.
 	Discard(ctx context.Context, attempt string) error
 }

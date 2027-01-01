@@ -473,6 +473,8 @@ export interface Attempt {
     model: string
     runtimeVersion: string
     failure: { kind: string; message: string } | null
+    /** The change kept of an attempt before its files were put back; digest "" where nothing differed. */
+    unfinished: Artifact | null
 }
 
 export interface Node {

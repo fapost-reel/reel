@@ -31,6 +31,18 @@ defineProps<{ node: Node; project?: string }>()
                 <!-- A model that nobody offers is chosen anew there. -->
                 <Link v-if="project && attempt.failure.message.includes('page Flow')" :href="'/projects/' + project + '/flow'">Open Flow</Link>
             </p>
+            <!-- What an agent wrote is untrusted data: it is only ever interpolated. -->
+            <details v-if="attempt.unfinished">
+                <summary>Unfinished change</summary>
+                <p class="c2">The whole difference from the run's base commit as the cut left it, so after a repair it holds the earlier change too.</p>
+                <p v-if="attempt.unfinished.error" class="tone-fail">{{ attempt.unfinished.error }}</p>
+                <p v-else-if="!attempt.unfinished.digest" class="c2">The files differed in nothing from that commit.</p>
+                <p v-else-if="attempt.unfinished.binary" class="c2">The content is not UTF-8 text.</p>
+                <template v-else>
+                    <pre class="artifact-text">{{ attempt.unfinished.text }}</pre>
+                    <p v-if="attempt.unfinished.truncated" class="c3">Only the first 200 KB are shown.</p>
+                </template>
+            </details>
         </li>
     </ol>
     <Sums :sums="node.sums" />

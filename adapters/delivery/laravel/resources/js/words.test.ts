@@ -32,10 +32,21 @@ describe('what a run waits for', () => {
 
 describe('an attempt', () => {
     const show = (attempt: Partial<Attempt>) => {
-        const one: Attempt = { id: 'a', number: 1, status: 'running', requested: executor, model: '', runtimeVersion: '', failure: null, ...attempt }
+        const one: Attempt = { id: 'a', number: 1, status: 'running', requested: executor, model: '', runtimeVersion: '', failure: null, unfinished: null, ...attempt }
         const node = { attempts: [one], sums: [], maxAttempts: 2 } as unknown as Node
         return mount(NodeAttempts, { props: { node } })
     }
+
+    it('shows the unfinished change as text, and why there is none', () => {
+        const kept = { id: '', kind: '', digest: 'sha256:1', size: 0, text: '+<b>half</b>', error: '', truncated: false, binary: false, gone: false, pull: null }
+        const of = (over: Partial<typeof kept>) => show({ status: 'unknown', unfinished: { ...kept, ...over } }).find('details')
+        expect(of({}).find('pre').text()).toBe('+<b>half</b>')
+        expect(of({}).find('b').exists()).toBe(false)
+        expect(of({ digest: '', text: '' }).text()).toContain('differed in nothing')
+        expect(of({ error: 'The file was removed.', text: '' }).text()).toContain('The file was removed.')
+        expect(of({ binary: true, text: '' }).text()).toContain('not UTF-8')
+        expect(show({}).find('details').exists()).toBe(false)
+    })
 
     it('that runs has not reported what runs it', () => {
         const page = show({})

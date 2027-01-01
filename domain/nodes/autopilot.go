@@ -25,9 +25,9 @@ const (
 type Situation struct {
 	Need Need
 	// ProcessStopped, CleanTree and OwnTreeOnly are the conditions of repeating an attempt of
-	// unknown outcome. OwnTreeOnly is false for a stage that acts outside: what it did cannot be
-	// taken back, so it is never repeated or given up without a person. RetriedBefore says the node
-	// had such a repeat already.
+	// unknown outcome. CleanTree says that the tree is as the attempt found it. OwnTreeOnly is false
+	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated or
+	// given up without a person. RetriedBefore says the node had such a repeat already.
 	ProcessStopped, CleanTree, OwnTreeOnly bool
 	RetriedBefore, AttemptsLeft            bool
 	// Interrupted says that the last attempt was stopped with the daemon, not by a fault of its own.

@@ -3,6 +3,7 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -222,19 +223,21 @@ func TestUnprovenStopWaits(t *testing.T) {
 	})
 }
 
-// Without stops a lost attempt is repeated only on the tree it saw.
-func TestADirtyTreeIsNotRepeated(t *testing.T) {
+// Without stops a lost attempt is repeated only on the tree it saw: one that differs is put back to it
+// after what is in it was kept, and one that was never named waits.
+func TestADirtyTreeIsPutBackAndRepeated(t *testing.T) {
 	for name, c := range map[string]struct {
-		saw      string
-		repeated bool
+		saw            string
+		repeated, kept bool
 	}{
-		"as it was":  {"as-it-was", true},
-		"changed":    {"before-the-change", false},
-		"never seen": {"", false},
+		"as it was":  {"as-it-was", true, false},
+		"changed":    {"before-the-change", true, true},
+		"never seen": {"", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.agent.patch = []byte("patch of the unfinished work")
 				r := w.auto("a", nodes.Free)
 				a := w.lost(r.ID, c.saw)
 				stop := w.daemon(w.store)
@@ -244,9 +247,378 @@ func TestADirtyTreeIsNotRepeated(t *testing.T) {
 				if c.repeated && got.Status != nodes.RunCompleted || !c.repeated && (got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || len(w.agent.requests()) != 0) {
 					t.Error(w.state(r.ID))
 				}
+				if want := map[bool]int{true: 1}[c.kept]; w.agent.taken != want || w.agent.put != want || len(w.events(r.ID, nodes.LeftKept)) != want {
+					t.Errorf("taken %d, put %d, kept %d times, want %d", w.agent.taken, w.agent.put, len(w.events(r.ID, nodes.LeftKept)), want)
+				}
 				if !slices.Contains(w.box.stopped, a.ID) || !slices.Equal(w.agent.discarded, []string{a.ID}) {
 					t.Errorf("stopped %v, discarded %v", w.box.stopped, w.agent.discarded)
 				}
+			})
+		})
+	}
+}
+
+// cut runs a task to the middle of its implementation and ends the daemon there, as a power cut
+// does, with the tree half written.
+func (w *world) cut(r nodes.Run) {
+	w.t.Helper()
+	w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
+	first := &mortal{Store: w.store}
+	stop := w.daemon(first)
+	settle()
+	first.kill()
+	stop()
+	w.agent.do = nil
+	w.half()
+}
+
+// half leaves the tree as an agent that was writing would.
+func (w *world) half() {
+	w.agent.mu.Lock()
+	defer w.agent.mu.Unlock()
+	w.agent.tree, w.agent.patch = "half-written", []byte("patch of the unfinished work")
+}
+
+func (w *world) tree() string {
+	w.agent.mu.Lock()
+	defer w.agent.mu.Unlock()
+	return w.agent.tree
+}
+
+// repeatedOnce is a run that went on by itself to its end, with the unfinished change kept once.
+func (w *world) repeatedOnce(run, when string) {
+	w.t.Helper()
+	if w.run(run).Status != nodes.RunCompleted || len(w.events(run, "decision.retry")) != 1 || len(w.events(run, nodes.LeftKept)) != 1 || w.tree() != "as-it-was" {
+		w.t.Errorf("%s: retries %d, kept %d, tree %s: %s", when, len(w.events(run, "decision.retry")), len(w.events(run, nodes.LeftKept)), w.tree(), w.state(run))
+	}
+}
+
+func TestAPowerCutInTheMiddleOfTheCodeGoesOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.unasked()
+		r := w.auto("a", nodes.Free)
+		w.cut(r)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		w.repeatedOnce(r.ID, "after the cut")
+		kept := w.events(r.ID, nodes.LeftKept)
+		if len(kept) != 1 {
+			t.FailNow()
+		}
+		k, ok := nodes.ParseKept(kept[0].Reason)
+		if !ok || k.Tree != "half-written" {
+			t.Fatalf("%q", kept[0].Reason)
+		}
+		if patch, err := w.content.Get(w.ctx, k.Digest); err != nil || string(patch) != "patch of the unfinished work" {
+			t.Errorf("%q %v", patch, err)
+		}
+		// The new attempt is told nothing of it.
+		for _, req := range w.agent.requests() {
+			for _, in := range req.Inputs {
+				if strings.Contains(string(in.Content), "unfinished work") {
+					t.Errorf("%s is given the unfinished change", req.Stage)
+				}
+			}
+		}
+	})
+}
+
+// A repeat is one: the second cut of a stage waits for a person, with the files as they are.
+func TestASecondCutWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.unasked()
+		r := w.auto("a", nodes.Free)
+		w.cut(r)
+		// The repeat is cut too.
+		w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
+		second := &mortal{Store: w.store}
+		stop := w.daemon(second)
+		settle()
+		second.kill()
+		stop()
+		w.half()
+		stop = w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || w.agent.taken != 1 || w.agent.put != 1 || w.tree() != "half-written" {
+			t.Errorf("taken %d, put %d, tree %s: %s", w.agent.taken, w.agent.put, w.tree(), w.state(r.ID))
+		}
+	})
+}
+
+// The recovery may be cut as well, at any write of it and between the record and the files.
+func TestACutOfTheRecovery(t *testing.T) {
+	died := true
+	for after := 1; died; after++ {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.unasked()
+			r := w.auto("a", nodes.Free)
+			w.cut(r)
+			second := &mortal{Store: w.store}
+			second.after.Store(int64(after))
+			stop := w.daemon(second)
+			settle()
+			stop()
+			died = second.dead.Load()
+			stop = w.daemon(w.store)
+			defer stop()
+			settle()
+			// A cut after the repeat began is the second one of the stage, which is a person's.
+			if got := w.run(r.ID); got.Status == nodes.RunWaiting && got.Need == nodes.NeedUnknown && len(w.events(r.ID, "decision.retry")) == 1 {
+				w.must(w.engine(w.store).Repeat(w.ctx, r.ID))
+				settle()
+			}
+			// A cut later in the run loses another stage, which has a repeat of its own.
+			if len(w.events(r.ID, "decision.retry")) > 1 && w.run(r.ID).Status == nodes.RunCompleted {
+				return
+			}
+			w.repeatedOnce(r.ID, fmt.Sprintf("cut after %d writes", after))
+		})
+	}
+
+	t.Run("between the record and the files", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			stop error
+			want nodes.RunStatus
+		}{
+			"the next start finishes": {nil, nodes.RunCompleted},
+			"the process is not gone": {workspace.ErrAlive, nodes.RunWaiting},
+		} {
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					w := newWorld(t)
+					w.unasked()
+					r := w.auto("a", nodes.Free)
+					w.cut(r)
+					second := &mortal{Store: w.store}
+					w.agent.putting, w.agent.putErr = second.kill, dead
+					stop := w.daemon(second)
+					settle()
+					stop()
+					// Half of the files are back: that is not the change any more.
+					w.agent.putting, w.agent.putErr, w.agent.tree = nil, nil, "half-put-back"
+					w.box.stop = c.stop
+					stop = w.daemon(w.store)
+					defer stop()
+					settle()
+					if w.agent.taken != 1 {
+						t.Errorf("the change was taken %d times", w.agent.taken)
+					}
+					if c.want == nodes.RunCompleted {
+						w.repeatedOnce(r.ID, "the second start")
+						return
+					}
+					if got := w.run(r.ID); got.Status != c.want || !strings.Contains(got.Reason, "mixture") || w.agent.put != 1 || w.tree() != "half-put-back" {
+						t.Errorf("put %d, tree %s: %s", w.agent.put, w.tree(), w.state(r.ID))
+					}
+				})
+			})
+		}
+	})
+}
+
+// What cannot be kept or put back waits for a person, who is told why, and nothing is repeated.
+func TestAChangeThatCannotBeKeptIsLeft(t *testing.T) {
+	// Put together here, so that no file of the repository holds a key.
+	key := "ghp_" + strings.Repeat("A1b2", 9)
+	for name, c := range map[string]struct {
+		damage func(*world)
+		why    string
+		kept   int
+	}{
+		"the patch cannot be taken": {func(w *world) { w.agent.unfinishedErr = errors.New("the patch is over 10 MB") }, "could not be kept", 0},
+		"the disk is full": {func(w *world) {
+			w.content.noPut = func(b []byte) bool { return strings.Contains(string(b), "unfinished work") }
+		}, "could not be kept", 0},
+		"a secret": {func(w *world) { w.agent.patch = []byte("+token = " + key) }, "could not be kept", 0},
+		// An error of git may quote what it read.
+		"a secret in an error of keeping":   {func(w *world) { w.agent.unfinishedErr = errors.New("git: bad line " + key) }, "could not be kept", 0},
+		"a secret in an error of the files": {func(w *world) { w.agent.putErr = errors.New("git: bad line " + key) }, "could not be put back", 1},
+		"the files do not go back":          {func(w *world) { w.agent.putErr = errors.New("git cannot write") }, "is kept, but the files could not be put back", 1},
+		"the files stay half way": {func(w *world) {
+			w.agent.putErr = errors.New("git cannot write")
+			w.agent.putting = func() {
+				w.agent.mu.Lock()
+				defer w.agent.mu.Unlock()
+				w.agent.tree = "half back"
+			}
+		}, "may be a mixture", 1},
+		"a tree Reel did not make":   {func(w *world) { w.trees.list = nil }, "did not make", 0},
+		"the trees cannot be listed": {func(w *world) { w.trees.listErr = errors.New("no such disk") }, "could not check", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.unasked()
+				r := w.auto("a", nodes.Free)
+				w.cut(r)
+				c.damage(w)
+				started := len(w.agent.requests())
+				stop := w.daemon(w.store)
+				settle()
+				stop()
+				got := w.run(r.ID)
+				if got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || !strings.Contains(got.Reason, c.why) || len(w.agent.requests()) != started {
+					t.Error(w.state(r.ID))
+				}
+				left := "half-written"
+				if name == "the files stay half way" {
+					left = "half back"
+				}
+				if len(w.events(r.ID, nodes.LeftKept)) != c.kept || c.kept == 0 && w.agent.put != 0 || w.tree() != left {
+					t.Errorf("kept %d, put %d, tree %s", len(w.events(r.ID, nodes.LeftKept)), w.agent.put, w.tree())
+				}
+				if strings.Contains(got.Reason, key) || strings.Contains(w.logged.String(), key) {
+					t.Error("the reason or the log holds the key")
+				}
+				for _, e := range w.events(r.ID, "") {
+					if strings.Contains(e.Reason, key) {
+						t.Errorf("%s holds the key", e.Type)
+					}
+				}
+			})
+		})
+	}
+
+	// The record itself may be what fails.
+	t.Run("the database", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.unasked()
+			r := w.auto("a", nodes.Free)
+			w.cut(r)
+			store := &full{Store: w.store}
+			store.writes.Store(1)
+			stop := w.daemon(store)
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunWaiting || !strings.Contains(got.Reason, "could not be kept") || w.agent.put != 0 {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+}
+
+// Where no repeat is due the tree is neither read nor written.
+func TestTheFilesOfOthersAreLeftAlone(t *testing.T) {
+	for name, before := range map[string]func(w *world, r nodes.Run, lost nodes.Attempt){
+		"cancelled": func(w *world, r nodes.Run, _ nodes.Attempt) { w.must(w.engine(w.store).Cancel(w.ctx, r.ID, "no")) },
+		"stopped":   func(w *world, r nodes.Run, a nodes.Attempt) { w.must(w.engine(w.store).Stop(w.ctx, r.ID, a.ID, "no")) },
+		"with stops": func(w *world, r nodes.Run, _ nodes.Attempt) {
+			w.must(w.engine(w.store).SetRunMode(w.ctx, r.ID, nodes.AutopilotStop))
+		},
+		"manual":       nil,
+		"acts outside": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				if name == "acts outside" {
+					w.source.Proc.Routes[process.T1].Stages[0].ActsOutside = true
+				}
+				var r nodes.Run
+				if name == "manual" {
+					r = w.manual("a")
+				} else {
+					r = w.auto("a", nodes.Free)
+				}
+				a := w.lost(r.ID, "as-it-was")
+				w.half()
+				if before != nil {
+					before(w, r, a)
+				}
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				if w.agent.taken != 0 || w.agent.put != 0 || w.agent.hashed != 0 || w.tree() != "half-written" || len(w.agent.requests()) != 0 {
+					t.Errorf("taken %d, put %d, read %d, tree %s: %s", w.agent.taken, w.agent.put, w.agent.hashed, w.tree(), w.state(r.ID))
+				}
+			})
+		})
+	}
+}
+
+// A person may stop, cancel or change the mode while Reel is at work on the files: before the record
+// they stay, after it they are put back, and nothing is repeated either way.
+func TestAPersonWhileReelKeepsTheChange(t *testing.T) {
+	acts := map[string]func(w *world, run, attempt string){
+		"cancel": func(w *world, run, _ string) { w.must(w.engine(w.store).Cancel(w.ctx, run, "no")) },
+		"stop":   func(w *world, run, attempt string) { w.must(w.engine(w.store).Stop(w.ctx, run, attempt, "no")) },
+		"mode": func(w *world, run, _ string) {
+			w.must(w.engine(w.store).SetRunMode(w.ctx, run, nodes.AutopilotStop))
+		},
+	}
+	for name, act := range acts {
+		for moment, want := range map[string]struct {
+			put, kept int
+			tree      string
+		}{"while it is taken": {0, 0, "half-written"}, "while the files go back": {1, 1, "as-it-was"}} {
+			t.Run(name+" "+moment, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					w := newWorld(t)
+					w.unasked()
+					r := w.auto("a", nodes.Free)
+					w.cut(r)
+					list := w.attempts(r.ID)
+					hook := func() { act(w, r.ID, list[len(list)-1].ID) }
+					if want.put == 0 {
+						w.agent.taking = hook
+					} else {
+						w.agent.putting = hook
+					}
+					started := len(w.agent.requests())
+					stop := w.daemon(w.store)
+					defer stop()
+					settle()
+					if w.agent.put != want.put || len(w.events(r.ID, nodes.LeftKept)) != want.kept || w.tree() != want.tree ||
+						len(w.events(r.ID, "decision.retry")) != 0 || len(w.agent.requests()) != started {
+						t.Errorf("put %d, kept %d, tree %s: %s", w.agent.put, len(w.events(r.ID, nodes.LeftKept)), w.tree(), w.state(r.ID))
+					}
+				})
+			})
+		}
+	}
+}
+
+// Ctrl-C while Reel keeps the change or puts the files back leaves the attempt for the next start,
+// which spends the repeat.
+func TestReelStoppedWhileItKeepsTheChange(t *testing.T) {
+	for _, moment := range []string{"taking", "putting"} {
+		t.Run(moment, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.unasked()
+				r := w.auto("a", nodes.Free)
+				w.cut(r)
+				ctx, cancel := context.WithCancel(w.ctx)
+				if moment == "taking" {
+					w.agent.taking = cancel
+				} else {
+					w.agent.putting = cancel
+				}
+				ended := make(chan error, 1)
+				go func() { ended <- w.leader(w.store).Run(ctx) }()
+				select {
+				case <-ended:
+				case <-time.After(time.Hour):
+					cancel()
+					<-ended
+					t.Error("nothing stopped the daemon: the change was never taken or put back")
+					return
+				}
+				list := w.attempts(r.ID)
+				if last := list[len(list)-1]; last.Status.Finished() || len(w.events(r.ID, "decision.retry")) != 0 || len(w.agent.discarded) != 0 {
+					t.Fatalf("discarded %v: %s", w.agent.discarded, w.state(r.ID))
+				}
+				w.agent.taking, w.agent.putting = nil, nil
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				w.repeatedOnce(r.ID, "the next start")
 			})
 		})
 	}

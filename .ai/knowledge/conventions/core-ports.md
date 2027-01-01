@@ -150,7 +150,9 @@ only grows too.
 - MUST return from `Start` at once and do the work in the execution. A stage that acts outside is not broken off by its
   start's context: `Cancel` alone stops it, and lets a push that has begun finish.
 - MUST, as a `Salvager`, name a lost attempt's tree by the hash the attempt gave it, and remove only what that attempt
-  left outside its tree.
+  left outside its tree. `PutBack` MUST leave the tree as that hash names it, checked against the files, or as it was; refuse before it writes
+  where a `.gitignore` or a `.gitattributes` git sees differs, where the disk holds in the way of a write anything that the kept change does not hold byte for byte, or where a content cannot be read; finish what it began when its context ends; and never write the tree's
+  `.git`. It is given only a tree that Reel made, whose change is kept.
 - MUST, as a `Lister`, list every file that differs from the base commit by its name as it is, ignored ones left out,
   stop what it ran under the request's `Attempt`, and leave no process and no directory; fail rather than give a part.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
@@ -163,7 +165,7 @@ only grows too.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
 - MUST, when the request names checks, run them before the agent with its limits, no network but this machine's ports where the
   request opens them, and no token, and stop each one's
-  processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back. No check
+  processes before the next. A test that is run without the change runs in a copy: no check puts the run's tree back; `PutBack` alone does, at a recovery. No check
   runs for a change no check reads, nor where a green run is carried.
 - MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
   verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.

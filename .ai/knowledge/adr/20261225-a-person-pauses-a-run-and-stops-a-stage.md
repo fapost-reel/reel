@@ -8,7 +8,7 @@ paths:
   - "domain/nodes/**"
   - "domain/lead/**"
 summary: Pause, stop of one attempt and hold of a merge are recorded requests first; a pause is honoured at the next claim or before ready; nothing starts beside a lost process not proved stopped.
-reviewed_at: 2026-12-26
+reviewed_at: 2027-01-01
 ---
 # A person pauses a run between stages, stops one stage and holds a merge, and each is a request first
 
@@ -28,6 +28,8 @@ Approved by the owner at the gate, 2026-12-24.
 - **A stop names one attempt** and is recorded before the process is stopped. An attempt that was stopped or failed leaves its node
   `cancelled` and the run waiting as `stopped`. One that finished first keeps its result, and the stop becomes a pause. One of unknown
   outcome waits, and no mode repeats it. "Run it again" is a new node with all its attempts and the files as they are.
+  One exception: a stop pressed in the seconds in which a start of Reel puts the files of a lost attempt back finds them at the
+  stage's beginning, with the unfinished change kept in the records (adr-20261222-a-project-autopilot-has-two-modes).
 - **Neither is a failure, and no mode lifts either**: `Decide` waits for both.
 - **Nothing starts beside a lost process.** Before every claim the attempts of unknown outcome in the same tree, those of closed runs too, are
   proved stopped, after the sandbox showed that it can find a process. Without the proof the run waits. Closing always closes.

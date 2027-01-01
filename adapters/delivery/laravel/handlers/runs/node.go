@@ -75,6 +75,9 @@ type Attempt struct {
 	Model          string   `json:"model"`
 	RuntimeVersion string   `json:"runtimeVersion"`
 	Failure        *Failure `json:"failure"`
+	// Unfinished is the change that was kept of an attempt before its files were put back; without a
+	// digest the files differed in nothing from the run's base commit.
+	Unfinished *Artifact `json:"unfinished"`
 }
 
 type Failure struct {
@@ -108,6 +111,13 @@ func loadNode(tx nodes.Tx, run loaded, id string) (*Node, error) {
 		}
 		if a.Failure.Kind != "" {
 			attempt.Failure = &Failure{Kind: string(a.Failure.Kind), Message: a.Failure.Message}
+		}
+		digest, _, kept, err := nodes.KeptChange(tx, run.ID, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		if kept {
+			attempt.Unfinished = &Artifact{Digest: digest}
 		}
 		out.Attempts = append(out.Attempts, attempt)
 	}
@@ -147,6 +157,17 @@ func (h *Handler) withTexts(ctx context.Context, n *Node) *Node {
 	}
 	if n.Output != nil {
 		h.readText(ctx, n.Output)
+	}
+	for _, a := range n.Attempts {
+		u := a.Unfinished
+		if u == nil || u.Digest == "" {
+			continue
+		}
+		h.readText(ctx, u)
+		// What readText says is of an input a stage received, which this is not.
+		if u.Error != "" {
+			u.Error = "The file of this change was removed or changed outside Reel, so it is not shown."
+		}
 	}
 	return n
 }
