@@ -14,6 +14,24 @@ paths:
   - "adapters/delivery/laravel/resources/js/components/Queue*.vue"
   - adapters/delivery/laravel/resources/js/queue.ts
   - adapters/delivery/laravel/handlers/queue/queue.go
+  - domain/process/defaults/process.yaml
+  - domain/nodes/autopilot.go
+  - domain/lead/merge.go
+  - domain/reach/reach.go
+  - adapters/sandbox/seatbelt/profile_darwin.go
+  - adapters/sandbox/seatbelt/proxy.go
+  - adapters/sandbox/seatbelt/owner_darwin.go
+  - adapters/runtime/claude-code/token.go
+  - adapters/runtime/claude-code/command.go
+  - adapters/secrets/keychain/keychain_darwin.go
+  - adapters/runtime/claude-code/issue.go
+  - adapters/runtime/claude-code/talk.go
+  - adapters/trees/apfs/trees_darwin.go
+  - adapters/trees/apfs/fill_darwin.go
+  - domain/secrets/claudecode.go
+  - domain/nodes/send.go
+  - domain/nodes/trust.go
+  - domain/nodes/findings.go
 summary: "docs/ changes with the code: the three checks, how to rebuild the reference and give a reason, what review still has to see."
 reviewed_at: 2027-01-02
 ---

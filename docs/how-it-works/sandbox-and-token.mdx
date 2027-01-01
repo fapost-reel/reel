@@ -1,0 +1,135 @@
+---
+title: Sandbox and token
+description: What an agent of Reel can do, what is closed to it, and how it signs in to Claude.
+covers:
+  - adapters/sandbox/seatbelt/profile_darwin.go
+  - adapters/sandbox/seatbelt/proxy.go
+  - adapters/sandbox/seatbelt/owner_darwin.go
+  - adapters/runtime/claude-code/token.go
+  - adapters/runtime/claude-code/command.go
+  - adapters/secrets/keychain/keychain_darwin.go
+  - adapters/runtime/claude-code/issue.go
+  - adapters/runtime/claude-code/talk.go
+  - adapters/trees/apfs/trees_darwin.go
+  - adapters/trees/apfs/fill_darwin.go
+  - domain/secrets/claudecode.go
+---
+
+## Why there is a sandbox
+
+**Inside the sandbox, Claude Code's own permission prompts are switched off.** An agent of Reel edits files
+and runs commands without asking you. What limits it is the macOS sandbox. Every agent, and everything it
+starts, runs inside it. Reel switches the prompts off only for a Claude Code that it starts in the sandbox.
+
+One start is different: the one that reads an issue from your tracker. There Claude Code's permission
+checks stay on, and it may use only the tools that Reel lists for it. It does not ask you either.
+
+## What an agent can do
+
+| | Open | Closed |
+| --- | --- | --- |
+| Write files | The working copy of its run, but for a few places in it, and a temporary folder for this attempt | Other places |
+| Git | Reading the repository's history | Writing to `.git`. The agent cannot commit. Reel makes the commit, the push and the pull request |
+| Read files | The working copy, but for your personal Jig settings in it, the temporary folder, the installation of Claude Code, downloaded Go modules, and tool versions from your home folder that you choose | Contents of files in home folders, temporary folders and other disks. This includes `~/.claude` and your Keychain |
+| Network, Claude Code itself | `api.anthropic.com` | Other addresses |
+| Network, commands the agent starts | Nothing | The network |
+| Other programs | Its own processes | Debugging other programs, and asking macOS to start a program outside the sandbox |
+
+Much of the rest of the disk can be read, for example system folders and programs installed outside your home
+folder.
+
+Two cases reach a little more. While an agent reads an issue, the tracker's program can reach the addresses
+that you allowed for that tracker. The program itself and the places in your home folder that you allowed for
+it, such as its login, can be read too. Your Keychain, the settings and login of Claude Code, and your
+projects cannot be allowed there. In a conversation about a project, the agent can also reach the
+tools that Reel offers it on your Mac.
+
+Your own instructions, hooks, MCP servers and settings for Claude Code, and those of the project, are not
+loaded into the agent. The agent can still open such files in the working copy as ordinary files. Reel
+passes the project's notes for agents to it.
+
+Where is the working copy? An autopilot run, a small fix and a release get a separate copy. A run that you
+start usually works in your project folder itself.
+
+The sandbox profile is in
+[profile_darwin.go](https://github.com/fapost-reel/reel/blob/main/adapters/sandbox/seatbelt/profile_darwin.go).
+
+## What you can open for a project
+
+These are closed until you open them.
+
+| You open | What follows |
+| --- | --- |
+| Ports of this Mac, for the project's checks | The checks can reach services on your Mac. A server that a check starts may be reachable from your local network |
+| A container, in which the checks run | What runs in the container is not held by this sandbox |
+| Scripts that run after a merge | They run with your rights, outside the sandbox |
+| A tool installed in your home folder | Runs can read the version you chose |
+
+## How the agent signs in to Claude
+
+1. You make a token with the command `claude setup-token`.
+2. You save it in your own Keychain with the macOS command `security`. Reel only reads it.
+3. Before a start, Reel asks the Keychain when the token was saved. It takes a token as valid for 360 days.
+   It learns that a token was revoked only when Anthropic refuses it.
+4. Reel reads the token when it starts an agent. It passes it through a file descriptor, then wipes the copy
+   it read. Reel does not put the token into the environment, into arguments or into a file.
+5. An environment variable tells Claude Code the number of that descriptor, and Claude Code reads the token.
+6. Claude Code on your Mac sends its requests to Anthropic. On the way they pass a small proxy of Reel on
+   the same Mac (`127.0.0.1`). The proxy checks who is asking and for which address. Then it passes the
+   encrypted bytes. It does not decrypt them and adds no token.
+
+The agent's commands, git and the checks do not get the token. It goes to Anthropic with Claude Code's requests,
+and Reel sends it to nobody else. In a stage or a conversation, the sandbox lets Claude Code connect over the
+network to `api.anthropic.com` only. Reel also removes strings that look like such a token from what it
+records.
+
+You can check this in
+[token.go](https://github.com/fapost-reel/reel/blob/main/adapters/runtime/claude-code/token.go) and
+[proxy.go](https://github.com/fapost-reel/reel/blob/main/adapters/sandbox/seatbelt/proxy.go).
+
+## Why not your normal login
+
+Your normal Claude Code login is kept in the Keychain and in `~/.claude`. To use it, Reel would have to open
+both to the agent. So an agent runs on a token of its own, and there is no fallback to your login.
+
+## Why not an environment variable
+
+Anthropic documents the variable `CLAUDE_CODE_OAUTH_TOKEN` for such a token. Reel does not use it. On macOS,
+a program can read the environment of other programs of the same user, and an agent can do that too. A token
+in that variable could be read by an agent.
+
+## A variable that is not documented
+
+Reel uses the variable `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`. As of 2 January 2027 we did not find it in
+Anthropic's documentation at code.claude.com, in the pages on environment variables, authentication, the CLI
+reference and headless mode.
+
+Claude Code may stop reading it. Then the agents cannot sign in, and Reel has no other way for them today.
+
+## What the sandbox does not protect
+
+- **What an agent reads can go to Anthropic.** In your project folder, that includes files that git does not
+  keep, such as `.env`. A separate copy starts without such files, except what is copied into it.
+  Folders that Reel picks by the kind of project are copied without `.env` files, except those that came
+  inside packages. A path that the project names in its own settings is copied whole, with any `.env` in it.
+- **What an agent reads can also end up in the change it makes**, and so in your pull request.
+- **The environment of your other programs.** An agent can read it. A token that you exported in a shell, or
+  gave to Reel in its environment, can be read.
+- **Files that git ignores in your project folder.** In a run that you start, the agent can change some of
+  them, and no diff shows it. Some of these files, such as the settings of an editor, can start programs. Reel
+  closes a number of them by name, but not all.
+- **A harmful change.** The change can do damage when it is run outside the sandbox: by you on this Mac, in CI,
+  on a colleague's machine, or by a script after a merge. In a run that you start, the changed files are
+  usually in your project folder at once, before you approve anything.
+- **Unknown kinds of secrets.** Reel's search for secrets knows only known kinds of keys.
+- **The token itself, from other places.** It is in the memory of Claude Code while it runs. What keeps the
+  agent's commands out of that memory is the protection that macOS gives to the official build of Claude Code,
+  not the sandbox. Reel closes the network to a build without that protection, but only when it first
+  connects, and by then that build has the token. Any program of yours
+  outside the sandbox can ask the Keychain for it.
+- **Checks in a container and scripts after a merge.** The sandbox does not close them.
+- **Changes in macOS.** The sandbox relies on functions of macOS that Apple does not document. If the one
+  that finds an agent's processes stops answering, Reel starts no agents.
+- **Ways out that we do not know.** Only the ways out that we know of are tested. The repository holds no
+  report of an independent audit.
+- **Bad code.** The sandbox does not stop an agent from writing it.
