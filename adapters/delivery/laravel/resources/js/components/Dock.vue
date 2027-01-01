@@ -4,8 +4,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes, moment } from '../format'
 import { asked, saidBy } from '../status'
 import { stopSentences } from '../stops'
+import { causeChoices } from '../history'
 import type { DocumentKind, Finding, Proposal, Question, Said, Talk, Waiting } from '../types'
 import CancelAsk from './CancelAsk.vue'
+import Dropdown from './Dropdown.vue'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import Outcome from './Outcome.vue'
@@ -75,6 +77,8 @@ const blocking = computed(() => (props.waiting.need === 'review' && props.waitin
 const scripts = computed(() => (props.waiting.need === 'verification' || props.waiting.need === 'hooks' ? (props.waiting.hooks ?? []) : []))
 const reasons = ref<Record<string, string>>({})
 const given = (id: string) => (reasons.value[id] ?? '').trim()
+/** Why the change is sent back; nothing until the person says. */
+const cause = ref('')
 // The questions say it themselves when they are shown.
 const said = computed(() => (props.waiting.need === 'question' && props.waiting.questions.length ? '' : sentence.value))
 // The engine gives the need itself as the reason when it has no more to say.
@@ -105,6 +109,7 @@ watch(
         touched = false
         fill()
         reasons.value = {}
+        cause.value = ''
         active.value = 0
     },
     { immediate: true },
@@ -319,8 +324,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     </div>
                 </li>
             </ul>
+            <Dropdown v-model="cause" :options="causeChoices()" label="Why it is sent back" placeholder="Why is it sent back?" :disabled="busy" />
             <div class="actions">
-                <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn primary" :disabled="busy || !cause" @click="send('rework', { cause })">Send back to implement</button>
                 <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>
@@ -349,9 +355,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 <p v-if="mending">Waits for <Link v-if="mending.run" :href="runAt(mending.run)">{{ mending.task }}</Link><template v-else>{{ mending.task }}</template>.</p>
             </template>
             <p v-if="busy && pressed === 'fresh'" class="c2" role="status">Preparing a tree on the fresh default branch</p>
+            <Dropdown v-model="cause" :options="causeChoices()" label="Why it is sent back" placeholder="Why is it sent back?" :disabled="busy" />
             <div class="actions">
                 <button v-if="first === 'fresh'" type="button" class="btn primary" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
-                <button type="button" class="btn" :class="{ primary: first === 'rework' }" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn" :class="{ primary: first === 'rework' }" :disabled="busy || !cause" @click="send('rework', { cause })">Send back to implement</button>
                 <button v-if="fresh && first !== 'fresh'" type="button" class="btn" :disabled="busy" @click="send('fresh')">Continue on fresh main</button>
                 <button type="button" class="btn" :class="{ primary: first === 'repeat' }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
                 <Link v-if="filing" class="btn" :href="filing">{{ mending ? 'File another task' : 'File a task for this breakage' }}</Link>

@@ -410,7 +410,7 @@ func TestADismissalHoldsNoSecret(t *testing.T) {
 func TestASendBackByAPersonStartsTheCountAgain(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	r := h.atLimit(nodes.Off)
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	h.goTo("implement")
 	h.send(changing(4, ""))
 	h.send(reviewed(nil, "F1 | not repaired | still"))
@@ -445,7 +445,7 @@ func TestARepairOfAVerification(t *testing.T) {
 		h.send(clean())
 		h.send(clean())
 		h.done("result: failed")
-		h.must(h.engine.Rework(h.ctx, r.ID))
+		h.must(h.engine.Rework(h.ctx, r.ID, ""))
 		h.goTo("implement")
 		h.send(changing(tree, ""))
 		h.goTo(want)

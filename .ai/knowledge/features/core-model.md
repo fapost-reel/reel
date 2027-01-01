@@ -97,6 +97,18 @@ together. A run is an entity of its own because one task may pass a route more t
   of a check took since the line before it: none where no command ran, `unavailable` where one command or script gave
   several lines, and never 0 for unknown.
   Each row names the source and the version of that method: a build that takes or divides the time another way raises the version. The scripts at the gate of ship are not recorded.
+- What the checks of a pull request said (`pull.checks`, with the observation `ci.time`) is recorded only where Reel waits for them to merge, at the looks that
+  decide something: a pull request it merely watches has no record. The names of red checks are words of others: cut to 20 of 100 characters, cleaned and redacted.
+  The time runs to the last end the forge names, on GitHub from the first start of a check, on GitLab from the making of the first pipeline, the wait for a runner
+  included. A pause before something is run again is part of it on both. It is `estimated` while a check has not ended. The reason is a record, which `nodes.ChecksSaid`
+  puts into words. Such a reading is no move of the run. It came without a migration: an older build writes over none of it and at worst takes it for a release's last
+  move, which holds the project's other merges for one more wait, while an empty migration would close the way back to that build.
+- How many events of an attempt were lost is the observation `events.lost`: what the full queue of a runtime dropped and what could not be written. A
+  measured 0 says that none was; no row says that nobody counted (an attempt from before, one whose end is not known).
+- "Not applicable" is a value nobody could have measured, such as the tokens of an attempt that ended before its agent began (`executors.Unused`);
+  `unavailable` is one that was there and is not known. Attempts from before have `unavailable` for both, or no row where Reel ended them before the start.
+- Why a person sent a run back is `stage.sent_back`, beside the decision and written with it, with one word of a list (`BackCause`) that the page asks for and picks
+  none of beforehand. A return by an agreement of a conversation, one from before and a repair by Reel itself have none. A word is only added to the list, never renamed.
 - The files `streams/<attempt>.jsonl` are the only source of the models, helpers, turns, context size and share of the
   subscription limit of an attempt: whoever cleans that folder reads these out first.
 - Every event names the version of Reel that wrote it, or the migration. Evaluators and trust boundaries have no records

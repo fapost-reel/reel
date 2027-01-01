@@ -191,6 +191,8 @@ type designAnswerForm struct {
 	About string `json:"about"`
 	// Draft names the agreement of a conversation that the remark carries, "" for none.
 	Draft string `json:"draft"`
+	// Cause is why the gate is sent back, one of nodes.BackCause.
+	Cause string `json:"cause"`
 }
 
 // DesignAnswer sends a gate back with choices for the design's questions and a remark on one of its
@@ -216,6 +218,9 @@ func (h *Handler) DesignAnswer(r *web.Request) *web.Response {
 	case utf8.RuneCountInString(form.Remark) > answerLimit:
 		return web.Invalid("action", "Shorten the remark to 4000 characters.")
 	}
+	if form.Cause == "" {
+		return web.Invalid("action", noCause)
+	}
 	var about []artifacts.Kind
 	switch kind := artifacts.Kind(form.About); kind {
 	case "":
@@ -228,6 +233,6 @@ func (h *Handler) DesignAnswer(r *web.Request) *web.Response {
 		if err := h.lifts(ctx, run); err != nil {
 			return err
 		}
-		return h.Engine.AnswerDraft(ctx, run, form.Digest, form.Draft, list, form.Remark, about...)
+		return h.Engine.AnswerDraft(ctx, run, form.Digest, form.Draft, nodes.BackCause(form.Cause), list, form.Remark, about...)
 	})
 }

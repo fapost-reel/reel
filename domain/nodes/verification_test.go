@@ -87,7 +87,7 @@ func TestReworkAfterAFailedVerification(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.shipping()
 	r := h.manual("a")
-	if err := h.engine.Rework(h.ctx, r.ID); !refused(err) {
+	if err := h.engine.Rework(h.ctx, r.ID, ""); !refused(err) {
 		t.Errorf("with nothing failed: %v", err)
 	}
 	h.end(r.ID, output(artifacts.Specification))
@@ -98,7 +98,7 @@ func TestReworkAfterAFailedVerification(t *testing.T) {
 	old := implement.Output
 
 	for range 2 {
-		h.must(h.engine.Rework(h.ctx, r.ID))
+		h.must(h.engine.Rework(h.ctx, r.ID, ""))
 		again := h.node(r.ID)
 		// The stage's own inputs, then the change that failed and why.
 		want := append(slices.Clone(implement.Inputs), old, verify.Output)
@@ -116,7 +116,7 @@ func TestReworkAfterAFailedVerification(t *testing.T) {
 	if d := h.decisions(r.ID); d[len(d)-1].Kind != "rework" || d[len(d)-1].By != journal.Person {
 		t.Errorf("decision %+v", d[len(d)-1])
 	}
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	h.follow(r.ID)
 	if got := h.run(r.ID).Status; got != nodes.RunCompleted {
 		t.Errorf("after a passed verification: %s", got)
@@ -215,7 +215,7 @@ func TestABlockedVerificationWaits(t *testing.T) {
 			h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotFree))
 			h.waitsOnChecks(mode, 0)
 		}
-		h.must(h.engine.Rework(h.ctx, r.ID))
+		h.must(h.engine.Rework(h.ctx, r.ID, ""))
 		h.goTo("implement")
 	}
 }

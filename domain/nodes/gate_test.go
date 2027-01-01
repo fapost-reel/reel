@@ -416,7 +416,7 @@ func TestNoChangeIsStartedWithoutAYesToTheText(t *testing.T) {
 		h.done("result: failed")
 		h.takeBack()
 		before := count(h)
-		if err := h.engine.Rework(h.ctx, h.last().ID); !refused(err) || count(h) != before {
+		if err := h.engine.Rework(h.ctx, h.last().ID, ""); !refused(err) || count(h) != before {
 			t.Error(err)
 		}
 	})

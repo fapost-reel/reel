@@ -13,7 +13,9 @@ import (
 type Pipeline struct {
 	ID                                int
 	SHA, Ref, Status, Source, Created string
-	Jobs                              []Job
+	// Updated is when it changed last, which for one that is over is its end; none is given when empty.
+	Updated string
+	Jobs    []Job
 }
 
 // Job is one of a pipeline. A trigger starts another pipeline, a retried one was run again.
@@ -58,7 +60,11 @@ func (s *Server) Push(iid int, sha string) {
 }
 
 func described(p Pipeline) map[string]any {
-	return map[string]any{"id": p.ID, "sha": p.SHA, "ref": p.Ref, "status": p.Status, "source": p.Source, "created_at": p.Created}
+	out := map[string]any{"id": p.ID, "sha": p.SHA, "ref": p.Ref, "status": p.Status, "source": p.Source, "created_at": p.Created}
+	if p.Updated != "" {
+		out["updated_at"] = p.Updated
+	}
+	return out
 }
 
 // one is a merge request asked alone, which alone shows its head pipeline.

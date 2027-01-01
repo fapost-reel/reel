@@ -641,10 +641,47 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 	})
 }
 
+// SentBack is written when a person sends a run back to an earlier stage and names why. Its reason
+// is a BackCause, and it follows the decision it is of.
+const SentBack = "stage.sent_back"
+
+// BackCause is why a person sent a run back, one of a short list that can be counted.
+type BackCause string
+
+const (
+	FailedCheck   BackCause = "failed_check"
+	WrongResult   BackCause = "wrong_result"
+	MissingPart   BackCause = "missing_part"
+	OtherApproach BackCause = "other_approach"
+	UnclearTask   BackCause = "unclear_task"
+	OtherCause    BackCause = "other"
+)
+
+// known refuses a word that is no cause; "" names none.
+func (b BackCause) known() error {
+	switch b {
+	case "", FailedCheck, WrongResult, MissingPart, OtherApproach, UnclearTask, OtherCause:
+		return nil
+	}
+	return fmt.Errorf("%w: %q is no cause to send a run back", ErrRefused, string(b))
+}
+
+// cause records why the run of n was sent back, when somebody said.
+func (c *change) cause(r *Run, n *Node, cause BackCause) error {
+	if cause == "" {
+		return nil
+	}
+	return c.event(nodeScope(r, n), SentBack, string(cause))
+}
+
 // Rework sends a run whose verification or review did not pass, or that a script refused, back to the
 // stage that wrote the change: a new node of it, given what that stage was given, the change and every verification and
-// review of it. The run then goes on as before, so the new change is read and verified again.
-func (e *Engine) Rework(ctx context.Context, run string) error {
+// review of it. The run then goes on as before, so the new change is read and verified again. cause is
+// why, "" when none is named.
+func (e *Engine) Rework(ctx context.Context, run string, cause BackCause) error {
+	if err := cause.known(); err != nil {
+		return err
+	}
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, n, err := c.waiting(run, NeedVerification, NeedReview, NeedHooks)
 		if err != nil {
@@ -662,6 +699,9 @@ func (e *Engine) Rework(ctx context.Context, run string) error {
 			question = "A script of the project refused. Send the change back?"
 		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: question, Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
+			return err
+		}
+		if err := c.cause(&r, &n, cause); err != nil {
 			return err
 		}
 		return e.sendBack(c, &r, &n, changed)

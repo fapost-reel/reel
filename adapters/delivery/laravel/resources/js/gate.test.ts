@@ -1,8 +1,9 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import Project from './pages/Project.vue'
+import Dropdown from './components/Dropdown.vue'
 import TaskRoute from './components/TaskRoute.vue'
 import type { Gate, Run, Waiting } from './types'
 
@@ -18,6 +19,12 @@ afterEach(() => vi.mocked(router.post).mockReset())
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 const press = (key: string, target: EventTarget = document.body) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+
+/** Names why it is sent back, which every way back waits for. */
+async function because(page: any, cause = 'wrong_result') {
+    page.findAllComponents(Dropdown).find((d: any) => d.props('label') === 'Why it is sent back').vm.$emit('update:modelValue', cause)
+    await nextTick()
+}
 
 const at = '2026-01-01T12:00:00Z'
 const run: Run = {
@@ -140,6 +147,11 @@ describe('a design that waits', () => {
             await readAll(page)
             await change(page)
             expect(off(page, 'Approve the design')).toBe(true)
+            // Nothing is chosen for the person, and a gate has no check to name.
+            expect(off(page, 'Send back to design')).toBe(true)
+            const why = (page.findAllComponents(Dropdown) as any[]).find((d) => d.props('label') === 'Why it is sent back')
+            expect(why.props('options').map((o: { value: string }) => o.value)).toEqual(['wrong_result', 'missing_part', 'other_approach', 'unclear_task', 'other'])
+            await because(page)
             expect(off(page, 'Send back to design')).toBe(false)
             expect(primary(page)).toEqual(['Send back to design'])
             page.unmount()
@@ -153,9 +165,10 @@ describe('a design that waits', () => {
         expect(off(page, 'Approve the design')).toBe(false)
         await page.findAll('.dock .option')[1].trigger('click')
         await remark(page).setValue('say what it costs')
+        await because(page)
         await button(page, 'Send back to design').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', {
-            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs', about: '', draft: '',
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs', about: '', draft: '', cause: 'wrong_result',
         }]])
     })
 
@@ -197,8 +210,9 @@ describe('a design that waits', () => {
         const page = show({ gate: { ...gate, questions: [] } })
         expect(page.find('.dock').text()).toContain('The design asks nothing: it only needs your yes.')
         await remark(page).setValue('one thing')
+        await because(page)
         await button(page, 'Send back to design').trigger('click')
-        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing', about: '', draft: '' }]])
+        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing', about: '', draft: '', cause: 'wrong_result' }]])
     })
 
     it('shows what changed since the answer, and the whole on a press', async () => {
@@ -294,6 +308,7 @@ describe('three texts that wait', () => {
             expect(off(page, 'Approve all three')).toBe(false)
             await page.findAll('.dock .option')[1].trigger('click')
             await remark(page).setValue(said)
+            await because(page)
             await button(page, button_).trigger('click')
             page.unmount()
         }
@@ -303,7 +318,7 @@ describe('three texts that wait', () => {
         await sentBack(2, 'one more way', 'Send back to alternatives')
         await sentBack(0, 'cheaper', 'Send back to design')
         const answer = (text: string, on: string) => ['/projects/p/runs/r1/design-answer', {
-            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: text, about: on, draft: '',
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: text, about: on, draft: '', cause: 'wrong_result',
         }]
         expect(sent()).toEqual([answer('', ''), answer('who may ask', 'specification'), answer('one more way', 'alternatives'), answer('cheaper', 'design')])
     })

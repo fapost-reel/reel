@@ -128,7 +128,7 @@ func TestSendingBackAfterOneAcceptIsStillReviewed(t *testing.T) {
 	h.until("verify")
 	h.send(byAgent("unproven", "- unproven | AC-01 | no browser here", "- unproven | AC-02 | no port here"))
 	h.accept(r.ID, "AC-01", "")
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	h.goTo("implement")
 	if got := h.given(artifacts.Answers); len(got) != 1 {
 		t.Errorf("implement is given %v", got)

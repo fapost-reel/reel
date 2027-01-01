@@ -510,10 +510,10 @@ func TestTheGateSettlesTheDraft(t *testing.T) {
 			r, _ := h.atTheGate(mode, asked)
 			draft := h.agree(r.ID, "design", agreed)
 			_, _, digest := h.shown()
-			if err := h.engine.AnswerDraft(h.ctx, r.ID, digest, artifacts.Digest([]byte("x")), nil, agreed); !refused(err) {
+			if err := h.engine.AnswerDraft(h.ctx, r.ID, digest, artifacts.Digest([]byte("x")), "", nil, agreed); !refused(err) {
 				t.Fatalf("another draft: %v", err)
 			}
-			h.must(h.engine.AnswerDraft(h.ctx, r.ID, digest, draft, nil, agreed))
+			h.must(h.engine.AnswerDraft(h.ctx, r.ID, digest, draft, "", nil, agreed))
 			h.onward()
 			h.goTo("design")
 			h.is(r.ID, nodes.RunRunning, nodes.NeedNothing)

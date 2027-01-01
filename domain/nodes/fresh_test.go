@@ -237,7 +237,7 @@ func TestACarriedChangeThatComesBackAsItWasIsNotReadAgain(t *testing.T) {
 	h.stuck(nodes.Off)
 	next := h.continued()
 	h.send(redElsewhere())
-	h.must(h.engine.Rework(h.ctx, next.ID))
+	h.must(h.engine.Rework(h.ctx, next.ID, ""))
 	h.goTo("implement")
 	h.send(h.again(h.wroteIn(next.ID), ""))
 	h.goTo("verify")

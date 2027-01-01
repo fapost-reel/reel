@@ -342,7 +342,7 @@ func sameListOnce(t *testing.T, shape func(*process.Process)) {
 	h.fed(proved(), goDoc)
 	h.stops(1, owedLine)
 	// A person who sends it back tells the agent the same as Reel did.
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	if h.last().Status == nodes.RunReady {
 		h.must(h.activate())
 	}

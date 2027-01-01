@@ -137,14 +137,14 @@ func TestAStalePageApprovesNothing(t *testing.T) {
 		}
 	}
 	refused("/approve", named(w, map[string]any{"digest": strings.Repeat("0", 64)}), "changed since it was shown")
-	refused("/design-answer", named(w, map[string]any{"digest": strings.Repeat("0", 64), "remark": "no"}), "changed since it was shown")
+	refused("/design-answer", named(w, map[string]any{"digest": strings.Repeat("0", 64), "remark": "no", "cause": "other"}), "changed since it was shown")
 	if decisions(e, r.ID, "gate") != 0 {
 		t.Fatal("a refusal wrote a decision")
 	}
 
 	// The page is from before the answer and the design written after it.
 	stale := named(w, map[string]any{"digest": w.Gate.Digest})
-	e.Post(from, from+"/design-answer", named(w, map[string]any{"digest": w.Gate.Digest, "remark": "say more"}))
+	e.Post(from, from+"/design-answer", named(w, map[string]any{"digest": w.Gate.Digest, "remark": "say more", "cause": "other"}))
 	e.Finish(e.Claim(r.ID).ID, artifacts.Design, []byte(strings.Replace(designed, "A table.", "Two tables.", 1)))
 	refused("/approve", stale, "moved on")
 	w, _ = gateOf(e, r)
@@ -184,6 +184,9 @@ func TestAnAnswerAtTheGateSendsTheDesignBack(t *testing.T) {
 	answer := func(more map[string]any) string {
 		t.Helper()
 		more["digest"] = w.Gate.Digest
+		if _, named := more["cause"]; !named {
+			more["cause"] = "wrong_result"
+		}
 		return refusal(e, e.Post(from, from+"/design-answer", named(w, more)), "action")
 	}
 	choice := func(id, c string) []map[string]string { return []map[string]string{{"id": id, "choice": c}} }
@@ -193,6 +196,7 @@ func TestAnAnswerAtTheGateSendsTheDesignBack(t *testing.T) {
 		"4000 characters":                   {"remark": strings.Repeat("ю", 4001)},
 		"Shorten each answer":               {"choices": choice("Which store?", strings.Repeat("a", 4001))},
 		"has no question":                   {"choices": choice("Which colour?", "red")},
+		"why it is sent back":               {"remark": "no", "cause": ""},
 	} {
 		if got := answer(more); !strings.Contains(got, why) {
 			t.Errorf("%q: %q", why, got)

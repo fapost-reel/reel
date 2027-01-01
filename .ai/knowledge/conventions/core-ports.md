@@ -157,6 +157,7 @@ only grows too.
   stop what it ran under the request's `Attempt`, and leave no process and no directory; fail rather than give a part.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
+- MUST give in `Result.Lost` how many of its events did not fit, 0 when all did, and leave it nil where it did not count.
 - MUST give with its result how each check it ran ended, the project's scripts of a gate among them but for those of
   ship, which are not recorded: also when the checks did not finish, and with every other end of the attempt after a report
   was made.
@@ -350,6 +351,8 @@ attempt alone.
   one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
   (adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit).
+- MUST give in `State.Red` the names of the failed checks it can name, as the forge writes them, in `State.Unnamed` how many of `Failed` none of them
+  speaks for, and in `State.Took` only times the forge named; a name or a time it cannot read leaves the rest of the state as it is: nothing is decided by them.
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
 - MUST answer `Ending` of an open pull request with one request for it, beside what proves the account, and read no check, say `Holds` only when the commit was seen among those of
   the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).

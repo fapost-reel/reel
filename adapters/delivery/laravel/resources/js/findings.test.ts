@@ -54,8 +54,8 @@ describe('the stop at a review of a run that repairs', () => {
     it('says the repairs did not settle it, and offers to send back, dismiss or cancel', () => {
         const page = dock()
         expect(page.text()).toContain('two repairs did not settle it')
-        expect(names(page)).toEqual(['Dismiss', 'Send back to implement', 'Cancel the run'])
-        expect(page.findAll('button')[1].classes()).toContain('primary')
+        expect(names(page)).toEqual(['Dismiss', 'Why is it sent back?', 'Send back to implement', 'Cancel the run'])
+        expect(page.findAll('button')[2].classes()).toContain('primary')
         for (const text of ['F2', 'P1', 'src/a.go:1', '<img src=x onerror=alert(1)>']) expect(page.text()).toContain(text)
         expect(page.text()).not.toContain('a nit')
         expect(page.find('img').exists()).toBe(false)
@@ -94,7 +94,7 @@ describe('the stop at a review of a run that repairs', () => {
         const stuck = 'Nothing in the task\'s own files changed since repair 2: the last fix was undone or never written.'
         expect(dock({ ...stop, reason: stuck }).text()).toContain(stuck)
         const old = dock({ ...stop, reReview: false }, [])
-        expect(names(old)).toEqual(['Send back to implement', 'Review again', 'Cancel the run'])
+        expect(names(old)).toEqual(['Why is it sent back?', 'Send back to implement', 'Review again', 'Cancel the run'])
         expect(old.text()).toContain('A review found a P0 or a P1.')
         expect(old.text()).not.toContain('two repairs')
     })

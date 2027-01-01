@@ -159,7 +159,7 @@ func TestNoReceiptBeforeTheRepairWasRead(t *testing.T) {
 	failed := output(artifacts.Verification)
 	failed.Artifact = []byte("---\nresult: failed\njudged: 1\n---\nred\n" + aFault)
 	h.send(failed)
-	h.must(h.engine.Rework(h.ctx, h.last().ID))
+	h.must(h.engine.Rework(h.ctx, h.last().ID, ""))
 	_, _, err := h.engine.Activate(h.ctx, h.project)
 	h.must(err)
 	h.send(changing(3, ""))

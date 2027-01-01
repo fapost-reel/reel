@@ -493,8 +493,8 @@ func messageKind(tx Tx, r Run, e journal.Event) (string, error) {
 	return noticeChannelUnread, nil
 }
 
-// aside reports an event that does not say that its run moved: a reading of the reviews, and what happens to the
-// card of its issue or to a message about it.
+// aside reports an event that does not say that its run moved: a reading of the reviews or of the checks, and what
+// happens to the card of its issue or to a message about it.
 func aside(kind string) bool {
-	return kind == PullReviews || kind == PullReviewsUnread || strings.HasPrefix(kind, external.CardEvents) || strings.HasPrefix(kind, external.ChannelEvents)
+	return kind == PullReviews || kind == PullReviewsUnread || kind == PullChecks || strings.HasPrefix(kind, external.CardEvents) || strings.HasPrefix(kind, external.ChannelEvents)
 }

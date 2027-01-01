@@ -965,14 +965,14 @@ func (w *world) statuses(run string) (out []nodes.AttemptStatus) {
 }
 
 // events are those of a run of a type, or with a type that ends in "." of all that begin with it; of the
-// "pull." ones not that ship opened it, which every run that sends has.
+// "pull." ones not that ship opened it, which every run that sends has, and not the record of its checks.
 func (w *world) events(run, kind string) (out []journal.Event) {
 	w.t.Helper()
 	w.read(func(tx nodes.Tx) (err error) {
 		out, err = tx.RunEvents(nodes.EventFilter{Run: run, Types: []string{kind}})
 		if kind == "pull." {
 			out = slices.DeleteFunc(out, func(e journal.Event) bool {
-				return e.Type == nodes.PullOpened || strings.HasPrefix(e.Type, nodes.PullReviews)
+				return e.Type == nodes.PullOpened || e.Type == nodes.PullChecks || strings.HasPrefix(e.Type, nodes.PullReviews)
 			})
 		}
 		return err

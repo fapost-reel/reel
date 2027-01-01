@@ -166,6 +166,7 @@ const kinds: Record<string, Row> = {
     'change.kept': plain('line', 'Reel kept the unfinished change'),
     'artifact.published': head(),
     'decision.repair': head(),
+    'stage.sent_back': head(),
     'decision.stop': head(),
     'decision.cancel': decision(),
     'decision.pause': decision(),
@@ -250,6 +251,7 @@ const kinds: Record<string, Row> = {
         ? { parts: ['The channel of the team: ' + e.reason], icon: 'unknown', tone: 'unknown' }
         : { parts: ['The message to the team that was not asked about is no longer due'] }),
     'external.ended': row('own', (e) => ({ parts: ['The wait outside ended: ' + e.reason], icon: 'completed', tone: 'plain' })),
+    'pull.checks': row('own', (e, a) => ({ parts: told('The checks of the ' + a.forge.request, e.reason), icon: 'pending' })),
     'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
     'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),
     'pull.reviews_unread': row('own', (e, a) => ({ parts: told('The reviews of the ' + a.forge.request + ' cannot be read', unreadWhy(e.reason)), icon: 'unknown' })),

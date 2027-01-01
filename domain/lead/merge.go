@@ -327,6 +327,10 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	}
 	w.commit, w.named = pull.Commit, d.named
 	v := judge(w, state, err, before)
+	// Before the end is written, so that the journal says of which checks it speaks.
+	if err == nil && v.act != leave {
+		l.sawChecks(ctx, d.run.ID, state)
+	}
 	switch v.act {
 	case end:
 		if v.merged {
@@ -718,9 +722,24 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	case err == nil:
 		l.ended(ctx, d.run.ID, true, "")
 	case errors.Is(err, forge.ErrRefused):
+		// What was refused may be a check that turned red since the look.
+		if state, again := l.Outbox.State(ctx, d.root, d.account, pull, nil); again == nil {
+			l.sawChecks(ctx, d.run.ID, state)
+		}
 		l.ended(ctx, d.run.ID, false, l.Outbox.Words(ctx, d.root).Service+" refused to merge it: "+refusal(err))
 	default:
 		l.log().Warn("the merge did not answer", "run", d.run.ID, "error", err)
+	}
+}
+
+// sawChecks records the checks a look saw. Nothing is decided by the record, so one that cannot be
+// written changes nothing.
+func (l *Leader) sawChecks(ctx context.Context, run string, state forge.State) {
+	if ctx.Err() != nil || state.Passed+state.Failed+state.Pending == 0 {
+		return
+	}
+	if err := l.Engine.SawChecks(context.WithoutCancel(ctx), run, state); err != nil {
+		l.log().Warn("what the checks of a pull request say could not be written", "run", run, "error", err)
 	}
 }
 

@@ -348,7 +348,7 @@ func TestALoweredLevelHoldsWhatOnlyCIProves(t *testing.T) {
 func TestALoweredLevelIsReworkedAndTalkedAbout(t *testing.T) {
 	t.Parallel()
 	h, r := loweredAtShip(t, nodes.Off, reach.Commit)
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	h.goTo("implement")
 
 	h, r = loweredAtShip(t, nodes.Off, reach.Commit)

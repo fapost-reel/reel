@@ -17,6 +17,20 @@ export function talked(entries: Intervention[], i: number): boolean {
     return entries.slice(0, i).reverse().find((e) => e.kind === 'pause' && e.choice !== 'resume')?.question === talkQuestion
 }
 
+/** Why a run is sent back, in the words of the list (domain/nodes, BackCause). */
+export const causes: Record<string, string> = {
+    failed_check: 'A check failed',
+    wrong_result: 'The result is wrong',
+    missing_part: 'A part is missing',
+    other_approach: 'Another approach is wanted',
+    unclear_task: 'The task was unclear',
+    other: 'Another reason',
+}
+
+/** The causes to choose from. At a gate no check has run. */
+export const causeChoices = (gate = false) =>
+    Object.entries(causes).filter(([value]) => !(gate && value === 'failed_check')).map(([value, name]) => ({ value, name }))
+
 const names: Record<string, string> = { person: 'You', autopilot: 'Autopilot', reel: 'Reel', agent: 'An agent', external_edit: 'The task’s file' }
 
 export const who = (by: string) => names[by] ?? words(by)
@@ -125,6 +139,7 @@ export function why(entry: Intervention, talk = false): string {
         return entry.kind === 'proposal.replaced' ? '' : entry.reason
     }
     if (entry.kind === 'fresh_base') return entry.reason.slice(0, 7)
+    if (entry.cause) return (causes[entry.cause] ?? words(entry.cause)) + (entry.reason ? ': ' + entry.reason : '')
     if (entry.reason) return entry.reason
     if (entry.for) return 'for ' + entry.for.slice(0, 7)
     // Only a pause has Reel hold a merge by itself.

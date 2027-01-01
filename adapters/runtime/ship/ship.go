@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -254,6 +255,8 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 		defer close(s.events)
 		defer cancel()
 		s.result = s.run()
+		lost := int(s.lost.Load())
+		s.result.Lost = &lost
 	}()
 	return s, nil
 }
@@ -277,6 +280,8 @@ type shipping struct {
 	// events is never waited on: what does not fit while nobody reads is dropped.
 	events chan executors.Event
 	done   chan struct{}
+	// lost counts the events that did not fit.
+	lost atomic.Int64
 	// result is written before done is closed.
 	result executors.Result
 	tree   string
@@ -361,6 +366,7 @@ func (s *shipping) emit(kind, message string) {
 	select {
 	case s.events <- executors.Event{Type: kind, Message: message, At: s.runtime.now()}:
 	default:
+		s.lost.Add(1)
 	}
 }
 

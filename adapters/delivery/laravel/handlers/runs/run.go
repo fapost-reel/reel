@@ -108,6 +108,8 @@ type Intervention struct {
 	// Reason is "" when none was named, For the digest or commit a yes was for.
 	Reason string `json:"reason"`
 	For    string `json:"for"`
+	// Cause is why a run was sent back, one of nodes.BackCause.
+	Cause string `json:"cause,omitempty"`
 	// Client is the program of an agent's conversation.
 	Client string `json:"client,omitempty"`
 }
@@ -334,7 +336,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	l.History = []Intervention{}
 	for _, i := range history {
 		l.History = append(l.History, Intervention{
-			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For, Client: acts.ClientName(i.Client),
+			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For, Cause: string(i.Cause), Client: acts.ClientName(i.Client),
 		})
 	}
 

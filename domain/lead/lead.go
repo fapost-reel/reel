@@ -796,7 +796,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 		if stage.Name != process.Ship {
 			what = "nothing was started: "
 		}
-		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Usage: executors.Unused(), Failure: executors.Failure{
 			Kind: kind, Message: string(artifacts.Redact([]byte(what + why))),
 		}})
 	}
@@ -808,7 +808,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	}
 	// No agent works without the project's rules and checks, and a repeat would read the same commit.
 	if errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, settings.ErrInvalid) {
-		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Usage: executors.Unused(), Failure: executors.Failure{
 			Kind: executors.Configuration, Message: err.Error(),
 		}})
 	}
@@ -817,13 +817,13 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	}
 	runtime, ok := l.Runtimes[node.Executor.Runtime]
 	if !ok {
-		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Usage: executors.Unused(), Failure: executors.Failure{
 			Kind: executors.Configuration, Message: "no runtime " + node.Executor.Runtime + " is set up",
 		}})
 	}
 	// Nothing of it has begun yet, so a stage that acts outside is not started either.
 	if stop.Err() != nil {
-		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Stopped})
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Stopped, Usage: executors.Unused()})
 	}
 	// Once begun, what acts outside is not broken off; its runtime decides what a Cancel means.
 	begin := stop
@@ -846,7 +846,12 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 		case executors.Cancelled:
 			status = executors.Stopped
 		}
-		return l.finish(live, run.ID, a.ID, executors.Result{Status: status, Failure: failure})
+		res := executors.Result{Status: status, Failure: failure}
+		// Of kind unknown the agent may have started, and may still run.
+		if failure.Kind != executors.Unknown {
+			res.Usage = executors.Unused()
+		}
+		return l.finish(live, run.ID, a.ID, res)
 	}
 	if err := l.Engine.Started(live, a.ID); err != nil {
 		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the start cannot be recorded: %w", err))
@@ -1120,8 +1125,11 @@ func (l *Leader) observe(ctx, stop context.Context, stage process.Stage, attempt
 		res, err := execution.Result(waiting)
 		ended <- end{res, err}
 	}()
+	// missed counts what could not be written: lost as what did not fit into the runtime's queue.
+	missed := 0
 	record := func(ev executors.Event) {
 		if err := l.Engine.Record(live, attempt, ev); err != nil {
+			missed++
 			l.log().Error("an event could not be recorded", "attempt", attempt, "error", err)
 		}
 	}
@@ -1160,6 +1168,11 @@ func (l *Leader) observe(ctx, stop context.Context, stage process.Stage, attempt
 				default:
 					events = nil
 				}
+			}
+			// Of a runtime that counted nothing, what was missed here is no whole number.
+			if e.result.Lost != nil {
+				lost := *e.result.Lost + missed
+				e.result.Lost = &lost
 			}
 			return e.result, true, e.err
 		}
@@ -1213,7 +1226,11 @@ func (l *Leader) broke(ctx context.Context, run, attempt string, execution execu
 	lost := executors.Result{Status: executors.Undetermined, Failure: executors.Failure{Kind: executors.Unknown, Message: cause.Error()}}
 	// What was spent and how the checks ended is known all the same.
 	for _, res := range had {
-		lost.Usage, lost.CheckResults = res.Usage, res.CheckResults
+		lost.Usage, lost.CheckResults, lost.Lost = res.Usage, res.CheckResults, res.Lost
+	}
+	// With no execution and no result, nothing was started.
+	if execution == nil && len(had) == 0 {
+		lost.Usage = executors.Unused()
 	}
 	err = l.Engine.Finish(ctx, attempt, lost)
 	if err != nil {

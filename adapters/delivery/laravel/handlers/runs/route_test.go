@@ -161,7 +161,7 @@ func TestAReviewStopCanBeSentBack(t *testing.T) {
 			t.Fatalf("%+v", w)
 		}
 		_, stop := shownFindings(e, r)
-		page := e.Post(path(e, r), path(e, r)+"/rework", body(map[string]any{"node": stop.Node, "stop": stop.Stop}))
+		page := e.Post(path(e, r), path(e, r)+"/rework", body(map[string]any{"node": stop.Node, "stop": stop.Stop, "cause": "wrong_result"}))
 		if got := refusal(e, page, "action"); got != "" || e.Node(r.ID).Stage != "implement" {
 			t.Errorf("%q at %s", got, e.Node(r.ID).Stage)
 		}
