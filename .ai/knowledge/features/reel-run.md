@@ -231,7 +231,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Pull requests Reel does not merge
 
-- `domain/lead/watch.go` watches every completed run with a pull request that neither has `pull.merged` nor `pull.unwatched` and is not waited for by the
+- `domain/lead/watch.go` watches every completed run of a trusted project with a pull request that neither has `pull.merged` nor `pull.unwatched` and is not waited for by the
   loop of merges: at the level Pull request, left open, or while the person is asked (adr-20261225-a-merge-counts-whoever-made-it). Its schedule is in memory: a
   restart looks at each once more. Of those that are due the one whose own time between two looks runs out first goes first.
 - A merge found on the forge is written by `Engine.Landed` alone, with the forge's time in `OccurredAt`; `Engine.Pull` writes the merge Reel just made.
@@ -259,7 +259,7 @@ the run, asks for no severity or place, and takes it from a person alone.
 
 - An external stage begins and ends as events of a completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run): a restart changes nothing, and
   its time counts from the event.
-- The reviews are read by a loop of their own (`domain/lead/reviews.go`), with the schedule of the watch: every pull request a run sent, at any level,
+- The reviews are read by a loop of their own (`domain/lead/reviews.go`), with the schedule of the watch: every pull request a run of a trusted project sent, at any level,
   until its end was read once (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge). The reading after the end is due at once. A stage that
   waits for the approval and begins only after that last reading ends by it, in the transaction of the person's press before it.
 - A failure that may pass, such as a lost network, is written after a day, which is counted in the records over restarts (`Engine.Silent`); one that will not, at once. After the end only the second closes the reading:
@@ -360,7 +360,7 @@ the run, asks for no severity or place, and takes it from a person alone.
 - "The first look at a source" is since the project was connected last, by the source's name: the repository and the account, or the workspace, the channel and the person. Another
   account, another channel or the token of another person begins anew.
 - A pull request that could not be read when it was found is kept with the reason. When it turns out to ask nothing it is done, or "no data" would stay for good.
-- A project with git held is passed over.
+- A project with git held, or without a yes of the person, is passed over.
 
 ## Scripts after a merge
 

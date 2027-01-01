@@ -599,7 +599,7 @@ Use in: source code, documentation.
 
 ## Held merge
 
-A pull request of a finished run that a person asked Reel not to merge. It stays open.
+A pull request of a finished run that a person asked Reel not to merge, or that waited when they said no to the project. It stays open.
 
 Informal synonyms: merge on hold.
 Use in: source code, documentation.
@@ -633,7 +633,7 @@ Use in: source code, schema, documentation.
 ## Attach
 
 Moving a project to Reel: Jig's machinery removed and its data kept, or, where there never was Jig, an empty `.ai/` begun. Its reverse is detach. The page calls it
-"Connect project". The **reading** of a folder is what an agent proposes for its three shared documents before the commit. A **connection** is a folder noted once an agent has read it or its branch `reel/attach`
+"Connect project". The **reading** of a folder is what an agent proposes for its three shared documents before the commit. A **connection** is a folder noted once the person said whether they trust it, an agent has read it or its branch `reel/attach`
 was made or sent from the page, that is no project of the list yet; the note stays until the folder is added, forgotten or taken back. A place made in a tracker for the folder is no such note. To **take a connection back** is to undo it: its pull request is closed and its branch deleted, there and here.
 
 Informal synonyms: connect, migrate, install Reel.
