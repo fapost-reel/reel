@@ -658,10 +658,11 @@ func (s *shipping) ship() executors.Result {
 	if err != nil {
 		return s.stopped(whole, err)
 	}
-	// The last lock: a criterion that waits for a check of a pull request goes nowhere without one.
+	// The last lock: a criterion that waits for a check of a pull request, or was not proven here, goes
+	// nowhere without one.
 	for _, i := range s.request.Inputs {
-		if i.Kind == artifacts.Verification && !opensPull(out.level) && len(artifacts.CIRows(i.Content)) > 0 {
-			return s.stopped(whole, refuse(executors.Validation, "a criterion is proven only by a check of a pull request, and the level opens none"))
+		if i.Kind == artifacts.Verification && !opensPull(out.level) && len(artifacts.CIRows(i.Content))+len(artifacts.UnprovenOf(i.Content)) > 0 {
+			return s.stopped(whole, refuse(executors.Validation, "a criterion is proven only by a check of a pull request or is not proven here, and the level opens none"))
 		}
 	}
 	if left := out.shown.LeftOut; len(left) > 0 {

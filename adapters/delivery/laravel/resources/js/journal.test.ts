@@ -231,6 +231,12 @@ describe('what a record alone would get wrong', () => {
         expect(list).toHaveLength(1)
     })
 
+    it('says which criteria are not proven here, and that none is left', () => {
+        const words = text(said('checks.unproven', JSON.stringify([{ what: 'AC-02: the sum', left: 'go: tests' }])).parts)
+        expect(words).toBe('Not proven here: AC-02: the sum, which by the agent’s word rests on go: tests')
+        expect(text(said('checks.unproven', '').parts)).toBe('No criterion goes on unproven')
+    })
+
     it('says what did not run of a merge nobody is asked about, without saying it is merged', () => {
         const words = text(said('merge.unchecked', 'go: tests (go test) — the sandbox refused it').parts)
         expect(words).toContain('go: tests (go test) — the sandbox refused it')

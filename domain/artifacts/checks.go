@@ -55,7 +55,7 @@ var oldCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: blocked \(` + OldWords +
 // may be named anything.
 func section(content []byte) []string {
 	return slices.DeleteFunc(wholeSection(content), func(line string) bool {
-		return strings.HasPrefix(line, seenCheck) || strings.HasPrefix(line, leftAs)
+		return strings.HasPrefix(line, seenCheck) || strings.HasPrefix(line, leftAs) || strings.HasPrefix(line, couldNotRun)
 	})
 }
 

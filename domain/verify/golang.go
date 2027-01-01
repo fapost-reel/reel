@@ -149,8 +149,7 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		for _, check := range [][2]string{{"static", vetLabel}, {"tests", testLabel}} {
 			// A run begun before Reel read covers says so of a dropped check too.
 			if c.req.Main == nil || !of.dropped(check[0], check[1]) {
-				r.skip(check[1], "go not found in $PATH")
-				r.needsTool = true
+				r.lacking(check[1], "go not found in $PATH", notFound(found))
 			}
 		}
 		return nil
@@ -251,7 +250,7 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 			case said == failed:
 				err = wider("go list failed", "go list failed, ran full set")
 			case gone != "":
-				why := fmt.Sprintf("package '%s' has no .go files", gone)
+				why := fmt.Sprintf("package '%s' has no .go files", quoted(gone))
 				err = wider(why, why+", ran full set")
 			default:
 				err = run(fmt.Sprintf("%s, scope: %d packages%s", version, len(packages), note), packages)

@@ -35,7 +35,8 @@ from the words of the report, "None" and "but" among them, and three reviews in 
 - **`accepted` is what the person agreed in a conversation about the step** (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again), in their words. It is refused
   where the stage was given no agreement, and the pull request shows it.
 - **A row `unproven` waits for a person at once, in every mode**, and nothing of the run is sent, its `ci` rows included. The person opens the ports, accepts or
-  withdraws the criterion, sends the work back or cancels.
+  withdraws the criterion, sends the work back or cancels. Since 2027-01-01 not without stops: there a row that names what Reel says could not run here goes on, and another is sent back
+  first while the verification has attempts (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - **Where nothing but rows `ci` is open the work is sent**, past the same last gates as work that passed: open findings, the review, the gate, the knowledge given. Such a row names a check that Reel left to CI, in Reel's words, and the check of the pull request that
   runs it, one of the names Reel saw on the project's newest pull requests and gave to the stage; any other is refused. The proof is that check, by its exact name, run for the commit
   that is to be merged, its latest run a success, and every one of that name where there are several. It is looked at once more right before the merge. Skipped, cancelled, neutral and

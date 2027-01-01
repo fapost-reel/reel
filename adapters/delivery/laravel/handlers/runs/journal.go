@@ -133,7 +133,7 @@ func (h *Handler) withFailed(ctx context.Context, j Journal) Journal {
 		}
 		j.Events[i].Result, j.Events[i].Checks = artifacts.ResultOf(content), artifacts.ChecksOf(content)
 		j.Events[i].Failed, j.Events[i].More = artifacts.FailedNames(content)
-		if j.Events[i].Result == "unproven" && !artifacts.DidNotPass(artifacts.Verification, content) {
+		if j.Events[i].Result == "unproven" && !artifacts.DidNotPass(artifacts.Verification, content) && len(artifacts.UnprovenOf(content)) == 0 {
 			for _, row := range artifacts.CIRows(content) {
 				if !slices.Contains(j.Events[i].Waits, row.Check) {
 					j.Events[i].Waits = append(j.Events[i].Waits, row.Check)

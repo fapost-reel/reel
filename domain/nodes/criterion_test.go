@@ -22,7 +22,12 @@ const (
 func twoOpen(t *testing.T, mode nodes.Switch) (*harness, nodes.Run) {
 	h := newHarness(t, mode)
 	r := h.verifying(mode)
-	h.send(byAgent("unproven", "- unproven | AC-01 | no browser here", "- unproven | AC-02 | no port here"))
+	res := byAgent("unproven", "- unproven | AC-01 | no browser here", "- unproven | AC-02 | no port here")
+	h.send(res)
+	// Without stops what Reel's records do not bear out is sent back once.
+	if mode == nodes.Free {
+		h.send(res)
+	}
 	h.waitsOnChecks(mode, 0)
 	return h, r
 }

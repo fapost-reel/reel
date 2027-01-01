@@ -13,7 +13,8 @@ yourself. Do not repair anything. A fault you find is your result.
    documents, not the full suite of the code.
 4. Prove each criterion with a check of its own: a test that covers it, a command and its output, or the code
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
-   covers. A criterion whose only proof is a test that Reel left to CI is `ci` where the form allows it, else `unproven`. An agreement of the person
+   covers. A criterion whose only proof is a test that Reel left to CI is `ci` where the form allows it, else `unproven`.
+   Where Reel names the very check that proves it after `could not run here:`, end the `unproven` row with the name. An agreement of the person
    that withdraws a criterion, or accepts it as proven, settles it. Where it is an agreement about this step, or a
    press on the page, the criterion keeps its row: `accepted`, in their words. A criterion withdrawn in an agreement
    about an earlier step gets no row: name it under Not checked.

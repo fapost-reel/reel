@@ -32,7 +32,12 @@ func (h *Handler) withRefused(ctx context.Context, w *Waiting) *Waiting {
 	}
 	if w.Need == string(nodes.NeedVerification) {
 		w.Fresh = string(nodes.FreshAt(w.run, content))
-		for _, u := range artifacts.UnprovenOf(content) {
+		// Of work that goes on, the stop is for something else, which the rows would hide.
+		var rows []artifacts.Unproven
+		if !nodes.GoesOn(w.run.Mode, content) || nodes.StoppedUnproven(w.run) {
+			rows = artifacts.UnprovenOf(content)
+		}
+		for _, u := range rows {
 			open := Unproven{What: u.What, Why: u.Why}
 			if i := slices.IndexFunc(w.accepted, func(p nodes.Pressed) bool { return p.What == u.What }); i >= 0 {
 				open.Accepted, open.Words = true, w.accepted[i].Words
