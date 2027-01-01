@@ -10,7 +10,7 @@ import (
 )
 
 // readAhead are the events that say what became of a run after its stages, asked of every completed one.
-var readAhead = []string{"pull.", "script.", "decision.", "external.", external.ChannelEvents}
+var readAhead = []string{"pull.", "script.", "decision.", "external.", "talk.", external.ChannelEvents}
 
 // ahead is a reading that has these events of every run already, and the runs of a project once asked.
 type ahead struct {

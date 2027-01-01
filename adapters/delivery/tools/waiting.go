@@ -44,11 +44,14 @@ func lineOf(p nodes.Proposal) proposalLine {
 }
 
 type waitingLine struct {
-	Kind      string         `json:"kind"`
-	Run       string         `json:"run,omitempty"`
-	Task      string         `json:"task,omitempty"`
-	Need      string         `json:"need,omitempty"`
-	Reason    string         `json:"reason,omitempty"`
+	Kind   string `json:"kind"`
+	Run    string `json:"run,omitempty"`
+	Task   string `json:"task,omitempty"`
+	Need   string `json:"need,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// URL and Do are of a left pull request: its address, and what the person can do.
+	URL       string         `json:"url,omitempty"`
+	Do        string         `json:"do,omitempty"`
 	Proposals []proposalLine `json:"proposals"`
 }
 
@@ -71,7 +74,7 @@ func (c call) waiting() (any, error) {
 		}
 		count = list.Count()
 		for _, item := range append(list.Important, list.Rest...) {
-			line := waitingLine{Kind: string(item.Kind), Run: item.Run, Task: item.Task, Need: item.Need, Reason: item.Reason, Proposals: []proposalLine{}}
+			line := waitingLine{Kind: string(item.Kind), Run: item.Run, Task: item.Task, Need: item.Need, Reason: item.Reason, URL: item.URL, Do: item.Do, Proposals: []proposalLine{}}
 			for _, proposal := range item.Proposals {
 				line.Proposals = append(line.Proposals, lineOf(proposal))
 			}

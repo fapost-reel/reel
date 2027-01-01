@@ -16,6 +16,8 @@ type TaskRun struct {
 	AsksMerge bool      `json:"asksMerge"`
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"createdAt"`
+	// PullLeft is its pull request that Reel stopped leading, null when there is none.
+	PullLeft *acts.Left `json:"pullLeft"`
 }
 
 // RunsOf are all the runs of a task, the newest first.
@@ -30,7 +32,11 @@ func RunsOf(tx nodes.Tx, project, task string) ([]TaskRun, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, TaskRun{ID: r.ID, Status: string(r.Status), Need: string(r.Need), AsksMerge: acts.MergeAsked(r, pull),
+		left, err := acts.ReadLeft(tx, r, pull)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TaskRun{PullLeft: left, ID: r.ID, Status: string(r.Status), Need: string(r.Need), AsksMerge: acts.MergeAsked(r, pull),
 			Reason: r.Reason, CreatedAt: r.CreatedAt})
 	}
 	return out, nil

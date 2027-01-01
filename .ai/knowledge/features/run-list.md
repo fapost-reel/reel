@@ -36,7 +36,8 @@ is often what explains the next one.
 
 ## Known limits
 
-- A run that is on top only for its pull request or for a stage outside has the grey mark "Completed" there; its page says what is open.
+- A run that is on top only for its pull request or for a stage outside has the grey mark "Completed" there; its page says what is open. Where
+  Reel stopped leading the pull request and the person is waited for, it says "Waiting for you".
 - With a forge that cannot be asked, a pull request that was merged long ago keeps its run on top.
 - Between the merge and the moment Reel has planned the project's scripts, the run stands under Finished for that short while; longer when
   the forge cannot be asked.

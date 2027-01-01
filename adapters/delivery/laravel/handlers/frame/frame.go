@@ -55,6 +55,8 @@ type Run struct {
 	Strip []string `json:"strip"`
 	// AsksMerge says that a person is asked whether to merge what the finished run sent.
 	AsksMerge bool `json:"asksMerge"`
+	// PullLeft is its pull request that Reel stopped leading, null when there is none.
+	PullLeft *acts.Left `json:"pullLeft"`
 	// Script is the word for the scripts of the run's merge: "failed", "unknown", "waits" or "".
 	Script string `json:"script"`
 	// CardAsks says that a question about the card of the run's issue waits for the person.
@@ -257,7 +259,7 @@ func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	out := Run{
 		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Fix: r.Fix, InCheckout: r.InCheckout(), Status: string(r.Status),
 		Need: string(r.Need), Reason: r.Reason, Evaluation: string(r.Evaluation()), CreatedAt: r.CreatedAt,
-		AsksMerge: s.asks, Script: s.script, CardAsks: s.card, MessageAsks: s.message, Finished: s.finished,
+		AsksMerge: s.asks, PullLeft: s.left, Script: s.script, CardAsks: s.card, MessageAsks: s.message, Finished: s.finished,
 	}
 	acceptance, err := tx.Acceptance(r.ID)
 	if err != nil {
@@ -279,6 +281,7 @@ func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 // standing is what a run has going on once its stages are over.
 type standing struct {
 	asks     bool
+	left     *acts.Left
 	script   string
 	card     bool
 	message  bool
@@ -302,6 +305,9 @@ func standingOf(tx nodes.Tx, r nodes.Run) (s standing, err error) {
 		return s, err
 	}
 	s.asks = acts.MergeAsked(r, pull)
+	if s.left, err = acts.ReadLeft(tx, r, pull); err != nil {
+		return s, err
+	}
 	var scripts []nodes.Scripts
 	busy := false
 	for _, moment := range nodes.ScriptMoments {

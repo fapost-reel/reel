@@ -15,7 +15,7 @@ defineProps<{ runs: TaskRun[]; current: string; address: string; now: string }>(
         <summary>{{ runs.length }} runs</summary>
         <ul>
             <li v-for="run in runs" :key="run.id">
-                <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status, run.need)" />
+                <Status :said="runExecution(run.asksMerge || run.pullLeft?.waits ? 'waiting' : run.status, run.need)" />
                 <span class="c3">{{ age(run.createdAt, Date.parse(now)) }}</span>
                 <span v-if="run.id === current">this one</span>
                 <Link v-else :href="address + run.id">Open the run of {{ moment(run.createdAt) }}</Link>

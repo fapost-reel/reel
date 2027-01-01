@@ -376,21 +376,12 @@ func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	if err != nil || opened == "" {
 		return "", err
 	}
-	switch why := e.Reason; {
-	case why == LeftHeld:
-		// A hold is the person's word, but not that of a conversation that broke off.
-		ours, err := heldLeft(tx, r, e)
-		if err != nil || !ours {
-			return "", err
-		}
-		talk, broke, err := newestTalk(tx, r.ID)
-		if err != nil || !broke || talk.Seq > e.Seq {
-			return "", err
-		}
-		return noticeLeft, nil
-	case why == sentNearer || why == LeftChosen || why == LeftLowered || strings.HasSuffix(why, leftClosed):
-		return "", nil
-	case MayBeMerged(why):
+	own, talk, err := personsWord(tx, r, e)
+	// A conversation that broke off after the end tells of it itself (brokenOver).
+	if err != nil || own || talk.Seq > e.Seq || strings.HasSuffix(e.Reason, leftClosed) {
+		return "", err
+	}
+	if MayBeMerged(e.Reason) {
 		return noticeMaybeMerged, nil
 	}
 	return noticeLeft, nil

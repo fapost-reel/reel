@@ -15,7 +15,7 @@ const strip = () => props.run.strip.map((s, i) => 'stage ' + (i + 1) + ' ' + (s 
 <template>
     <li>
         <Link class="run-item" :href="'/projects/' + project + '/runs/' + run.id" :aria-current="current">
-            <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status, run.need)" wordless />
+            <Status :said="runExecution(run.asksMerge || run.pullLeft?.waits ? 'waiting' : run.status, run.need)" wordless />
             <b class="run-task">{{ run.task }}</b>
             <span class="c3">{{ age(run.createdAt, Date.parse(now)) }}</span>
             <span class="run-steps">

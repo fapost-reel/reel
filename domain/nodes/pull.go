@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -238,25 +239,102 @@ func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
 		if err != nil {
 			return err
 		}
-		if ends[0].Reason == sentNearer {
-			return refused("the work was sent while the level of the project was not Merge, so Reel does not merge it")
-		}
-		project, err := c.Project(r.Project)
-		if err != nil {
-			return err
-		}
-		if to, _ := reach.Effective(r.Reach, project.Reach); to != reach.Merge {
-			return refused("the level of the project is not Merge")
-		}
 		runs, err := c.Runs(RunFilter{Project: r.Project, Task: r.Task})
 		if err != nil {
 			return err
 		}
-		if runs[len(runs)-1].ID != run {
-			return refused("the task has a later run")
+		why, err := againRefused(c, r, ends[0].Reason, runs)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return refused(why)
 		}
 		return c.event(runScope(&r), PullAgain, "")
 	})
+}
+
+// againRefused says why a pull request left open for the reason is not looked at again, "" when it is.
+// runs are those of the run's task.
+func againRefused(tx Tx, r Run, reason string, runs []Run) (string, error) {
+	if reason == sentNearer {
+		return "the work was sent while the level of the project was not Merge, so Reel does not merge it", nil
+	}
+	project, err := tx.Project(r.Project)
+	if err != nil {
+		return "", err
+	}
+	if to, _ := reach.Effective(r.Reach, project.Reach); to != reach.Merge {
+		return "the level of the project is not Merge", nil
+	}
+	if runs[len(runs)-1].ID != r.ID {
+		return "the task has a later run", nil
+	}
+	return "", nil
+}
+
+// LeftPull is a pull request that was sent, that Reel stopped leading and that is still open as far as
+// it knows.
+type LeftPull struct {
+	// Reason is that of the end of the wait, URL the address of the pull request, "" when it is not known.
+	Reason, URL string
+	// End is the number of that end, which "Check again" names, and At its time.
+	End int64
+	At  time.Time
+	// Waits says that a person is waited for: the end was not their own word, and no later run of the
+	// task goes on with it.
+	Waits bool
+	// Again says that "Check again" would be taken.
+	Again bool
+}
+
+// LeftPullOf reads the pull request of a finished run that Reel stopped leading. p is how it stands.
+func LeftPullOf(tx Tx, r Run, p PullStanding) (left LeftPull, ok bool, err error) {
+	if r.Status != RunCompleted || !p.Left || !p.Open() {
+		return left, false, nil
+	}
+	ends, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft}, Limit: 1})
+	if err != nil || len(ends) == 0 {
+		return left, false, err
+	}
+	end := ends[0]
+	left = LeftPull{Reason: end.Reason, End: p.End, At: end.OccurredAt}
+	if left.URL, err = pullOpened(tx, r.ID); err != nil {
+		return left, false, err
+	}
+	runs, err := tx.Runs(RunFilter{Project: r.Project, Task: r.Task})
+	if err != nil {
+		return left, false, err
+	}
+	own, _, err := personsWord(tx, r, end)
+	if err != nil {
+		return left, false, err
+	}
+	later := runs[slices.IndexFunc(runs, func(o Run) bool { return o.ID == r.ID })+1:]
+	left.Waits = !own && !slices.ContainsFunc(later, func(o Run) bool {
+		return o.Status != RunCancelled && o.Status != RunFailed && o.Status != RunSuperseded
+	})
+	why, err := againRefused(tx, r, end.Reason, runs)
+	left.Again = why == ""
+	return left, err == nil, err
+}
+
+// personsWord reports whether an end of a merge is what a person chose: to leave it open, to lower the
+// level, to send under a nearer one or to hold it. A hold that a conversation which broke off made is
+// nobody's choice; talk is then the end of that conversation.
+func personsWord(tx Tx, r Run, e journal.Event) (own bool, talk journal.Event, err error) {
+	switch e.Reason {
+	case sentNearer, LeftChosen, LeftLowered:
+		return true, talk, nil
+	case LeftHeld:
+		ours, err := heldLeft(tx, r, e)
+		if err != nil || !ours {
+			return true, talk, err
+		}
+		talk, broke, err := newestTalk(tx, r.ID)
+		return !broke, talk, err
+	}
+	return false, talk, nil
 }
 
 // AskMerge records that the checks passed and a person is asked whether to merge commit. It is
