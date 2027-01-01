@@ -48,6 +48,13 @@ describe('an attempt', () => {
         expect(show({}).find('details').exists()).toBe(false)
     })
 
+    it('shows the kept change as a patch that scrolls sideways within itself, by the keyboard too', () => {
+        const unfinished = { id: '', kind: '', digest: 'sha256:1', size: 0, text: '+a', error: '', truncated: false, binary: false, gone: false, pull: null }
+        const pre = show({ status: 'unknown', unfinished }).find('pre')
+        expect(pre.classes()).toContain('patch')
+        expect(pre.attributes('tabindex')).toBe('0')
+    })
+
     it('that runs has not reported what runs it', () => {
         const page = show({})
         const pairs = page.findAll('dt').map((dt) => [dt.text(), dt.element.nextElementSibling!.textContent!.trim()])

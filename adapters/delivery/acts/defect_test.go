@@ -35,7 +35,7 @@ func TestARunIsToldAsMarkedOrNot(t *testing.T) {
 		t.Fatalf("marked: %+v", d)
 	}
 	mark := d.Marks[0].Mark
-	f.must(f.engine.NameDefectTask(f.ctx, run.ID, mark, "mend"))
+	f.must(f.engine.NameDefectTask(f.ctx, run.ID, mark, "", "mend"))
 	if d := f.view(run.ID).Defects; d.Marks[0].Task == nil || *d.Marks[0].Task != (acts.DefectTask{Task: "mend"}) {
 		t.Fatalf("named: %+v", d.Marks[0].Task)
 	}

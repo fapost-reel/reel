@@ -16,7 +16,7 @@ import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
 import type { BreakageDraft, DefectDraft, Frame, Queued, Routes, Tracker } from '../types'
 
-const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker; breakage?: BreakageDraft | null; breakageGone?: string; defect?: DefectDraft | null }>()
+const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker; breakage?: BreakageDraft | null; mendsGone?: string; defect?: DefectDraft | null }>()
 
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
 
@@ -27,13 +27,21 @@ const breakage = computed(() => (mends.value && 'node' in mends.value ? mends.va
 const defect = computed(() => (mends.value && 'mark' in mends.value ? mends.value : null))
 const key = () => {
     if (breakage.value) return '.breakage.' + breakage.value.run + '.' + breakage.value.node
-    return defect.value ? '.defect.' + defect.value.run + '.' + defect.value.mark : ''
+    if (!defect.value) return ''
+    // With another task of the mark the kept draft is of another form, and holds an id that is taken now.
+    const { run, mark, mending } = defect.value
+    return '.defect.' + run + '.' + mark + (mending && '.' + mending)
 }
 const { draft, clear } = useDraft(props.project.id, key())
+// A suggested id without its number: two that differ in that alone are both suggestions.
+const stem = (id: string) => id.replace(/-\d+$/, '')
 if (mends.value && JSON.stringify(draft) === JSON.stringify(emptyDraft())) {
     const { title, goal } = mends.value
     // The depth and the priority of the task of a defect are the person's own.
-    Object.assign(draft, { title, goal }, breakage.value && { depth: breakage.value.depth, priority: breakage.value.priority })
+    Object.assign(draft, { title, goal }, defect.value && { id: defect.value.id }, breakage.value && { depth: breakage.value.depth, priority: breakage.value.priority })
+} else if (defect.value?.id && stem(draft.id) === stem(defect.value.id)) {
+    // The kept one may be taken by now, by a task of another mark.
+    draft.id = defect.value.id
 }
 const { busy, refusal, post } = useAction()
 const address = (path: string) => '/projects/' + props.project.id + path
@@ -89,7 +97,7 @@ function create(start: boolean) {
         talk: draft.talk,
         ...(draft.card && { card: draft.card }),
         ...(breakage.value && { breakage: breakage.value.run, node: breakage.value.node, stop: breakage.value.stop }),
-        ...(defect.value && { defect: defect.value.run, mark: defect.value.mark }),
+        ...(defect.value && { defect: defect.value.run, mark: defect.value.mark, mending: defect.value.mending }),
     }
     post(address('/tasks'), data, {
         fields: 'Nothing was created. Correct the marked fields.',
@@ -133,7 +141,7 @@ function choose(login: string) {
 
         <div ref="work" class="new-task">
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot, forge) }}</p>
-            <p v-if="breakageGone" class="banner quiet" role="status">{{ breakageGone }}</p>
+            <p v-if="mendsGone" class="banner quiet" role="status">{{ mendsGone }}</p>
             <div class="new-grid">
                 <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
                 <div class="new-main">

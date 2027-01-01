@@ -27,11 +27,10 @@ const (
 // Defect is one mark of a run.
 type Defect struct {
 	// Mark is the number that names it, Text what broke, in the person's words.
-	Mark   int64
-	Text   string
-	By     journal.Actor
-	Client string
-	At     time.Time
+	Mark int64
+	Text string
+	By   journal.Actor
+	At   time.Time
 	// TakenBack is when the mark was withdrawn, nil while it stands. One withdrawn is no defect.
 	TakenBack *time.Time
 	// Task is the newest task filed to mend it, nil where none was.
@@ -65,7 +64,7 @@ func DefectsOf(tx Tx, run Run) (merged bool, list []Defect, err error) {
 		case defectDecision:
 			if d.Choice == defectMarked {
 				at[d.Seq] = len(list)
-				list = append(list, Defect{Mark: d.Seq, Text: d.Reason, By: d.By, Client: d.Client, At: d.At})
+				list = append(list, Defect{Mark: d.Seq, Text: d.Reason, By: d.By, At: d.At})
 				continue
 			}
 			if i, found := at[markOf(d.Reason)]; found {
@@ -171,8 +170,36 @@ func (e *Engine) TakeDefectBack(ctx context.Context, run string, mark int64) err
 	})
 }
 
-// MayMendDefect is the run of the project and the standing mark for which a task may be filed. Only a
-// person files one.
+// Mending is the task filed to mend the mark, "" where none was.
+func (d Defect) Mending() string {
+	if d.Task == nil {
+		return ""
+	}
+	return d.Task.Task
+}
+
+// FilledFor refuses the form of a task that was filled in when the mark had another task than it has now,
+// mending, or none: the new task would take its place without a word.
+func (d Defect) FilledFor(mending string) error {
+	if task := d.Mending(); task != mending {
+		return fmt.Errorf("%w: the task %s was filed to mend this mark since this form was filled in: open the run and file from there", ErrRefused, task)
+	}
+	return nil
+}
+
+// mendable refuses a second task beside one that is under way or merged.
+func mendable(d Defect) error {
+	switch t := d.Task; {
+	case t != nil && t.Merged:
+		return fmt.Errorf("%w: the task %s mends this mark and is merged: if it is still broken, mark that anew in other words", ErrRefused, t.Task)
+	case t != nil && t.Open:
+		return fmt.Errorf("%w: the task %s mends this mark and is under way: follow it from the page of the run you marked", ErrRefused, t.Task)
+	}
+	return nil
+}
+
+// MayMendDefect is the run of the project and the standing mark for which a task may be filed: none is
+// while the mark's task is under way or merged. Only a person files one.
 func (e *Engine) MayMendDefect(ctx context.Context, project, run string, mark int64) (r Run, d Defect, err error) {
 	if byAgent(ctx) {
 		return r, d, notAPersons()
@@ -186,19 +213,28 @@ func (e *Engine) MayMendDefect(ctx context.Context, project, run string, mark in
 		if err != nil {
 			return err
 		}
-		r, d, err = standingMark(tx, run, mark)
-		return err
+		if r, d, err = standingMark(tx, run, mark); err != nil {
+			return err
+		}
+		return mendable(d)
 	})
 	return r, d, err
 }
 
-// NameDefectTask writes down which task mends a defect. The newest one holds.
-func (e *Engine) NameDefectTask(ctx context.Context, run string, mark int64, task string) error {
+// NameDefectTask writes down which task mends a defect. The newest one holds. mending is the task the
+// mark had when the new one was filed, "" for none.
+func (e *Engine) NameDefectTask(ctx context.Context, run string, mark int64, mending, task string) error {
 	if byAgent(ctx) {
 		return notAPersons()
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, d, err := standingMark(c, run, mark)
+		if err == nil {
+			err = mendable(d)
+		}
+		if err == nil {
+			err = d.FilledFor(mending)
+		}
 		if err != nil {
 			return err
 		}

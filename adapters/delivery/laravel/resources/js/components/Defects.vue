@@ -42,8 +42,11 @@ const standing = (t: DefectTask) => (t.merged ? 'merged' : t.open ? 'under way' 
 <template>
     <section class="review" aria-label="Defects found after the merge">
         <h2>Defects found after the merge</h2>
-        <p v-if="!defects.marks.length"><b>Not marked</b>: nobody has said that this run broke anything.</p>
-        <template v-for="d in defects.marks" :key="d.mark">
+        <template v-if="!defects.marks.length">
+            <p v-if="defects.takenBack.length"><b>Not marked</b>: no mark stands. What was marked has been taken back and is in the history.</p>
+            <p v-else><b>Not marked</b>: nobody has said that this run broke anything.</p>
+        </template>
+        <div v-for="d in defects.marks" :key="d.mark" class="defect-mark">
             <p class="said">{{ d.text }}</p>
             <p class="c2">Marked {{ moment(d.at) }}</p>
             <p v-if="d.task">
@@ -62,7 +65,7 @@ const standing = (t: DefectTask) => (t.merged ? 'merged' : t.open ? 'under way' 
                 </template>
                 <button v-else type="button" class="btn ghost" :disabled="busy" @click="taking = d.mark">Take the mark back</button>
             </div>
-        </template>
+        </div>
         <form v-if="adding" class="actions" @submit.prevent="mark" @keydown.escape="adding = false">
             <input v-model="text" type="text" class="field" maxlength="1000" aria-label="What is broken" placeholder="What is broken" />
             <button type="submit" class="btn" :disabled="busy || !text.trim()">Mark</button>

@@ -16,7 +16,7 @@ paths:
   - adapters/delivery/laravel/resources/js/reading.ts
   - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # The New task page
 
@@ -61,6 +61,9 @@ everything that can be known is asked first, and a refusal leaves the form as it
   and a goal of Reel's words and the person's after them; the address never carries the text. Depth and priority stay the
   person's. The task goes the ordinary way, started or queued, and is linked to the mark once whichever it is. The form is
   bound to what it mends only until its task is made: the next one typed into it is another task's.
+  The id is suggested by the server, `mend-<task>-<n>` with the first free `n`, in lower case so that `task.issue_pattern`
+  reads no card of the broken task off it. The form carries the task the mark had (`mending`): the press is refused where
+  that changed, and the draft is kept apart for it, or it would send a taken id again.
 - The form asks for no class and no criteria (adr-20261224-the-agent-judges-the-class-and-writes-the-criteria). A task without a class has no `class` line in `state`, as
   Jig files it.
 - Enter starts nothing, since a start spends tokens. In the field of an issue it reads nothing, for the same reason.

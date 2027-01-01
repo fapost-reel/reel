@@ -143,7 +143,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 	var texts, markup int
 	err = store.Read(ctx, func(tx nodes.Tx) error {
 		projects, err := tx.Projects()
-		if err != nil || len(projects) != 3 {
+		if err != nil || len(projects) != 4 {
 			t.Fatalf("%d projects, %v", len(projects), err)
 		}
 		if projects[0].Suspended != "" || projects[1].Suspended == "" {
@@ -365,6 +365,44 @@ func TestDemoShowsEveryState(t *testing.T) {
 		}; !maps.Equal(talks, want) {
 			t.Errorf("conversations %q, want %q", talks, want)
 		}
+		// A stage cut off twice kept what it wrote, and a pull request with red checks was left open.
+		if !seen[nodes.LeftKept] || !seen[nodes.PullLeft] {
+			t.Errorf("kept %t, left open %t", seen[nodes.LeftKept], seen[nodes.PullLeft])
+		}
+		// Of the merged runs one has two marks, one of them with a task, and one only a mark taken back.
+		marks := map[string]string{}
+		for _, r := range runs {
+			_, list, err := nodes.DefectsOf(tx, r)
+			if err != nil {
+				return err
+			}
+			for _, m := range list {
+				marks[r.Task] += fmt.Sprintf("task=%q back=%t;", m.Mending(), m.TakenBack != nil)
+			}
+		}
+		if want := map[string]string{
+			"harvest-journal-by-bed-and-by-year": `task="mend-journal" back=false;task="" back=false;`,
+			"bed-map":                            `task="" back=true;`,
+		}; !maps.Equal(marks, want) {
+			t.Errorf("marks %q, want %q", marks, want)
+		}
+		// No agent of the run that did not start, so no model and no version of a runtime are told of it.
+		for _, r := range runs {
+			if r.Task != "seed-list" {
+				continue
+			}
+			made, err := tx.Nodes(r.ID)
+			if err != nil {
+				return err
+			}
+			tried, err := tx.Attempts(made[len(made)-1].ID)
+			if err != nil {
+				return err
+			}
+			if len(tried) != 1 || tried[0].Model != "" || tried[0].RuntimeVersion != "" {
+				t.Errorf("seed-list ran %+v", tried)
+			}
+		}
 		if !seen[nodes.PullReady] {
 			t.Error("no run waits for the answer about its merge")
 		}
@@ -411,6 +449,12 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"monthly-bill":     "stops waiting gate",
 		"delete-accounts":  "stops waiting gate",
 		"night-theme":      "stops completed",
+		// What the page shows of a run that was cut off, and of runs after their pull request was sent.
+		"water-plan":                         "free waiting unknown",
+		"seed-list":                          "stops waiting access",
+		"frost-alarm":                        "stops completed",
+		"harvest-journal-by-bed-and-by-year": "stops completed",
+		"bed-map":                            "stops completed",
 		// Their cards are asked about or not read, which stops no run.
 		"BOOK-12-audio-books": "stops running",
 		"BOOK-15-gift-cards":  "stops running",
@@ -419,7 +463,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 			t.Errorf("%s is %q, want %q", task, states[task], want)
 		}
 	}
-	for _, availability := range []journal.Availability{journal.Measured, journal.Estimated, journal.Unavailable} {
+	for _, availability := range []journal.Availability{journal.Measured, journal.Estimated, journal.Unavailable, journal.NotApplicable} {
 		if !seen[string(availability)] {
 			t.Errorf("no %s usage", availability)
 		}

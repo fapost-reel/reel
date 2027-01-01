@@ -772,7 +772,6 @@ export interface Defect {
     mark: number
     text: string
     by: string
-    client?: string
     at: string
     takenBackAt?: string
     task: DefectTask | null
@@ -792,6 +791,10 @@ export interface DefectDraft {
     mark: number
     title: string
     goal: string
+    /** One no task has yet, "" where none was found. */
+    id: string
+    /** The task the mark has now, "" for none, which the press is held to. */
+    mending: string
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

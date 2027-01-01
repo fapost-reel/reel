@@ -5,6 +5,7 @@ import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
+import NoData from '../components/NoData.vue'
 import ReleaseChoices from '../components/ReleaseChoices.vue'
 import ReleaseSteps from '../components/ReleaseSteps.vue'
 import ReleaseWay from '../components/ReleaseWay.vue'
@@ -439,6 +440,7 @@ const heldSaid = computed(() => {
                         <template v-else>
                             <p><b>{{ stopSaid }}</b></p>
                             <p v-if="run.reason">{{ run.reason }}</p>
+                            <p v-else-if="run.need === 'unknown'" class="c2">Why it stopped: <NoData why="The record does not say why." /></p>
                             <p v-for="q in run.questions" :key="q.id">{{ q.text }}</p>
                             <p class="c2">{{ stopWay }}</p>
                         </template>

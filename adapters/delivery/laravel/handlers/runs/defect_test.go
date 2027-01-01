@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
@@ -53,21 +55,135 @@ func markedRun(t *testing.T) (*reeltest.Env, nodes.Run, *machine, int64) {
 }
 
 type defectForm struct {
-	Run, Title, Goal string
-	Mark             int64
+	Run, Title, Goal, ID, Mending string
+	Mark                          int64
+}
+
+// defectFormOf is what the New task page of a defect is filled with.
+func defectFormOf(e *reeltest.Env, r nodes.Run, mark int64) defectForm {
+	e.Helper()
+	var f *defectForm
+	e.Get("/projects/"+e.Project.ID+"/tasks/new?defect="+r.ID+"&mark="+strconv.FormatInt(mark, 10)).Prop(e, "defect", &f)
+	if f == nil {
+		e.Fatal("nothing is filled in")
+	}
+	return *f
+}
+
+// sendDefect sends the form of a defect as it came, under the id.
+func sendDefect(e *reeltest.Env, f defectForm, id string, start bool) reeltest.Page {
+	e.Helper()
+	at := "/projects/" + e.Project.ID + "/tasks"
+	return e.Post(at+"/new", at, body(map[string]any{"id": id, "title": f.Title, "goal": f.Goal,
+		"priority": 2, "start": start, "defect": f.Run, "mark": f.Mark, "mending": f.Mending}))
 }
 
 // mending is the New task page of a defect, and the form on it sent as it came.
 func mending(e *reeltest.Env, r nodes.Run, mark int64, id string, start bool) (defectForm, reeltest.Page) {
 	e.Helper()
-	at := "/projects/" + e.Project.ID + "/tasks"
-	var f *defectForm
-	e.Get(at+"/new?defect="+r.ID+"&mark="+strconv.FormatInt(mark, 10)).Prop(e, "defect", &f)
-	if f == nil {
-		e.Fatal("nothing is filled in")
+	f := defectFormOf(e, r, mark)
+	return f, sendDefect(e, f, id, start)
+}
+
+// The id the form suggests is taken at the first press: for each mark of a run with a long id, and for a
+// second task of one mark.
+func TestTheSuggestedIDOfAMendingTaskIsFree(t *testing.T) {
+	t.Parallel()
+	e, _ := shipping(t, reach.Merge)
+	r := shippedForMerge(e, "REEL-999-"+strings.Repeat("long-", 10)+"name", strings.Repeat("0", 40))
+	e.Must(e.Engine.Landed(e.Ctx, r.ID, e.Engine.Now()))
+	marking(e, r, "500 on the login page")
+	marking(e, r, "the list is empty")
+	marks := defectsOf(e, r).Marks
+	var taken []string
+	for _, mark := range []int64{marks[0].Mark, marks[1].Mark, marks[0].Mark} {
+		f := defectFormOf(e, r, mark)
+		if len(f.ID) > 64 || f.ID != strings.ToLower(f.ID) || !strings.HasPrefix(f.ID, "mend-reel-999-long-") {
+			t.Fatalf("%q", f.ID)
+		}
+		if said := fields(e, sendDefect(e, f, f.ID, false)); len(said) != 0 {
+			t.Fatalf("%q: %v", f.ID, said)
+		}
+		taken = append(taken, f.ID)
 	}
-	return *f, e.Post(at+"/new", at, body(map[string]any{"id": id, "title": f.Title, "goal": f.Goal,
-		"priority": 2, "start": start, "defect": f.Run, "mark": f.Mark}))
+	if got := linked(e, r); !slices.Equal(got, taken) || taken[0] == taken[1] || taken[1] == taken[2] || taken[0] == taken[2] {
+		t.Errorf("%q %q", got, taken)
+	}
+}
+
+// A second task does not take the place of the first without a word: not from a form filled in before the
+// first was filed, and not while the first is under way.
+func TestASecondTaskDoesNotReplaceTheFirstSilently(t *testing.T) {
+	t.Parallel()
+	refused := func(e *reeltest.Env, r nodes.Run, f defectForm, says string) {
+		e.Helper()
+		for _, start := range []bool{false, true} {
+			said := refusal(e, sendDefect(e, f, "second", start), "start")
+			if !strings.Contains(said, "first") || !strings.Contains(said, says) {
+				t.Errorf("start %v: %q", start, said)
+			}
+		}
+		if got := linked(e, r); made(e, "second") || !slices.Equal(got, []string{"first"}) {
+			t.Errorf("%q", got)
+		}
+	}
+	t.Run("filed from an old tab", func(t *testing.T) {
+		t.Parallel()
+		e, r, _, mark := markedRun(t)
+		old := defectFormOf(e, r, mark)
+		mending(e, r, mark, "first", false)
+		refused(e, r, old, "since this form was filled in")
+	})
+	t.Run("under way", func(t *testing.T) {
+		t.Parallel()
+		e, r, _, mark := markedRun(t)
+		mending(e, r, mark, "first", false)
+		again := defectFormOf(e, r, mark)
+		if again.Mending != "first" {
+			t.Fatalf("%+v", again)
+		}
+		_, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "first", "abc")
+		e.Must(err)
+		refused(e, r, again, "under way")
+		var f *defectForm
+		var gone string
+		page := e.Get("/projects/" + e.Project.ID + "/tasks/new?defect=" + r.ID + "&mark=" + strconv.FormatInt(mark, 10))
+		page.Prop(e, "defect", &f)
+		page.Prop(e, "mendsGone", &gone)
+		if f != nil || !strings.Contains(gone, "under way") {
+			t.Errorf("%+v %q", f, gone)
+		}
+	})
+}
+
+// Of two presses at once the second finds what the first named for the mark, and makes no task.
+func TestTwoTasksOfAMarkFiledAtOnce(t *testing.T) {
+	t.Parallel()
+	e, r, _, mark := markedRun(t)
+	d := e.Deps()
+	d.Machine = &machine{e: e, takes: 300 * time.Millisecond}
+	url := e.Serve(d)
+	at := "/projects/" + e.Project.ID
+	from := at + "/tasks/new?defect=" + r.ID + "&mark=" + strconv.FormatInt(mark, 10)
+	answers := make(chan string, 2)
+	var presses []func() (int, string, error)
+	for _, id := range []string{"one", "two"} {
+		presses = append(presses, press(e, url, from, at+"/tasks", body(map[string]any{"id": id, "title": "t", "goal": "g",
+			"priority": 2, "start": true, "defect": r.ID, "mark": mark, "mending": ""})))
+	}
+	for _, p := range presses {
+		go func() {
+			status, text, err := p()
+			if err != nil || status != 200 {
+				text = "failed: " + text
+			}
+			answers <- text
+		}()
+	}
+	said := <-answers + <-answers
+	if strings.Contains(said, "failed: ") || made(e, "one") == made(e, "two") || len(linked(e, r)) != 1 || !strings.Contains(said, "mends this mark and is under way") {
+		t.Fatalf("one %v, two %v, linked %q, %q", made(e, "one"), made(e, "two"), linked(e, r), said)
+	}
 }
 
 // linked are the tasks of the defect records of a run.
@@ -144,7 +260,7 @@ func TestAnUnmergedRunTakesNoMark(t *testing.T) {
 			var f *defectForm
 			var gone string
 			page.Prop(e, "defect", &f)
-			page.Prop(e, "breakageGone", &gone)
+			page.Prop(e, "mendsGone", &gone)
 			if f != nil || !strings.HasPrefix(gone, "Nothing is filled in") {
 				t.Errorf("%+v %q", f, gone)
 			}

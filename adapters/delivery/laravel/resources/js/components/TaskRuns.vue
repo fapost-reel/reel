@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { age, moment } from '../format'
 import { runExecution } from '../status'
 import type { TaskRun } from '../types'
+import NoData from './NoData.vue'
 import Status from './Status.vue'
 
 /** Every run of a task, on the page of one: the list beside it has a row for the task, not for each. */
@@ -19,7 +20,9 @@ defineProps<{ runs: TaskRun[]; current: string; address: string; now: string }>(
                 <span class="c3">{{ age(run.createdAt, Date.parse(now)) }}</span>
                 <span v-if="run.id === current">this one</span>
                 <Link v-else :href="address + run.id">Open the run of {{ moment(run.createdAt) }}</Link>
-                <span v-if="run.reason" class="c2">{{ run.reason }}</span>
+                <!-- The engine gives the need itself as the reason when it has no more to say. -->
+                <span v-if="run.reason && run.reason !== run.need" class="c2">{{ run.reason }}</span>
+                <span v-else-if="run.need === 'unknown'" class="c2">Why it stopped: <NoData why="The record does not say why." /></span>
             </li>
         </ul>
     </details>
