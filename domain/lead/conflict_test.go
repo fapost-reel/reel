@@ -1,6 +1,7 @@
 package lead_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,7 +15,9 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -545,6 +548,99 @@ func TestTheReaderOfARepairedResolutionIsToldOfTheRepair(t *testing.T) {
 			t.Errorf("%s: %q", p.state(next.ID), told)
 		}
 	})
+}
+
+// Whoever checks a resolution is told of the conflict as a judge of it and not as its writer: a
+// criterion that quotes a line is read together with what came in meanwhile.
+func TestTheVerificationOfAResolutionIsToldOfTheConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		r, stop := p.sent()
+		defer stop()
+		p.conflicts()
+		settle()
+		p.resolving(r)
+		var told []string
+		for _, req := range p.agent.requests() {
+			if req.Output == artifacts.Verification {
+				for _, in := range req.Inputs {
+					if in.Kind == artifacts.Conflict {
+						told = append(told, string(in.Content))
+					}
+				}
+			}
+		}
+		if len(told) != 1 || !strings.Contains(told[0], "Judge each criterion together with it") || strings.Contains(told[0], "Make the\ntree right") || !strings.Contains(told[0], "code.go") {
+			t.Errorf("%q", told)
+		}
+	})
+}
+
+// gating is an agent whose runtime also runs the project's scripts: they refuse the first time where it
+// says so.
+type gating struct {
+	*agent
+	refuses bool
+	judged  *[][]byte
+}
+
+func (g gating) Gate(_ context.Context, req executors.Request, _ func(kind, message string)) executors.Result {
+	for _, in := range req.Inputs {
+		if in.Kind == artifacts.Knowledge {
+			*g.judged = append(*g.judged, in.Content)
+		}
+	}
+	if g.refuses && len(*g.judged) == 1 {
+		return executors.Result{Status: executors.Completed, Kind: artifacts.Refusal, Artifact: []byte("---\nresult: failed\nchecks: failed\n---\n\n## Checks run by Reel\n\nhooks.consolidate: index.sh: fail (exited 1)\n")}
+	}
+	return executors.Result{Status: executors.Completed}
+}
+
+// No agent runs in the knowledge stage of a resolving run: what was read is its result, and the
+// project's scripts judge that. Where they refuse it, its writer is asked and not the stage again.
+func TestNoAgentSettlesTheKnowledgeOfAResolution(t *testing.T) {
+	for _, refuses := range []bool{false, true} {
+		t.Run(fmt.Sprint("refused ", refuses), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newResolving(t)
+				for _, route := range p.source.Proc.Routes {
+					for i := range route.Stages {
+						route.Stages[i].Hooks = route.Stages[i].Name == process.Ship || route.Stages[i].Output == artifacts.Knowledge
+					}
+				}
+				var judged [][]byte
+				r := p.auto("a", nodes.Free)
+				l := p.leader(p.store)
+				l.Runtimes["claude-code"] = gating{p.agent, refuses, &judged}
+				defer run(p.world, l)()
+				p.until("looked at", func(o *outbox) bool { return o.looks > 0 })
+				p.source.Settings = settings.Team{HooksConsolidate: []string{"index.sh"}}
+				p.conflicts()
+				settle()
+				next, times := p.resolving(r), 1
+				if refuses {
+					times = 2
+				}
+				settled, wrote := 0, 0
+				for _, req := range p.agent.requests() {
+					if req.Run.ID == next.ID && req.Output == artifacts.Knowledge {
+						settled++
+					}
+					if req.Run.ID == next.ID && req.Output == artifacts.Change {
+						wrote++
+					}
+				}
+				if next.Status != nodes.RunCompleted || settled != 0 || wrote != times || len(judged) != times {
+					t.Fatalf("%s: an agent settled the knowledge %d times and wrote %d, the scripts judged %d", p.state(next.ID), settled, wrote, len(judged))
+				}
+				for _, sent := range judged {
+					if c, err := artifacts.ParseChange(sent); err != nil || c.Patch != "patch of the resolution" {
+						t.Errorf("judged %q, %v", sent, err)
+					}
+				}
+			})
+		})
+	}
 }
 
 // added is the patch of a new file of one line.

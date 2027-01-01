@@ -24,7 +24,9 @@ var sentCommit = strings.Repeat("0", 40)
 // collision is the conflict as it is collected for a pull request a run of these tests sent.
 func collision() artifacts.ConflictContent {
 	return artifacts.ConflictContent{Branch: "b", Into: "main", Commit: sentCommit, Main: newBase, Parted: thirdBase,
-		Number: 1, URL: "https://example.invalid/pull/1", Files: []artifacts.ConflictFile{{Path: "a.go", Kind: "content"}}}
+		Number: 1, URL: "https://example.invalid/pull/1", Files: []artifacts.ConflictFile{{Path: "a.go", Kind: "content"}},
+		// Edits that hold no word: what these tests are about is not what was lost.
+		Both: []artifacts.BothChanged{{Path: "a.go", Task: lineEdit("(", "(("), Main: lineEdit("(", "()")}}}
 }
 
 // resolution is a change of the tree that answers for the collision.
@@ -54,6 +56,13 @@ func (h *harness) finishes(tree int) {
 		case artifacts.Verification:
 			h.send(proved())
 		default:
+			if h.resolving(r) && stage.Output == artifacts.Knowledge {
+				// What this stage writes holds the change it was given.
+				res := resolution(tree)
+				res.Kind = artifacts.Knowledge
+				h.send(res)
+				continue
+			}
 			h.done("")
 		}
 	}

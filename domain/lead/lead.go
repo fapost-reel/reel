@@ -859,6 +859,16 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 			Kind: executors.Configuration, Message: "no runtime " + node.Executor.Runtime + " is set up",
 		}})
 	}
+	agent := node.Executor.Runtime != executors.Reel
+	if stage.Output == artifacts.Knowledge {
+		knowledge, err := l.Engine.KnowledgeOfResolution(live, run)
+		if err != nil {
+			return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("the result of the stage cannot be written: %w", err))
+		}
+		if knowledge != nil {
+			runtime, agent = settled{runtime, knowledge}, false
+		}
+	}
 	// Nothing of it has begun yet, so a stage that acts outside is not started either.
 	if stop.Err() != nil {
 		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Stopped, Usage: executors.Unused()})
@@ -868,8 +878,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	if stage.ActsOutside {
 		begin = context.WithoutCancel(stop)
 	}
-	// Reel's own stage is told nothing. What an agent is told is recorded before it runs.
-	if node.Executor.Runtime != executors.Reel {
+	// Where no agent runs nobody is told anything. What one is told is recorded before it runs.
+	if agent {
 		if err := l.Engine.Gave(live, a.ID, told); err != nil {
 			return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("what the stage is given cannot be recorded: %w", err))
 		}
@@ -1128,9 +1138,10 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		return req, told, err
 	}
 	req.Knowledge = told.Text
-	// A reader is told of a conflict with what the change kept of both sides, counted on all of it.
-	if stage.Output == artifacts.Review {
-		if err := forReader(req.Inputs); err != nil {
+	// A reader is told of a conflict with what the change kept of both sides, counted on all of it, and
+	// whoever verifies it how its criteria are read.
+	if stage.Output == artifacts.Review || stage.Output == artifacts.Verification {
+		if err := forReader(req.Inputs, stage.Output); err != nil {
 			return req, told, err
 		}
 	}
@@ -1146,8 +1157,8 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	return req, told, nil
 }
 
-// forReader puts in place of a conflict among the inputs what its reader is told of it.
-func forReader(inputs []executors.Input) error {
+// forReader puts in place of a conflict among the inputs what whoever writes output is told of it.
+func forReader(inputs []executors.Input, output artifacts.Kind) error {
 	told, changed := -1, -1
 	for i, in := range inputs {
 		switch in.Kind {
@@ -1163,6 +1174,10 @@ func forReader(inputs []executors.Input) error {
 	}
 	conflict, err := artifacts.ParseConflict(inputs[told].Content)
 	if err != nil {
+		return err
+	}
+	if output == artifacts.Verification {
+		inputs[told].Content, err = artifacts.ConflictForVerify(conflict)
 		return err
 	}
 	change, err := artifacts.ParseChange(inputs[changed].Content)

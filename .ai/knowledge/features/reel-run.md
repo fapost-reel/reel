@@ -452,7 +452,7 @@ the run, asks for no severity or place, and takes it from a person alone.
   only without stops does such work go on. Reel's section says itself whether a port was refused that the setting would open (`artifacts.NeedsPort`).
 - An open row is held to the names the task's documents gave (`artifacts.Names`, the mark `Named`), and what a person accepted by a press has to come back in their words; the words of a press they took back are refused. What the stage is told and what it is
   checked against are read in one place, `domain/nodes/asked.go`; migration `0036_criterion` has an older build refuse the records (adr-20261230-a-row-left-open-names-what-the-task-asked-and-a-press-accepts-it).
-- The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
+- The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, or with no agent in a run that resolves a conflict, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
   `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
 - The time of ship starts anew after its scripts, and what would be sent is held to the yes and the level again after them.

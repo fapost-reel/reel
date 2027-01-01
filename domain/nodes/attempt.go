@@ -797,7 +797,7 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		out.notPassed = out.notPassed && out.kind != artifacts.Review
 		if out.judged != nil {
-			if err := c.settleFindings(r, n, out.judged); err != nil {
+			if err := cmp.Or(c.keepUnsound(r, n, out.judged.unsound), c.settleFindings(r, n, out.judged)); err != nil {
 				return "", err
 			}
 		}
