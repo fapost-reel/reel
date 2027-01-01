@@ -98,6 +98,10 @@ func TestWhatANodeGets(t *testing.T) {
 	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {
 		t.Errorf("hidden %v, frozen %v", node.Hidden, node.Frozen)
 	}
+	if !slices.Equal(node.Sealed, []string{"settings.local.json", "lefthook-local.", ".lefthook-local.",
+		"mise.local.toml", ".mise.local.toml", ".envrc.local", ".envrc.private"}) {
+		t.Errorf("sealed %v", node.Sealed)
+	}
 	names := map[string]bool{}
 	for _, pair := range f.sandbox.runEnv {
 		name, _, _ := strings.Cut(pair, "=")
@@ -226,6 +230,37 @@ func TestWhatTheCLIOpens(t *testing.T) {
 		read := r.limits("a", program, "/home/a", "/t", "/s").Read
 		if want := []string{own}; !slices.Equal(read, want) {
 			t.Errorf("%s: %v, want %v", program, read, want)
+		}
+	}
+}
+
+// A folder is frozen only where no link is on the way to it, which the sandbox would refuse.
+func TestTheFrozenPlacesOfThePerson(t *testing.T) {
+	t.Parallel()
+	const claude, husky = ".claude/settings.local.json", ".husky/_"
+	for name, c := range map[string]struct {
+		dirs  []string
+		links []string
+		want  []string
+	}{
+		"no folder":      {},
+		"plain folders":  {dirs: []string{".claude", ".husky"}, want: []string{claude, husky}},
+		"linked folders": {dirs: []string{"x"}, links: []string{".claude", ".husky"}},
+		"linked leaves":  {dirs: []string{".claude", ".husky"}, links: []string{claude, husky}},
+	} {
+		tree := t.TempDir()
+		for _, dir := range c.dirs {
+			if err := os.Mkdir(filepath.Join(tree, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, link := range c.links {
+			if err := os.Symlink("x", filepath.Join(tree, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, want := frozen(tree), append([]string{".ai/workspace", ".reel"}, c.want...); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
 }

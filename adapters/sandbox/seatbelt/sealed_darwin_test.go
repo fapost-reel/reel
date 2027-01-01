@@ -1,0 +1,91 @@
+package seatbelt
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+func TestSealed(t *testing.T) {
+	t.Parallel()
+	const own, was = ".claude/settings.local.json", "of-the-person\n"
+	nested := "sub/" + own
+	// present is a tree with the person's file; absent is one without its folder.
+	present := func(t *testing.T) *fixture {
+		f := newFixture(t)
+		write(t, filepath.Join(f.tree, own), was)
+		return f
+	}
+	absent := newFixture
+	sealed := func(f *fixture) workspace.Limits {
+		l := f.limits()
+		l.Sealed = []string{"settings.local.json", ".lefthook-local."}
+		return l
+	}
+	content := func(f *fixture, name string) string {
+		b, err := os.ReadFile(filepath.Join(f.tree, name))
+		if err != nil {
+			return "<absent>"
+		}
+		return string(b)
+	}
+	for name, c := range map[string]struct {
+		in           func(t *testing.T) *fixture
+		script, file string
+	}{
+		"write":         {present, `echo x > .claude/settings.local.json`, own},
+		"append":        {present, `echo x >> .claude/settings.local.json`, own},
+		"create":        {absent, `mkdir .claude && echo x > .claude/settings.local.json`, own},
+		"other case":    {absent, `mkdir .claude && echo x > .claude/Settings.LOCAL.json`, own},
+		"long s":        {absent, `mkdir .claude && echo x > .claude/ſettings.local.json`, own},
+		"rename over":   {present, `echo x > new && mv -f new .claude/settings.local.json`, own},
+		"hard link":     {present, `ln .claude/settings.local.json linked && echo x >> linked`, own},
+		"symlink":       {present, `ln -s .claude/settings.local.json soft && echo x >> soft`, own},
+		"link as it":    {absent, `mkdir .claude && echo x > x && ln -s ../x .claude/settings.local.json`, own},
+		"moved folder":  {absent, `mkdir x && echo x > x/settings.local.json && mv x .claude`, own},
+		"linked folder": {absent, `mkdir x && echo x > x/settings.local.json && ln -s x .claude`, own},
+		"nested":        {absent, `mkdir -p sub x && echo x > x/settings.local.json && mv x sub/.claude`, nested},
+		"extension":     {absent, `echo x > .Lefthook-local.yml`, ".lefthook-local.yml"},
+		"removal":       {present, `rm -f .claude/settings.local.json`, own},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			control := c.in(t)
+			before := content(control, c.file)
+			if out, err := control.inside(control.limits(), c.script); err != nil || content(control, c.file) == before {
+				t.Fatalf("control: %v %s", err, out)
+			}
+			f := c.in(t)
+			if out, err := f.inside(sealed(f), c.script); err == nil {
+				t.Errorf("not refused: %q", out)
+			}
+			if got := content(f, c.file); got != before {
+				t.Errorf("the file is now %q, was %q", got, before)
+			}
+		})
+	}
+	t.Run("the rest stays usable", func(t *testing.T) {
+		t.Parallel()
+		f := present(t)
+		out, err := f.inside(sealed(f), `cat .claude/settings.local.json && echo x > .claude/settings.json &&
+			mkdir -p .claude/skills && echo x > .claude/skills/x && echo x > settings.json &&
+			echo x > .claude/settings.local.json.example && echo x > .lefthook-local.yml.example`)
+		if err != nil || out != was {
+			t.Errorf("%v %q", err, out)
+		}
+	})
+	t.Run("unsafe names", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		for _, name := range []string{"", `a"b`, "a/b", "a b"} {
+			l := f.limits()
+			l.Sealed = []string{name}
+			if _, err := f.box.Run(context.Background(), l, workspace.Command{Path: "/usr/bin/true"}); err == nil {
+				t.Errorf("%q: accepted", name)
+			}
+		}
+	})
+}

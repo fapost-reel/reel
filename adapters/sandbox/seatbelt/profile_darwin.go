@@ -16,6 +16,9 @@ import (
 // plainID is what an attempt's id may be: it goes into the name of the mark.
 var plainID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 
+// fileName is what a sealed name may be: it goes into the profile's text.
+var fileName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
 const (
 	markPrefix = "reel.attempt."
 	// nobody is a name no profile allows: a process allowed the mark and not this one is ours.
@@ -184,6 +187,17 @@ func profile(l workspace.Limits) (string, []string, error) {
 	slices.Sort(above)
 	for i, dir := range slices.Compact(above) {
 		fmt.Fprintf(&text, "(deny file-write-unlink (literal %s))\n", define(fmt.Sprint("ABOVE", i), dir))
+	}
+	// Seatbelt folds the case of letters in a regex, as the disk of a Mac does in a name.
+	for _, name := range l.Sealed {
+		if !fileName.MatchString(name) {
+			return "", nil, fmt.Errorf("seatbelt: %q is not the name of a file", name)
+		}
+		extension := ""
+		if strings.HasSuffix(name, ".") {
+			extension = "[^/.]+"
+		}
+		fmt.Fprintf(&text, "(deny file-write* (regex #\"/%s%s$\"))\n", regexp.QuoteMeta(name), extension)
 	}
 	return text.String(), params, nil
 }

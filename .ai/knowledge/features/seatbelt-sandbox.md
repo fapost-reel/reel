@@ -44,6 +44,19 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   node's to write, and git runs the programs its config names.
 - **`.ai/config.local.yaml` is closed to reading and writing, `.ai/workspace` and `.reel` to writing**, in both kinds of
   run. The first holds tokens; the others hold what only Jig and a person write.
+- **Files that git ignores and that start the person's programs are closed to writing, by their name and everywhere** (`Limits.Sealed`, the list `sealed` in
+  `adapters/runtime/claude-code/command.go`): `settings.local.json` of Claude Code, `lefthook-local.*`, `mise.local.toml`, `.envrc.local`, `.envrc.private`. In a
+  manual run they are the person's own, run outside the sandbox, and no diff shows that they changed.
+  - A rule on the path is not enough: a folder with the file in it is built under another name and moved, or linked, to `.claude`. So no process makes such a file
+    anywhere, and a project's test that writes one into a temporary folder is refused under Reel. A template such as `settings.local.json.example` is free.
+  - `.claude/settings.local.json` and `.husky/_` are closed by path too, so that the folder is not moved away. Not where a link is on the path: the attempt would be
+    refused. husky sets git's config first, which is closed, so its install gives up before it writes there and ends well.
+  - Seatbelt folds the case of letters as the disk does, `ſ` for `s` included.
+  - Reel's own copies of a tree are made without the rule.
+  - A file joins the list when git as a rule ignores it and a program runs what it says with no new question. Not closed: `.envrc`, which direnv asks about after each
+    change; the folders of editors, Cursor and Codex, which are as a rule in git, so that the diff shows them; installed packages and virtual environments, which an
+    install has to write; and a file that the project itself names and includes.
+  - A check in a container does not pass through this sandbox, so what it runs can still write them (adr-20261225-checks-run-in-the-container-a-person-allowed).
 - **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
   id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a
   restart of Reel. One that left its session is lost to the process tree.
@@ -148,8 +161,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   snapshots and the clean-up all read. Passing such a file over at the start alone is no way: each snapshot of the run
   would take it into the change, which is sent and then taken back out of the folder. To pass it over, a run has to keep which files lay
   there at its start, and with what content: by the person's patterns alone a file the agent wrote would be hidden too, and that one of Claude Code can name programs.
-  The way out has the same price, as in any project that ignores that file: what an agent writes into it in the person's checkout is in no change, and no sandbox
-  closes it. So it is a person's choice, named and not made by Reel.
+  The way out has the same price, as in any project that ignores such a file: what an agent writes into it in the person's checkout is in no change. The sandbox closes
+  only the few names above. So it is a person's choice, named and not made by Reel.
 - pnpm warns, and yarn 1 and composer stop, when the home folder is closed. Reel's own checks give them an empty one; an agent's
   command and a project's script do not get it.
 

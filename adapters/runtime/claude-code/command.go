@@ -132,6 +132,31 @@ func (r *Runtime) hosts() []string {
 	return r.Hosts
 }
 
+// sealed are files that git as a rule ignores and that start programs of the person's: Claude Code's
+// hooks, git hooks of lefthook, and what mise and direnv read.
+var sealed = []string{
+	"settings.local.json", "lefthook-local.", ".lefthook-local.", "mise.local.toml", ".mise.local.toml",
+	".envrc.local", ".envrc.private",
+}
+
+// frozen is what of the tree is not written. The person's own places are among it so that their folder
+// is not moved away, each only where no link is on its path: the sandbox refuses an attempt that
+// names one through a link.
+func frozen(tree string) []string {
+	paths := []string{".ai/workspace", ".reel"}
+	for _, name := range []string{".claude/settings.local.json", ".husky/_"} {
+		dir, err := os.Lstat(filepath.Join(tree, filepath.Dir(name)))
+		if err != nil || !dir.IsDir() {
+			continue
+		}
+		if leaf, err := os.Lstat(filepath.Join(tree, name)); err == nil && leaf.Mode()&fs.ModeSymlink != 0 {
+			continue
+		}
+		paths = append(paths, name)
+	}
+	return paths
+}
+
 // limits are what the CLI and everything it starts may touch, but for the provider's hosts, which are
 // the CLI's alone.
 func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
@@ -145,7 +170,8 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	return workspace.Limits{
 		Attempt: attempt, Tree: tree, State: state, Own: r.hosts(),
 		Read:   read,
-		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
+		Hidden: []string{".ai/config.local.yaml"}, Frozen: frozen(tree),
+		Sealed: slices.Clone(sealed),
 	}
 }
 
