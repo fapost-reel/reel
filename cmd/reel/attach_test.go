@@ -14,13 +14,14 @@ import (
 	"github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
-// jigsProject is a repository with this repository's own Jig installed: its scripts, skills, hooks,
-// knowledge and specifications, committed on main.
+// jigsProject is a repository with the Jig of jigtest installed, and this repository's own knowledge,
+// specifications, settings and hooks, committed on main.
 func jigsProject(t *testing.T) string {
 	t.Helper()
 	here, err := filepath.Abs("../..")
@@ -31,7 +32,9 @@ func jigsProject(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name := range strings.SplitSeq(gitOut(t, here, nil, "ls-files", "-z", "--", ".ai", ".claude", ".codex", "AGENTS.md", "CLAUDE.md", ".gitignore", ".gitattributes"), "\x00") {
+	for name := range strings.SplitSeq(gitOut(t, here, nil, "ls-files", "-z", "--",
+		".ai/knowledge", ".ai/specs", ".ai/config.yaml", ".ai/profiles", ".ai/verify", ".claude/hooks",
+		"CLAUDE.md", ".gitignore", ".gitattributes"), "\x00") {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
@@ -46,6 +49,7 @@ func jigsProject(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
+	jigtest.Install(t, root)
 	gitOut(t, root, nil, "init", "-q", "-b", "main")
 	commitIn(t, root, "a project with Jig")
 	return root

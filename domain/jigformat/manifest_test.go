@@ -2,9 +2,10 @@ package jigformat
 
 import (
 	"errors"
-	"os"
 	"strings"
 	"testing"
+
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 )
 
 const manifest = `# jig manifest. Do not edit by hand; maintained by ` + "`jig init` and `jig upgrade`" + `.
@@ -61,21 +62,14 @@ func TestAManifestOfAnotherMajorVersionIsRefused(t *testing.T) {
 	}
 }
 
-// The manifest of this repository names the section and the hooks as they stand here.
+// The manifest of an installed Jig names the section as it stands in the instructions.
 func TestTheSectionHashIsJigs(t *testing.T) {
-	kept, err := os.ReadFile("../../.ai/manifest")
-	if err != nil {
-		t.Fatal(err)
-	}
+	kept := jigtest.Manifest(t)
 	m, err := ParseManifest(kept)
 	if err != nil {
 		t.Fatal(err)
 	}
-	agents, err := os.ReadFile("../../AGENTS.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := FindSection(agents, JigBegin, JigEnd)
+	s, err := FindSection(jigtest.Instructions(t), JigBegin, JigEnd)
 	if err != nil || !s.Found {
 		t.Fatal(s.Found, err)
 	}

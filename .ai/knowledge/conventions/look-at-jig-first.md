@@ -6,6 +6,7 @@ domains: []
 paths:
   - "**"
 summary: What Jig already does is ported with its sources, tests and defaults, not designed again; the owner is shown only the differences.
+reviewed_at: 2027-01-01
 ---
 # What Jig already does is ported, not designed again
 
@@ -17,7 +18,8 @@ summary: What Jig already does is ported with its sources, tests and defaults, n
 - Offer the owner Jig's solution as one of the choices when a question remains. Where Jig has none, say so.
 - Take over the idea and what practice taught, not the code (adr-20261221-reel-is-a-separate-successor-of-jig).
 - What Jig already does is ported, not designed: same behaviour, same names, same defaults. The task names the Jig
-  sources and tests it ports, and Jig's test cases are carried over to Go. No code is copied.
+  sources and tests it ports, and Jig's test cases are carried over to Go. No code is copied into Reel; the tests run a whole copy
+  of Jig, which is test data and in no build (feature-jigformat).
 - A port differs from Jig only where the program now does what an agent did by a skill. The order, conditions and limits
   of a skill become code; its guidance on how to think and write stays in the stage's instruction.
 - The owner is shown the differences from Jig, not the whole behaviour. With no differences there is no question.

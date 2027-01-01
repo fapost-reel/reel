@@ -1,0 +1,3 @@
+# The copy of Jig is kept byte for byte. -diff also keeps it out of `git grep -I`, by which
+# `reel attach` names the files that mention Jig.
+* -text -diff

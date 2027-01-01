@@ -2,6 +2,8 @@ package verifymap
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 )
 
 // inCI are the checks of the profiles as the job "checks" runs them, by the label of each check, in the
@@ -114,12 +118,12 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 		}
 	})
 
-	// The plan is asked of Jig itself: no check is started.
+	// The plan is asked of Jig itself, of this repository's profiles: no check is started. Jig refuses
+	// where it is not installed, so it is asked in a copy of the repository it is installed in.
+	project := withJig(t)
 	plan := func(t *testing.T, ci bool, args ...string) []string {
 		t.Helper()
-		if _, err := os.ReadFile(filepath.Join(root, ".ai/scripts/jig.mjs")); err != nil {
-			t.Fatal(err)
-		}
+		jig := jigtest.Launcher(t)
 		if _, err := exec.LookPath("node"); err != nil {
 			if os.Getenv("CI") != "" {
 				t.Fatal(err)
@@ -128,8 +132,8 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, ".ai/scripts/jig", append([]string{"verify", "--explain"}, args...)...)
-		cmd.Dir, cmd.WaitDelay = root, 10*time.Second
+		cmd := exec.CommandContext(ctx, jig, append([]string{"verify", "--explain"}, args...)...)
+		cmd.Dir, cmd.WaitDelay = project, 10*time.Second
 		cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
 			return strings.HasPrefix(v, "JIG_") || strings.HasPrefix(v, "CI=")
 		})
@@ -190,4 +194,65 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 			t.Errorf("the plan is\n%s\nand its tests are to be of %q alone", strings.Join(got, "\n"), want)
 		}
 	})
+}
+
+// withJig is a copy of the files of this repository as they stand, with the Jig of jigtest installed
+// and committed. The profiles of checks are this repository's where it has its own. The test takes over 5 s,
+// most of it here: every file of the repository is copied and committed once.
+func withJig(t *testing.T) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	project := t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = dir
+		// Nothing of a caller's GIT_DIR or GIT_INDEX_FILE, which would have git act on another repository.
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid"}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return string(out)
+	}
+	var names []string
+	for name := range strings.SplitSeq(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"), "\x00") {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	copyFile := func(name string) {
+		t.Helper()
+		from, to := filepath.Join(root, name), filepath.Join(project, name)
+		info, err := os.Stat(from)
+		// A file that is taken out and not yet committed is not there.
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		if err == nil {
+			var content []byte
+			if content, err = os.ReadFile(from); err == nil {
+				err = errors.Join(os.MkdirAll(filepath.Dir(to), 0o755), os.WriteFile(to, content, info.Mode().Perm()))
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range names {
+		copyFile(name)
+	}
+	jigtest.Install(t, project)
+	for _, name := range names {
+		if strings.HasPrefix(name, ".ai/profiles/") {
+			copyFile(name)
+		}
+	}
+	git(project, "init", "-q", "-b", "main")
+	git(project, "add", "-A")
+	git(project, "commit", "-q", "--no-verify", "-m", "the repository with Jig")
+	return project
 }

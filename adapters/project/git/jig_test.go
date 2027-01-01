@@ -10,13 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/knowledge"
 )
 
 // jigSlots bounds the processes of Jig that the parallel tests run at once.
 var jigSlots = make(chan struct{}, 4)
 
-// runJig runs this project's own Jig in another repository. Without node the test is skipped,
+// runJig runs the Jig of jigtest in a repository. Without node the test is skipped,
 // but never in CI.
 func runJig(t *testing.T) func(root, stdin string, args ...string) (stdout, stderr string, failed bool) {
 	t.Helper()
@@ -27,10 +28,7 @@ func runJig(t *testing.T) func(root, stdin string, args ...string) (stdout, stde
 		}
 		t.Skip("node is not found")
 	}
-	script, err := filepath.Abs("../../../.ai/scripts/jig.mjs")
-	if err != nil {
-		t.Fatal(err)
-	}
+	script := jigtest.Module(t)
 	return func(root, stdin string, args ...string) (string, string, bool) {
 		cmd := exec.Command(node, append([]string{script}, args...)...)
 		cmd.Dir = root

@@ -11,23 +11,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// The files Reel writes are read by Jig itself, the one this repository is developed with. It needs
-// Node, as jig verify does.
+// The files Reel writes are read by Jig itself, the copy of jigtest. It needs Node, as jig verify
+// does.
 
 var dates = regexp.MustCompile(`(?m)^(created_at|updated_at): .*$`)
 
 // project is a repository that Jig and Reel both take for a project, with nothing of the machine
-// the test runs on: jig gives a runner of this repository's Jig in it.
+// the test runs on: jig gives a runner of Jig in it.
 func project(t *testing.T) (root string, run func(args ...string) string) {
 	t.Helper()
-	script, err := filepath.Abs("../../../.ai/scripts/jig")
-	if err != nil {
-		t.Fatal(err)
-	}
+	script := jigtest.Launcher(t)
 	root, home := t.TempDir(), t.TempDir()
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",

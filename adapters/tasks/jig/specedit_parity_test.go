@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -44,11 +45,7 @@ func TestJigReadsASentSpecEdit(t *testing.T) {
 	if got, want := counted(ours, map[string]bool{}), theirs.Specs[0].rows(); !slices.Equal(got, want) {
 		t.Errorf("counts:\n%s\nJig:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	repo, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(filepath.Join(repo, ".ai/scripts/jig"), "spec", "plan", "demo", "--phase", "1", "--format", "tsv")
+	cmd := exec.Command(jigtest.Launcher(t), "spec", "plan", "demo", "--phase", "1", "--format", "tsv")
 	cmd.Dir, cmd.Env = p.root, p.env()
 	out, err := cmd.Output()
 	if err != nil {

@@ -9,6 +9,7 @@ Reel is under the [MIT licence](LICENSE). These parts are other people's work, u
 | [Jig](https://github.com/fapost-jig/jig), which Reel is developed with | the files [.ai/manifest](.ai/manifest) lists: scripts, templates, profiles, and the skills, agents and hooks in `.claude/` and `.codex/` | MIT, Copyright (c) 2026 Alexander Zinchenko; the text is that of [LICENSE](LICENSE) |
 | Ideas, rules and wording taken over from Jig | instructions of the stages in `domain/process/defaults/`, messages in `domain/notices/`, cases of the tests | MIT, as above |
 | Knowledge and specifications of Jig, as fixtures of the tests | `domain/jigformat/testdata/` | MIT, [LICENSE-jig](domain/jigformat/testdata/LICENSE-jig) |
+| Jig 1.7.0 as installed, which the tests run; its `jig.mjs` holds code of yaml (ISC, Copyright Eemeli Aro) and zod (MIT, Copyright (c) 2025 Colin McDonnell) | `domain/jigformat/jigtest/testdata/` | MIT, [LICENSE](domain/jigformat/jigtest/testdata/LICENSE); [LICENSE-yaml](domain/jigformat/jigtest/testdata/LICENSE-yaml), [LICENSE-zod](domain/jigformat/jigtest/testdata/LICENSE-zod) |
 
 ## In the program you build
 

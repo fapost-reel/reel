@@ -15,11 +15,12 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// The queue is compared with the real Jig of this repository, which is the only judge of what its
+// The queue is compared with the real Jig, that of jigtest, which is the only judge of what its
 // file means. Every project is a throwaway folder with a repository of its own: Jig resolves a
 // worktree to its main checkout, so without one it would write the real queue.
 
@@ -68,17 +69,9 @@ func (p jigAt) git(args ...string) string {
 // test: skipped, the comparison would be passed by nobody noticing.
 func (p jigAt) jig(args ...string) json.RawMessage {
 	p.t.Helper()
-	repo, err := filepath.Abs("../../..")
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	// Go's cache of test results knows the files the test reads: an upgrade of Jig runs it again.
-	if _, err := os.ReadFile(filepath.Join(repo, ".ai/scripts/VERSION")); err != nil {
-		p.t.Fatal(err)
-	}
 	ctx, done := context.WithTimeout(context.Background(), time.Minute)
 	defer done()
-	cmd := exec.CommandContext(ctx, filepath.Join(repo, ".ai/scripts/jig"), append(args, "--json")...)
+	cmd := exec.CommandContext(ctx, jigtest.Launcher(p.t), append(args, "--json")...)
 	cmd.Dir, cmd.Env = p.root, p.env()
 	out, err := cmd.Output()
 	if err != nil {
@@ -885,11 +878,7 @@ func TestSpecCountsAndWavesAsJig(t *testing.T) {
 		return state, i.Task != "" && s.Merged
 	})
 	// Jig's plan asks for a phase at a time and says the wave, the item and what it may do.
-	repo, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(filepath.Join(repo, ".ai/scripts/jig"), "spec", "plan", "demo", "--phase", "1", "--format", "tsv")
+	cmd := exec.Command(jigtest.Launcher(t), "spec", "plan", "demo", "--phase", "1", "--format", "tsv")
 	cmd.Dir, cmd.Env = p.root, p.env()
 	out, err := cmd.Output()
 	if err != nil {
