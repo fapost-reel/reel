@@ -3,6 +3,7 @@ package runs_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
@@ -15,19 +16,15 @@ type breakageForm struct {
 	Priority                    int
 	Node                        string
 	Stop                        int64
+	Mending                     string
+	Merged                      bool
 }
 
 // filing is the New task page of a breakage, and the form on it sent as it came.
 func filing(e *reeltest.Env, run string, start bool) (breakageForm, reeltest.Page) {
 	e.Helper()
-	at := "/projects/" + e.Project.ID + "/tasks"
-	var form *breakageForm
-	e.Get(at+"/new?breakage="+run).Prop(e, "breakage", &form)
-	if form == nil {
-		e.Fatal("nothing is filled in")
-	}
-	return *form, e.Post(at+"/new", at, body(map[string]any{"id": "mend", "title": form.Title, "goal": form.Goal,
-		"depth": form.Depth, "priority": form.Priority, "start": start, "breakage": form.Run, "node": form.Node, "stop": form.Stop}))
+	form := breakageFormOf(e, run)
+	return form, sendBreakage(e, form, "mend", start)
 }
 
 // The id the form suggests is taken at the first press, also once an earlier task of the same check has it: the
@@ -43,7 +40,8 @@ func TestTheSuggestedIDOfABreakageIsFree(t *testing.T) {
 			t.Fatalf("%+v, want the id %q", f, want)
 		}
 		if said := fields(e, e.Post(at+"/new", at, body(map[string]any{"id": f.ID, "title": f.Title, "goal": f.Goal, "depth": f.Depth,
-			"priority": f.Priority, "start": false, "breakage": f.Run, "node": f.Node, "stop": f.Stop}))); len(said) != 0 {
+			"priority": f.Priority, "start": false, "breakage": f.Run, "node": f.Node, "stop": f.Stop,
+			"mending": f.Mending, "merged": f.Merged}))); len(said) != 0 {
 			t.Fatalf("%q: %v", f.ID, said)
 		}
 		if got := waitingOf(e, r).Breakage; got == nil || got.Task != f.ID {
@@ -63,8 +61,150 @@ func TestAFormOfAnEarlierStopFilesNothing(t *testing.T) {
 	if !strings.Contains(said, "moved on") || waitingOf(e, r).Breakage != nil {
 		t.Errorf("%q", said)
 	}
-	if err := e.Engine.NameBreakage(e.Ctx, r.ID, "another", w.Stop, "late"); err == nil {
+	if err := e.Engine.NameBreakage(e.Ctx, nodes.BreakageAt{Run: r.ID, Node: "another", Stop: w.Stop}, "late"); err == nil {
 		t.Error("a task was tied to a stop nobody saw")
+	}
+}
+
+// breakageFormOf is the New task page of a breakage as it is filled in.
+func breakageFormOf(e *reeltest.Env, run string) breakageForm {
+	e.Helper()
+	var form *breakageForm
+	e.Get("/projects/"+e.Project.ID+"/tasks/new?breakage="+run).Prop(e, "breakage", &form)
+	if form == nil {
+		e.Fatal("nothing is filled in")
+	}
+	return *form
+}
+
+// sendBreakage sends the form, as it was filled in, under the id.
+func sendBreakage(e *reeltest.Env, f breakageForm, id string, start bool) reeltest.Page {
+	e.Helper()
+	at := "/projects/" + e.Project.ID + "/tasks"
+	return e.Post(at+"/new", at, body(map[string]any{"id": id, "title": f.Title, "goal": f.Goal, "depth": f.Depth,
+		"priority": f.Priority, "start": start, "breakage": f.Run, "node": f.Node, "stop": f.Stop,
+		"mending": f.Mending, "merged": f.Merged}))
+}
+
+// mendingFirst starts the task "first" beside the run that waits, in a tree of its own.
+func mendingFirst(e *reeltest.Env) nodes.Run {
+	e.Helper()
+	chosen, err := e.Engine.PrepareBreakage(e.Ctx, e.Project.ID, "first", "abc")
+	e.Must(err)
+	run, err := e.Engine.StartFix(e.Ctx, e.Project.ID, "first", chosen, "/work/trees/first", nodes.Begun{Level: e.Project.Reach})
+	e.Must(err)
+	return run
+}
+
+// The link of a run to the task that mends what holds it is never replaced by a form that did not see it:
+// the second task is refused before it is made.
+func TestASecondTaskOfABreakageDoesNotReplaceTheFirst(t *testing.T) {
+	t.Parallel()
+	refused := func(e *reeltest.Env, r nodes.Run, f breakageForm, says string) {
+		e.Helper()
+		before := waitingOf(e, r).Breakage
+		for _, start := range []bool{false, true} {
+			said := refusal(e, sendBreakage(e, f, "second", start), "start")
+			if !strings.Contains(said, "first") || !strings.Contains(said, says) {
+				e.Errorf("start %v: %q", start, said)
+			}
+		}
+		if made(e, "second") || decisions(e, r.ID, "breakage") != 1 {
+			e.Errorf("second made %v, %d decisions", made(e, "second"), decisions(e, r.ID, "breakage"))
+		}
+		if got := waitingOf(e, r).Breakage; before == nil || got == nil || *got != *before {
+			e.Errorf("%+v, want %+v", got, before)
+		}
+	}
+	queued := func(e *reeltest.Env, r nodes.Run) {
+		e.Helper()
+		if said := fields(e, sendBreakage(e, breakageFormOf(e, r.ID), "first", false)); len(said) != 0 {
+			e.Fatal(said)
+		}
+	}
+	t.Run("filed from an old tab", func(t *testing.T) {
+		t.Parallel()
+		e, r, _ := redRun(t)
+		old := breakageFormOf(e, r.ID)
+		queued(e, r)
+		refused(e, r, old, "since this form was filled in")
+	})
+	t.Run("under way", func(t *testing.T) {
+		t.Parallel()
+		e, r, _ := redRun(t)
+		queued(e, r)
+		again := breakageFormOf(e, r.ID)
+		if again.Mending != "first" {
+			t.Fatalf("%+v", again)
+		}
+		mendingFirst(e)
+		refused(e, r, again, "under way")
+		var f *breakageForm
+		var gone string
+		page := e.Get("/projects/" + e.Project.ID + "/tasks/new?breakage=" + r.ID)
+		page.Prop(e, "breakage", &f)
+		page.Prop(e, "mendsGone", &gone)
+		if f != nil || !strings.Contains(gone, "under way") {
+			t.Errorf("%+v %q", f, gone)
+		}
+	})
+	t.Run("merged since", func(t *testing.T) {
+		t.Parallel()
+		e, r, _ := redRun(t)
+		queued(e, r)
+		mending := mendingFirst(e)
+		e.Must(e.Engine.Cancel(e.Ctx, mending.ID, "not now"))
+		old := breakageFormOf(e, r.ID)
+		if old.Mending != "first" || old.Merged {
+			t.Fatalf("%+v", old)
+		}
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: mending.Project, Task: mending.Task, Run: mending.ID},
+				Type: nodes.PullMerged, Actor: journal.Reel, Version: "reel-test"})
+		}))
+		refused(e, r, old, "was merged since")
+		fresh := breakageFormOf(e, r.ID)
+		if !fresh.Merged {
+			t.Fatalf("%+v", fresh)
+		}
+		if said := fields(e, sendBreakage(e, fresh, "third", false)); len(said) != 0 || !made(e, "third") {
+			t.Fatal(said)
+		}
+		if got := waitingOf(e, r).Breakage; got == nil || got.Task != "third" {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// Of two presses at once the second finds what the first named for the red check, and makes no task.
+func TestTwoTasksOfABreakageFiledAtOnce(t *testing.T) {
+	t.Parallel()
+	e, r, m := redRun(t)
+	form := breakageFormOf(e, r.ID)
+	d := e.Deps()
+	m.takes = 300 * time.Millisecond
+	d.Machine = m
+	url := e.Serve(d)
+	at := "/projects/" + e.Project.ID
+	answers := make(chan string, 2)
+	var presses []func() (int, string, error)
+	for _, id := range []string{"one", "two"} {
+		presses = append(presses, press(e, url, at+"/tasks/new?breakage="+r.ID, at+"/tasks", body(map[string]any{"id": id, "title": "t", "goal": "g",
+			"priority": 0, "start": true, "breakage": r.ID, "node": form.Node, "stop": form.Stop, "mending": "", "merged": false})))
+	}
+	for _, p := range presses {
+		go func() {
+			status, text, err := p()
+			if err != nil || status != 200 {
+				text = "failed: " + text
+			}
+			answers <- text
+		}()
+	}
+	said := <-answers + <-answers
+	if strings.Contains(said, "failed: ") || made(e, "one") == made(e, "two") || decisions(e, r.ID, "breakage") != 1 ||
+		!strings.Contains(said, "mends this red check and is under way") {
+		t.Fatalf("one %v, two %v, %d decisions, %q", made(e, "one"), made(e, "two"), decisions(e, r.ID, "breakage"), said)
 	}
 }
 

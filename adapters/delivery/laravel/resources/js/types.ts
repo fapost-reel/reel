@@ -36,7 +36,9 @@ export interface Autopilot {
 export interface PullLeft {
     reason: string
     url: string
+    /** What the person can do about it, as the lists say it, and here the same on the page of the run. */
     do: string
+    here: string
     /** The person is waited for: it was not their own word, and no later run of the task goes on. */
     waits: boolean
     /** "Check again" would be taken; end is the end of the wait it names. */
@@ -780,6 +782,9 @@ export interface BreakageDraft {
     /** The stop it waits at: what is filled in is of that one. */
     node: string
     stop: number
+    /** The task the run waits for now, "" for none, and whether it is merged: the press is held to both. */
+    mending: string
+    merged: boolean
     title: string
     goal: string
     /** One no task has yet, "" where none was found. */

@@ -24,7 +24,7 @@ function again() {
             <dt>{{ forge.Request }}</dt>
             <dd><PullLink :url="left.url" /></dd>
         </dl>
-        <p>{{ left.do }}</p>
+        <p>{{ left.here }}</p>
         <div v-if="left.again" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="again">Check again</button>
         </div>

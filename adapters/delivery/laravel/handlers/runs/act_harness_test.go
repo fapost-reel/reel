@@ -3,6 +3,7 @@ package runs_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -257,13 +258,22 @@ func fail(e *reeltest.Env, run string, kind executors.ErrorKind) {
 
 // StartBreakage does as the leader does, but for the network and the tree. It takes the lock it is
 // given, which its caller may not be holding.
-func (m *machine) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
+func (m *machine) StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() func()) (nodes.Run, error) {
+	// A start takes its time before the lock, so that two presses both come this far.
+	time.Sleep(m.takes)
 	chosen, err := m.e.Engine.PrepareBreakage(ctx, project, task.ID, "abc")
 	if err != nil {
 		return nodes.Run{}, err
 	}
 	defer hold()()
-	if err := m.e.Engine.CreateTask(ctx, project, task); err != nil {
+	if err := m.e.Engine.MayFileBreakage(ctx, project, at); err != nil {
+		return nodes.Run{}, err
+	}
+	err = m.e.Engine.CreateTask(ctx, project, task)
+	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+		_ = m.e.Engine.NameBreakage(ctx, at, task.ID)
+	}
+	if err != nil {
 		return nodes.Run{}, err
 	}
 	return m.e.Engine.StartFix(ctx, project, task.ID, chosen, "/work/trees/mend", nodes.Begun{Level: m.e.Project.Reach})

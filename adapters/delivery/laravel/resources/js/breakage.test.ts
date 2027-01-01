@@ -91,7 +91,7 @@ describe('a run held by a red check', () => {
 
 describe('the form of a breakage', () => {
     const routes: Routes = { error: '', classes: [] }
-    const form = { run: 'r1', node: 'n1', stop: 7, id: 'mend-the-red-check-1', title: 'Mend the red check go: tests (go test)', goal: 'Checks are red.', depth: 'hotfix', priority: 0 }
+    const form = { run: 'r1', node: 'n1', stop: 7, id: 'mend-the-red-check-1', title: 'Mend the red check go: tests (go test)', goal: 'Checks are red.', depth: 'hotfix', priority: 0, mending: '', merged: false }
     const show = (breakage: typeof form | null) =>
         mount(NewTask, { props: { ...frame, runs: [{ id: 'r1', task: 'other', inCheckout: true, status: 'waiting', strip: [] }] as never, routes, queued: null, startable: '', breakage } })
     const title = (page: ReturnType<typeof show>) => page.find<HTMLInputElement>('[name="title"]').element.value
@@ -117,6 +117,26 @@ describe('the form of a breakage', () => {
         later.unmount()
 
         expect(title(show(null))).toBe('My half-written task')
+    })
+
+    it('sends back the task the run waited for when it was filled in, and whether that was merged', async () => {
+        const sent = async (page: ReturnType<typeof show>) => {
+            await page.findAll('button').find((b) => b.text() === 'Add to queue')!.trigger('click')
+            page.unmount()
+            return vi.mocked(router.post).mock.lastCall![1] as unknown as Record<string, unknown>
+        }
+        const first = show(form)
+        await first.find('[name="goal"]').setValue('Edited')
+        expect(await sent(first)).toMatchObject({ mending: '', merged: false })
+        // The run has a task by now: what was kept of the older form would send its taken id again.
+        const next = show({ ...form, id: 'mend-the-red-check-2', mending: 'mend-the-red-check-1' })
+        expect(title(next)).toBe(form.title)
+        expect(next.find<HTMLTextAreaElement>('[name="goal"]').element.value).toBe(form.goal)
+        await next.find('[name="goal"]').setValue('Second words')
+        expect(await sent(next)).toMatchObject({ id: 'mend-the-red-check-2', mending: 'mend-the-red-check-1', merged: false })
+        // The same task, merged meanwhile: the words stay, and the fresh form says that it is merged.
+        const merged = show({ ...form, id: 'mend-the-red-check-2', mending: 'mend-the-red-check-1', merged: true })
+        expect(await sent(merged)).toMatchObject({ goal: 'Second words', mending: 'mend-the-red-check-1', merged: true })
     })
 
     it('sends the id that is free now, and leaves one the person wrote', async () => {

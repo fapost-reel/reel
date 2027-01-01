@@ -29,8 +29,10 @@ func MergeAsked(r nodes.Run, p nodes.PullStanding) bool {
 type Left struct {
 	Reason string `json:"reason"`
 	URL    string `json:"url"`
-	// Do is what the person can do about it.
+	// Do is what the person can do about it, as the lists say it, and Here the same for whoever is on the
+	// page of the run already.
 	Do    string `json:"do"`
+	Here  string `json:"here"`
 	Waits bool   `json:"waits"`
 	// Again says that "Check again" is offered: it would be taken and may help.
 	Again bool  `json:"again"`
@@ -52,17 +54,25 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 		return nil, err
 	}
 	do := "Reel does not look at it again: merge it yourself, or close it."
+	here := do
 	if again {
-		do = `Once the reason is gone, press "Check again" on the page of its run: Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
+		do, here = checkAgain(" on the page of its run"), checkAgain("")
 	}
 	switch {
 	// Another look ends the same way, and a merge by hand would publish notes that leave something out.
 	case left.Reason == nodes.LeftMoved:
 		do = `Press "Add them to the notes" on the page of the release.`
+		here = do
 	case nodes.MayBeMerged(left.Reason):
-		do = "See first whether it was merged. " + do
+		const first = "See first whether it was merged. "
+		do, here = first+do, first+here
 	}
-	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Waits: left.Waits, Again: again, End: left.End, at: left.At}, nil
+	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Here: here, Waits: left.Waits, Again: again, End: left.End, at: left.At}, nil
+}
+
+// checkAgain advises the press of "Check again". where says which page has it, "" to whoever is there.
+func checkAgain(where string) string {
+	return `Once the reason is gone, press "Check again"` + where + `: Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
 }
 
 // OffersAgain says whether "Check again" is offered for a pull request left open for the reason: Reel

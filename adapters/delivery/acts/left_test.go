@@ -210,3 +210,44 @@ func TestALeftPullRequestGoesByItself(t *testing.T) {
 		t.Errorf("closed: %+v", item)
 	}
 }
+
+// The run's page is not sent to itself. The lists, which lead to it, say what they said.
+func TestTheAdviceOnTheRunsOwnPage(t *testing.T) {
+	const here = `Once the reason is gone, press "Check again": Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
+	const moved = `Press "Add them to the notes" on the page of the release.`
+	const seeFirst = "See first whether it was merged. "
+	for name, c := range map[string]struct {
+		reason   string
+		lowered  bool
+		do, here string
+	}{
+		"checked again":     {reason: "a check failed", do: leftAgain, here: here},
+		"may be merged":     {reason: "GitHub" + nodes.LeftStillMerging, do: seeFirst + leftAgain, here: seeFirst + here},
+		"no check again":    {reason: "a check failed", lowered: true, do: leftAlone, here: leftAlone},
+		"notes left behind": {reason: nodes.LeftMoved, do: moved, here: moved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			run := f.sent("a", leftURL)
+			f.leave(run, c.reason)
+			if c.lowered {
+				f.must(f.engine.SetReach(f.ctx, f.project, reach.PullRequest))
+			}
+			f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+				r, err := tx.Run(run.ID)
+				if err != nil {
+					return err
+				}
+				p, err := nodes.PullOf(tx, r.ID)
+				if err != nil {
+					return err
+				}
+				left, err := acts.ReadLeft(tx, r, p)
+				if err == nil && (left == nil || left.Do != c.do || left.Here != c.here) {
+					t.Errorf("%+v", left)
+				}
+				return err
+			}))
+		})
+	}
+}

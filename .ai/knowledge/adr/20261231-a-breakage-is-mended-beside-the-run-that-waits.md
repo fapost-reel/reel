@@ -9,8 +9,12 @@ paths:
   - domain/nodes/breakage.go
   - domain/nodes/fix.go
   - domain/artifacts/breakage.go
+  - domain/nodes/breakage_test.go
+  - adapters/delivery/laravel/handlers/runs/newtask.go
+  - adapters/delivery/laravel/resources/js/pages/NewTask.vue
   - adapters/delivery/laravel/resources/js/components/Dock.vue
 summary: A person files the task that mends a red check from the run it holds, with the output quoted as untrusted text; it runs by hand in a tree of its own, and the run's page names the task it waits for.
+reviewed_at: 2027-01-02
 ---
 # A breakage is mended by a task filed from the run that waits, which runs beside it
 
@@ -32,7 +36,11 @@ begun: the waiting run holds the project's folder. Asked for by the owner, 2026-
   as for any run by hand. The task may be put in the queue instead.
 - **The run remembers the task** as the decision `breakage`, the newest one holding, for the stop the form was filled in at. The page says "Waits for X", and "X is merged:
   continue on fresh main" once Reel recorded the merge of a run of that task (only "X is merged" where it was named at an earlier verification). Another may be filed
-  while no run of that task goes on and none was merged, and at a later verification of the run, which may be red for another reason.
+  while the task named for this red check has no run under way and is not merged. A task named at an earlier verification holds no new one, since that verification may have been red for another reason.
+- **No task takes another's place unseen.** The form carries the task the run waited for when it was filled in, and whether that was merged.
+  It is refused before anything is made where another task was named since, where a run of the task named for this red check goes on, or
+  where that task was merged since. Where the task is started at once, its link is written under the lock of the starts, before its run begins.
+  The run's page offers no other task after a merge, but a form opened at its address after the merge is filled in and may file one.
 - **The link gates nothing.** The fault may be mended another way, so continuing never asks about it.
 
 It changes, and leaves the rest standing: of adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes and
