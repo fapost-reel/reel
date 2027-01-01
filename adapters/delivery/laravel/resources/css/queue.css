@@ -112,6 +112,9 @@
 .board-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 .board-next { color: var(--acc); font-size: 12.5px; }
 .board-why { margin-top: 8px; font-size: 12.5px; }
+/* Why a task cannot be started by hand: clamped on a card, whole in the list and above the board. */
+.board-card .held { margin-top: 8px; font-size: 12.5px; }
+.board-card .held-why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .board-why > .icon { margin-right: 4px; vertical-align: -2px; color: var(--ink3); }
 .board-moves { display: flex; gap: 4px; }
 .board-moves .btn { width: 28px; padding: 0; }

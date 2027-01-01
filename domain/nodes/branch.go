@@ -27,6 +27,11 @@ func (e *Engine) namesFor(ctx context.Context, root, base, task, run string, onF
 	if err != nil {
 		return n, err
 	}
+	return e.namesOf(ctx, team, root, task, run, onForge)
+}
+
+// namesOf is namesFor with the team already read.
+func (e *Engine) namesOf(ctx context.Context, team settings.Team, root, task, run string, onForge *Project) (n names, err error) {
 	if n.plain, err = team.Branch(task); err != nil {
 		return n, err
 	}
@@ -45,12 +50,12 @@ func (e *Engine) namesFor(ctx context.Context, root, base, task, run string, onF
 
 // CheckBranch says what would keep a new run of the task at the commit from being given a branch,
 // so that it can be asked before anything is made for the run.
-func (e *Engine) CheckBranch(ctx context.Context, project, task, commit string) error {
+func (e *Engine) CheckBranch(ctx context.Context, project, task string, team settings.Team) error {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return err
 	}
-	_, err = e.namesFor(ctx, p.Path, commit, task, newID(), nil)
+	_, err = e.namesOf(ctx, team, p.Path, task, newID(), nil)
 	return err
 }
 

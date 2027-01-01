@@ -1,5 +1,5 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import JournalRaw from './components/JournalRaw.vue'
@@ -14,6 +14,8 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ url: '/' }),
 }))
 enableAutoUnmount(afterEach)
+// A run that can be run again asks what holds its start; here nothing answers.
+beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => {})))
 afterEach(() => vi.mocked(router.post).mockReset())
 
 const at = '2026-01-01T12:00:00Z'

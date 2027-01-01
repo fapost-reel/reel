@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
@@ -22,6 +23,8 @@ import (
 type Machine interface {
 	// StartManual starts a run of a task in the project's main checkout, or says why not.
 	StartManual(ctx context.Context, project, task string) (nodes.Run, error)
+	// TaskStarts says what StartManual would refuse for each task, and starts nothing.
+	TaskStarts(ctx context.Context, project string, tasks []string) ([]lead.TaskStart, error)
 	// StartNew creates a task and starts a manual run of it. An error after the task was made is
 	// nodes.ErrTaskSaved.
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
@@ -245,6 +248,71 @@ func (h *Handler) SetAccount(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	return web.Back()
+}
+
+// within bounds a look at what holds the starts: it asks git, the sandbox and the forge, in place
+// of the framework's 30 s. mostAsked bounds the tasks of one look; each takes a few reads of its own.
+const (
+	within    = 2 * time.Minute
+	mostAsked = 500
+)
+
+// hindrance is what a press that starts a task by hand would meet. Why is "" when nothing holds it,
+// Run the run that does.
+type hindrance struct {
+	Task string `json:"task"`
+	Why  string `json:"why"`
+	Run  string `json:"run"`
+}
+
+// Starts answers with what holds the start by hand of each task asked of. The page asks before the
+// press; a press asks anew. An answer that is an error says nothing of any task.
+func (h *Handler) Starts(r *web.Request) *web.Response {
+	id := r.PathValue("project")
+	if err := h.Store.Read(r, func(tx nodes.Tx) error {
+		_, err := tx.Project(id)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	var tasks []string
+	seen := map[string]bool{}
+	for _, task := range r.URL.Query()["task"] {
+		if !seen[task] {
+			seen[task], tasks = true, append(tasks, task)
+		}
+	}
+	if len(tasks) > mostAsked {
+		return web.Abort(422)
+	}
+	out := struct {
+		Tasks []hindrance `json:"tasks"`
+	}{Tasks: []hindrance{}}
+	switch {
+	case len(tasks) == 0:
+	case h.Machine == nil:
+		for _, task := range tasks {
+			out.Tasks = append(out.Tasks, hindrance{Task: task, Why: h.noMachine()})
+		}
+	default:
+		ctx, cancel := context.WithTimeout(r, within)
+		defer cancel()
+		starts, err := h.Machine.TaskStarts(ctx, id, tasks)
+		if err != nil {
+			h.Log.Warn("what holds the starts cannot be asked", "project", id, "error", err)
+			return frame.Fail(err)
+		}
+		for _, s := range starts {
+			held := hindrance{Task: s.Task, Run: s.Run}
+			// An account to choose holds nothing: the press itself asks for it.
+			var choose *ChooseAccount
+			if s.Err != nil && !errors.As(s.Err, &choose) {
+				held.Why = said(s.Err)
+			}
+			out.Tasks = append(out.Tasks, held)
+		}
+	}
+	return web.JSON(out)
 }
 
 type startForm struct {

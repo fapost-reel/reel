@@ -1,5 +1,5 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import type { ChannelMessage } from './channel'
@@ -22,6 +22,8 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 // A dock listens to the keys of the whole window.
 enableAutoUnmount(afterEach)
+// A run that can be run again asks what holds its start; here nothing answers.
+beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => {})))
 afterEach(() => {
     connection.state = 'live'
     localStorage.clear()

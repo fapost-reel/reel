@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import AppLayout from './components/AppLayout.vue'
 import RunList from './components/RunList.vue'
@@ -14,6 +14,8 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ url: '/' }),
 }))
 enableAutoUnmount(afterEach)
+// A run that can be run again asks what holds its start; here nothing answers.
+beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => {})))
 
 const now = '2026-01-01T12:00:00Z'
 const entry = (id: string, task: string, over: Partial<RunEntry> = {}): RunEntry => ({

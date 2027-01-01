@@ -650,6 +650,27 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 	})
 }
 
+// TaskRoute is the route a run of the task would follow in proc, or why none can start on one.
+// depth is the person's setting. A start asks it, and whoever says beforehand what would hold one.
+func TaskRoute(proc process.Process, files TaskFiles, depth process.Depth, task string) (process.Route, error) {
+	route, ok := proc.Route(files.Class, process.DepthFor(files.Depth, depth, files.Class))
+	if !ok {
+		return route, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
+	}
+	return route, runnable(route)
+}
+
+// runnable refuses a route no run starts along.
+func runnable(route process.Route) error {
+	if err := route.Validate(); err != nil {
+		return err
+	}
+	if err := route.Startable(); err != nil {
+		return fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	return nil
+}
+
 // start writes a run and its first node. own, when given, is what was chosen for a run in a tree of
 // Reel's own before anything was made, a small fix or a release: the run is marked as one, and
 // nothing of the forge is asked here.
@@ -674,7 +695,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	if own != nil {
 		told, previous = own.release, own.previous
 	}
-	route, ok := proc.Route(files.Class, process.DepthFor(files.Depth, p.Depth, files.Class))
+	var route process.Route
 	class := files.Class
 	// A release has one route, whatever the task says of its class and depth.
 	if told != nil {
@@ -682,19 +703,15 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		if previous != "" {
 			route = proc.ReleaseAgain
 		}
-		ok, class = len(route.Stages) > 0, route.Class
-		if !ok {
+		if len(route.Stages) == 0 {
 			return Run{}, fmt.Errorf("%w: a release cannot be run with the process of this project: %s", ErrRefused, proc.ReleaseWhy)
 		}
+		class, err = route.Class, runnable(route)
+	} else {
+		route, err = TaskRoute(proc, files, p.Depth, task)
 	}
-	if !ok {
-		return Run{}, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
-	}
-	if err := route.Validate(); err != nil {
+	if err != nil {
 		return Run{}, err
-	}
-	if err := route.Startable(); err != nil {
-		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	if err := e.keepInstructions(ctx, proc, route); errors.Is(err, process.ErrInvalid) {
 		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)

@@ -17,7 +17,7 @@ paths:
   - domain/nodes/incoming.go
   - domain/nodes/trackers.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # How the daemon carries a run
 
@@ -67,6 +67,12 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before a token is spent, a manual start in the checkout asks everything that is known to stop it: the checkout is clean and,
   unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
   against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.
+- The queue and the page of a run that can be run again say beforehand what a manual start would refuse. `StartManual` and
+  `TaskStarts` go through one function (`Leader.startable`, `domain/lead/start.go`), so a new question of a start goes there and is
+  said too; the route is asked by `nodes.TaskRoute`, which `Engine.start` asks as well. What is of the checkout is asked once for all
+  tasks of a look, and an account to choose is no hindrance. A checkout behind the main branch holds no start, only a commit that is
+  not in it. Not asked beforehand: whether the forge has the run's branch already, and
+  whether the project's texts of instructions can be kept.
 - Which version of Node, PHP and Python the project asks for, and which the sandbox finds, is compared at the same moment, by hand, for the queue, for a small fix, a breakage and a run continued on a newer commit
   (`domain/lead/programs.go`, adr-20261226-an-old-program-stops-a-run-before-it-starts). What is only told is `run.programs`.
 - Ship refuses a change with a file under `.ai/workspace/` or `.ai/runtime/`, or with `.ai/config.local.yaml`, which may hold a

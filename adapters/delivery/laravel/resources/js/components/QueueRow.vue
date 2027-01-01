@@ -2,9 +2,11 @@
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { how, name, neededBy, runOf, standing, target, unmet, words } from '../queue'
+import type { Held } from '../starts'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Command from './Command.vue'
 import CopyId from './CopyId.vue'
+import HeldLine from './HeldLine.vue'
 import Icon from './Icon.vue'
 import Status from './Status.vue'
 
@@ -27,6 +29,8 @@ const props = defineProps<{
     mark?: string
     /** The priority the dragged task would get here, "" for none. */
     turn?: string
+    /** What holds its start by hand, if Reel said. */
+    held?: Held
 }>()
 const emit = defineEmits<{
     toggle: []
@@ -78,6 +82,7 @@ function grab(event: DragEvent) {
                     Waits for <b>{{ target(w.on) }}</b>, which {{ how(w) }}. <span class="c3">Why: {{ w.reason.replace(/\.$/, '') }}.</span>
                 </li>
             </ul>
+            <HeldLine v-if="held" :held="held" :at="at" />
             <p v-if="waiters.length" class="c3">Needed by {{ waiters.join(', ') }}.</p>
         </div>
         <span v-if="under" class="c3 queue-was">{{ item.outside ? 'Not in the queue' : name(item.priority) }}</span>

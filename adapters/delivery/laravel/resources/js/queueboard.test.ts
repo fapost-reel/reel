@@ -16,6 +16,8 @@ vi.mock('@inertiajs/vue3', () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => {
     localStorage.clear()
+    // The page asks what holds a start; here nothing answers.
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
     vi.mocked(router.post).mockReset()
     document.body.innerHTML = ''
 })

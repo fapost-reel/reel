@@ -4,16 +4,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import ChooseAccount from '../components/ChooseAccount.vue'
+import HeldLine from '../components/HeldLine.vue'
+import HeldSaid from '../components/HeldSaid.vue'
 import Icon from '../components/Icon.vue'
 import Proposals from '../components/Proposals.vue'
 import QueueBoard from '../components/QueueBoard.vue'
 import QueueRow from '../components/QueueRow.vue'
 import QueueWaits from '../components/QueueWaits.vue'
 import Window from '../components/Window.vue'
-import { choices, dropInto, dropOn, name, nothingNext, passes, placed, queued, resumable, sections, step, target as named, underWay, type Move, type Section } from '../queue'
+import { choices, dropInto, dropOn, name, nothingNext, passes, placed, queued, resumable, runnable, sections, step, target as named, underWay, type Move, type Section } from '../queue'
 import { remember } from '../remember'
 import { choose, frameProps, reload, useLive } from '../socket'
 import { useStart } from '../start'
+import { useHeldStarts } from '../starts'
 import { useSwitching } from '../switching'
 import type { Frame, Proposal, Queue, QueueItem, QueueWait } from '../types'
 
@@ -89,8 +92,18 @@ function pause(item: QueueItem) {
     else send('change', { op: back ? 'cancel' : 'request', task: id }, after)
 }
 
+// What holds a start by hand, at the tasks and once above them: the same reason often holds them all.
+const holds = useHeldStarts(() => props.project.id, () => items.value.filter(runnable).map((i) => i.id), () => props.runs)
+/** The reason that holds the most tasks, and how many others there are. */
+const heldMost = computed(() => {
+    const all = Object.values(holds.held.value)
+    const times = (why: string) => all.filter((h) => h.why === why).length
+    const most = [...all].sort((a, b) => times(b.why) - times(a.why))[0]
+    return most && { held: most, more: new Set(all.map((h) => h.why)).size - 1 }
+})
+
 // A task brought to In progress is run as by "Run a task", and the person stays on the board.
-const starts = useStart((path) => at.value + path, { stay: true, started: () => (spoken.value = `${starts.starting.value} runs.`) })
+const starts = useStart((path) => at.value + path, { stay: true, refused: () => void holds.again(), started: () => (spoken.value = `${starts.starting.value} runs.`) })
 const { starting, logins } = starts
 /** The task whose start would pass something over, while the person is asked. */
 const asked = ref<QueueItem>()
@@ -213,6 +226,7 @@ const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? tur
             <p v-if="items.length && !queue.next" class="banner quiet">
                 <Icon name="pause" /><span class="banner-text"><b>Nothing can start now.</b> {{ nothingNext(queue) }}</span>
             </p>
+            <HeldSaid v-if="heldMost" :held="heldMost.held" :more="heldMost.more" :asking="holds.asking.value" :at="at" @again="holds.again()" />
             <p class="sr" role="status">{{ spoken }}</p>
 
             <div v-if="!any && !queue.error" class="empty">
@@ -221,7 +235,7 @@ const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? tur
                 <Link class="btn primary" :href="at + '/tasks/new'">New task</Link>
             </div>
             <template v-else-if="any">
-                <QueueBoard v-if="board" :queue="queue" :autopilot="autopilot" :at="at" :starting="starts.busy.value ? starting : ''" @open="toggle" @start="start" @pause="pause" @place="place" />
+                <QueueBoard v-if="board" :queue="queue" :autopilot="autopilot" :at="at" :starting="starts.busy.value ? starting : ''" :holds="holds.held.value" @open="toggle" @start="start" @pause="pause" @place="place" />
                 <template v-else>
                     <section v-if="under.length" aria-labelledby="q-under">
                         <h2 id="q-under" class="queue-head">Under way <span class="c3">{{ under.length }}</span></h2>
@@ -242,7 +256,7 @@ const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? tur
                             <QueueRow
                                 v-for="i in s.items" :key="i.id" :item="i" :queue="queue" :autopilot="autopilot" :at="at"
                                 :epic="s.epic" :open="linking === i.id" :first="!step(all, i, -1)" :last="!step(all, i, 1)"
-                                :dragged="dragged === i.id" :mark="mark(i.id)" :turn="turn(i)"
+                                :dragged="dragged === i.id" :mark="mark(i.id)" :turn="turn(i)" :held="holds.held.value[i.id]"
                                 @toggle="toggle(i.id)" @pause="pause(i)" @move="move(i, $event)" @grab="dragged = i.id" @release="release"
                                 @over="hover(i, $event)" @drop="drop((item) => dropOn(item, i, over.below))"
                             >
@@ -275,6 +289,7 @@ const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? tur
                 </Window>
                 <Window v-if="board && opened" :key="opened.id" :title="opened.id" shade @close="linking = ''">
                     <p v-if="opened.title" class="c2">{{ opened.title }}</p>
+                    <HeldLine v-if="holds.held.value[opened.id]" :held="holds.held.value[opened.id]!" :at="at" />
                     <QueueWaits
                         v-model:on="on" v-model:reason="reason" :item="opened" :choices="choices(items, opened)" :lacks="lacks"
                         @add="depend(opened)" @remove="undepend(opened, $event)"

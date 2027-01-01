@@ -138,6 +138,9 @@ export const turnsPause = (item: QueueItem, to: ColumnKey) => pausable(item) && 
 /** Whether a drop on a column starts a run of the task: one that nobody has begun, brought to what is in progress. */
 export const startsRun = (item: QueueItem, to: ColumnKey) => to === 'progress' && !item.started
 
+/** Whether a task is offered to be run by hand: one nobody has begun or paused. */
+export const runnable = (item: QueueItem) => !item.started && !item.finished && item.hold !== 'paused' && !item.pauseAsked
+
 /** What a start by hand would pass over, "" for nothing: the queue's order binds the autopilot, not the person. */
 export function passes(item: QueueItem, queue: Queue): string {
     const waits = unmet(item).map((w) => `${target(w.on)}, which ${how(w)}`)

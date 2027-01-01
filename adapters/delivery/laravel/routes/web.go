@@ -107,6 +107,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// It answers when the person has chosen, and the window has a limit of its own.
 	r.Post("/projects/folder", h.Projects.Choose).Timeout(0)
 	r.Get("/projects/{project}/tasks", h.Runs.Tasks)
+	r.Get("/projects/{project}/starts", h.Runs.Starts).Timeout(0)
 	r.Get("/projects/{project}/accounts", h.Runs.Accounts)
 	r.Get("/projects/{project}/tasks/new", h.Runs.New)
 	r.Post("/projects/{project}/tasks", h.Runs.Create).Timeout(0)
