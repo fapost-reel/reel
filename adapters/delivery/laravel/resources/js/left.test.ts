@@ -26,7 +26,7 @@ afterEach(() => {
 const now = '2026-01-01T12:00:00Z'
 const url = 'https://github.com/o/n/pull/7'
 const left = (more: Partial<PullLeft> = {}): PullLeft => ({
-    reason: 'the branch conflicts with main', url, do: 'Merge it yourself, or close it.', waits: true, again: true, looks: false, end: 42, ...more,
+    reason: 'the branch conflicts with main', url, do: 'Merge it yourself, or close it.', here: 'Merge it yourself here, or close it.', waits: true, again: true, looks: false, end: 42, ...more,
 })
 const why = 'Reel stopped waiting for its merge: the branch conflicts with main'
 const item = (more: Partial<QueueItem> = {}): QueueItem => ({
@@ -122,7 +122,8 @@ describe('the run page of a left pull request', () => {
         const dock = page.find('.dock')
         expect(dock.text()).toContain('Waiting for you')
         expect(dock.text()).toContain('Reel stopped waiting for its merge: the branch conflicts with main')
-        expect(dock.text()).toContain('Merge it yourself, or close it.')
+        expect(dock.text()).toContain('Merge it yourself here, or close it.')
+        expect(dock.text()).not.toContain('Merge it yourself, or close it.')
         expect(dock.find('a[href="' + url + '"]').text()).toBe('#7 on GitHub')
         await dock.findAll('button').find((b) => b.text() === 'Check again')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/runs/r1/check-again', { left: 42 }]])
@@ -156,7 +157,7 @@ describe('the run page of a left pull request', () => {
     it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {
         const refused = show(left({ again: false }))
         await tab(refused, 'Your decision')!.trigger('click')
-        expect(refused.find('.dock').text()).toContain('Merge it yourself, or close it.')
+        expect(refused.find('.dock').text()).toContain('Merge it yourself here, or close it.')
         expect(refused.find('.dock').findAll('button').map((b) => b.text())).not.toContain('Check again')
         expect(tab(show(left({ waits: false })), 'Your decision')).toBeUndefined()
     })

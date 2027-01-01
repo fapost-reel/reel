@@ -27,9 +27,13 @@ const mends = ref(props.breakage ?? props.defect ?? null)
 const breakage = computed(() => (mends.value && 'node' in mends.value ? mends.value : null))
 const defect = computed(() => (mends.value && 'mark' in mends.value ? mends.value : null))
 const key = () => {
-    if (breakage.value) return '.breakage.' + breakage.value.run + '.' + breakage.value.node
+    // With another task of the red check or of the mark the kept draft is of another form, and holds an
+    // id that is taken now.
+    if (breakage.value) {
+        const { run, node, mending } = breakage.value
+        return '.breakage.' + run + '.' + node + (mending && '.' + mending)
+    }
     if (!defect.value) return ''
-    // With another task of the mark the kept draft is of another form, and holds an id that is taken now.
     const { run, mark, mending } = defect.value
     return '.defect.' + run + '.' + mark + (mending && '.' + mending)
 }
@@ -97,7 +101,13 @@ function create(start: boolean) {
         start,
         talk: draft.talk,
         ...(draft.card && { card: draft.card }),
-        ...(breakage.value && { breakage: breakage.value.run, node: breakage.value.node, stop: breakage.value.stop }),
+        ...(breakage.value && {
+            breakage: breakage.value.run,
+            node: breakage.value.node,
+            stop: breakage.value.stop,
+            mending: breakage.value.mending,
+            merged: breakage.value.merged,
+        }),
         ...(defect.value && { defect: defect.value.run, mark: defect.value.mark, mending: defect.value.mending }),
     }
     post(address('/tasks'), data, {

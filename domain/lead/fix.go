@@ -51,7 +51,11 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 // StartFix does and for the same reason: that run may hold the checkout. The run is a manual one in a
 // tree of Reel's own from the default branch, and no small fix: the task has no class, which the run
 // judges, and it is sent and merged as any run by hand is.
-func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() (release func())) (nodes.Run, error) {
+//
+// at is what the form of the task was filled in for. It is asked again with hold taken, before the
+// task is made, and the run that waits is told of the task before a run of it starts: a task left
+// without a run is waited for too.
+func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() (release func())) (nodes.Run, error) {
 	p, err := l.mayStartAside(ctx, project)
 	if err != nil {
 		return nodes.Run{}, err
@@ -61,7 +65,18 @@ func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.N
 		return nodes.Run{}, err
 	}
 	return l.startAside(ctx, p, task, l.Engine.PrepareBreakage, hold, func(ctx context.Context) error {
-		return l.Engine.CreateTask(ctx, p.ID, task)
+		// Another press may have named a task since the form was sent.
+		if err := l.Engine.MayFileBreakage(ctx, p.ID, at); err != nil {
+			return err
+		}
+		err := l.Engine.CreateTask(ctx, p.ID, task)
+		if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+			// The task stands whether or not the run can be told of it.
+			if named := l.Engine.NameBreakage(ctx, at, task.ID); named != nil {
+				l.log().Warn("a run was not told which task mends what holds it", "run", at.Run, "task", task.ID, "error", named)
+			}
+		}
+		return err
 	})
 }
 

@@ -160,7 +160,7 @@ describe('the history of a mark', () => {
 
 const routes: Routes = { error: '', classes: [] }
 const defect: DefectDraft = { run: 'r1', mark: 5, title: 'Mend what a broke: 500', goal: 'Mend it.', id: 'mend-a-1', mending: '' }
-const breakage: BreakageDraft = { run: 'r1', node: 'n1', stop: 7, id: 'mend-the-red-check-1', title: 'Mend the red check', goal: 'Checks are red.', depth: 'hotfix', priority: 0 }
+const breakage: BreakageDraft = { run: 'r1', node: 'n1', stop: 7, id: 'mend-the-red-check-1', title: 'Mend the red check', goal: 'Checks are red.', depth: 'hotfix', priority: 0, mending: '', merged: false }
 
 describe('the form of a defect', () => {
     const show = (more: { defect?: DefectDraft | null; breakage?: BreakageDraft | null } = {}) =>
@@ -225,7 +225,7 @@ describe('the form of a defect', () => {
                 await page.find('[name="title"]').setValue('An unrelated task')
                 await page.find('[name="goal"]').setValue('Something else.')
                 const next = await add(page)
-                for (const key of ['defect', 'mark', 'mending', 'breakage', 'node', 'stop']) expect(next).not.toHaveProperty(key)
+                for (const key of ['defect', 'mark', 'mending', 'merged', 'breakage', 'node', 'stop']) expect(next).not.toHaveProperty(key)
             })
         }
     }

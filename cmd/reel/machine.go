@@ -192,8 +192,8 @@ func choosingEach(starts []lead.TaskStart) []lead.TaskStart {
 	return starts
 }
 
-func (s *starter) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
-	return s.starting(func() (nodes.Run, error) { return s.leader.StartBreakage(ctx, project, task, hold) })
+func (s *starter) StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() func()) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.StartBreakage(ctx, project, task, at, hold) })
 }
 
 // errLost is why a Reel that leads no runs starts none.
