@@ -535,6 +535,14 @@ func (f *Forge) Check(ctx context.Context, r forge.Repository, account string) (
 	return found.DefaultBranch, nil
 }
 
+// CheckRuns is GitHub's answer about the runs of the checks of one name on a commit or a branch, as
+// it came: whoever asks judges it. Reel's build asks it; it is not of the port.
+func (f *Forge) CheckRuns(ctx context.Context, r forge.Repository, account, ref, name string) (json.RawMessage, error) {
+	var answer json.RawMessage
+	err := f.get(ctx, r, account, "/commits/"+url.PathEscape(ref)+"/check-runs?check_name="+url.QueryEscape(name)+"&per_page=100", &answer)
+	return answer, err
+}
+
 // Remote is the https address, and settings by which git asks gh for the account's token. The
 // helpers git has, the person's keychain among them, are taken off first: none of them is asked,
 // and none is told to keep the token.

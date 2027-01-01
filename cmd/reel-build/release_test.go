@@ -1,7 +1,8 @@
 package main
 
-// The rules of a release are tried on real git with an origin of its own; make and GitHub alone are
-// answered for. Nothing here reaches another origin than the one in the test's folder.
+// The rules of a release are tried on real git with an origin of its own; make, gh and GitHub alone
+// are answered for. Origin's address is said to be GitHub's, and what is cloned from it is the origin
+// in the test's folder: nothing here reaches another one.
 
 import (
 	"bytes"
@@ -9,13 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
+	"github.com/fapost-reel/reel/adapters/forge/github"
 	"github.com/fapost-reel/reel/domain/builds"
 )
 
@@ -30,11 +35,14 @@ type origin struct {
 	mac    func() error
 	// onPush runs before a push, for what another run does meanwhile.
 	onPush func()
-	// asked are the commits GitHub was asked about.
-	asked []string
-	ran   []string
-	said  bytes.Buffer
-	when  int
+	// asked are the commits GitHub was asked about, api the paths its server was sent, with the
+	// authorization of each in authorization.
+	asked, api, authorization []string
+	forge                     *github.Forge
+	gh                        func() string
+	ran                       []string
+	said                      bytes.Buffer
+	when                      int
 }
 
 func newOrigin(t *testing.T) *origin {
@@ -49,11 +57,40 @@ func newOrigin(t *testing.T) *origin {
 	o.git("symbolic-ref", "HEAD", "refs/heads/main")
 	o.git("config", "user.name", "A Person")
 	o.git("config", "user.email", "person@example.invalid")
+	o.git("config", "reel.account", namedLogin)
+	o.serve()
 	if url := o.git("remote", "get-url", "origin"); url != o.bare {
 		t.Fatal("the origin of the test is", url)
 	}
 	o.commit("start", map[string]string{"VERSION": "0.0.0\n", "CHANGELOG.md": "# Changes\n"})
 	return o
+}
+
+// serve gives the origin a gh and an API of GitHub that answers as answer says.
+func (o *origin) serve() {
+	o.t.Helper()
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		o.api = append(o.api, r.URL.Path)
+		o.authorization = append(o.authorization, r.Header.Get("Authorization"))
+		ref, _ := strings.CutPrefix(r.URL.Path, "/repos/o/r/commits/")
+		ref, _ = strings.CutSuffix(ref, "/check-runs")
+		// The branch is asked about only to prove that GitHub answers.
+		if ref != "main" {
+			o.asked = append(o.asked, ref)
+		}
+		said, err := o.answer(ref)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write(said)
+	}))
+	o.t.Cleanup(server.Close)
+	program, seen := fakeGH(o.t, bothAccounts)
+	o.forge, o.gh = &github.Forge{BaseURL: server.URL, GH: program}, seen
 }
 
 func (o *origin) gitIn(dir string, args ...string) string {
@@ -144,8 +181,17 @@ func (o *origin) run(ctx context.Context, dir string, out io.Writer, name string
 		if o.onPush != nil && slices.Contains(args, "push") {
 			o.onPush()
 		}
+		switch {
+		case slices.Equal(args, []string{"remote", "get-url", "origin"}):
+			return []byte(githubs + "\n"), nil
+		case args[0] == "clone":
+			args = slices.Clone(args)
+			if i := slices.Index(args, githubs); i >= 0 {
+				args[i] = o.bare
+			}
+		}
 		return command(ctx, dir, out, name, args...)
-	case "jig", "gh":
+	case "gh":
 		commit, _, _ := strings.Cut(what[strings.Index(what, "/commits/")+len("/commits/"):], "/")
 		o.asked = append(o.asked, commit)
 		return o.answer(commit)
@@ -195,7 +241,7 @@ func (o *origin) did(what string) bool {
 }
 
 func (o *origin) maker() maker {
-	return maker{repo: o.repo, run: o.run, out: &o.said}
+	return maker{repo: o.repo, run: o.run, out: &o.said, forge: o.forge}
 }
 
 func (o *origin) make(data, kind string) error {
@@ -226,7 +272,7 @@ func TestWithNoReleaseStableDoesNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Reel has no release yet") || !strings.Contains(err.Error(), "raises VERSION") || !strings.Contains(err.Error(), "make build") {
 		t.Error(err)
 	}
-	if o.did("make") || o.did("jig") {
+	if o.did("make") || len(o.asked) != 0 {
 		t.Error(o.ran)
 	}
 	empty(t, data)
@@ -480,7 +526,7 @@ func TestTagStandsOnTheMergeThatRaised(t *testing.T) {
 	if text, by := o.message("v0.1.0"); text != "Reel 0.1.0\n\n- what 0.1.0 brings\n" || by != bot {
 		t.Errorf("%q by %q", text, by)
 	}
-	if !slices.Equal(o.asked, []string{raised}) || o.did("jig") {
+	if !slices.Equal(o.asked, []string{raised}) || !o.did("gh api ") || len(o.api) != 0 || o.gh() != "" {
 		t.Error("GitHub was asked about", o.asked, o.ran)
 	}
 	if err := o.tagging(o.tip()); err != nil {
@@ -729,6 +775,10 @@ func TestStableTakesWhatCITagged(t *testing.T) {
 	if err := o.tagging(o.tip()); err != nil {
 		t.Fatal(err)
 	}
+	// CI asks with its job's token, never as an account.
+	if len(o.api) != 0 || o.gh() != "" {
+		t.Error("tag asked for an account:", o.api, o.gh())
+	}
 	o.ran = nil
 	data := t.TempDir()
 	if err := o.make(data, "stable"); err != nil {
@@ -738,12 +788,14 @@ func TestStableTakesWhatCITagged(t *testing.T) {
 	if err != nil || b.Release == nil || b.Release.Version != "0.1.0" || len(b.Release.News) != 1 || b.Release.News[0].Text != "- what 0.1.0 brings" {
 		t.Fatalf("%+v %v", b.Release, err)
 	}
-	if o.did("gh ") || !o.did("jig gh api") {
-		t.Error("stable asks as this clone's account:", o.ran)
+	if o.did("gh ") || !slices.Contains(o.api, "/repos/o/r/commits/"+raised+"/check-runs") ||
+		slices.ContainsFunc(o.authorization, func(a string) bool { return a != "Bearer "+namedToken }) {
+		t.Error("stable asks as this clone's account:", o.ran, o.api)
 	}
 	// The clone asks for the access of this clone's account too, never the one gh has active.
 	i := slices.IndexFunc(o.ran, func(ran string) bool { return strings.HasPrefix(ran, "git clone ") })
-	if i < 0 || !strings.Contains(o.ran[i], "-c credential.helper= -c credential.helper=!cd '") || !strings.Contains(o.ran[i], ".ai/scripts/jig gh auth git-credential") {
+	key := "-c credential.https://github.com.helper="
+	if i < 0 || !strings.Contains(o.ran[i], key+" "+key+"!") || !strings.Contains(o.ran[i], "auth token --hostname github.com --user "+namedLogin+")") || !strings.Contains(o.ran[i], " "+githubs+" ") {
 		t.Error("the clone of stable:", o.ran)
 	}
 }
@@ -756,7 +808,7 @@ func TestTwoRunsOfOneCommit(t *testing.T) {
 	data := t.TempDir()
 	o.mac = func() error {
 		o.mac = nil
-		return run(context.Background(), []string{"next", "--data", data}, maker{repo: o.repo, run: o.run, out: io.Discard})
+		return run(context.Background(), []string{"next", "--data", data}, maker{repo: o.repo, run: o.run, out: io.Discard, forge: o.forge})
 	}
 	if err := o.make(data, "stable"); err != nil {
 		t.Fatal(err)

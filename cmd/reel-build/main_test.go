@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,12 +18,13 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
+	"github.com/fapost-reel/reel/adapters/forge/github"
 	"github.com/fapost-reel/reel/domain/builds"
 )
 
 const sha = "1111111111111111111111111111111111111111"
 
-// world answers for git, make and gh.
+// world answers for git, make and, by its server, GitHub.
 type world struct {
 	github string
 	ghFail error
@@ -38,7 +42,9 @@ func (w *world) run(_ context.Context, dir string, out io.Writer, name string, a
 	case "git show":
 		return []byte(sha + " 2026-12-25T15:40:00+02:00\n"), nil
 	case "git remote":
-		return []byte("git@example.invalid:o/r.git\n"), nil
+		return []byte(githubs + "\n"), nil
+	case "git config":
+		return []byte(namedLogin + "\n"), nil
 	case "make build":
 		if w.broken != nil {
 			return nil, w.broken
@@ -47,8 +53,6 @@ func (w *world) run(_ context.Context, dir string, out io.Writer, name string, a
 			return nil, err
 		}
 		return nil, os.WriteFile(filepath.Join(dir, "bin", "reel"), []byte("program"), 0o700)
-	case "jig gh":
-		return []byte(w.github), w.ghFail
 	case "make -n":
 		return []byte("scripts/in-turn go test ./cmd/reel/ \\\n\t./adapters/project/git/ ./internal/turn/ && \\\n"), nil
 	case "make mac":
@@ -60,13 +64,28 @@ func (w *world) run(_ context.Context, dir string, out io.Writer, name string, a
 	return nil, nil
 }
 
+// forge asks a server of the test, which answers as the world says then.
+func (w *world) forge(t *testing.T) *github.Forge {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, _ *http.Request) {
+		if w.ghFail != nil {
+			out.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(out, cmp.Or(w.github, "{}"))
+	}))
+	t.Cleanup(server.Close)
+	program, _ := fakeGH(t, bothAccounts)
+	return &github.Forge{BaseURL: server.URL, GH: program}
+}
+
 func green(status, conclusion string) string {
 	return `{"check_runs":[{"id":1,"name":"checks","head_sha":"` + sha + `","status":"` + status + `","conclusion":"` + conclusion + `"}]}`
 }
 
 func place(t *testing.T, w *world, data, kind string) error {
 	t.Helper()
-	return run(context.Background(), []string{kind, "--data", data}, maker{repo: "/repo", run: w.run, out: io.Discard})
+	return run(context.Background(), []string{kind, "--data", data}, maker{repo: "/repo", run: w.run, out: io.Discard, forge: w.forge(t)})
 }
 
 // Passed only where GitHub said so of exactly this commit; next runs no tests of the Mac, and what
@@ -86,7 +105,7 @@ func TestWhatABuildHasPassed(t *testing.T) {
 	next := func(w *world) {
 		t.Helper()
 		said.Reset()
-		if err := run(context.Background(), []string{"next", "--data", data}, maker{repo: "/repo", run: w.run, out: &said}); err != nil {
+		if err := run(context.Background(), []string{"next", "--data", data}, maker{repo: "/repo", run: w.run, out: &said, forge: w.forge(t)}); err != nil {
 			t.Fatal(err)
 		}
 		if slices.Contains(w.ran, "make mac") || slices.Contains(w.ran, "make -n") {
