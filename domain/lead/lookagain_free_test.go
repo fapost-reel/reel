@@ -376,3 +376,31 @@ func TestAnEndInThePauseIsTold(t *testing.T) {
 		})
 	}
 }
+
+// A conflict that a look of Reel's own meets is a run's to resolve. While that one has not ended, as when it
+// waits because an edit was lost, Reel neither looks at the pull request again nor merges it.
+func TestAConflictInResolutionIsNotLookedAtAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		r, stop := p.sent()
+		defer stop()
+		time.Sleep(35 * time.Minute)
+		synctest.Wait()
+		if p.standsLeft(r.ID).Looks.IsZero() {
+			t.Fatalf("no look is to come: %v", p.events(r.ID, "pull."))
+		}
+		p.holds = true
+		p.conflicts()
+		time.Sleep(40 * time.Minute)
+		synctest.Wait()
+		next := p.resolving(r)
+		p.must(p.engine(p.store).Pause(p.ctx, next.ID, ""))
+		// The forge would let it through now.
+		p.outbox.set(func(o *outbox) { o.conflict, o.state.Conflict = false, false })
+		time.Sleep(48 * time.Hour)
+		synctest.Wait()
+		if p.looksByReel(r.ID) != 1 || !p.standsLeft(r.ID).Looks.IsZero() || len(p.outbox.merged) != 0 {
+			t.Errorf("looked %d times, merged %v, %v, next %s", p.looksByReel(r.ID), p.outbox.merged, p.events(r.ID, "pull."), p.state(next.ID))
+		}
+	})
+}
