@@ -37,7 +37,8 @@ func (c *changes) PreviewTeam(ctx context.Context, _ string, want rules.Values) 
 	}
 	c.asked = append(c.asked, want)
 	return lead.TeamPreview{Old: "a", New: "b", Base: "abc", Digest: "d1", Level: reach.Merge, Keys: []string{"worktree.carry"},
-		Paths: []rules.CarryPath{{Path: "node_modules", Ignored: true}}, CI: &lead.CI{Seen: lead.CINone, Looked: 2}}, c.err
+		Paths: []rules.CarryPath{{Path: "node_modules", Ignored: true}}, CI: &lead.CI{Seen: lead.CINone, Looked: 2},
+		Holds: "Reel starts no run."}, c.err
 }
 
 func (c *changes) SendTeam(_ context.Context, _ string, want rules.Values, base, digest string) (nodes.FileChange, error) {
@@ -59,10 +60,10 @@ func (c *changes) FoundCarried(context.Context, string, string) ([]string, error
 
 type previewed struct {
 	Preview *struct {
-		Old, New, Base, Digest, Level string
-		Created                       bool
-		Keys                          []string
-		Paths                         []struct {
+		Old, New, Base, Digest, Level, Holds string
+		Created                              bool
+		Keys                                 []string
+		Paths                                []struct {
 			Path             string
 			Ignored, Present bool
 		}
@@ -160,6 +161,44 @@ func TestAYesToATeamChange(t *testing.T) {
 	}
 }
 
+// The other keys reach the leader by their names in the file, with an empty list for one that was emptied and none at
+// all for one the page did not name: a page of an older build names none. A refusal comes back under the key.
+func TestTheOtherKeysOfATeamChange(t *testing.T) {
+	c := &changes{}
+	e, at, url := served(t, c)
+	same := func(got map[string][]string, branch string) bool {
+		want := map[string][]string{"hooks.ship": {}, "hooks.ready": {"a.sh", "b c.sh"}, "git.base_branch": {branch}}
+		return maps.EqualFunc(got, want, func(a, b []string) bool { return slices.Equal(a, b) })
+	}
+	got := preview(e, url+"/team/preview?key=hooks.ship&key=hooks.ready&hooks.ready=a.sh&hooks.ready=b+c.sh&key=git.base_branch&git.base_branch=&forge=none")
+	if got.Preview == nil || got.Preview.Holds != "Reel starts no run." || !same(c.asked[0].Keys, "") {
+		t.Errorf("%+v %+v", got, c.asked)
+	}
+	send := func(keys string) reeltest.Page {
+		return e.Post(at, at+"/team", `{"branch_template":"t/{id}","carry":[],"full_run":"",`+keys+`"base":"abc","digest":"d1"}`)
+	}
+	send(`"keys":{"hooks.ship":[],"hooks.ready":["a.sh","b c.sh"],"git.base_branch":["main"]},`)
+	if len(c.asked) != 2 || !same(c.asked[1].Keys, "main") {
+		t.Errorf("the yes: %+v", c.asked)
+	}
+	preview(e, url+"/team/preview?branch_template=t%2F%7Bid%7D&full_run=&hooks.ready=a.sh")
+	send("")
+	if len(c.asked) != 4 || len(c.asked[2].Keys)+len(c.asked[3].Keys) != 0 {
+		t.Errorf("none named: %+v", c.asked)
+	}
+	// The framework lets no blank through, which the preview has refused before.
+	if send(`"keys":{"git.base_branch":[""]},`); len(c.asked) != 4 {
+		t.Errorf("a blank: %+v", c.asked)
+	}
+	c.err = &rules.FieldError{Field: "git.base_branch", Reason: "Name the branch."}
+	if got := preview(e, url+"/team/preview?key=git.base_branch"); got.Field != "git.base_branch" || got.Reason != "Name the branch." {
+		t.Errorf("%+v", got)
+	}
+	if page := send(""); refusal(e, page, "git.base_branch") != "Name the branch." {
+		t.Errorf("%+v", page)
+	}
+}
+
 // The team's part gives the form its values, and where a change got is a prop of its own, which a
 // live refresh can ask for without asking git.
 func TestTheSettingsPageHasTheTeamsFormAndChange(t *testing.T) {
@@ -248,7 +287,7 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	e.Must(json.NewDecoder(response.Body).Decode(&said))
 	names("the answer", said, "field preview reason")
 	shown, _ := said["preview"].(map[string]any)
-	names("preview", shown, "base ci created digest keys level new old paths")
+	names("preview", shown, "base ci created digest holds keys level new old paths")
 	names("ci", shown["ci"], "looked seen why")
 	names("a path", first(shown["paths"]), "ignored path present why")
 
@@ -260,7 +299,7 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	var team, change map[string]any
 	page.Prop(t, "team", &team)
 	names("team", team, "askBase carry commit editable found fullRun holds reason rows state template why")
-	names("a row", first(team["rows"]), "key means set value")
+	names("a row", first(team["rows"]), "choices key kind means now set value")
 	page.Prop(t, "teamChange", &change)
 	names("teamChange", change, "at branch command keys level number reason state underWay url")
 }

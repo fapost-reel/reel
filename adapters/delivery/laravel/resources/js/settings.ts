@@ -23,12 +23,23 @@ export interface TeamSetting {
     means: string
     /** The team's file names the value; else it is the default. */
     set: boolean
+    /** How it is changed here: "" for a key with a field of its own, or with none. */
+    kind: '' | 'choice' | 'text' | 'list'
+    /** What its field starts with, and what a choice offers. */
+    now: string[]
+    choices: string[]
 }
 
 /** verify.full_run: 'local' or 'ci'. */
 export type FullRun = 'local' | 'ci'
 
 export const fullRunNames: Record<FullRun, string> = { local: 'On this Mac', ci: 'In CI' }
+
+/** The values of a choice in words, by the key and the value in the file; one without words is shown as the file has it. */
+export const valueNames: Record<string, Record<string, string>> = {
+    'verify.full_run': fullRunNames,
+    'knowledge.require_frontmatter': { true: 'Needed', false: 'Not needed' },
+}
 
 export interface Team {
     state: 'read' | 'absent' | 'unreadable'
@@ -79,11 +90,13 @@ export interface TeamPreview {
     paths: CarriedPath[] | null
     /** Of a change that leaves the full set to CI; null for any other. */
     ci: CI | null
+    /** What will not go on once the change is in the file, or "". */
+    holds: string
 }
 
 export interface Previewed {
     preview: TeamPreview | null
-    /** "", "branch_template", "carry", "full_run" or "file". */
+    /** "", "branch_template", "carry", "full_run", "file", or another key by its name in the file. */
     field: string
     reason: string
 }

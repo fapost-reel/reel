@@ -3,31 +3,47 @@ import { computed, ref, watch } from 'vue'
 import { ask, useAction } from './actions'
 import type { FullRun, Previewed, Team, TeamPreview } from './settings'
 
-/** What is sent. fullRun is '' unless it was changed: the checkout may be behind the file, which keeps its own then. */
+/** What is sent. fullRun is '' and a key is left out unless it was changed: the checkout may be behind the file, which keeps its own then. */
 type Sent = Omit<Values, 'fullRun'> & { fullRun: FullRun | '' }
 
 interface Values {
     template: string
     carry: string[]
     fullRun: FullRun
+    /** The keys that are changed by their name in the file: a list, or one value alone in one. */
+    keys: Record<string, string[]>
 }
 
 // No template is the default one.
 const named = (template: string) => template.trim() || 'task/{id}'
-const same = (a: Values, b: Values) => named(a.template) === named(b.template) && a.fullRun === b.fullRun && a.carry.length === b.carry.length && a.carry.every((p, i) => p === b.carry[i])
-const of = (team: Team): Values => ({ template: team.template ?? '', carry: [...(team.carry ?? [])], fullRun: team.fullRun ?? 'local' })
+const equal = (a: string[], b: string[] = []) => a.length === b.length && a.every((v, i) => v.trim() === b[i])
+/** The keys of a that are others in b. */
+const changed = (a: Values, b: Values) => Object.fromEntries(Object.entries(a.keys).filter(([key, now]) => !equal(now, b.keys[key])).map(([key, now]) => [key, now.map((v) => v.trim())]))
+const same = (a: Values, b: Values) => named(a.template) === named(b.template) && a.fullRun === b.fullRun && equal(a.carry, b.carry) && !Object.keys(changed(a, b)).length
+const of = (team: Team): Values => ({
+    template: team.template ?? '', carry: [...(team.carry ?? [])], fullRun: team.fullRun ?? 'local',
+    keys: Object.fromEntries((team.rows ?? []).filter((row) => row.kind).map((row) => [row.key, [...row.now]])),
+})
+
+/** The list with one path more, as the file names it: without the slash a person may type after a folder. */
+export function withPath(paths: string[], path: string): string[] {
+    const clean = path.trim().replace(/\/+$/, '')
+    return clean && !paths.includes(clean) ? [...paths, clean] : paths
+}
 
 export function useTeamForm(address: () => string, team: () => Team) {
     const template = ref(of(team()).template)
     const carry = ref(of(team()).carry)
     const fullRun = ref(of(team()).fullRun)
-    /** A path that is typed and not yet added. */
-    const typed = ref('')
-    const values = (): Values => ({ template: template.value, carry: carry.value, fullRun: fullRun.value })
+    const keys = ref(of(team()).keys)
+    /** The paths that are typed and not yet added, by the key of their list. */
+    const typed = ref<Record<string, string>>({})
+    const values = (): Values => ({ template: template.value, carry: carry.value, fullRun: fullRun.value, keys: keys.value })
 
-    // Kept here: the next live refresh brings the page's errors anew, without these.
-    const errors = ref({ branch_template: '', carry: '', general: '', changed: '' })
-    const clear = () => (errors.value = { branch_template: '', carry: '', general: '', changed: '' })
+    // Kept here: the next live refresh brings the page's errors anew, without these. By the field, beside "general" and "changed".
+    const errors = ref<Record<string, string>>({})
+    const clear = () => (errors.value = {})
+    const placed = (field: string) => field === 'branch_template' || field === 'carry' || field in keys.value
 
     /** What is shown, and the values it was worked out from. */
     const shown = ref<{ preview: TeamPreview; values: Sent } | null>(null)
@@ -37,32 +53,30 @@ export function useTeamForm(address: () => string, team: () => Team) {
     const open = computed(() => loading.value || !!shown.value || !!failed.value)
     let asked = 0
 
-    // A newer file takes the form along, but never over an edit that was not sent.
-    watch(team, (now, was) => {
-        const edited = !same(values(), of(was))
-        // Taken over beside another edit too: left behind, the old value would be sent as a choice.
-        if (fullRun.value === of(was).fullRun) fullRun.value = of(now).fullRun
-        // What was sent stays until the file holds it, so that a change that failed can be tried again.
-        if (edited) return
-        template.value = of(now).template
-        carry.value = of(now).carry
+    /** The values of the last file that could be read, which an edit is told by: one that cannot be read for a moment names none. */
+    const taken = ref(of(team()))
+    // A newer file takes the form along, each value on its own: one left behind beside an edit of another would be sent
+    // as a choice. An edit that was not sent stays, and what was sent until the file holds it, so that a change that
+    // failed can be tried again.
+    watch(team, (now) => {
+        if (now.state === 'unreadable') return
+        const was = taken.value
+        const fresh = of(now)
+        if (named(template.value) === named(was.template)) template.value = fresh.template
+        if (equal(carry.value, was.carry)) carry.value = [...fresh.carry]
+        if (fullRun.value === was.fullRun) fullRun.value = fresh.fullRun
+        for (const [key, value] of Object.entries(fresh.keys)) if (equal(keys.value[key] ?? [], was.keys[key])) keys.value[key] = [...value]
+        taken.value = fresh
     })
 
-    const dirty = computed(() => !same(values(), of(team())) || !!typed.value.trim())
+    const dirty = computed(() => !same(values(), taken.value) || Object.values(typed.value).some((path) => path.trim()))
 
-    function add(path: string) {
-        // The file lists a folder without the slash a person may type after it.
-        const clean = path.trim().replace(/\/+$/, '')
-        if (clean && !carry.value.includes(clean)) carry.value = [...carry.value, clean]
-        errors.value.carry = ''
-    }
     function addTyped() {
-        add(typed.value)
-        typed.value = ''
-    }
-    function remove(path: string) {
-        carry.value = carry.value.filter((p) => p !== path)
-        errors.value.carry = ''
+        for (const [key, path] of Object.entries(typed.value)) {
+            if (key === 'worktree.carry') carry.value = withPath(carry.value, path)
+            else keys.value[key] = withPath(keys.value[key] ?? [], path)
+        }
+        typed.value = {}
     }
 
     function back() {
@@ -77,15 +91,20 @@ export function useTeamForm(address: () => string, team: () => Team) {
     async function show() {
         addTyped()
         const mine = ++asked
-        const from: Sent = { template: template.value.trim(), carry: [...carry.value], fullRun: fullRun.value === of(team()).fullRun ? '' : fullRun.value }
-        const changed = errors.value.changed
+        const from: Sent = { template: template.value.trim(), carry: [...carry.value], fullRun: fullRun.value === taken.value.fullRun ? '' : fullRun.value, keys: changed(values(), taken.value) }
+        const moved = errors.value.changed ?? ''
         clear()
-        errors.value.changed = changed
+        errors.value.changed = moved
         shown.value = null
         failed.value = ''
         loading.value = true
         const query = new URLSearchParams({ branch_template: from.template, full_run: from.fullRun })
         for (const path of from.carry) query.append('carry', path)
+        for (const [key, now] of Object.entries(from.keys)) {
+            // Named apart from its values: a list that was emptied has none.
+            query.append('key', key)
+            for (const value of now) query.append(key, value)
+        }
         let got: Previewed
         try {
             got = await ask<Previewed>(address() + '/settings/team/preview?' + query)
@@ -95,7 +114,7 @@ export function useTeamForm(address: () => string, team: () => Team) {
         if (mine !== asked) return
         loading.value = false
         if (got.preview) shown.value = { preview: got.preview, values: from }
-        else if (got.field === 'branch_template' || got.field === 'carry') errors.value[got.field] = got.reason
+        else if (placed(got.field)) errors.value[got.field] = got.reason
         else failed.value = got.reason || 'The change could not be read.'
     }
 
@@ -107,7 +126,7 @@ export function useTeamForm(address: () => string, team: () => Team) {
         clear()
         post(
             address() + '/settings/team',
-            { branch_template: from.template, carry: from.carry, full_run: from.fullRun, base: preview.base, digest: preview.digest },
+            { branch_template: from.template, carry: from.carry, full_run: from.fullRun, keys: from.keys, base: preview.base, digest: preview.digest },
             {
                 onSuccess: back,
                 onError: (refused) => {
@@ -116,15 +135,14 @@ export function useTeamForm(address: () => string, team: () => Team) {
                     if (refused.changed) {
                         errors.value.changed = refused.changed
                         void show()
-                    } else if (refused.branch_template || refused.carry) {
+                    } else if (Object.keys(refused).some(placed)) {
                         back()
-                        errors.value.branch_template = refused.branch_template ?? ''
-                        errors.value.carry = refused.carry ?? ''
+                        errors.value = { ...refused }
                     } else errors.value.general = refused.team ?? refused.file ?? refused.full_run ?? 'Nothing was sent.'
                 },
             },
         )
     }
 
-    return { template, carry, fullRun, typed, errors, shown, loading, failed, open, dirty, busy, refusal, add, addTyped, remove, show, back, send }
+    return { template, carry, fullRun, keys, typed, errors, shown, loading, failed, open, dirty, busy, refusal, show, back, send }
 }

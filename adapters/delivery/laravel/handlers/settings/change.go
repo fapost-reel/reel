@@ -67,6 +67,8 @@ type teamPreview struct {
 	Paths   []carriedPath `json:"paths"`
 	// CI is nil for a change that leaves nothing to CI.
 	CI *ci `json:"ci"`
+	// Holds is what will not go on once the change is in the file, "" for nothing.
+	Holds string `json:"holds"`
 }
 
 // ci is whether checks run on the project's pull requests: "runs", "none" or "unknown", and why.
@@ -126,6 +128,13 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 			want.Carry = append(want.Carry, path)
 		}
 	}
+	// Named apart from its values, so that a list a person emptied is told from one they left alone.
+	for _, key := range query["key"] {
+		if want.Keys == nil {
+			want.Keys = map[string][]string{}
+		}
+		want.Keys[key] = query[key]
+	}
 	ctx, cancel := context.WithTimeout(r, previewWithin)
 	defer cancel()
 	got, err := h.Changes.PreviewTeam(ctx, project, want)
@@ -137,7 +146,7 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 		return web.JSON(previewed{Reason: plain(err)})
 	}
 	shown := teamPreview{Old: got.Old, New: got.New, Created: got.Created, Base: got.Base, Digest: got.Digest,
-		Level: got.Level, Keys: got.Keys, Paths: []carriedPath{}}
+		Level: got.Level, Keys: got.Keys, Paths: []carriedPath{}, Holds: got.Holds}
 	for _, p := range got.Paths {
 		shown.Paths = append(shown.Paths, carriedPath{Path: p.Path, Ignored: p.Ignored, Present: p.Present, Why: p.Why})
 	}
@@ -148,11 +157,12 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 }
 
 type yes struct {
-	BranchTemplate string   `json:"branch_template"`
-	Carry          []string `json:"carry"`
-	FullRun        string   `json:"full_run"`
-	Base           string   `json:"base"`
-	Digest         string   `json:"digest"`
+	BranchTemplate string              `json:"branch_template"`
+	Carry          []string            `json:"carry"`
+	FullRun        string              `json:"full_run"`
+	Keys           map[string][]string `json:"keys"`
+	Base           string              `json:"base"`
+	Digest         string              `json:"digest"`
 }
 
 // Send is a person's yes to what was shown. A file that is another by now comes back under
@@ -169,7 +179,8 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	if h.Changes == nil {
 		return web.Invalid("team", h.noChanges())
 	}
-	_, err = h.Changes.SendTeam(r, project, rules.Values{BranchTemplate: strings.TrimSpace(form.BranchTemplate), Carry: form.Carry, FullRun: form.FullRun}, form.Base, form.Digest)
+	want := rules.Values{BranchTemplate: strings.TrimSpace(form.BranchTemplate), Carry: form.Carry, FullRun: form.FullRun, Keys: form.Keys}
+	_, err = h.Changes.SendTeam(r, project, want, form.Base, form.Digest)
 	var field *rules.FieldError
 	switch {
 	case errors.Is(err, nodes.ErrFileChanged):

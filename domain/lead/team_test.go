@@ -721,6 +721,79 @@ func TestAChangeIsRefusedAtItsField(t *testing.T) {
 	}
 }
 
+// A base branch git takes for no name is refused at its own key, at the preview and at the yes, and nothing is recorded.
+func TestABaseBranchIsANameGitTakes(t *testing.T) {
+	for given, git := range map[string]error{
+		"a..b":        fmt.Errorf("%w: git takes no such name", settings.ErrInvalid),
+		"origin/main": nil,
+	} {
+		w := newPublishing(t)
+		w.source.BranchErr = git
+		l := w.publisherLeader()
+		values := settings.Values{Keys: map[string][]string{"git.base_branch": {given}}}
+		_, shown := l.PreviewTeam(w.ctx, w.project, values)
+		_, sent := l.SendTeam(w.ctx, w.project, values, base, "any")
+		for when, err := range map[string]error{"preview": shown, "yes": sent} {
+			var refused *settings.FieldError
+			if !errors.As(err, &refused) || refused.Field != "git.base_branch" || strings.Contains(refused.Reason, "template") {
+				t.Errorf("%s at the %s: %v", given, when, err)
+			}
+		}
+		var all []nodes.FileChange
+		w.read(func(tx nodes.Tx) (err error) { all, err = tx.FileChanges(w.project, nodes.TeamSettings); return err })
+		if len(all) != 0 {
+			t.Errorf("%s: %+v", given, all)
+		}
+	}
+	// A fault of git itself is no fault of the name.
+	w := newPublishing(t)
+	w.source.BranchErr = errors.New("git did not answer")
+	_, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, settings.Values{Keys: map[string][]string{"git.base_branch": {"trunk"}}})
+	var refused *settings.FieldError
+	if err == nil || errors.As(err, &refused) {
+		t.Errorf("a fault of git: %v", err)
+	}
+}
+
+// Before the yes a person is told what will not go on once the change is in the file, and no more than that: the
+// project's scripts stop no run, only the changes that pass no gate.
+func TestAChangeSaysWhatItStops(t *testing.T) {
+	const runs, changes = "starts no run", "opens no pull request"
+	for name, c := range map[string]struct {
+		keys map[string][]string
+		says []string
+		not  string
+	}{
+		"no forge":       {map[string][]string{"forge": {"none"}}, []string{runs, "forge: none"}, changes},
+		"another branch": {map[string][]string{"git.base_branch": {"develop"}}, []string{runs, `"develop"`, `"main"`, "GitHub"}, changes},
+		"the same one":   {map[string][]string{"git.base_branch": {"main"}}, nil, ""},
+		"a script":       {map[string][]string{"hooks.ready": {"a.sh"}}, []string{changes, "hooks.ready"}, runs},
+		"both":           {map[string][]string{"forge": {"none"}, "hooks.ship": {"a.sh"}}, []string{runs, "forge: none"}, "Runs go on"},
+		"a limit":        {map[string][]string{"hooks.timeout": {"1m"}}, nil, ""},
+	} {
+		for _, level := range []reach.Level{reach.Ask, reach.PullRequest, reach.Merge, reach.Commit, reach.Branch} {
+			w := newPublishing(t)
+			w.reach(level)
+			got, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, settings.Values{Keys: c.keys})
+			w.must(err)
+			if len(c.says) == 0 || level == reach.Commit || level == reach.Branch {
+				if got.Holds != "" {
+					t.Errorf("%s at %s: %q", name, level, got.Holds)
+				}
+				continue
+			}
+			for _, part := range append(c.says, "Commit or Branch") {
+				if !strings.Contains(got.Holds, part) {
+					t.Errorf("%s at %s does not say %q: %q", name, level, part, got.Holds)
+				}
+			}
+			if c.not != "" && strings.Contains(got.Holds, c.not) {
+				t.Errorf("%s at %s says %q: %q", name, level, c.not, got.Holds)
+			}
+		}
+	}
+}
+
 // Without a file one is made, with the default branch of the forge, and a folder that is not there
 // is told and allowed.
 func TestAProjectWithoutATeamFile(t *testing.T) {

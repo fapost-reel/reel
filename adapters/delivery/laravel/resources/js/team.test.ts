@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { diff } from './diff'
 import TeamDiff from './components/TeamDiff.vue'
 import Settings from './pages/Settings.vue'
-import type { Previewed, Team, TeamChange, TeamPreview } from './settings'
+import type { Previewed, Team, TeamChange, TeamPreview, TeamSetting } from './settings'
 
 const answers = vi.hoisted(() => ({ ask: vi.fn(), reload: vi.fn(), request: undefined as undefined | (() => { only: string[] }) }))
 vi.mock('./socket', () => ({
@@ -29,7 +29,7 @@ const preview = (more: Partial<TeamPreview> = {}): TeamPreview => ({
     old: '# ours\nworktree.carry: [node_modules]\n', new: '# ours\nworktree.carry: [node_modules, web/vendor]\n',
     created: false, base: 'abc', digest: 'd1', level: 'merge', keys: ['worktree.carry'],
     paths: [{ path: 'node_modules', ignored: true, present: true, why: '' }, { path: 'web/vendor', ignored: true, present: false, why: '' }],
-    ci: null, ...more,
+    ci: null, holds: '', ...more,
 })
 let answer: Previewed
 let asked: string[]
@@ -49,12 +49,13 @@ beforeEach(() => {
     })
 })
 
+const row = (key: string, value: string, more: Partial<TeamSetting> = {}): TeamSetting => ({ key, value, means: key + ' means.', set: false, kind: '', now: [], choices: [], ...more })
 const team = (more: Partial<Team> = {}): Team => ({
     state: 'read', reason: '', commit: '0123456789abcdef', holds: '', askBase: false,
     rows: [
-        { key: 'git.branch_template', value: 'task/{id}', means: 'Branch.', set: false },
-        { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
-        { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
+        row('git.branch_template', 'task/{id}'),
+        row('worktree.carry', 'node_modules', { set: true }),
+        row('git.flow', 'direct'),
     ],
     template: 'task/{id}', carry: ['node_modules'], fullRun: 'local', found: ['node_modules', 'web/vendor'], editable: true, why: '',
     ...more,
@@ -126,11 +127,6 @@ describe('editing the team file', () => {
         expect(query.getAll('carry')).toEqual(['web/vendor', 'cache'])
     })
 
-    it('has no field for the other keys', async () => {
-        const page = await show()
-        expect(section(page).findAll('input')).toHaveLength(2)
-    })
-
     it('takes a path that was typed and not added', async () => {
         const page = await show()
         await page.find('#team-path').setValue('cache')
@@ -181,7 +177,7 @@ describe('editing the team file', () => {
         await shown(page)
         await button(page, 'Send to the team')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([p, d]) => [p, d])).toEqual([
-            ['/projects/p/settings/team', { branch_template: 'task/{id}', carry: ['node_modules', 'web/vendor'], full_run: '', base: 'abc', digest: 'd1' }],
+            ['/projects/p/settings/team', { branch_template: 'task/{id}', carry: ['node_modules', 'web/vendor'], full_run: '', keys: {}, base: 'abc', digest: 'd1' }],
         ])
         options().onSuccess!({} as never)
         options().onFinish!({} as never)
@@ -329,8 +325,7 @@ describe('editing the team file', () => {
 })
 
 describe('where the full set runs', () => {
-    const row = (value: string, set: boolean) => ({ key: 'verify.full_run', value, means: 'Where.', set })
-    const at = (fullRun: 'local' | 'ci', set = true): Partial<Team> => ({ fullRun, rows: [row(fullRun, set), ...team().rows] })
+    const at = (fullRun: 'local' | 'ci', set = true): Partial<Team> => ({ fullRun, rows: [row('verify.full_run', fullRun, { set }), ...team().rows] })
     const chosen = (page: Page) => page.find('#team-full-run').text()
     async function rowsOf(page: Page) {
         await page.find('#team-full-run').trigger('click')
@@ -413,6 +408,147 @@ describe('where the full set runs', () => {
         answer = { preview: preview(), field: '', reason: '' }
         await shown(page)
         expect(section(page).text()).not.toContain('full set')
+    })
+})
+
+describe('the other keys', () => {
+    /** Every row of the tab, as Reel sends it, with what the file holds of the other keys. */
+    const rows = (now: Record<string, string[]> = {}): TeamSetting[] => {
+        const other = (key: string, kind: TeamSetting['kind'], initial: string[], choices: string[] = []) =>
+            row(key, (now[key] ?? initial).join(', ') || 'none', { kind, now: now[key] ?? initial, choices, set: !!now[key] })
+        return [
+            ...team().rows, row('verify.full_run', 'local'),
+            other('git.base_branch', 'text', ['']), other('forge', 'choice', ['auto'], ['auto', 'github', 'gitlab', 'none']),
+            other('hooks.ready', 'list', ['a.sh']), other('hooks.consolidate', 'list', []), other('hooks.ship', 'list', []),
+            other('hooks.timeout', 'text', ['5m']), other('knowledge.require_frontmatter', 'choice', ['true'], ['true', 'false']),
+        ]
+    }
+    async function choose(page: Page, id: string, name: string) {
+        await page.find(id).trigger('click')
+        await page.findAll(id + ' ~ * [role="option"]').find((o) => o.text() === name)!.trigger('click')
+    }
+    const query = (n = 0) => new URL(asked[n]!, 'http://x').searchParams
+
+    it('has a field with its name for every key but git.flow', async () => {
+        const page = await show({ rows: rows() })
+        const without = section(page).findAll('tr').filter((tr) => {
+            const label = tr.find('label')
+            return !label.exists() || !tr.find('#' + label.attributes('for')).exists()
+        })
+        expect(section(page).findAll('tr')).toHaveLength(11)
+        expect(without.map((tr) => tr.find('th').text())).toEqual(['git.flow'])
+        expect(without[0]!.text()).toContain('git.flow means.')
+        expect(page.find('#team-forge').text()).toBe('auto')
+        expect(field(page, '#team-hooks-timeout').value).toBe('5m')
+    })
+
+    it('is shown in the same words where nothing can be changed', async () => {
+        const page = await show({ rows: rows({ 'knowledge.require_frontmatter': ['false'] }), editable: false, why: 'Runs need macOS.' })
+        expect(section(page).find('input, button').exists()).toBe(false)
+        expect(section(page).text()).toContain('Not needed')
+    })
+
+    it('sends the keys that were changed and no other: the checkout may be behind the file', async () => {
+        const page = await show({ rows: rows() })
+        expect(button(page, 'Show the change')!.attributes('disabled')).toBeDefined()
+        await choose(page, '#team-forge', 'none')
+        await page.find('[aria-label="Remove a.sh"]').trigger('click')
+        // Typed and not added, in a list of its own.
+        await page.find('#team-hooks-ship').setValue(' scripts/b.sh ')
+        await page.find('#team-git-base_branch').setValue(' trunk ')
+        // Put back as it was, a key is not changed.
+        await page.find('#team-hooks-timeout').setValue('1m')
+        await page.find('#team-hooks-timeout').setValue('5m')
+        await shown(page)
+        expect(query().getAll('key').sort()).toEqual(['forge', 'git.base_branch', 'hooks.ready', 'hooks.ship'])
+        expect(['forge', 'git.base_branch', 'hooks.ready', 'hooks.ship'].map((key) => query().getAll(key))).toEqual([['none'], ['trunk'], [], ['scripts/b.sh']])
+        expect(query().getAll('carry')).toEqual(['node_modules'])
+        await button(page, 'Send to the team')!.trigger('click')
+        expect(vi.mocked(router.post).mock.lastCall![1]).toMatchObject({
+            keys: { forge: ['none'], 'git.base_branch': ['trunk'], 'hooks.ready': [], 'hooks.ship': ['scripts/b.sh'] },
+        })
+    })
+
+    it.each([
+        ['git.base_branch', '#team-git-base_branch'],
+        ['hooks.ready', '#team-hooks-ready'],
+        ['forge', '#team-forge'],
+    ] as const)('puts a refused %s at its field, from the preview and from the yes', async (key, id) => {
+        const page = await show({ rows: rows() })
+        await page.find('#team-template').setValue('x/{id}')
+        const at = () => section(page).findAll('tr').find((tr) => tr.find(id).exists())!.find('[role="alert"]').text()
+        answer = { preview: null, field: key, reason: 'Not that one.' }
+        await shown(page)
+        expect(at()).toBe('Not that one.')
+        expect(section(page).findAll('[role="alert"]')).toHaveLength(1)
+        if (key !== 'forge') expect(document.activeElement).toBe(page.find(id).element)
+
+        answer = { preview: preview(), field: '', reason: '' }
+        await shown(page)
+        await button(page, 'Send to the team')!.trigger('click')
+        await refused({ [key]: 'Nor that.' })
+        expect(at()).toBe('Nor that.')
+        // It goes with the next edit of the field.
+        if (key === 'git.base_branch') {
+            await page.find(id).setValue('main')
+            expect(section(page).find('[role="alert"]').exists()).toBe(false)
+        }
+    })
+
+    it('keeps an edit that is not sent through a refresh, and takes over the keys nobody edited here', async () => {
+        const page = await show({ rows: rows() })
+        await page.find('#team-hooks-timeout').setValue('1m')
+        // For a moment the file could not be read.
+        await page.setProps(props({ state: 'unreadable', reason: 'git did not answer.', rows: [] }))
+        await page.setProps(props({ rows: rows({ forge: ['gitlab'], 'hooks.timeout': ['9m'], 'hooks.ready': ['new.sh'] }) }))
+        expect(field(page, '#team-hooks-timeout').value).toBe('1m')
+        expect(page.find('#team-forge').text()).toBe('gitlab')
+        expect(section(page).text()).toContain('new.sh')
+        await shown(page)
+        expect(query().getAll('key')).toEqual(['hooks.timeout'])
+        expect(query().getAll('hooks.timeout')).toEqual(['1m'])
+    })
+
+    it('has nothing to send after a moment in which the file could not be read', async () => {
+        const page = await show({ rows: rows(), template: 'jig/{id}' })
+        await page.setProps(props({ state: 'unreadable', reason: 'git did not answer.', rows: [], template: '', carry: [] }))
+        await page.setProps(props({ rows: rows(), template: 'jig/{id}' }))
+        expect(field(page, '#team-template').value).toBe('jig/{id}')
+        expect(button(page, 'Show the change')!.attributes('disabled')).toBeDefined()
+        await page.find('#team-path').setValue('x')
+        await shown(page)
+        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['jig/{id}', ['node_modules', 'x'], []])
+    })
+
+    it('takes over newer paths and a newer template beside an edit of another key', async () => {
+        const page = await show({ rows: rows() })
+        await page.find('#team-hooks-timeout').setValue('1m')
+        await page.setProps(props({ rows: rows(), carry: ['node_modules', 'web/vendor'], template: 'jig/{id}' }))
+        await shown(page)
+        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['jig/{id}', ['node_modules', 'web/vendor'], ['hooks.timeout']])
+    })
+
+    it('reads what is shown anew by the file it was worked out from, when that one cannot be read', async () => {
+        const page = await show({ rows: rows() })
+        await page.find('#team-hooks-timeout').setValue('1m')
+        await shown(page)
+        await page.setProps(props({ state: 'unreadable', reason: 'git did not answer.', rows: [], template: '', carry: [] }))
+        await page.setProps({ autopilot: { position: 'off', suspended: '', reach: 'commit' } })
+        await flushPromises()
+        expect(query(1).getAll('key')).toEqual(['hooks.timeout'])
+    })
+
+    it('says before the yes what the change stops, and nothing where it stops nothing', async () => {
+        answer = { preview: preview({ holds: 'Once this is in the file, Reel starts no run.' }), field: '', reason: '' }
+        const page = await show({ rows: rows() })
+        await choose(page, '#team-forge', 'none')
+        await shown(page)
+        expect(section(page).find('.banner.fails').text()).toBe('Once this is in the file, Reel starts no run.')
+        expect(button(page, 'Send to the team')!.attributes('disabled')).toBeUndefined()
+        await button(page, 'Back')!.trigger('click')
+        answer = { preview: preview(), field: '', reason: '' }
+        await shown(page)
+        expect(section(page).find('.banner').exists()).toBe(false)
     })
 })
 

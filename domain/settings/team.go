@@ -91,16 +91,9 @@ func ParseTeam(config []byte) (Team, error) {
 	if t.Profiles, err = profiles(file.Value("profiles")); err != nil {
 		return Team{}, err
 	}
-	for _, choice := range []struct {
-		key, value string
-		known      []string
-	}{
-		{"git.flow", t.Flow, []string{"", "direct", "staging"}},
-		{"forge", t.Forge, []string{"", "auto", "github", "gitlab", "none"}},
-		{"verify.full_run", t.FullRun, []string{"", "local", "ci"}},
-	} {
-		if !slices.Contains(choice.known, choice.value) {
-			return Team{}, invalid("%s is %q; it is one of: %s", choice.key, choice.value, strings.Join(choice.known[1:], ", "))
+	for _, set := range []struct{ key, value string }{{"git.flow", t.Flow}, {"forge", t.Forge}, {"verify.full_run", t.FullRun}} {
+		if known := choices[set.key]; set.value != "" && !slices.Contains(known, set.value) {
+			return Team{}, invalid("%s is %q; it is one of: %s", set.key, set.value, strings.Join(known, ", "))
 		}
 	}
 	return t, nil
