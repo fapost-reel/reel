@@ -49,8 +49,8 @@ func (c *checks) carry(ctx context.Context, names []string) (out *result, tried 
 		}
 		text = "since then only documents changed: " + listed(seen.Since)
 	}
-	text = "verify: carried the green run of " + seen.At.UTC().Format(time.RFC3339) + ": " + text
-	return &result{profile: "verify", carried: true, lines: []line{{state: "pass", text: text}}}, true, nil
+	note := "carried the green run of " + seen.At.UTC().Format(time.RFC3339) + ": " + text
+	return &result{profile: "verify", carried: true, lines: []line{{state: "pass", text: "verify: " + note, note: note}}}, true, nil
 }
 
 // listed are paths as a line names them.

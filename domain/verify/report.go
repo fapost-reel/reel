@@ -40,6 +40,9 @@ type Report struct {
 // line is one result line, "<profile>: <check>: <state> (<note>)".
 type line struct {
 	state, text, check string
+	// note is what the text says in brackets.
+	note string
+	took
 	// old says that the check was red without the change too.
 	old bool
 }
@@ -66,6 +69,8 @@ type result struct {
 	unread, carried bool
 	// dropped says that the layers left none of its checks.
 	dropped bool
+	// clock gives a line the time of its commands while the profile runs, nil otherwise.
+	clock *meter
 }
 
 func (r *result) line(check, state, note string) {
@@ -73,7 +78,7 @@ func (r *result) line(check, state, note string) {
 	if note != "" {
 		text += " (" + note + ")"
 	}
-	r.lines = append(r.lines, line{state: state, text: text, check: check})
+	r.lines = append(r.lines, line{state: state, text: text, check: check, note: note, took: r.clock.take()})
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
@@ -173,7 +178,11 @@ func (s *scriptRun) see(written []byte, refused, busy bool) {
 	if s.count[state]++; s.count[state] > linesKept {
 		return
 	}
-	s.lines = append(s.lines, line{state: state, text: text, check: check})
+	note := ""
+	if m[4] >= 0 {
+		note = text[m[4]+len(" (") : m[5]-len(")")]
+	}
+	s.lines = append(s.lines, line{state: state, text: text, check: check, note: note})
 	it := s.last.met
 	it.see(refused, busy)
 	s.met = append(s.met, it)
@@ -197,6 +206,8 @@ func (s *scriptRun) apart(only func(met) met) (out []met) {
 // scripted takes the lines a script printed and judges it by its exit code, as Jig does. heard is what
 // was read of the script as it ran, nil where only its output is there.
 func (c *checks) scripted(r *result, done Done, heard *scriptRun) {
+	// One script is one time, however many lines it printed.
+	spent := r.clock.take()
 	r.output = append(r.output, done.Output...)
 	read := heard
 	if read == nil {
@@ -281,6 +292,10 @@ func (c *checks) scripted(r *result, done Done, heard *scriptRun) {
 		own("blocked", fmt.Sprintf("it could not start, exit %d", code))
 	default:
 		own("fail", fmt.Sprintf("exit %d", code))
+	}
+	if spent.how != "" && len(r.lines) > 0 {
+		r.lines[0].took = spent
+		r.share(0)
 	}
 }
 

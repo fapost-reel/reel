@@ -49,7 +49,9 @@ func (c *checks) level(text string) string {
 func (r *result) old(at int, why string) {
 	l := r.lines[at]
 	head, _, _ := strings.Cut(l.text, ": fail")
-	r.lines[at] = line{state: "blocked", text: head + ": blocked (" + artifacts.OldWords + ": " + why + ")", check: l.check, old: true}
+	l.state, l.note, l.old = "blocked", artifacts.OldWords+": "+why, true
+	l.text = head + ": blocked (" + l.note + ")"
+	r.lines[at] = l
 }
 
 // testsOf keeps what a failed package said of its failed tests.

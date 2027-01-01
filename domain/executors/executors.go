@@ -216,6 +216,9 @@ type Result struct {
 	Kind     artifacts.Kind
 	Artifact []byte
 	Usage    []journal.Measurement
+	// CheckResults are how each check the attempt ran ended, the scripts of a gate included but for those
+	// of ship's, whatever came of the attempt after them. None when it ran none, or was broken off before they ended.
+	CheckResults []journal.CheckEnd
 	// Checked says that the runtime was asked to run the checks of a profile that has some. Whoever
 	// asked sets it, and no runtime does.
 	Checked bool

@@ -139,6 +139,15 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			usage[i], invalid = m.Discarded(), append(invalid, err.Error())
 		}
 	}
+	// A check's end that cannot be read is left out: nothing of it can be kept as it is.
+	var checks []journal.CheckEnd
+	for _, check := range res.CheckResults {
+		if err := check.Validate(); err != nil {
+			invalid = append(invalid, err.Error())
+			continue
+		}
+		checks = append(checks, check)
+	}
 	var run Run
 	var stage process.Stage
 	var project Project
@@ -339,6 +348,14 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		for _, m := range usage {
 			o := journal.Observation{Scope: attemptScope(&r, &n, &a), Measurement: m, OccurredAt: c.now, RecordedAt: c.now}
 			if err := c.AppendObservation(o); err != nil {
+				return err
+			}
+		}
+		// Written with the result, whatever becomes of the run: events may be dropped, and checks that did
+		// not finish leave no document.
+		for _, check := range checks {
+			row := journal.CheckResult{Scope: attemptScope(&r, &n, &a), CheckEnd: check, OccurredAt: c.now, RecordedAt: c.now}
+			if err := c.AppendCheckResult(row); err != nil {
 				return err
 			}
 		}

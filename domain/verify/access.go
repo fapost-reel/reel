@@ -84,7 +84,8 @@ func (c *checks) portBusy(done Done) bool {
 func (c *checks) left() bool { return c.req.Place == "" && c.req.Access != "" && c.req.ToCI }
 
 func (r *result) leftToCI(check, note string) {
-	r.lines = append(r.lines, line{state: "left", text: r.profile + ": " + check + ": left to CI (" + note + ")", check: check})
+	r.lines = append(r.lines, line{state: "left", text: r.profile + ": " + check + ": left to CI (" + note + ")", check: check,
+		note: note, took: r.clock.take()})
 }
 
 // refuse is the line of a check that the sandbox refused.
@@ -210,6 +211,8 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 		return true, err
 	}
 	r.output = append(r.output, done.Output...)
+	// One run of go, and the one without the change, may give several lines.
+	defer r.share(len(r.lines))
 	if len(fail) > 0 {
 		r.line(check, "fail", note)
 	}

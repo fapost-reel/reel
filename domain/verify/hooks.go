@@ -28,6 +28,8 @@ type Hooks struct {
 	Documents  map[string][]byte
 	// Waived are the reasons a person set a script's refusal aside with, by its path.
 	Waived map[string]string
+	// Now is the clock the time of each script is taken by, time.Now when nil.
+	Now func() time.Time
 }
 
 // Hooks runs the scripts of a gate, every one of them, and adds what they came to. files are those
@@ -37,8 +39,10 @@ func (r *Report) Hooks(ctx context.Context, h Hooks, files map[string]string, ch
 		r.notes = append(r.notes, h.Note)
 	}
 	late := false
+	clock := newMeter(h.Now)
+	run = timed{run, clock}
 	for _, written := range h.Paths {
-		res := &result{profile: "hooks." + h.Gate, hook: true, of: written}
+		res := &result{profile: "hooks." + h.Gate, hook: true, of: written, clock: clock.fresh()}
 		state, note := "", ""
 		name := path.Clean(written)
 		mode, there := files[name]
@@ -84,6 +88,7 @@ func (r *Report) Hooks(ctx context.Context, h Hooks, files map[string]string, ch
 			state, note = "waived", note+"; set aside by a person: "+reason
 		}
 		res.line(written, state, note)
+		res.clock = nil
 		r.results = append(r.results, res)
 	}
 	if late {

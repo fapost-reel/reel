@@ -315,6 +315,51 @@ func TestAStoreThatKeepsNothingIsNotSpunOn(t *testing.T) {
 	})
 }
 
+// unwritten refuses the first write that holds how the checks ended.
+type unwritten struct {
+	nodes.Store
+	failed atomic.Bool
+}
+
+type noting struct {
+	nodes.Tx
+	seen bool
+}
+
+func (c *noting) AppendCheckResult(r journal.CheckResult) error {
+	c.seen = true
+	return c.Tx.AppendCheckResult(r)
+}
+
+func (u *unwritten) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	return u.Store.Write(ctx, func(tx nodes.Tx) error {
+		c := &noting{Tx: tx}
+		if err := fn(c); err != nil || !c.seen || !u.failed.CompareAndSwap(false, true) {
+			return err
+		}
+		return errors.New("the disk is full")
+	})
+}
+
+// A result that cannot be written leaves the attempt unknown, with how its checks ended all the same.
+func TestTheChecksOfAResultThatCannotBeWrittenAreKept(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		res := &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Timeout}, CheckResults: []journal.CheckEnd{
+			{Profile: "go", Check: "tests", State: "incomplete", Availability: journal.NotApplicable, Source: "checks", MethodVersion: "1"}}}
+		w.agent.do = func(executors.Request) turn { return turn{result: res} }
+		r := w.manual("a")
+		stop := w.daemon(&unwritten{Store: w.store})
+		defer stop()
+		settle()
+		var kept []journal.CheckResult
+		w.must(w.store.Read(w.ctx, func(tx nodes.Tx) (err error) { kept, err = tx.CheckResults(r.ID); return err }))
+		if !slices.Equal(w.statuses(r.ID), []nodes.AttemptStatus{nodes.AttemptUnknown}) || len(kept) != 1 {
+			t.Error(w.state(r.ID), kept)
+		}
+	})
+}
+
 func TestAPassingErrorLeavesNoRunIdle(t *testing.T) {
 	question := &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
 		`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite","postgres"],"recommended":"sqlite","reason":"one machine"}]}`)}

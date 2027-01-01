@@ -20,6 +20,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
@@ -101,10 +102,16 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 		report, err = a.runChecks(ctx, until, open, box)
 	}
 	release()
+	// A report that no command of the checks made, such as of a tree that differs.
+	if err == nil && a.ran == nil {
+		a.ran = a.ends(report)
+	}
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
 	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
 		err = a.gate(ctx, &report, nil, a.emit)
+		// The report holds the checks and now the scripts too.
+		a.ran = a.ends(report)
 	}
 	outcome := func(res executors.Result) (cli, *executors.Result) { return cli{}, &res }
 	// broken is why the checks, or the start after them, were broken off.
@@ -275,6 +282,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		}
 	}
 	report, err := verify.Run(ctx, req, tree, runner)
+	// Kept at once: what follows can still break off, and the checks have ended.
+	if err == nil {
+		a.ran = a.ends(report)
+	}
 	if box != nil {
 		// Also when the checks broke off: what they ran may have written before that. No git is run
 		// over the tree after a difference.
@@ -283,9 +294,12 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		case failed != nil:
 			return none, failed
 		case held != nil:
+			a.ran = append(a.ran, a.ends(*held)...)
 			return *held, a.stopErr
 		case errors.Is(err, errNoWord) && a.stopErr == nil:
-			return verify.Unplaced(errNoWord.Error()), nil
+			unplaced := verify.Unplaced(errNoWord.Error())
+			a.ran = append(a.ran, a.ends(unplaced)...)
+			return unplaced, nil
 		}
 	}
 	if err != nil {
@@ -303,6 +317,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 		report.Changed(differing(files, left))
+		a.ran = a.ends(report)
 	}
 	a.stopErr = a.stop()
 	if a.stopErr == nil && kept != nil && after == before && ctx.Err() == nil {
@@ -311,6 +326,17 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		}
 	}
 	return report, a.stopErr
+}
+
+// ends are how each line of a report ended, cleared as all is that a record keeps: a name or a reason may
+// hold what a script printed.
+func (a *attempt) ends(report verify.Report) []journal.CheckEnd {
+	out := report.CheckResults()
+	clean := func(s string) string { return short(a.clear(s)) }
+	for i := range out {
+		out[i].Profile, out[i].Check, out[i].Reason = clean(out[i].Profile), clean(out[i].Check), clean(out[i].Reason)
+	}
+	return out
 }
 
 func splitZero(out []byte) []string {
@@ -536,7 +562,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, ctx.Err()
 	// A script of the project has a limit of its own, and the time of the checks is none of it.
 	case !c.Own && !time.Now().Before(r.until):
-		return verify.Done{Code: -1, Late: true}, nil
+		return verify.Done{Code: -1, Late: true, Unstarted: true}, nil
 	}
 	a := r.a
 	// A script of the project is never run in a container.
@@ -685,7 +711,7 @@ func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sa
 		case ctx.Err() != nil:
 			return ready, nil, ctx.Err()
 		case late:
-			return ready, &verify.Done{Code: -1, Late: true}, nil
+			return ready, &verify.Done{Code: -1, Late: true, Unstarted: true}, nil
 		case err != nil:
 			return ready, &verify.Done{Code: -1, Uncopied: a.clear(err.Error())}, nil
 		}

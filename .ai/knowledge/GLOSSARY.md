@@ -489,7 +489,7 @@ Use in: source code, schema, documentation.
 
 ## Journal
 
-The append-only record of events and observations that feeds the interface and the metrics.
+The append-only record of events, observations and results of checks that feeds the interface and the metrics.
 
 Informal synonyms: event log, telemetry.
 Use in: source code, schema, API, documentation.

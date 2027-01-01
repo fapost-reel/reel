@@ -66,6 +66,8 @@ type Request struct {
 	// Began is told of each command of the checks when it starts, with the folder of the tree cut out of
 	// it, and nil for nobody. A question to a tool is no command of the checks.
 	Began func(command string)
+	// Now is the clock the time of each check is taken by, time.Now when nil.
+	Now func() time.Time
 }
 
 // Tree is the files of the tree that is checked.
@@ -133,6 +135,8 @@ type Done struct {
 	// that its own Limit ended it, and not the time of the checks.
 	Report []byte
 	Over   bool
+	// Unstarted says that nothing was run at all, the time of the checks being up.
+	Unstarted bool
 }
 
 // Runner runs commands. An error ends the whole run of the checks: nothing is judged then.
@@ -195,6 +199,8 @@ type checks struct {
 	stack *stack
 	// held are the covers of the run or of the plan.
 	held []cover
+	// clock is the time of the commands that no line has yet.
+	clock *meter
 }
 
 // Run runs the checks of every profile of the request.
@@ -204,8 +210,9 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		runner = told{runner, req.Began, req.Root}
 	}
 	port := false
-	runner = ported{runner, &port}
-	c := &checks{req: req, files: tree.Files(), tree: tree, run: runner}
+	clock := newMeter(req.Now)
+	runner = timed{ported{runner, &port}, clock}
+	c := &checks{req: req, files: tree.Files(), tree: tree, run: runner, clock: clock}
 	var report Report
 	names := req.Profiles
 	if req.Stacks {
@@ -315,16 +322,19 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 // results runs the checks of each profile, or in a plan names them.
 func (c *checks) results(ctx context.Context, names []string) (out []*result, notes []string, err error) {
 	for _, name := range names {
-		r := &result{profile: name}
+		r := &result{profile: name, clock: c.clock.fresh()}
 		// A profile that time left out is named: what did not run did not pass.
 		if c.late {
 			if name != "generic" && (c.stack == nil || !c.stack.pure(name)) {
 				c.outOfTime(r, "checks")
+				r.clock = nil
 				out = append(out, r)
 			}
 			continue
 		}
-		if err := c.profile(ctx, r); err != nil {
+		err := c.profile(ctx, r)
+		r.clock = nil
+		if err != nil {
 			return nil, nil, err
 		}
 		if note := c.allDropped(r); note != "" {

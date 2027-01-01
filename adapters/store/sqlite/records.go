@@ -284,6 +284,26 @@ func (t *tx) Observations(run string) ([]journal.Observation, error) {
 	return list(t, scanObservation, "select seq, "+observationColumns+" from observations where run_id = ? order by seq", run)
 }
 
+const checkColumns = scopeColumns + ", profile, check_name, state, reason, seconds, source, availability, method_version, occurred_at, recorded_at"
+
+func scanCheckResult(s scanner) (c journal.CheckResult, err error) {
+	var occurred, recorded string
+	err = s.Scan(&c.Seq, &c.Project, &c.Task, &c.Run, &c.Node, &c.Attempt, &c.Profile, &c.Check, &c.State, &c.Reason, &c.Seconds,
+		&c.Source, &c.Availability, &c.MethodVersion, &occurred, &recorded)
+	c.OccurredAt, c.RecordedAt = moment(occurred), moment(recorded)
+	return c, err
+}
+
+func (t *tx) AppendCheckResult(c journal.CheckResult) error {
+	return t.exec("insert into check_results ("+checkColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		c.Project, c.Task, c.Run, c.Node, c.Attempt, c.Profile, c.Check, c.State, c.Reason, c.Seconds, c.Source, c.Availability, c.MethodVersion,
+		stamp(c.OccurredAt), stamp(c.RecordedAt))
+}
+
+func (t *tx) CheckResults(run string) ([]journal.CheckResult, error) {
+	return list(t, scanCheckResult, "select seq, "+checkColumns+" from check_results where run_id = ? order by seq", run)
+}
+
 const decisionColumns = scopeColumns + ", kind, question, options, choice, reason, made_by, occurred_at, conversation, client"
 
 func scanDecision(s scanner) (d nodes.Decision, err error) {
