@@ -119,11 +119,33 @@ func Origin(ctx context.Context, program, root string) (string, error) {
 			address = s.value
 		}
 	}
-	return userinfo.ReplaceAllString(address, "$1"), err
+	if err != nil {
+		return "", err
+	}
+	if who := inURL.FindStringSubmatch(address); who != nil {
+		// Some programs end the host at one of these, others read on to the "@".
+		if strings.ContainsAny(who[2], `?#\`) {
+			return "", errHidden
+		}
+		return who[1] + address[len(who[0]):], nil
+	}
+	// "user@host:path", whose host ends at the first colon. Anything else with a slash first is a path.
+	host, path, ssh := strings.Cut(address, ":")
+	if !ssh || strings.Contains(host, "/") {
+		return address, nil
+	}
+	named := strings.LastIndex(host, "@")
+	if before, _, _ := strings.Cut(path, "/"); named < 0 && strings.Contains(before, "@") {
+		// What follows looks like another host, or is a password: the host alone is shown.
+		return host + ":…", nil
+	}
+	return host[named+1:] + ":" + path, nil
 }
 
-// userinfo is who an address says asks: the part of a URL before its host, or of "user@host:path".
-var userinfo = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)?[^/]*@`)
+// inURL is who a URL says asks: the part before its host.
+var inURL = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/]*@)`)
+
+var errHidden = errors.New("the address of origin does not say plainly which host it is")
 
 // settingsOf are the settings git is given of a repository.
 func settingsOf(ctx context.Context, program string, at Layout) ([]setting, error) {

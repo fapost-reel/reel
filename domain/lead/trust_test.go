@@ -137,19 +137,31 @@ func TestANoMergesNothingAndAYesResumesNoMerge(t *testing.T) {
 // A script after a merge is held by a no, whether its list was made by then or not, and a later yes does
 // not start it, nor does a restart.
 func TestANoHoldsTheScriptAfterAMerge(t *testing.T) {
-	for name, listed := range map[string]bool{"listed": true, "not listed yet": false} {
+	for _, name := range []string{"listed", "not listed yet", "seen after the yes"} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := newAfter(t)
 				stop := a.serve()
 				settle()
 				stop()
-				r := a.landed("a")
-				if listed {
+				var r nodes.Run
+				if name == "seen after the yes" {
+					r = a.manual("a")
+					a.must(a.store.Write(a.ctx, func(tx nodes.Tx) error {
+						r.Status = nodes.RunCompleted
+						return tx.UpdateRun(r)
+					}))
+				} else {
+					r = a.landed("a")
+				}
+				merged := time.Now()
+				time.Sleep(time.Minute)
+				if name == "listed" {
 					a.must(a.engine(a.store).PlanScripts(a.ctx, r.ID, nodes.ScriptPlan{Digest: "d1", Scripts: []nodes.ScriptEntry{{Run: announce}}}))
 				}
 				a.trust(false)
 				a.trust(true)
+				a.must(a.engine(a.store).Landed(a.ctx, r.ID, merged))
 				stop = a.serve()
 				defer stop()
 				settle()
@@ -306,6 +318,18 @@ func TestAPressWithoutAYesIsRefused(t *testing.T) {
 			w.must(w.engine(w.store).AskMerge(w.ctx, r.ID, sent))
 			w.trust(false)
 			w.untrusted("allow the merge", w.engine(w.store).AllowMerge(w.ctx, r.ID, sent))
+		})
+	})
+	t.Run("the yes to a merge that the no held, after a later yes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			r := w.sentAndPending()
+			w.must(w.engine(w.store).AskMerge(w.ctx, r.ID, sent))
+			w.trust(false)
+			w.trust(true)
+			if err := w.engine(w.store).AllowMerge(w.ctx, r.ID, sent); !errors.Is(err, nodes.ErrRefused) {
+				t.Errorf("a yes that would be lost: %v", err)
+			}
 		})
 	})
 	t.Run("a script", func(t *testing.T) {

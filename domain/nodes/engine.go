@@ -339,6 +339,12 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 		if p.Autopilot == to {
 			return nil
 		}
+		// Asked again here: a no may have come since.
+		if to != Off {
+			if err := p.Trust.Allows(); err != nil {
+				return err
+			}
+		}
 		p.Autopilot = to
 		if err := c.UpdateProject(p); err != nil {
 			return err

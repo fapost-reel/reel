@@ -246,22 +246,23 @@ func (c *change) holdAll(project string) error {
 	return nil
 }
 
-// answeredAfterANo is the number of the last answer about a project that was once told no, 0 for one
-// that never was.
-func (c *change) answeredAfterANo(project string) (int64, error) {
+// answeredAfterANo is the last answer about a project that was once told no, empty for one that never was.
+func (c *change) answeredAfterANo(project string) (last journal.Event, err error) {
 	events, err := c.RunEvents(EventFilter{Types: []string{projectTrusted, projectUntrusted}})
 	if err != nil {
-		return 0, err
+		return last, err
 	}
-	var last int64
 	var no bool
 	for _, e := range events {
 		if e.Project == project {
-			last, no = max(last, e.Seq), no || e.Type == projectUntrusted
+			no = no || e.Type == projectUntrusted
+			if e.Seq > last.Seq {
+				last = e
+			}
 		}
 	}
 	if !no {
-		last = 0
+		return journal.Event{}, nil
 	}
 	return last, nil
 }

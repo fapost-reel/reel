@@ -265,3 +265,13 @@ func TestANoHoldsAResolvingRun(t *testing.T) {
 		}
 	})
 }
+
+// A no that comes while the switch is turned on leaves it off.
+func TestANoWhileTheAutopilotIsTurnedOn(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.engine.MayDrive = func(context.Context, string) error {
+		h.trust(false)
+		return nil
+	}
+	untrusted(t, "the switch", h.engine.SetAutopilot(h.ctx, h.project, nodes.Free))
+}

@@ -413,6 +413,15 @@ func (e *Engine) answerMerge(ctx context.Context, run, commit, choice string) er
 		if !asked.Waits() || asked.Commit != commit {
 			return fmt.Errorf("%w: no question about merging that commit waits for an answer", ErrRefused)
 		}
+		if choice == mergeDecision && asked.Held {
+			talk, err := HeldByTalk(c, run)
+			if err != nil {
+				return err
+			}
+			if !talk {
+				return fmt.Errorf("%w: the merge is held: have the pull request checked again first", ErrRefused)
+			}
+		}
 		if err := c.decide(Decision{Scope: runScope(&r), Kind: mergeDecision, Question: "Merge the pull request?", Options: []string{mergeDecision, leaveOpen}, Choice: choice, Reason: commit}); err != nil {
 			return err
 		}

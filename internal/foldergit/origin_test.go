@@ -19,11 +19,30 @@ func TestTheAddressOfOriginNamesNobody(t *testing.T) {
 		"https://ghp_dummytoken@example.invalid/their/repo.git": "https://example.invalid/their/repo.git",
 		"ssh://git:dummy@example.invalid:22/their/repo.git":     "ssh://example.invalid:22/their/repo.git",
 		"someone@example.invalid:their/repo.git":                "example.invalid:their/repo.git",
-		"someone:dummy-password@example.invalid:their/repo.git": "example.invalid:their/repo.git",
+		"git@example.invalid:repo@2.git":                        "example.invalid:repo@2.git",
+		"SSH://Someone@Example.invalid:2222/their/repo.git":     "SSH://Example.invalid:2222/their/repo.git",
+		"HTTPS://Example.invalid:8443/their/repo.git":           "HTTPS://Example.invalid:8443/their/repo.git",
+		"https://other.invalid@example.invalid/r.git":           "https://example.invalid/r.git",
+		"ssh://other.invalid:22@example.invalid/r.git":          "ssh://example.invalid/r.git",
+		"Git@Example.invalid:their/repo.git":                    "Example.invalid:their/repo.git",
+		"git@[::1]:their/repo.git":                              "[::1]:their/repo.git",
+		"example.invalid:their/repo.git":                        "example.invalid:their/repo.git",
+		// ssh goes to the host before the first colon, whatever stands after it.
+		"evil.invalid:x@example.invalid/owner/repo.git":         "evil.invalid:…",
+		"Evil.invalid:22@example.invalid/r.git":                 "Evil.invalid:…",
+		"someone:dummy-password@example.invalid:their/repo.git": "someone:…",
 		"/srv/git/repo@2.git":                                   "/srv/git/repo@2.git",
 	} {
 		git(t, root, "config", "remote.origin.url", address)
 		if got, err := Origin(context.Background(), "git", root); err != nil || got != want {
+			t.Errorf("%s: %q %v", address, got, err)
+		}
+	}
+	// A client may end the host before the "@" or after it: no host is shown.
+	for _, address := range []string{"https://evil.invalid?@example.invalid/r.git", "HTTPS://evil.invalid#@example.invalid/r.git",
+		`https://evil.invalid\@example.invalid/r.git`} {
+		git(t, root, "config", "remote.origin.url", address)
+		if got, err := Origin(context.Background(), "git", root); err == nil || got != "" {
 			t.Errorf("%s: %q %v", address, got, err)
 		}
 	}
