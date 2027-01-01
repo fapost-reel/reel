@@ -108,12 +108,18 @@ const logins = `\.npmrc|npmrc|\.yarnrc|\.yarnrc\.yml|\.netrc|_netrc|\.pypirc|pip
 	`credentials\.toml|credentials\.json|\.env|\.env\.[^/]*|\.[^/]*_history|[^/]*\.keychain|[^/]*\.keychain-db|` +
 	`\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.config`
 
-// sealed closes the files of a name. Packages bring such files too, and an install has to take them away
-// again: that alone is allowed, where packages lie.
-const sealed = `(deny file-write* (regex #"/%[1]s$"))
-(allow file-write-unlink (require-all (require-any (subpath (param "TREE")) (subpath (param "STATE")))
-  (regex #"/%[1]s$") (regex #"/(node_modules|vendor)/")))
+// sealed closes the files of a name.
+const sealed = `(deny file-write* (regex #"/%s$"))
 `
+
+// unpacked lets an install take such files away again where packages lie, which bring them too. It is
+// for the tree and the state directory alone, and never for .git.
+const unpacked = `(allow file-write-unlink (require-all (regex #"/%s$") (regex #"/(node_modules|vendor)/")
+  (require-any (subpath (param "TREE")) (subpath (param "STATE"))) (require-not (subpath (param "GIT")))))
+`
+
+// packages is a folder where packages lie, in a path.
+var packages = regexp.MustCompile(`(?i)/(node_modules|vendor)(/|$)`)
 
 // profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
 // the text.
@@ -184,7 +190,12 @@ func profile(l workspace.Limits) (string, []string, error) {
 		if strings.HasSuffix(name, ".") {
 			extension = "[^/.]+"
 		}
-		fmt.Fprintf(&text, sealed, regexp.QuoteMeta(name)+extension)
+		pattern := regexp.QuoteMeta(name) + extension
+		fmt.Fprintf(&text, sealed, pattern)
+		// Below a folder of that name every path would pass for a package's.
+		if !packages.MatchString(l.Tree) && !packages.MatchString(l.State) {
+			fmt.Fprintf(&text, unpacked, pattern)
+		}
 	}
 	var above []string
 	for i, rule := range []struct {
@@ -201,6 +212,22 @@ func profile(l workspace.Limits) (string, []string, error) {
 			for dir := filepath.Dir(inside); dir != l.Tree; dir = filepath.Dir(dir) {
 				above = append(above, dir)
 			}
+		}
+	}
+	for i, path := range l.Links {
+		dir := l.Tree
+		if filepath.Dir(path) != "." {
+			var err error
+			if dir, err = inTree(l.Tree, filepath.Dir(path)); err != nil {
+				return "", nil, err
+			}
+		}
+		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
+			return "", nil, fmt.Errorf("seatbelt: %q is not a path inside the tree", path)
+		}
+		fmt.Fprintf(&text, "(deny file-write* (literal %s))\n", define(fmt.Sprint("LINK", i), filepath.Join(dir, filepath.Base(path))))
+		for ; dir != l.Tree; dir = filepath.Dir(dir) {
+			above = append(above, dir)
 		}
 	}
 	slices.Sort(above)

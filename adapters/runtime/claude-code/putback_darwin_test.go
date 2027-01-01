@@ -343,6 +343,18 @@ func TestPutBackKeepsWhatAnEarlierStageBeganToIgnore(t *testing.T) {
 	}
 }
 
+// A node may take away a package's file of a sealed name and can make none: the put-back makes it again.
+func TestPutBackMakesAPackagesSealedFile(t *testing.T) {
+	t.Parallel()
+	l := lose(t, map[string]string{"vendor/p/.claude/settings.local.json": "{}\n"}, nil, "rm -r vendor/p")
+	if err := l.putBack(); err != nil {
+		t.Fatal(err)
+	}
+	if now := contents(t, l.request.Tree); !maps.Equal(now, l.before) {
+		t.Errorf("the tree is %q, it was %q", now, l.before)
+	}
+}
+
 // A content that is not there is found before the first file is written.
 func TestPutBackAsksForEveryContentFirst(t *testing.T) {
 	t.Parallel()

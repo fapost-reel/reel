@@ -95,7 +95,7 @@ func TestWhatANodeGets(t *testing.T) {
 	if want := []string{filepath.Dir(f.runtime.Program), tools}; !slices.Equal(node.Read, want) {
 		t.Errorf("readable %v, want %v", node.Read, want)
 	}
-	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {
+	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel", ".claude/settings.local.json"}) {
 		t.Errorf("hidden %v, frozen %v", node.Hidden, node.Frozen)
 	}
 	if !slices.Equal(node.Sealed, []string{"settings.local.json", "lefthook-local.", ".lefthook-local.",
@@ -240,14 +240,19 @@ func TestTheFrozenPlacesOfThePerson(t *testing.T) {
 	const claude, husky = ".claude/settings.local.json", ".husky/_"
 	for name, c := range map[string]struct {
 		dirs  []string
-		links []string
+		links map[string]string
 		want  []string
+		stay  []string
 	}{
-		"no folder":      {},
+		"no folder":      {want: []string{claude}},
 		"plain folders":  {dirs: []string{".claude", ".husky"}, want: []string{claude, husky}},
-		"linked folders": {dirs: []string{"x"}, links: []string{".claude", ".husky"}, want: []string{"x/settings.local.json", "x/_"}},
-		"packages":       {dirs: []string{"web", "web/.husky", "node_modules", "node_modules/p", "node_modules/p/.husky"}, want: []string{"web/.husky/_"}},
-		"broken links":   {dirs: []string{".claude", ".husky"}, links: []string{claude, husky}},
+		"linked folders": {dirs: []string{"x"}, links: map[string]string{".claude": "x", ".husky": "x/"}, want: []string{"x/settings.local.json", "x/_"}, stay: []string{".claude", ".husky"}},
+		"by a full path": {dirs: []string{"x"}, links: map[string]string{".claude": "<tree>/x"}, want: []string{"x/settings.local.json"}, stay: []string{".claude"}},
+		"a chain":        {dirs: []string{"a", "a/x"}, links: map[string]string{".claude": "a/y", "a/y": "../a/x"}, want: []string{"a/x/settings.local.json"}, stay: []string{".claude", "a/y"}},
+		"packages":       {dirs: []string{"web", "web/.husky", "node_modules", "node_modules/p", "node_modules/p/.husky"}, want: []string{claude, "web/.husky/_"}},
+		"a broken link":  {links: map[string]string{".claude": "gone"}, want: []string{"gone/settings.local.json"}, stay: []string{".claude"}},
+		"a circle":       {links: map[string]string{".claude": "b", "b": ".claude"}, stay: []string{".claude", "b"}},
+		"out of it":      {links: map[string]string{".claude": "../elsewhere"}, stay: []string{".claude"}},
 	} {
 		tree := realDir(t)
 		for _, dir := range c.dirs {
@@ -255,13 +260,14 @@ func TestTheFrozenPlacesOfThePerson(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for _, link := range c.links {
-			if err := os.Symlink("x", filepath.Join(tree, link)); err != nil {
+		for link, to := range c.links {
+			if err := os.Symlink(strings.ReplaceAll(to, "<tree>", tree), filepath.Join(tree, link)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if got, want := frozen(tree), append([]string{".ai/workspace", ".reel"}, c.want...); !slices.Equal(got, want) {
-			t.Errorf("%s: %v, want %v", name, got, want)
+		got, links := frozen(tree)
+		if want := append(slices.Clone(notForNodes), c.want...); !slices.Equal(got, want) || !slices.Equal(links, c.stay) {
+			t.Errorf("%s: %v with the links %v, want %v with %v", name, got, links, want, c.stay)
 		}
 	}
 }

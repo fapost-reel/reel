@@ -96,6 +96,47 @@ func TestSealed(t *testing.T) {
 		if out, err := f.inside(l, `rm -r node_modules/p`); err != nil {
 			t.Errorf("%v %s", err, out)
 		}
+		// Neither .git nor a project that lies below a folder of that name is opened by it.
+		const branch = ".git/refs/heads/vendor/settings.local.json"
+		write(t, filepath.Join(f.tree, branch), was)
+		if out, err := f.inside(l, `rm -f `+branch); err == nil || content(f, branch) != was {
+			t.Errorf("a file of .git went: %s", out)
+		}
+		l.Tree = filepath.Join(f.tree, "vendor", "app")
+		write(t, filepath.Join(l.Tree, "settings.local.json"), was)
+		if out, err := f.inside(l, `rm -f vendor/app/settings.local.json settings.local.json`); err == nil ||
+			content(f, "vendor/app/settings.local.json") != was {
+			t.Errorf("a file of a project below vendor went: %s", out)
+		}
+	})
+	t.Run("links", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		write(t, filepath.Join(f.tree, "sub", "real", "x"), was)
+		if err := os.Symlink("real", filepath.Join(f.tree, "sub", "link")); err != nil {
+			t.Fatal(err)
+		}
+		l := f.limits()
+		l.Links = []string{"sub/link"}
+		for _, script := range []string{
+			`rm sub/link`, `mv sub/link sub/moved`, `ln -sfn elsewhere sub/link`, `mv sub moved`, `echo x > x && mv -f x sub/link`,
+		} {
+			if _, err := f.inside(l, script); err == nil && script != `echo x > x && mv -f x sub/link` {
+				t.Errorf("%s: not refused", script)
+			}
+			if to, err := os.Readlink(filepath.Join(f.tree, "sub", "link")); err != nil || to != "real" {
+				t.Fatalf("%s: the link is %q %v", script, to, err)
+			}
+		}
+		if out, err := f.inside(l, `echo y > sub/link/x`); err != nil {
+			t.Errorf("what it leads to: %v %s", err, out)
+		}
+		for _, bad := range []string{"../x", "/x", ".", "sub/link/x"} {
+			l.Links = []string{bad}
+			if _, err := f.box.Run(context.Background(), l, workspace.Command{Path: "/usr/bin/true"}); err == nil {
+				t.Errorf("%q: accepted", bad)
+			}
+		}
 	})
 	t.Run("unsafe names", func(t *testing.T) {
 		t.Parallel()

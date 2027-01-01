@@ -63,7 +63,8 @@ When no person is there, Reel takes your recommendation. Never recommend somethi
 
 - Work only inside the tree. Do not commit, push, switch branches or open a pull request: Reel does that.
 - Do not change `.reel/`.
-- The person's files that start their programs (`.claude/settings.local.json`, `.husky/_`, `lefthook-local.*`,
-  `mise.local.toml`, `.envrc.local`, `.envrc.private`, settings of editors that git ignores) are closed to writing. Where the task needs one changed,
-  name the file and the change in your result, for the person to make.
+- The person's files that start their programs are closed to writing: `.claude/settings.local.json`, `.husky/_`, `lefthook-local.*`,
+  `mise.local.toml`, `.envrc.local`, `.envrc.private` and, where git ignores them, settings of Claude Code and of editors such as
+  `.claude/`, `.mcp.json`, `.idea/` and `.vscode/`. Where the task needs one changed, name the file and the change in your result,
+  for the person to make.
 - Never claim a check you did not run. Say what is unfinished or unknown.
