@@ -159,22 +159,33 @@ func TestAnEditInDoubtWaitsForAVerdict(t *testing.T) {
 	}
 }
 
-// A loss that an agent names holds the work as one that Reel counts, as Reel counts it.
-func TestALossAnAgentNamesHoldsTheWork(t *testing.T) {
+// A loss the writer names holds the work until another agent has judged it in words: what the writer
+// takes for lost may be no edit at all, such as words the task only quotes.
+func TestALossTheWriterNamesIsJudged(t *testing.T) {
 	t.Parallel()
-	h, old := waitingMerge(t, nodes.Free, process.T1)
-	h.oneLine(old.ID)
-	res := wrote1(bothLine)
-	c, _ := artifacts.ParseChange(res.Artifact)
-	c.Summary += "\n## Lost\n- a.go | the order of the two\n"
-	res.Artifact, _ = artifacts.EncodeChange(c)
-	h.send(res)
-	h.goTo(process.ReReview)
-	if got := h.lossesOf(); len(got) != 1 || got[0].Status != nodes.FindingOpen || !strings.Contains(got[0].Summary, "the order of the two") {
-		t.Errorf("%+v", got)
+	for verdict, goes := range map[string]string{"repaired": "verify", "not repaired": "implement"} {
+		h, old := waitingMerge(t, nodes.Free, process.T1)
+		next := h.oneLine(old.ID)
+		h.send(adding(wrote1(bothLine), namesOne))
+		h.goTo(process.ReReview)
+		got := h.lossesOf()
+		if len(got) != 1 || got[0].Status != nodes.FindingFixed || !got[0].Blocks() || !strings.Contains(got[0].Summary, "the order of the two") {
+			t.Fatalf("%+v", got)
+		}
+		node := h.node(next.ID)
+		h.send(clean())
+		if tried := h.attemptsOf(node.ID); !strings.Contains(tried[0].Failure.Message, "no verdict on "+got[0].ID) {
+			t.Errorf("%+v", tried)
+		}
+		h.onward()
+		h.send(judging(got[0].ID, verdict))
+		h.goTo(goes)
+		// The journal holds what the writer named and what the reader said of it.
+		if named, said := h.said("conflict.edit_lost"), h.said("conflict.judged"); len(named) != 1 || !strings.Contains(named[0].Reason, "the order of the two") ||
+			len(said) != 1 || !strings.Contains(said[0].Reason, got[0].ID+": repaired: "+map[string]string{"repaired": "true", "not repaired": "false"}[verdict]) || !strings.Contains(said[0].Reason, "its words") {
+			t.Errorf("%+v, %+v", named, said)
+		}
 	}
-	h.send(clean())
-	h.goTo("implement")
 }
 
 // AC-05: somebody else's commit in the branch is the reason the run waits with.
@@ -215,29 +226,26 @@ func adding(res executors.Result, more string) executors.Result {
 
 const namesOne = "\n## Lost\n- a.go | the order of the two\n"
 
-// What the writer names hides nothing of what Reel counts, and a person's word is on one of them.
+// What the writer names hides nothing of what Reel counts: a reader's word on the one is none on the other.
 func TestANamedLossHidesNoOther(t *testing.T) {
 	t.Parallel()
 	h, old := waitingMerge(t, nodes.Free, process.T1)
-	next := h.oneLine(old.ID)
-	for i := range 3 {
-		h.send(adding(wrote1(taskLine+strings.Repeat(" ", i)), namesOne))
-		h.goTo(process.ReReview)
-		h.send(clean())
-		h.onward()
-	}
+	h.oneLine(old.ID)
+	h.send(adding(wrote1(taskLine), namesOne))
+	h.goTo(process.ReReview)
 	lost := h.lossesOf()
 	if len(lost) != 2 || !strings.Contains(lost[0].Summary, "the order of the two") || !strings.Contains(lost[1].Summary, mainLine) {
 		t.Fatalf("%+v", lost)
 	}
-	h.must(h.engine.Dismiss(h.ctx, next.ID, lost[0].ID, "it is no matter"))
-	if got := h.run(next.ID); got.Status != nodes.RunWaiting {
-		t.Errorf("%s: the other loss holds nothing", got.Status)
+	h.send(reviewed(nil, lost[0].ID+" | repaired | its words"))
+	h.goTo("implement")
+	if lost = h.lossesOf(); lost[0].Status != nodes.FindingClosed || lost[1].Status != nodes.FindingOpen {
+		t.Errorf("%+v", lost)
 	}
 }
 
-// A loss that is named with no change of the tree holds the work, though there is nothing new to read.
-func TestALossNamedOnTheSameTreeHoldsTheWork(t *testing.T) {
+// A loss that is named with no change of the tree is judged all the same, and then the run goes on.
+func TestALossNamedOnTheSameTreeIsJudged(t *testing.T) {
 	t.Parallel()
 	h, old := waitingMerge(t, nodes.Free, process.T1)
 	h.oneLine(old.ID)
@@ -248,9 +256,9 @@ func TestALossNamedOnTheSameTreeHoldsTheWork(t *testing.T) {
 	h.send(ownRed())
 	h.goTo("implement")
 	h.send(adding(wrote1(bothLine), namesOne))
-	if got := h.lossesOf(); len(got) != 1 || !got[0].Blocks() || h.stage() == "verify" {
-		t.Errorf("at %s: %+v", h.stage(), got)
-	}
+	h.goTo(process.ReReview)
+	h.send(judging(h.lossesOf()[0].ID, "repaired"))
+	h.goTo("verify")
 }
 
 // A reader's own finding at the same file stays the reader's.

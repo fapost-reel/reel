@@ -46,9 +46,6 @@ func (s settled) judge(ctx context.Context, req executors.Request, emit func(kin
 			return res
 		}
 	}
-	if ctx.Err() != nil {
-		return executors.Result{Status: executors.Stopped}
-	}
 	return executors.Result{Status: executors.Completed, Kind: artifacts.Knowledge, Artifact: s.knowledge}
 }
 

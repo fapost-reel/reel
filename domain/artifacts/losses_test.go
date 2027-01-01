@@ -171,7 +171,7 @@ func TestOnlyALossIsNamed(t *testing.T) {
 		"- a.go | No edits were lost, although the timeout of main had to go": true,
 	} {
 		got := artifacts.NamedLosses("report\n## Lost\n" + line + "\n")
-		if len(got) == 1 != want || want && (got[0].Path != "a.go" || !got[0].Sure) {
+		if len(got) == 1 != want || want && (got[0].Path != "a.go" || !got[0].Named) {
 			t.Errorf("%q: %+v", line, got)
 		}
 	}
@@ -289,6 +289,35 @@ func TestAnEditThatChangesNoWordIsAsked(t *testing.T) {
 			if len(got) > 0 != x.asked {
 				t.Errorf("%s, %s: %+v", name, where, got)
 			}
+		}
+	}
+}
+
+// Lines with the same words stand in one file more than once: each of them is counted.
+func TestASignIsAskedOfEachOfTwoLinesAlike(t *testing.T) {
+	t.Parallel()
+	hunk := func(lines ...string) string {
+		return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,9 +1,9 @@\n" + strings.Join(lines, "\n") + "\n"
+	}
+	const r4, r8, r12 = "    return total", "        return total", "            return total"
+	limit := []string{"-limit = 5", "+limit = 6"}
+	moved := hunk("-"+r8, "+"+r12, "-"+r4, "+"+r8)
+	twice := hunk("-"+r8, "+"+r12, "-"+r8, "+"+r12)
+	for name, c := range map[string]struct {
+		task, main, result string
+		asked              bool
+	}{
+		"main's second is dropped":        {hunk(limit...), moved, hunk(append([]string{"-" + r8, "+" + r4}, limit...)...), true},
+		"the task's second is dropped":    {moved, hunk(limit...), hunk("-"+r8, "+"+r12), true},
+		"one of two the same, main's":     {hunk(limit...), twice, hunk(append([]string{"-" + r12, "+" + r8}, limit...)...), true},
+		"one of two the same, the task's": {twice, hunk(limit...), hunk("-"+r8, "+"+r12), true},
+		"both of main stand":              {hunk(limit...), moved, hunk(limit...), false},
+		"both of the task stand":          {moved, hunk(limit...), moved, false},
+		"both of the two the same stand":  {twice, hunk(limit...), twice, false},
+	} {
+		got := artifacts.Losses(conflictOf(artifacts.BothChanged{Path: "a.go", Task: c.task, Main: c.main}), resolved(c.result))
+		if len(got) > 0 != c.asked {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

@@ -159,7 +159,8 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 			if err != nil {
 				return err
 			}
-			if moved {
+			// What the writer of a resolution names as lost is judged, be the change the one that was read.
+			if moved || resolves && slices.ContainsFunc(list, func(f Finding) bool { return f.FoundBy == foundByCount && f.Status == FindingFixed }) {
 				return c.enter(r, r.Route.ReReview, last)
 			}
 		}
@@ -720,7 +721,11 @@ func (c *change) recordReview(r *Run, n *Node) error {
 			continue
 		}
 		f.Reason = v.Evidence
-		if list[i], err = c.keep(scope, journal.Reel, f); err != nil {
+		list[i], err = c.keep(scope, journal.Reel, f)
+		if err == nil && f.FoundBy == foundByCount {
+			err = c.event(scope, "conflict.judged", cutTo(fmt.Sprintf("%s: repaired: %t: %s", f.ID, v.Repaired, f.Reason), 2*ignoredLimit))
+		}
+		if err != nil {
 			return err
 		}
 	}

@@ -19,7 +19,7 @@ const (
 
 // countLosses has each edit of a side that the change of a resolving run does not hold stand in the
 // ledger as a P1, after every writing of it. One that is sure is open: no reader's word closes it.
-// One in doubt is as a repaired one, on which the next reader has to give a verdict.
+// One in doubt, or that the writer names, is as a repaired one, on which the next reader has to give a verdict.
 func (c *change) countLosses(r *Run, n *Node) error {
 	conflict, err := c.conflictGiven(*r)
 	if err != nil || conflict == nil {
@@ -41,21 +41,13 @@ func (c *change) countLosses(r *Run, n *Node) error {
 	if err != nil {
 		return err
 	}
-	for _, loss := range artifacts.NamedLosses(now.Summary) {
-		if err := c.keepLoss(r, n, FindingOpen, "the writer of the resolution names an edit that is lost: ", loss); err != nil {
-			return err
-		}
-	}
+	losses := artifacts.NamedLosses(now.Summary)
 	// Of the very change that was read last the reader has said what there is to say of the rest.
-	if !moved {
-		return nil
+	if moved {
+		losses = append(losses, artifacts.Losses(*conflict, now)...)
 	}
-	for _, loss := range artifacts.Losses(*conflict, now) {
-		status, says := FindingFixed, "an edit may be lost in the resolution of the conflict: "
-		if loss.Sure {
-			status, says = FindingOpen, "the resolution of the conflict loses an edit: "
-		}
-		if err := c.keepLoss(r, n, status, says, loss); err != nil {
+	for _, loss := range losses {
+		if err := c.keepLoss(r, n, loss); err != nil {
 			return err
 		}
 	}
@@ -63,7 +55,14 @@ func (c *change) countLosses(r *Run, n *Node) error {
 }
 
 // keepLoss writes one loss into the ledger: says tells its kind, of which a file has one at a time.
-func (c *change) keepLoss(r *Run, n *Node, status FindingStatus, says string, loss artifacts.Loss) error {
+func (c *change) keepLoss(r *Run, n *Node, loss artifacts.Loss) error {
+	status, says := FindingFixed, "an edit may be lost in the resolution of the conflict: "
+	switch {
+	case loss.Named:
+		says = "the writer of the resolution names an edit as lost: "
+	case loss.Sure:
+		status, says = FindingOpen, "the resolution of the conflict loses an edit: "
+	}
 	list, err := ledger(c, *r, nil)
 	if err != nil {
 		return err

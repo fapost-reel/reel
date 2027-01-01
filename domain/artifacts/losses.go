@@ -9,10 +9,11 @@ import (
 
 // Loss is what of one file a resolution may have lost, What in words for a person. Sure says that the
 // result only chose between the sides. Otherwise it holds words of neither where the edit would stand,
-// or nothing could be counted, and a reader says whether the edit stands.
+// or nothing could be counted, and a reader says whether the edit stands. Named says that the writer of
+// the resolution takes it for lost, which a reader judges too.
 type Loss struct {
-	Path, What string
-	Sure       bool
+	Path, What  string
+	Sure, Named bool
 }
 
 // A word is a name, a number or a run of signs that change what code does. What only parts or
@@ -48,7 +49,7 @@ func NamedLosses(summary string) (out []Loss) {
 			entry, item := strings.CutPrefix(l.text, "- ")
 			path, what, two := strings.Cut(entry, "|")
 			if item && two && !blank(what) && (!nothingLost.MatchString(what) || yetLost.MatchString(what)) {
-				out = append(out, Loss{Path: strings.Trim(strings.TrimSpace(path), "`"), What: oneLine(what), Sure: true})
+				out = append(out, Loss{Path: strings.Trim(strings.TrimSpace(path), "`"), What: oneLine(what), Named: true})
 			}
 		}
 	}
@@ -236,21 +237,20 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 		sure := len(said[true]) > 0
 		said[sure] = append(said[sure], fmt.Sprintf("these words do not stand as often as both sides make them: %q", strings.Join(rest, " ")))
 	}
-	// An edit that changes no word, such as where a line stands or what brackets it, is asked about
-	// wherever its very line is not in the result.
-	exact := func(lines []placed, line string) bool {
-		return slices.ContainsFunc(lines, func(l placed) bool { return l.line == line })
+	// An edit that changes no word, such as where a line stands or what brackets it, is asked about where
+	// its very line stands in the result less often than both sides make it.
+	line := func(l string) []string { return []string{l} }
+	both := fileLines{added: slices.Concat(main.added, task.added), removed: slices.Concat(main.removed, task.removed)}
+	made, there, since := wordCount(both, line), wordCount(main, line), wordCount(result, line)
+	was := map[string][]string{}
+	for _, r := range both.removed {
+		w := strings.Join(read(r.line), " ")
+		was[w] = append(was[w], r.line)
 	}
-	for _, side := range []fileLines{main, task} {
-		was := map[string]bool{}
-		for _, r := range side.removed {
-			was[strings.Join(read(r.line), " ")] = true
-		}
-		for _, a := range side.added {
-			words := strings.Join(read(a.line), " ")
-			if words != "" && was[words] && !exact(side.removed, a.line) && !exact(result.added, a.line) && (!exact(main.added, a.line) || exact(result.removed, a.line)) {
-				said[false] = append(said[false], fmt.Sprintf("a side changed only the signs or the place of this line, and it does not stand so in the result: %q", strings.TrimSpace(a.line)))
-			}
+	for _, a := range both.added {
+		w := strings.Join(read(a.line), " ")
+		if w != "" && there[a.line]+since[a.line] < made[a.line] && slices.ContainsFunc(was[w], func(r string) bool { return r != a.line }) {
+			said[false] = append(said[false], fmt.Sprintf("a side changed only the signs or the place of this line, and it does not stand so in the result: %q", strings.TrimSpace(a.line)))
 		}
 	}
 	for _, sure := range []bool{true, false} {
@@ -261,17 +261,15 @@ func lostWords(path string, task, main, result fileLines, others []placed) (out 
 		slices.Sort(lines)
 		lines = slices.Compact(lines)
 		var shown []string
-		cut := len(lines) > lossesShown
 		for _, line := range lines[:min(len(lines), lossesShown)] {
 			shown = append(shown, shortened(line, lostLine))
-			cut = cut || shown[len(shown)-1] != line
 		}
 		what := strings.Join(shown, "; ")
 		if n := len(lines) - lossesShown; n > 0 {
 			what += fmt.Sprintf("; and %d more lines", n)
 		}
 		// A word on this loss is no word on another one that reads alike where it is cut.
-		if cut {
+		if what != strings.Join(lines, "; ") {
 			digest := Digest([]byte(strings.Join(lines, "\n")))
 			what += " (all of it is " + digest[len(digest)-8:] + ")"
 		}

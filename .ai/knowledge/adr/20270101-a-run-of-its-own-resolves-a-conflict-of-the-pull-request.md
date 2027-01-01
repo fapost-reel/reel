@@ -46,13 +46,15 @@ move over either"), and accepted the design by a retelling of it.
   - *In doubt*: new words stand where the edit would (`0044` twice became `0045`), the edit went to another file, the lines cannot be counted, or the
     resolution changed a file the task did not. It is `fixed`, on which the next reader must give a verdict.
   - A person's dismissal holds for exactly the lines that were counted then, of which the finding shows three and a digest of all, or for a file nobody can count as it was then, and in that run alone.
-  - A loss the writer names under `## Lost` is sure, beside what Reel counts and on an unchanged tree too. What the reader asks holds nothing: it is
+  - A loss the writer names under `## Lost` is in doubt, beside what Reel counts and on an unchanged tree too: nothing is merged until a reader has judged it in
+    words, and the journal holds both. It was sure at first; in a live trial a writer took for lost the words its task only quoted, and a right resolution
+    waited for a person. What the reader asks holds nothing: it is
     kept as a P2 and in the journal, for nobody answers it. A refusal of such a reading was tried, and ended a right resolution.
   - A reader is told that a line the task quotes word for word is no finding against the other side's edit in it.
   - A mark before a line that makes it a comment, or a list's item, is part of it where a side only put the mark there or took it away. Marks that open
     or close a comment on lines of their own count too. Of two days of `reviewed_at` the later stands for both.
-  - An edit that changed only the place or the signs of a line, such as an indent or quotes, is in doubt wherever that very line is not in the
-    result, after a right joining with the other side's edit too: that costs a word of the reader.
+  - An edit that changed only the place or the signs of a line, such as an indent or quotes, is in doubt where that very line stands in the
+    result less often than both sides make it, after a right joining with the other side's edit too: that costs a word of the reader.
   - The count sees neither the order of words nor an edit whose words the file holds elsewhere. When it names nothing that proves nothing, the
     reader is given Reel's count of lines as a hint as before, and no text says that nothing was lost.
 - **After the reading nobody writes into the resolution.** The task's first run settled its knowledge, so the knowledge stage of a resolving run starts no
@@ -102,7 +104,7 @@ file is checked.
 - Leaving the judgement to the reader alone — tried until the trial above, rejected.
 - Letting the knowledge stage write, and putting back what it changed of the resolution — built and taken out: a document put back could fail the check, and a
   script judged a tree that was not sent.
-- Letting a reader excuse any loss with a reason — rejected: the readers of the trial had a reason each time.
+- Letting a reader excuse any loss with a reason — rejected for what Reel's count is sure of: the readers of the trial had a reason each time.
 
 ## Consequences
 
