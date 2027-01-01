@@ -116,11 +116,17 @@ func (m *module) unanswered(check, what string) {
 
 // found says whether a program is on the path; ok is false when that was not learnt.
 func (m *module) found(check, tool string) (found, ok bool) {
+	done, ok := m.search(check, tool)
+	return done.Code == 0, ok
+}
+
+// search is how the search for a program ended.
+func (m *module) search(check, tool string) (Done, bool) {
 	done, ok := m.ask("/bin/sh", "-c", haveScript, "sh", tool)
 	if !ok {
 		m.unanswered(check, "the search for "+tool)
 	}
-	return done.Code == 0, ok
+	return done, ok
 }
 
 // there says what of the paths the sandbox finds, what git ignores among them: "d", "f", or "x" for
@@ -192,9 +198,10 @@ func (m *module) dropped(role, label string) bool {
 	return false
 }
 
-// lacking is a check skipped for want of a program: with nothing else passed that is no pass.
-func (m *module) lacking(check, why string) {
-	m.r.lacking(check, why)
+// lacking is a check skipped for want of a program: with nothing else passed that is no pass. gone says that
+// the search found none (notFound).
+func (m *module) lacking(check, why string, gone bool) {
+	m.r.lacking(check, why, gone)
 }
 
 // absent is a check the project does not have. A profile with nothing but such ones checks nothing,

@@ -166,12 +166,12 @@ func (m *module) lint() {
 		m.absent(lintLabel, "no shell scripts found")
 		return
 	}
-	found, ok := m.found(lintLabel, "shellcheck")
+	found, ok := m.search(lintLabel, "shellcheck")
 	switch {
 	case !ok:
 		return
-	case !found:
-		m.lacking(lintLabel, "shellcheck not found")
+	case found.Code != 0:
+		m.lacking(lintLabel, "shellcheck not found", notFound(found))
 		return
 	}
 	version := "unknown"

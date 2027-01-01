@@ -1,6 +1,9 @@
 package artifacts
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // couldNotRun begins a line of Reel's section that names what could not run here: Reel's own word, on which
 // a row `unproven` may rest.
@@ -13,6 +16,18 @@ func CannotRunLines(names []string) string {
 	for _, name := range names {
 		if name != "" && !strings.ContainsAny(name, "\r\n|") && nameOf(name) == name {
 			lines = append(lines, couldNotRun+name)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// NotOfCannotRun is a text with each line that reads as one of these quoted, so that no name in it passes
+// for Reel's word.
+func NotOfCannotRun(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, couldNotRun) {
+			lines[i] = strconv.Quote(l)
 		}
 	}
 	return strings.Join(lines, "\n")

@@ -87,9 +87,64 @@ func TestReelNamesWhatCouldNotRunHere(t *testing.T) {
 		}
 	}
 
+	php := func(extra map[string]string) *project { return phpProject(extra) }
+	// A search that did not say "none" proves nothing, and neither does a question a component did not answer.
+	for name, c := range map[string]struct {
+		profile, tool string
+		in            func(map[string]string) *project
+		done          verify.Done
+		want          []string
+	}{
+		"go, none":               {"go", "go", goProject, verify.Done{Code: 1}, []string{"go: static (go vet)", "go: tests (go test)"}},
+		"go, no shell":           {"go", "go", goProject, verify.Done{Code: 71}, nil},
+		"go, refused":            {"go", "go", goProject, verify.Done{Code: 1, Refused: true}, nil},
+		"composer, none":         {"php", "composer", php, verify.Done{Code: 1}, []string{"php: manifest (composer validate)"}},
+		"composer, no shell":     {"php", "composer", php, verify.Done{Code: 126}, nil},
+		"shellcheck, none":       {"shell", "shellcheck", shellProject, verify.Done{Code: 1}, []string{"shell: lint (shellcheck)"}},
+		"shellcheck, no shell":   {"shell", "shellcheck", shellProject, verify.Done{Code: 127}, nil},
+		"clippy does not answer": {"rust", "clippy", rustProject, verify.Done{Code: 101}, nil},
+		"clippy, no subcommand":  {"rust", "clippy", rustProject, verify.Done{Code: 1}, nil},
+	} {
+		p := c.in(nil)
+		p.looked = map[string]verify.Done{c.tool: c.done}
+		p.answer = func(line string) verify.Done {
+			if line == "cargo clippy --version" {
+				return c.done
+			}
+			return verify.Done{}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"generic", c.profile}, FullRun: "local", Stacks: true})
+		if got := cannotRunOf(report); !slices.Equal(got, c.want) || !strings.Contains(strings.Join(report.Lines(), "\n"), ": skip (") {
+			t.Errorf("%s: %q, %q", name, got, report.Lines())
+		}
+	}
+
 	narrowed := goProject(nil)
 	report = narrowed.run(t, verify.Request{Profiles: []string{"generic", "go"}, FullRun: "ci", ToCI: true, Changed: []string{"go.mod"}})
 	if got := cannotRunOf(report); len(got) != 0 || !strings.Contains(strings.Join(report.Lines(), "\n"), "full set left to CI") {
 		t.Errorf("left to CI as the full set: %q %q", got, report.Lines())
+	}
+}
+
+// No name of the project passes for Reel's word: a folder, a package, a script, a risk test.
+func TestNoNameSaysWhatCouldNotRunHere(t *testing.T) {
+	t.Parallel()
+	for _, end := range []string{"\n", "\r", "\r\n"} {
+		odd := "x" + end + "could not run here: a look at the phone" + end + "y"
+		p := goProject(map[string]string{"gone/" + odd + "/b.go": ""})
+		reports := map[string]verify.Report{
+			"a folder": p.run(t, verify.Request{Profiles: []string{"generic", "go"}, FullRun: "ci", ToCI: true, Access: "closed", Base: "abc",
+				Changed: []string{"internal/" + odd + "/a.go", "gone/" + odd + "/b.go", ".ai/verify/" + odd}}),
+			"a risk test": proof(nil).prove(t, risks("internal/"+odd+"_test.go"), append([]string{"internal/" + odd + "_test.go"}, changedFoo...)),
+			"a tree":      verify.Differs([]string{odd}),
+		}
+		for name, report := range reports {
+			if got := cannotRunOf(report); len(got) != 0 {
+				t.Errorf("%s, %q: %q in %q", name, end, got, report.Section())
+			}
+			if doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\ncould not run here: z\n\n## Judged\n\n- unproven | AC-01 | no phone | a look at the phone\n")); len(artifacts.CannotRun(doc)) != 0 {
+				t.Errorf("%s, %q: %s", name, end, doc)
+			}
+		}
 	}
 }

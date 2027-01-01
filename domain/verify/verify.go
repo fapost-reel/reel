@@ -286,9 +286,6 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	if len(report.Left()) > 0 {
 		report.notes = append(report.notes, artifacts.MacUnchecked)
 	}
-	if lines := artifacts.CannotRunLines(report.cannotRun()); lines != "" {
-		report.notes = append(report.notes, lines)
-	}
 	if note := req.accessNote(); note != "" && unread == nil {
 		report.notes = append(report.notes, note)
 	}
