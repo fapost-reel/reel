@@ -37,6 +37,8 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 - An agreement is owed until some node of its stage was given it. `Finish`, `stopped` and `Repeat` ask that first (`unmet`), so it outlives an
   attempt that was faster than its stop and one of unknown outcome.
 - `Talker.Unfinished` stops every process under the name it is given: it gets the conversation's name, never the attempt's.
+- A pull request that Reel left and is to look at again waits for the end of a conversation, and one that breaks off makes it the person's, who is told
+  (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - A hold of the merge made for a conversation carries the reason `TalkHold`. Only such a hold is let go by a conversation's end, through
   "Check again", so the wait for the checks begins anew. After a deliberate end that takes until the next turn of the loop of merges, up to 30 seconds.
 - The next conversation about a run waits until the end of the last one is written and what it held is let go of (`settled`, at most 15 seconds): two

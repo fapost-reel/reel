@@ -199,8 +199,8 @@ export function standing(item: QueueItem, queue: Queue): Said {
     if (item.started) {
         if (item.asks || item.hold === 'stopped') return said('waiting', 'Waiting for you', 'wait')
         if (item.hold === 'paused') return said('pause', 'Paused', 'quiet')
-        // One that the person chose to leave open runs nothing.
         if (item.pullLeft?.looks) return said('pending', 'Waits', 'quiet')
+        // One that the person chose to leave open runs nothing.
         if (item.pullLeft) return item.pullLeft.waits ? said('waiting', 'Waiting for you', 'wait') : said('pause', 'Held', 'quiet')
         return item.hold === 'in_progress' || item.hold === 'taken' ? said('running', 'Running', 'run') : said('pause', 'Held', 'quiet')
     }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -145,7 +147,24 @@ func TestReelDoesNotLookAgainWhereItMayNot(t *testing.T) {
 			w.talks(r, "talk.started", "t-1")
 			w.talks(r, "talk.ended", "t-1 "+string(nodes.TalkBroke))
 		}},
-		"held after":        {mode: nodes.Free, after: func(w *world, r string) { w.must(w.engine(w.store).HoldMerge(w.ctx, r, "no")) }},
+		"held after": {mode: nodes.Free, after: func(w *world, r string) { w.must(w.engine(w.store).HoldMerge(w.ctx, r, "no")) }},
+		"a later run": {mode: nodes.Free, after: func(w *world, _ string) {
+			w.agent.mu.Lock()
+			w.agent.do = func(executors.Request) turn { return turn{hold: true} }
+			w.agent.mu.Unlock()
+			w.must(w.engine(w.store).ReturnToAutopilot(w.ctx, w.project, "a", "again"))
+			_, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "a", head, "/work/trees/a")
+			w.must(err)
+		}},
+		"taken out and back": {mode: nodes.Free, after: func(w *world, _ string) {
+			var path string
+			w.read(func(tx nodes.Tx) error { p, err := tx.Project(w.project); path = p.Path; return err })
+			w.must(w.engine(w.store).DisconnectProject(w.ctx, w.project))
+			_, err := w.engine(w.store).AddProject(w.ctx, path)
+			w.must(err)
+			w.trust(true)
+			w.autopilot(nodes.Free)
+		}},
 		"a run with stops":  {mode: nodes.Stops},
 		"a run of a person": {mode: nodes.Off},
 	} {
@@ -252,4 +271,108 @@ func TestReelDoesNotLookAtWhatAnEarlierReelLeft(t *testing.T) {
 			t.Errorf("looked %d times, %v", w.looksByReel(r.ID), w.events(r.ID, "pull."))
 		}
 	})
+}
+
+// A conversation only holds the looks. "Do not merge" is taken during it as at any time before a look.
+func TestALookWaitsForAConversation(t *testing.T) {
+	for name, held := range map[string]bool{"it ends": false, "held meanwhile": true} {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.outbox.state.Pending = 1
+			r := w.auto("a", nodes.Free)
+			defer w.daemon(w.store)()
+			time.Sleep(35 * time.Minute)
+			synctest.Wait()
+			w.talks(r.ID, "talk.started", "t-1")
+			w.green()
+			if held {
+				w.must(w.engine(w.store).HoldMerge(w.ctx, r.ID, "no"))
+			}
+			time.Sleep(3 * time.Hour)
+			synctest.Wait()
+			during := w.looksByReel(r.ID)
+			w.talks(r.ID, "talk.ended", "t-1 "+string(nodes.TalkDone))
+			time.Sleep(12 * time.Hour)
+			synctest.Wait()
+			if merged := len(w.events(r.ID, lead.PullMerged)) == 1; during != 0 || merged == held {
+				t.Errorf("%s: looked %d times, %v", name, during, w.events(r.ID, "pull."))
+			}
+		})
+	}
+}
+
+// Once the looks are used up only "Check again" begins new ones, and no other word of the person's.
+func TestNoOtherWordBeginsNewLooks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		w.green()
+		w.talks(r.ID, "talk.started", "t-1")
+		w.talks(r.ID, "talk.ended", "t-1 "+string(nodes.TalkDone))
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		// The journal promises no look after the last one.
+		if w.looksByReel(r.ID) != 3 || len(w.events(r.ID, "pull.looks")) != 3 || len(w.outbox.merged) != 0 {
+			t.Errorf("looked %d times, %v", w.looksByReel(r.ID), w.events(r.ID, "pull."))
+		}
+	})
+}
+
+// What nobody was told because Reel was to look again is told once that is over.
+func TestAnEndInThePauseIsTold(t *testing.T) {
+	for name, c := range map[string]struct {
+		merging bool
+		end     func(w *world, run string)
+		kind    string
+	}{
+		"a conversation broke off": {kind: "left", end: func(w *world, run string) {
+			w.talks(run, "talk.started", "t-1")
+			w.talks(run, "talk.ended", "t-1 "+string(nodes.TalkBroke))
+		}},
+		"found merged": {merging: true, kind: "merged", end: func(w *world, _ string) {
+			w.outbox.set(func(o *outbox) { o.stateErr, o.state.Merged = nil, true })
+		}},
+		"held in doubt": {merging: true, kind: "maybe_merged", end: func(w *world, run string) { w.must(w.engine(w.store).HoldMerge(w.ctx, run, "no")) }},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.must(w.engine(w.store).SetChat(w.ctx, "1", "me"))
+			w.outbox.state.Pending = 1
+			r := w.auto("a", nodes.Free)
+			defer w.daemon(w.store)()
+			time.Sleep(20 * time.Minute)
+			if c.merging {
+				w.outbox.set(func(o *outbox) { o.stateErr = forge.ErrMerging })
+			}
+			for w.standsLeft(r.ID).Looks.IsZero() {
+				time.Sleep(10 * time.Second)
+				synctest.Wait()
+			}
+			// What went well is told in the bot alone.
+			told := func(kinds ...string) (n int) {
+				w.noticesOf(r.ID, "")
+				w.read(func(tx nodes.Tx) error {
+					list, err := tx.Notices(nodes.NoticeFilter{Channel: nodes.ChannelTelegram})
+					for _, notice := range list {
+						if notice.Run == r.ID && slices.Contains(kinds, notice.Kind) {
+							n++
+						}
+					}
+					return err
+				})
+				return n
+			}
+			early := told("left", "maybe_merged", "merged")
+			c.end(w, r.ID)
+			time.Sleep(20 * time.Minute)
+			synctest.Wait()
+			if early != 0 || told(c.kind) != 1 || told("left", "maybe_merged", "merged") != 1 || w.looksByReel(r.ID) != 0 {
+				t.Errorf("%s: told %d early, then %d, %v", name, early, told(c.kind), w.events(r.ID, "pull."))
+			}
+		})
+	}
 }

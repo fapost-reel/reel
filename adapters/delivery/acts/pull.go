@@ -65,7 +65,11 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 		do = "See first whether it was merged. " + do
 	}
 	if !left.Looks.IsZero() {
-		do = "Reel looks at it again by itself after " + left.Looks.Local().Format("15:04") + " and merges it if the reason is gone. " + do
+		when := "after " + left.Looks.Local().Format("15:04")
+		if left.Talked {
+			when = "once the conversation about its run is over"
+		}
+		do = "Reel looks at it again by itself " + when + " and merges it if the reason is gone. " + do
 	}
 	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Waits: left.Waits, Again: again, Looks: !left.Looks.IsZero(), End: left.End, at: left.At}, nil
 }

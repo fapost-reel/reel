@@ -145,7 +145,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (adr-20261223-a-raised-version-waits-for-a-person), of a run that left a check to CI
   (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) and of one whose work Reel did not check itself
   (adr-20261226-work-reel-did-not-check-waits-for-a-person) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
-  counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
+  counts from ship until they are asked, and from their yes, "Check again" or a look of Reel's own after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - Without stops only a raised version is asked about. The rest is merged once its checks have passed, after `merge.unchecked` has named what did not
   run here, and a question of before is taken back by `pull.unasked`
@@ -227,7 +227,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   one is there: `PullOf`, `PullTalks`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
   the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
-  new tasks waiting, also while a person is asked about a raise of the version, but for one without stops that is asked.
+  new tasks waiting, also while a person is asked about a raise of the version, but for one without stops that is asked or that Reel looks at again by itself.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
   default branch is decided by a repository that has the forge's present tip. The setting `reel.from` in a copy's git config says which
   repository and branch it was fetched from; without a match its last ref counts for nothing.
