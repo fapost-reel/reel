@@ -33,10 +33,12 @@ func root(t *testing.T) string {
 }
 
 // world is an environment with a home of its own, and a list of running checks of its own beside it.
+// What an outer make passes down is dropped: the make of a test takes no variable of the person's command line.
 func world(home string, more ...string) []string {
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
-		return slices.Contains([]string{"HOME", "CI", "REEL_IN_TURN", "GOFLAGS", "CLAUDE_PROJECT_DIR", "MAKEFLAGS", "MAKELEVEL", "GOMAXPROCS", "REEL_CHECKS"}, name) ||
+		return slices.Contains([]string{"HOME", "CI", "REEL_IN_TURN", "GOFLAGS", "CLAUDE_PROJECT_DIR", "GOMAXPROCS", "REEL_CHECKS",
+			"MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL", "ALL", "DATA", "PORT", "DELAY", "BESIDE", "WORK", "NEXT_PORT"}, name) ||
 			strings.HasPrefix(name, "GIT_")
 	})
 	env = append(env, "HOME="+home, "REEL_CHECKS="+home+".checks", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",

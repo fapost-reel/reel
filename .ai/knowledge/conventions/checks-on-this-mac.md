@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-01
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
@@ -49,7 +49,9 @@ reviewed_at: 2026-12-31
   Where the packages themselves cannot be listed, those of `MAC` outside `BY_CI` run whole, and all of `MAC` where code
   of macOS changed too.
 - `scripts/mac-passed run` says what it runs, what is left to CI and why. Where nothing is needed, ship without `make mac`.
-- `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that.
+- `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that. Run it once before a release is
+  shipped too, on the code being released, since neither CI nor the ordinary `make mac` runs the tests the way
+  `make stable` does.
 - Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
   in place of it: it runs the changed tests and records the code they passed on. Of a package outside `MAC` it runs the
   whole package of each Go file, of one in `MAC` the tests of the changed files and its tests for the Mac.
@@ -114,6 +116,9 @@ price: a break in a heavy test that Linux also has is found by CI, not before th
 `cmd/reel` no longer meet, on any Mac or in CI with the Mac's wiring, an edit of a package that only the Mac build has,
 until `make stable`, which runs `make mac ALL=1`. After a pass, the other tests of a heavy package that use a changed
 helper are left to CI.
+
+Release 0.4.0 (2027-01-01) could not be built by `make stable`: the variable `ALL`, which `make` passes down, reached a
+test, and only that command shows it. So a release is tried the same way before it is shipped.
 
 The same code was tested up to four times: by its author after each edit, by `jig verify`, by `make mac` and by CI. A
 change in `domain/notices` ran 7 packages in 3 min 05 s, `domain/lead` alone 155 s. So `jig verify` here leaves the
