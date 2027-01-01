@@ -123,6 +123,10 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 	}
 	query := r.URL.Query()
 	want := rules.Values{BranchTemplate: strings.TrimSpace(query.Get("branch_template")), FullRun: query.Get("full_run")}
+	// A list that was emptied is given as one empty path.
+	if query.Has("carry") {
+		want.Carry = []string{}
+	}
 	for _, path := range query["carry"] {
 		if path = strings.TrimSpace(path); path != "" {
 			want.Carry = append(want.Carry, path)

@@ -133,6 +133,24 @@ func TestThePreviewOfATeamChange(t *testing.T) {
 	}
 }
 
+// A value a person left alone is not given, and a list that was emptied is: the file may be newer than the page.
+func TestAListThatWasEmptiedIsNoListLeftAlone(t *testing.T) {
+	c := &changes{}
+	e, at, url := served(t, c)
+	preview(e, url+"/team/preview?branch_template=&full_run=")
+	preview(e, url+"/team/preview?branch_template=&full_run=&carry=")
+	e.Post(at, at+"/team", `{"branch_template":"","carry":null,"full_run":"","keys":{},"base":"abc","digest":"d1"}`)
+	e.Post(at, at+"/team", `{"branch_template":"","carry":[],"full_run":"","keys":{},"base":"abc","digest":"d1"}`)
+	if len(c.asked) != 4 {
+		t.Fatalf("%+v", c.asked)
+	}
+	for i, given := range c.asked {
+		if given.BranchTemplate != "" || len(given.Carry) != 0 || (given.Carry != nil) != (i%2 == 1) {
+			t.Errorf("%d: %#v", i, given)
+		}
+	}
+}
+
 // The yes carries the values, the base and the digest, and each refusal comes back under its key.
 func TestAYesToATeamChange(t *testing.T) {
 	c := &changes{}

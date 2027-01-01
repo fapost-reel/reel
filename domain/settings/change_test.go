@@ -16,9 +16,15 @@ func TestOnlyWhatChangesIsEdited(t *testing.T) {
 		t.Errorf("%q %q %v", next, keys, err)
 	}
 	// Emptied, a list the file names says so, and a template goes back to the default.
-	next, _, err = Edit([]byte("git.branch_template: a/{id}\nworktree.carry: [a]\n"), true, Values{}, "main")
+	next, _, err = Edit([]byte("git.branch_template: a/{id}\nworktree.carry: [a]\n"), true, Values{BranchTemplate: DefaultBranchTemplate, Carry: []string{}}, "main")
 	if want := "git.branch_template: task/{id}\nworktree.carry: []\n"; err != nil || string(next) != want {
 		t.Errorf("%q %v", next, err)
+	}
+	// What is not given keeps its line, whatever the file says by now.
+	const newer = "git.branch_template: a/{id}\nworktree.carry: [a, b/]\nhooks.timeout: 5m\n"
+	next, keys, err = Edit([]byte(newer), true, Values{Keys: map[string][]string{"hooks.timeout": {"1m"}}}, "main")
+	if want := strings.Replace(newer, "5m", "1m", 1); err != nil || string(next) != want || !slices.Equal(keys, []string{"hooks.timeout"}) {
+		t.Errorf("%q %q %v", next, keys, err)
 	}
 	// A file that is made names the base branch and only what is not the default.
 	next, keys, err = Edit(nil, false, Values{BranchTemplate: "t/{id}"}, "trunk")

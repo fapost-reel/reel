@@ -816,6 +816,18 @@ func TestAProjectWithoutATeamFile(t *testing.T) {
 	}
 }
 
+// The checkout the page shows may be behind the file: what a colleague set there stays where the person changed
+// something else, and the preview says nothing of paths nobody changed.
+func TestAChangeLeavesTheLinesNobodyChanged(t *testing.T) {
+	w := newPublishing(t)
+	w.pub.files[base] = "git.branch_template: team/{id}\nworktree.carry: [node_modules, cache]\n"
+	got, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, settings.Values{Keys: map[string][]string{"hooks.timeout": {"1m"}}})
+	w.must(err)
+	if got.New != got.Old+"hooks.timeout: 1m\n" || !slices.Equal(got.Keys, []string{"hooks.timeout"}) || len(got.Paths) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
 // A change that leaves the full set to CI says before the yes whether there is one. What cannot be told
 // is not known, and never "none", and it keeps nobody from seeing the change.
 func TestAChangeToCISaysWhetherThereIsOne(t *testing.T) {

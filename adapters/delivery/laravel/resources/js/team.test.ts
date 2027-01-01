@@ -177,7 +177,7 @@ describe('editing the team file', () => {
         await shown(page)
         await button(page, 'Send to the team')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([p, d]) => [p, d])).toEqual([
-            ['/projects/p/settings/team', { branch_template: 'task/{id}', carry: ['node_modules', 'web/vendor'], full_run: '', keys: {}, base: 'abc', digest: 'd1' }],
+            ['/projects/p/settings/team', { branch_template: '', carry: ['node_modules', 'web/vendor'], full_run: '', keys: {}, base: 'abc', digest: 'd1' }],
         ])
         options().onSuccess!({} as never)
         options().onFinish!({} as never)
@@ -462,9 +462,10 @@ describe('the other keys', () => {
         await shown(page)
         expect(query().getAll('key').sort()).toEqual(['forge', 'git.base_branch', 'hooks.ready', 'hooks.ship'])
         expect(['forge', 'git.base_branch', 'hooks.ready', 'hooks.ship'].map((key) => query().getAll(key))).toEqual([['none'], ['trunk'], [], ['scripts/b.sh']])
-        expect(query().getAll('carry')).toEqual(['node_modules'])
+        expect([query().get('branch_template'), query().getAll('carry')]).toEqual(['', []])
         await button(page, 'Send to the team')!.trigger('click')
         expect(vi.mocked(router.post).mock.lastCall![1]).toMatchObject({
+            branch_template: '', carry: null,
             keys: { forge: ['none'], 'git.base_branch': ['trunk'], 'hooks.ready': [], 'hooks.ship': ['scripts/b.sh'] },
         })
     })
@@ -517,15 +518,27 @@ describe('the other keys', () => {
         expect(button(page, 'Show the change')!.attributes('disabled')).toBeDefined()
         await page.find('#team-path').setValue('x')
         await shown(page)
-        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['jig/{id}', ['node_modules', 'x'], []])
+        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['', ['node_modules', 'x'], []])
+    })
+
+    it('sends a list that was emptied and a template that was cleared as such, and not as left alone', async () => {
+        const page = await show({ rows: rows(), template: 'jig/{id}' })
+        await page.find('#team-template').setValue('')
+        await page.find('[aria-label="Remove node_modules"]').trigger('click')
+        await shown(page)
+        expect([query().get('branch_template'), query().getAll('carry')]).toEqual(['task/{id}', ['']])
+        await button(page, 'Send to the team')!.trigger('click')
+        expect(vi.mocked(router.post).mock.lastCall![1]).toMatchObject({ branch_template: 'task/{id}', carry: [] })
     })
 
     it('takes over newer paths and a newer template beside an edit of another key', async () => {
         const page = await show({ rows: rows() })
         await page.find('#team-hooks-timeout').setValue('1m')
         await page.setProps(props({ rows: rows(), carry: ['node_modules', 'web/vendor'], template: 'jig/{id}' }))
+        expect(field(page, '#team-template').value).toBe('jig/{id}')
+        expect(page.find('[aria-label="Remove web/vendor"]').exists()).toBe(true)
         await shown(page)
-        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['jig/{id}', ['node_modules', 'web/vendor'], ['hooks.timeout']])
+        expect([query().get('branch_template'), query().getAll('carry'), query().getAll('key')]).toEqual(['', [], ['hooks.timeout']])
     })
 
     it('reads what is shown anew by the file it was worked out from, when that one cannot be read', async () => {

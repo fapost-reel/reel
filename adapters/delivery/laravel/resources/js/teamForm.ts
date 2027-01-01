@@ -3,8 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { ask, useAction } from './actions'
 import type { FullRun, Previewed, Team, TeamPreview } from './settings'
 
-/** What is sent. fullRun is '' and a key is left out unless it was changed: the checkout may be behind the file, which keeps its own then. */
-type Sent = Omit<Values, 'fullRun'> & { fullRun: FullRun | '' }
+/** What is sent: a value that was not changed is '' or null, and a key left out. The checkout may be behind the file, which keeps its own then. */
+type Sent = Omit<Values, 'fullRun' | 'carry'> & { fullRun: FullRun | ''; carry: string[] | null }
 
 interface Values {
     template: string
@@ -91,7 +91,13 @@ export function useTeamForm(address: () => string, team: () => Team) {
     async function show() {
         addTyped()
         const mine = ++asked
-        const from: Sent = { template: template.value.trim(), carry: [...carry.value], fullRun: fullRun.value === taken.value.fullRun ? '' : fullRun.value, keys: changed(values(), taken.value) }
+        const was = taken.value
+        const from: Sent = {
+            template: named(template.value) === named(was.template) ? '' : named(template.value),
+            carry: equal(carry.value, was.carry) ? null : [...carry.value],
+            fullRun: fullRun.value === was.fullRun ? '' : fullRun.value,
+            keys: changed(values(), was),
+        }
         const moved = errors.value.changed ?? ''
         clear()
         errors.value.changed = moved
@@ -99,7 +105,8 @@ export function useTeamForm(address: () => string, team: () => Team) {
         failed.value = ''
         loading.value = true
         const query = new URLSearchParams({ branch_template: from.template, full_run: from.fullRun })
-        for (const path of from.carry) query.append('carry', path)
+        // A list that was emptied is one empty path: none at all is a list left alone.
+        for (const path of from.carry?.length === 0 ? [''] : (from.carry ?? [])) query.append('carry', path)
         for (const [key, now] of Object.entries(from.keys)) {
             // Named apart from its values: a list that was emptied has none.
             query.append('key', key)

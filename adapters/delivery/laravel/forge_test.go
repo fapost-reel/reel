@@ -115,7 +115,7 @@ func TestTheLabelsOfTheServerHaveTheForgesWords(t *testing.T) {
 	}
 	for key, means := range map[string]string{
 		"git.base_branch": "Where a merge request goes.",
-		"forge":           "With none Reel opens no merge request.",
+		"forge":           "With none Reel opens no merge request. Else Reel goes by the address of origin, whatever is named here; Jig reads the name.",
 	} {
 		if said[key] != means {
 			t.Errorf("%s: %q of %v", key, said[key], said)

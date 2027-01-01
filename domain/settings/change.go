@@ -18,14 +18,14 @@ import (
 // A person changes the team's file on the page. What is changed is worked out here and nothing else
 // of the file is touched; sending it is not this package's.
 
-// Values are what the page lets a person change. An empty template stands for the default one. An empty
-// FullRun leaves verify.full_run as it is: a page that knows nothing of it must not change it.
+// Values are what a person changed on the page. What is not given keeps its line, since the checkout the page
+// shows may be behind the file: an empty BranchTemplate or FullRun, a nil Carry, a key that Keys does not name.
 type Values struct {
 	BranchTemplate string
-	Carry          []string
-	FullRun        string
-	// Keys are the other keys a person changed, by their name in the file: a list, or one value alone in
-	// one. A key that is not named keeps its line, since the checkout the page shows may be behind the file.
+	// Carry is the whole list, and empty but not nil where it was emptied.
+	Carry   []string
+	FullRun string
+	// Keys are the other keys, by their name in the file: a list, or one value alone in one.
 	Keys map[string][]string
 }
 
@@ -195,14 +195,7 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 		}
 	}
 	// Compared by what they mean: a default is written only over a line that says otherwise.
-	template, now := want.BranchTemplate, team.BranchTemplate
-	if template == "" {
-		template = DefaultBranchTemplate
-	}
-	if now == "" {
-		now = DefaultBranchTemplate
-	}
-	if template != now {
+	if template := want.BranchTemplate; template != "" && template != cmp.Or(team.BranchTemplate, DefaultBranchTemplate) {
 		if _, err := (Team{BranchTemplate: template}).Branch("task"); err != nil {
 			return refuse(FieldTemplate, "The template has no {id}, so every task would have the same branch. Set one such as %s.", DefaultBranchTemplate)
 		}
@@ -211,7 +204,7 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 		}
 	}
 	listed, _ := CarryPaths(team.Carry)
-	if len(listed) != len(team.Carry) || !slices.Equal(carry, listed) {
+	if want.Carry != nil && (len(listed) != len(team.Carry) || !slices.Equal(carry, listed)) {
 		value, err := jigformat.ConfigList(carry)
 		if err != nil {
 			return refuse(FieldCarry, "A path to carry holds no comma, quote, bracket or #.")
