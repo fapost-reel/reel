@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	rules "github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // own are a person's settings of one project but for its level, which the frame has.
@@ -58,6 +59,15 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	_, noJig := os.Stat(filepath.Join(p.Path, jigformat.ManifestPath))
 	props["own"] = own{Jig: noJig == nil, Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
+	// The address of the repository stands beside the question about trust, read as text: nil where it
+	// could not be read. Lazy, so that it is read when the page is opened and not at each live refresh.
+	props["origin"] = inertia.Lazy(func(ctx context.Context) (*string, error) {
+		address, err := foldergit.Origin(ctx, "git", p.Path)
+		if err != nil {
+			return nil, nil
+		}
+		return &address, nil
+	})
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"], props["boardChange"] = shown(changes), shown(boards)
 	// Lazy, so that a live refresh of the frame asks git nothing.

@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"context"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -39,7 +40,7 @@ func TestARunStartedBeforeTheGateShutIsNamed(t *testing.T) {
 // A project that is being made in a tracker is in the way of a switch: how it ended would be known to nobody.
 func TestAPlaceThatIsBeingMadeIsInTheWay(t *testing.T) {
 	h := newHarness(t, nodes.Free)
-	leave, err := h.engine.Enter(nodes.Work{Kind: nodes.WorkPlace, Project: h.project, What: "BOOK"})
+	leave, err := h.engine.Enter(context.Background(), nodes.Work{Kind: nodes.WorkPlace, Project: h.project, What: "BOOK"})
 	h.must(err)
 	in, err := h.engine.CloseIfIdle(h.ctx, why)
 	h.must(err)
@@ -66,7 +67,7 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 		_, err = h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a")
 		h.refused("a run of the autopilot", err)
 		for _, kind := range []nodes.WorkKind{nodes.WorkDialog, nodes.WorkIssue, nodes.WorkPlace} {
-			_, err := h.engine.Enter(nodes.Work{Kind: kind})
+			_, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})
 			h.refused(string(kind), err)
 		}
 	}
@@ -75,7 +76,7 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 	}
 	// Merges, scripts and sends of finished runs go on while Reel waits, and not once it is shut.
 	for _, kind := range []nodes.WorkKind{nodes.WorkMerge, nodes.WorkScript, nodes.WorkUpdate, nodes.WorkSend} {
-		leave, err := h.engine.Enter(nodes.Work{Kind: kind})
+		leave, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})
 		h.must(err)
 		leave()
 	}
@@ -84,7 +85,7 @@ func TestNoRunStartsThroughAShutGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []nodes.WorkKind{nodes.WorkMerge, nodes.WorkScript, nodes.WorkUpdate, nodes.WorkSend} {
-		_, err := h.engine.Enter(nodes.Work{Kind: kind})
+		_, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})
 		h.refused(string(kind), err)
 	}
 	h.engine.Reopen()
@@ -97,10 +98,10 @@ func TestACopyOfTheEngineSharesTheGate(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	h.engine.Drain(why)
 	copied := *h.engine
-	_, err := copied.Enter(nodes.Work{Kind: nodes.WorkDialog})
+	_, err := copied.Enter(context.Background(), nodes.Work{Kind: nodes.WorkDialog, Project: h.project})
 	h.refused("a copy's dialog", err)
 	copied.Reopen()
-	leave, err := copied.Enter(nodes.Work{Kind: nodes.WorkDialog})
+	leave, err := copied.Enter(context.Background(), nodes.Work{Kind: nodes.WorkDialog, Project: h.project})
 	h.must(err)
 	in, err := h.engine.CloseIfIdle(h.ctx, why)
 	h.must(err)

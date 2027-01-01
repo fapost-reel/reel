@@ -76,7 +76,7 @@ func TestAConversationLeadsAProjectThroughItsSocket(t *testing.T) {
 	must(t, os.WriteFile(stale, nil, 0o600))
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	at, onSettings := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, onSettings := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	if !onSettings {
 		t.Fatalf("the project leads to %s", at)
 	}
@@ -260,6 +260,7 @@ func TestTheViewThePageAsksForReachesTheAgent(t *testing.T) {
 		end(at+"/conversations/"+project.Attempt+"/end", map[string]any{})
 		about := talked(runAt, runAt+"/talk", asks(map[string]any{"node": step.ID}))
 		end(runAt+"/talk/end", map[string]any{"talk": about.Attempt})
+		v.trust(`{"path":` + strconv.Quote(folder) + `,"yes":true}`)
 		reading := talked("/connect?path="+url.QueryEscape(folder), "/connect/read", asks(map[string]any{"path": folder}))
 		for kind, talk := range map[string]executors.Talk{"a new task": dialog, "the project": project, "a step": about, "a folder": reading} {
 			if talk.Short != short {

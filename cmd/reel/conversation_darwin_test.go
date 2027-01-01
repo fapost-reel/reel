@@ -50,6 +50,9 @@ func TestTheToolServerRunsInsideTheSandbox(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	if err := engine.SetTrust(ctx, project.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
 	// The build takes its time from a busy Mac; the runs in the sandbox get a budget of their own.
 	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

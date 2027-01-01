@@ -124,7 +124,7 @@ func TestTheAutopilotResolvesAConflictBetweenTwoTasks(t *testing.T) {
 	})
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	at, _ := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, _ := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	tasks := jig.Tasks{Now: time.Now}
 	for _, id := range []string{"alpha", "beta"} {
 		if err := tasks.Create(repo.path, nodes.NewTask{ID: id, Title: id, Goal: "The line says " + id + ".", Class: process.T1}); err != nil {

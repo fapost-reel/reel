@@ -18,6 +18,7 @@ func TestAReleaseHoldsNoOtherProject(t *testing.T) {
 		defer func() { stop() }()
 		other, err := p.engine(p.store).AddProject(p.ctx, t.TempDir())
 		p.must(err)
+		p.must(p.engine(p.store).SetTrust(p.ctx, other.ID, "", true))
 		if _, held, err := l.HeldMerges(p.ctx, p.project); err != nil || !held {
 			t.Fatalf("its own: held %v, %v", held, err)
 		}

@@ -239,6 +239,9 @@ func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
 		if err != nil {
 			return err
 		}
+		if err := trusted(c, r.Project, ""); err != nil {
+			return err
+		}
 		p, err := PullOf(c, run)
 		if err != nil {
 			return err
@@ -397,12 +400,27 @@ func (e *Engine) answerMerge(ctx context.Context, run, commit, choice string) er
 		if err != nil {
 			return err
 		}
+		// Said in a project without a yes, it would be done at the next one.
+		if choice == mergeDecision {
+			if err := trusted(c, r.Project, ""); err != nil {
+				return err
+			}
+		}
 		asked, err := PullOf(c, run)
 		if err != nil {
 			return err
 		}
 		if !asked.Waits() || asked.Commit != commit {
 			return fmt.Errorf("%w: no question about merging that commit waits for an answer", ErrRefused)
+		}
+		if choice == mergeDecision && asked.Held {
+			talk, err := HeldByTalk(c, run)
+			if err != nil {
+				return err
+			}
+			if !talk {
+				return fmt.Errorf("%w: the merge is held: have the pull request checked again first", ErrRefused)
+			}
 		}
 		if err := c.decide(Decision{Scope: runScope(&r), Kind: mergeDecision, Question: "Merge the pull request?", Options: []string{mergeDecision, leaveOpen}, Choice: choice, Reason: commit}); err != nil {
 			return err

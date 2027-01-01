@@ -12,10 +12,14 @@ export interface Accounts {
     error: string
 }
 
+/** A person's answer whether they trust a project; "" while it waits for one. */
+export type Trust = '' | 'yes' | 'no'
+
 export interface Project {
     id: string
     name: string
     path: string
+    trust?: Trust
 }
 
 export interface Autopilot {

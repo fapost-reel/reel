@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, whyUntrusted } from '../trust'
 import { Link, router } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MenuItem } from '../menu'
@@ -171,7 +172,7 @@ onBeforeUnmount(() => {
         <div class="talks">
             <section ref="list" class="talks-past" aria-label="Conversations">
                 <div class="talks-new">
-                    <button type="button" class="btn primary" :disabled="state === 'opening' || !!unavailable" @click="start()">New conversation</button>
+                    <button type="button" class="btn primary" :disabled="state === 'opening' || !!unavailable || !!whyUntrusted(project.trust)" :aria-describedby="whyUntrusted(project.trust) ? trustBar : undefined" @click="start()">New conversation</button>
                     <Menu :items="listMenu" label="the conversations" />
                     <ViewSwitch />
                     <p v-if="unavailable" class="c3">{{ unavailable }}</p>
@@ -227,7 +228,7 @@ onBeforeUnmount(() => {
                     <button v-if="talk && state === 'taken'" type="button" class="btn primary" @click="returnTo(talk)">Open here</button>
                     <button v-else-if="talk && (state === 'lost' || state === 'detached')" type="button" class="btn primary" @click="returnTo(talk)">Open again</button>
                     <button v-else-if="state === 'opening' && !talk && !returning" type="button" class="btn ghost" @click="terminal.close()">Cancel</button>
-                    <button v-else-if="chosen?.continue && !working" type="button" class="btn primary" :disabled="!!unavailable" @click="start(chosen.name)">Continue</button>
+                    <button v-else-if="chosen?.continue && !working" type="button" class="btn primary" :disabled="!!unavailable || !!whyUntrusted(project.trust)" :aria-describedby="whyUntrusted(project.trust) ? trustBar : undefined" @click="start(chosen.name)">Continue</button>
                 </div>
             </section>
         </div>

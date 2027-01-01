@@ -212,7 +212,8 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string, short bool
 		return nil, err
 	}
 	// In the way of a stop from before the run is held until the end of the conversation is written.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Run: run})
+	onNo := &nodes.Ending{}
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkDialog, Run: run, Ending: onNo})
 	if err != nil {
 		return nil, err
 	}
@@ -233,6 +234,8 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string, short bool
 		l.talks = map[string]*liveTalk{}
 	}
 	l.talks[run] = t
+	// A no ends it as the person would, whether the agent has started or not.
+	onNo.With(func() { _ = l.EndTalk(context.Background(), run, name) })
 	delete(l.notes, run)
 	// A merge that was about to be let go of waits for the end of this conversation instead.
 	due := l.releases[run]

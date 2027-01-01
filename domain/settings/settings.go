@@ -75,6 +75,8 @@ func All() []Setting {
 		number("checks_wait", OfProject, DefaultChecksWait, MaxChecksWait, "agent.ci_timeout"),
 		{Name: "account", Owner: OfProject, Keys: []string{"github.account"}},
 		{Name: "route_depth", Owner: OfProject, Keys: []string{"route.depth"}, Default: "full"},
+		// Jig has none: whether the person trusts the project, without which nothing begins.
+		{Name: "trust", Owner: OfProject},
 		// Jig has none: it runs a project's checks with no sandbox.
 		{Name: "check_access", Owner: OfProject, Default: "closed"},
 		// Jig has none: its checks read the whole home folder.

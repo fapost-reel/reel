@@ -70,6 +70,7 @@ func TestEachProjectHasItsOwnProcess(t *testing.T) {
 	mine := h.manual("a")
 	other, err := h.engine.AddProject(h.ctx, "/work/other")
 	h.must(err)
+	h.must(h.engine.SetTrust(h.ctx, other.ID, "", true))
 	h.project = other.ID
 	theirs := h.manual("b")
 	if h.node(mine.ID).MaxAttempts != 2 || h.node(theirs.ID).MaxAttempts != 5 || h.instruction(theirs.ID) != string(text) ||

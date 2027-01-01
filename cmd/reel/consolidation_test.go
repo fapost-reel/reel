@@ -81,7 +81,7 @@ func settledAndClosed(t *testing.T, class process.Class) {
 	})
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	at, _ := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, _ := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	const task = "change-word"
 	tasks := jig.Tasks{Now: time.Now}
 	if err := tasks.Create(repo.path, nodes.NewTask{ID: task, Title: "Change the word", Goal: "The word is another.", Class: class}); err != nil {

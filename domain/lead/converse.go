@@ -100,7 +100,8 @@ func (l *Leader) Converse(ctx context.Context, project, name, previous string, s
 		return nil, err
 	}
 	// In the way of a stop from before its copy is made until it is closed.
-	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	ending := &nodes.Ending{}
+	leave, err := l.Engine.Enter(ctx, nodes.Work{Kind: nodes.WorkDialog, Project: project, Ending: ending})
 	if err != nil {
 		return nil, err
 	}
@@ -196,8 +197,10 @@ func (l *Leader) Converse(ctx context.Context, project, name, previous string, s
 		l.move(before, memoryOfConversation(project, name))
 	}
 	talking = true
-	return &projectTalk{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep,
-		tree: tree, leave: leave, shut: shutOnce, says: says}, nil
+	open := &projectTalk{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep,
+		tree: tree, leave: leave, shut: shutOnce, says: says}
+	ending.With(func() { _ = open.End(context.Background(), EndClosed) })
+	return open, nil
 }
 
 // takeUp takes a conversation as gone on from, and giveBack gives it back when nothing came of it.

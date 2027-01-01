@@ -254,9 +254,9 @@ func TestTheReviewsOfADisconnectedProjectAreNotRead(t *testing.T) {
 		if w.reads() != asked || len(w.readings(r.ID)) != 0 {
 			t.Fatalf("%d looks, %q", w.reads()-asked, w.readings(r.ID))
 		}
-		if _, err := e.AddProject(w.ctx, root); err != nil {
-			t.Fatal(err)
-		}
+		back, err := e.AddProject(w.ctx, root)
+		w.must(err)
+		w.must(e.SetTrust(w.ctx, back.ID, "", true))
 		w.watched()
 		if len(w.events(r.ID, nodes.PullReviews)) != 1 {
 			t.Errorf("%q", w.readings(r.ID))

@@ -77,7 +77,7 @@ func TestTheKnowledgePageTakesDecisionsToAMerge(t *testing.T) {
 	push("proposals")
 
 	v, forge := daemonWithForge(t, repo)
-	at := strings.TrimSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at := strings.TrimSuffix(v.add(repo.path).url, "/settings")
 	page := at + "/knowledge"
 	set := func() (out struct{ State, Reason string }) {
 		t.Helper()

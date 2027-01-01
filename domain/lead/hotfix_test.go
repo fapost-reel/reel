@@ -172,6 +172,7 @@ func TestAHotfixRunsAlone(t *testing.T) {
 			w.answer(r.ID)
 			other, err := w.engine(w.store).AddProject(w.ctx, "/work/other")
 			w.must(err)
+			w.must(w.engine(w.store).SetTrust(w.ctx, other.ID, "", true))
 			w.queue("second", 1)
 			w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
 			w.jigHotfix(root)

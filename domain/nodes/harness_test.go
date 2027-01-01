@@ -158,6 +158,7 @@ func newHarness(t *testing.T, position nodes.Switch) *harness {
 	p, err := h.engine.AddProject(h.ctx, "/work/app")
 	h.must(err)
 	h.project = p.ID
+	h.must(h.engine.SetTrust(h.ctx, p.ID, "", true))
 	h.must(h.engine.SetParallel(h.ctx, p.ID, limit))
 	if position != nodes.Off {
 		h.must(h.engine.SetAutopilot(h.ctx, p.ID, position))

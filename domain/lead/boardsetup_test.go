@@ -1053,7 +1053,9 @@ type settingFolder struct {
 
 func newSettingFolder(t *testing.T) settingFolder {
 	s := newSettingUp(t)
-	return settingFolder{s, nodes.RealFolder(t.TempDir()), &plannedFolder{sections: sections{s.pub}, branch: attach.BranchNone}, &connectorFake{pushed: map[string]string{}}}
+	folder := nodes.RealFolder(t.TempDir())
+	s.must(s.engine(s.store).SetTrust(s.ctx, "", folder, true))
+	return settingFolder{s, folder, &plannedFolder{sections: sections{s.pub}, branch: attach.BranchNone}, &connectorFake{pushed: map[string]string{}}}
 }
 
 func (s settingFolder) in() lead.BoardAt {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, useUntrusted } from '../trust'
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useForge } from '../forge'
@@ -41,6 +42,8 @@ function grab(event: DragEvent) {
     event.dataTransfer?.setData('text/plain', props.item.id)
     emit('grab')
 }
+
+const untrusted = useUntrusted()
 </script>
 
 <template>
@@ -68,7 +71,7 @@ function grab(event: DragEvent) {
         </template>
         <HeldLine v-if="held" :held="held" :at="at" />
         <div v-if="pausable(item) || up || down" class="board-moves" role="group" :aria-label="'Move ' + item.id">
-            <button v-if="runnable(item)" type="button" class="btn small" :aria-label="'Run ' + item.id" title="Run" @click="emit('start')"><Icon name="runs" /></button>
+            <button v-if="runnable(item)" type="button" class="btn small" :aria-label="'Run ' + item.id" :title="untrusted || 'Run'" :disabled="!!untrusted" :aria-describedby="untrusted ? trustBar : undefined" @click="emit('start')"><Icon name="runs" /></button>
             <button v-if="pausable(item)" type="button" class="btn small" :aria-label="(resumable(item) ? 'Resume ' : 'Pause ') + item.id" :title="resumable(item) ? 'Resume' : 'Pause'" @click="emit('pause')"><Icon :name="resumable(item) ? 'runs' : 'pause'" /></button>
             <button v-if="up" type="button" class="btn small" :aria-label="'Move ' + item.id + ' up'" title="Move up" @click="emit('move', -1)"><Icon name="up" /></button>
             <button v-if="down" type="button" class="btn small" :aria-label="'Move ' + item.id + ' down'" title="Move down" @click="emit('move', 1)"><Icon name="down" /></button>

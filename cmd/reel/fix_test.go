@@ -28,7 +28,7 @@ func TestASmallFixLeavesTheCheckoutAsItWas(t *testing.T) {
 	})
 	start(t, data, "--no-open")
 	v := visit(t, data)
-	at, _ := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	at, _ := strings.CutSuffix(v.add(repo.path).url, "/settings")
 	if err := os.WriteFile(filepath.Join(repo.path, "mine.txt"), []byte("not committed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

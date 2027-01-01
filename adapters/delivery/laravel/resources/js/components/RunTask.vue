@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, useUntrusted } from '../trust'
 import { ref, watch } from 'vue'
 import { ask } from '../actions'
 import { useForge } from '../forge'
@@ -59,6 +60,8 @@ async function change() {
 }
 
 const { switching } = useSwitching()
+
+const untrusted = useUntrusted()
 </script>
 
 <template>
@@ -78,7 +81,7 @@ const { switching } = useSwitching()
             </div>
             <ul v-else class="tasks">
                 <li v-for="task in list.tasks" :key="task.id">
-                    <button type="button" class="task" :disabled="busy || !!task.why || !!list.error" @click="start(task.id)">
+                    <button type="button" class="task" :disabled="busy || !!task.why || !!list.error || !!untrusted" :aria-describedby="untrusted ? trustBar : undefined" @click="start(task.id)">
                         <b>{{ task.id }}</b>
                         <span>{{ task.title }}</span>
                         <span v-if="task.class" class="tag">{{ task.class }}</span>

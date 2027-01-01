@@ -100,6 +100,7 @@ func connecting(t *testing.T) (*fixture, *folder, string, acts.Looked) {
 	git := &folder{}
 	f.acts.Folder = git
 	root := jigs(t)
+	f.must(f.engine.SetTrust(f.ctx, "", root, true))
 	seen, err := f.acts.Look(f.ctx, "", root, nil)
 	f.must(err)
 	if seen.Plan == nil {
@@ -139,7 +140,7 @@ func TestAYesToAnOldPlanCommitsNothing(t *testing.T) {
 	f, _, root, seen := connecting(t)
 	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "main moved")
 	_, err := f.acts.Connect(f.ctx, "", root, asShown(seen))
-	if !errors.Is(err, attach.ErrMoved) || branches(t, root) != "" || len(f.connections()) != 0 {
+	if !errors.Is(err, attach.ErrMoved) || branches(t, root) != "" || len(f.connections()) != 1 {
 		t.Errorf("%v %q", err, branches(t, root))
 	}
 }
@@ -163,7 +164,7 @@ func TestAHeldOrTakenFolderGetsNoBranch(t *testing.T) {
 	if _, err := f.acts.Connect(f.ctx, "", root, asShown(seen)); !errors.Is(err, nodes.ErrElsewhere) {
 		t.Errorf("the other line's: %v", err)
 	}
-	if branches(t, root) != "" || len(f.connections()) != 0 {
+	if branches(t, root) != "" || len(f.connections()) != 1 {
 		t.Errorf("left %q %+v", branches(t, root), f.connections())
 	}
 }

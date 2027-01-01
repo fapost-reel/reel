@@ -5,6 +5,7 @@ import { ask, tell } from '../actions'
 import { connectAt, type Row, type Sent } from '../connect'
 import { day } from '../format'
 import Icon, { type IconName } from './Icon.vue'
+import { trustState } from '../trust'
 import '../../css/queue.css'
 import '../../css/projects.css'
 import '../../css/connect.css'
@@ -84,7 +85,8 @@ const made = (row: Row) => (row.state === 'waits' || row.state === 'behind') && 
                     </div>
                 </div>
                 <div>
-                    <span class="status" :class="said(row)[2]"><Icon :name="said(row)[1]" />{{ said(row)[0] }}</span>
+                    <span v-if="row.trust === '' || row.trust === 'no'" class="status"><Icon name="unknown" />{{ trustState(row.trust) }}</span>
+                    <span v-else class="status" :class="said(row)[2]"><Icon :name="said(row)[1]" />{{ said(row)[0] }}</span>
                     <p v-if="row.why" class="c2">{{ row.why }}</p>
                     <p v-else-if="made(row)" class="c2">Branch <code>reel/attach</code>, made {{ day(row.since) }}</p>
                 </div>

@@ -38,6 +38,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	know "github.com/fapost-reel/reel/domain/knowledge"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
@@ -332,6 +333,9 @@ func (s *shipping) beginPush(ctx context.Context, level reach.Level) error {
 	}
 	if ask := s.runtime.Sending; ask != nil {
 		to, show, yes, err := ask(ctx, s.request.Run.ID)
+		if errors.Is(err, nodes.ErrUntrusted) {
+			return refuse(executors.Configuration, "nothing was sent: you do not trust this project")
+		}
 		if err != nil {
 			return refuse(executors.Configuration, "nothing was sent: the level of the project cannot be read: %w", err)
 		}

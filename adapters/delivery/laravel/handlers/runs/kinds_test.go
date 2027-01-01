@@ -35,7 +35,7 @@ var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.
 	conversation.ended conversation.started dialog.ended dialog.started incoming.read incoming.request incoming.told incoming.unread issue.read issue.reading machine.documents_language machine.notices machine.parallel machine.spoken_language machine.trackers place.asked place.dropped place.made project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
 	project.connected project.depth project.disconnected project.git_changed project.home_tools project.models project.git_looked project.parallel project.reach
-	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed reading.ended reading.started
+	project.scripts_allowed project.scripts_off project.tracker_allowed project.trusted project.untrusted pull.watching queue.changed reading.ended reading.started
 	queue.prune_failed queue.pruned task.added task.edited task.queued tasks.filed`)
 
 // built are the places that put a kind together from parts that are followed elsewhere here, or
@@ -45,6 +45,7 @@ var built = map[string]string{
 	`at+"."+key`:                             "where a value of the board's section stands, in a refusal",
 	`c.Kind.word()+"."+string(c.State)`:      "a change of the project's files, of no run",
 	`was.Kind.word()+"."+string(c.State)`:    "a change of the project's files, of no run",
+	`one.Kind.word()+"."+string(one.State)`:  "a change of the project's files left open by a no, of no run",
 	`"hooks."+gate+""+path`:                  "what a person set aside, the choice of a decision",
 	`"hooks."+w.Gate+""+w.Path+":"+w.Reason`: "what a person set aside, told to a script",
 }

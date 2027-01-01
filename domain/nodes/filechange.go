@@ -239,6 +239,10 @@ type Anew struct {
 // another set of its kind merged since it began.
 func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) error {
 	return e.write(ctx, journal.Person, func(tx *change) error {
+		// It would be sent by itself, now or at a later yes.
+		if err := trusted(tx, c.Project, ""); err != nil {
+			return err
+		}
 		all, err := tx.FileChanges(c.Project, c.Kind)
 		if err != nil {
 			return err

@@ -31,7 +31,7 @@ func openDialog(file string) {
 		if _, err := os.Stat(file); err != nil {
 			return
 		}
-		leave, err := e.Enter(nodes.Work{Kind: nodes.WorkDialog})
+		leave, err := e.Enter(context.Background(), nodes.Work{Kind: nodes.WorkDialog, Undo: true})
 		if err != nil {
 			panic(err)
 		}

@@ -37,7 +37,7 @@ export interface MergeScript {
     moment: Moment
     path: string
     state: ScriptState
-    /** Why it is held: "changed", "off", "asks" or "old". */
+    /** Why it is held: "changed", "off", "asks", "old" or "untrusted". */
     held: string
     /** A held one may be started now: the person has allowed the scripts since. */
     may: boolean
@@ -120,6 +120,9 @@ export function line(s: MergeScript, now: number): ScriptLine {
             return out(said('cancelled', 'Left', 'quiet'), 'you said it need not run')
         default:
             if (s.held === 'asks') return out(waits('Waits for you'), 'it asks before every start', ['leave', 'run'])
+            if (s.held === 'untrusted') {
+                return out(waits('Not started'), 'you did not trust this project then', s.may ? ['leave', 'run'] : ['leave'], !s.may)
+            }
             if (s.held === 'old') {
                 const old = s.moment === 'opened' ? 'it was opened more than a day ago' : 'the merge is more than a day old'
                 return out(waits('Waits for you'), old, ['leave', 'run'])

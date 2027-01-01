@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trustBar, useUntrusted } from '../trust'
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useForge } from '../forge'
@@ -32,6 +33,8 @@ function close() {
     logins.value = []
     refusal.value = ''
 }
+
+const untrusted = useUntrusted()
 </script>
 
 <template>
@@ -54,7 +57,7 @@ function close() {
                         <span v-if="next.class" class="tag">{{ next.class }}</span>
                         <p class="queue-title c2">{{ next.title }}</p>
                     </div>
-                    <button v-if="startable" type="button" class="btn primary" :disabled="busy" @click="start(next.id)">Run this task</button>
+                    <button v-if="startable" type="button" class="btn primary" :disabled="busy || !!untrusted" :aria-describedby="untrusted ? trustBar : undefined" @click="start(next.id)">Run this task</button>
                     <p class="first-why c2">{{ first?.why ? 'It cannot be run now. ' + first.why : words(next, queue, autopilot) }}</p>
                 </div>
             </section>

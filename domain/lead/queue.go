@@ -141,8 +141,8 @@ func (l *Leader) open(ctx context.Context, t *taker, p nodes.Project) (queue []n
 // cheapest first: the database, the queue file, the forge for the base, git, GitHub, and then makes
 // the tree. An error is one that may pass by itself.
 func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, granted bool) error {
-	// While the gate is shut nothing is fetched and no tree is made.
-	if l.Engine.MayBegin(nodes.WorkRun) != nil {
+	// While the gate is shut, or without a yes to the project, nothing is fetched and no tree is made.
+	if l.Engine.MayBegin(ctx, nodes.WorkRun, project.ID) != nil {
 		return nil
 	}
 	// Before anything starts git in the project.
