@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -103,6 +104,26 @@ func (s setting) no() bool {
 	}
 	return false
 }
+
+// Origin is the address of the remote "origin" of the repository at root, "" for none, without what a URL
+// says of who asks, which may hold a password. It is read as text: nothing the folder names is started.
+func Origin(ctx context.Context, program, root string) (string, error) {
+	at, err := Find(root)
+	if err != nil {
+		return "", err
+	}
+	own, err := listed(ctx, program, at.Common+"/config")
+	address := ""
+	for _, s := range own {
+		if s.key == "remote.origin.url" {
+			address = s.value
+		}
+	}
+	return userinfo.ReplaceAllString(address, "$1"), err
+}
+
+// userinfo is the part of a URL before its host.
+var userinfo = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/]*@`)
 
 // settingsOf are the settings git is given of a repository.
 func settingsOf(ctx context.Context, program string, at Layout) ([]setting, error) {

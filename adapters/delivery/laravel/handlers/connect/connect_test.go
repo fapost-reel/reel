@@ -189,8 +189,17 @@ func (e env) read(page reeltest.Page) (out answer) {
 	return out
 }
 
+// trust is the person's yes to a repository; what is none has no question.
+func (e env) trust(root string) {
+	e.Helper()
+	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
+		e.Must(e.Engine.SetTrust(e.Ctx, "", root, true))
+	}
+}
+
 func (e env) look(root string) answer {
 	e.Helper()
+	e.trust(root)
 	return e.read(e.Get("/connect/look?path=" + url.QueryEscape(root)))
 }
 

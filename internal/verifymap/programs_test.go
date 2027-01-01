@@ -52,7 +52,7 @@ var programs = map[string]string{
 	"adapters/trees/apfs/trees_darwin.go clone":                       "not git: cp",
 	"adapters/trees/apfs/trees_darwin.go command":                     "Reel's own repository: a tree no node has been in",
 	"cmd/reel-build/main.go command":                                  "a tool of development: builds Reel from its own sources",
-	"cmd/reel-demo/demo.go demo.repository":                           "a tool of development: repositories the demo makes",
+	"cmd/reel-demo/demo.go demo.added":                                "a tool of development: repositories the demo makes",
 	"cmd/reel/cli.go browserCommand":                                  "not git: osascript",
 	"cmd/reel/next.go replace":                                        "not git: Reel starts its own newer build",
 	"internal/foldergit/config.go listed":                             "internal/foldergit: git parses a file's bytes, in no repository",

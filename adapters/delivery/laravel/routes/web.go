@@ -60,6 +60,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/connect/take-back", h.Connect.TakeBack).Timeout(0)
 	r.Post("/connect/forget", h.Connect.Forget)
 	r.Post("/connect/read", h.Terminals.Reading)
+	// Only a person on the page answers whether a project is trusted.
+	r.Post("/trust", h.Connect.Trust)
 	// The steps of a board's setup, of the folder the query names. Its section goes with the connection.
 	h.setup(r, "/connect/board")
 	r.Get("/projects/{project}", h.Runs.Show)

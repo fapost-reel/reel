@@ -76,6 +76,10 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string, short bool) 
 		return nil, errors.New("This Reel reads no folders.")
 	}
 	path = nodes.RealFolder(path)
+	// Before anything of the folder is read for an agent.
+	if err := l.Engine.Trusted(ctx, "", path); err != nil {
+		return nil, err
+	}
 	release, err := l.hold(path, true)
 	if err != nil {
 		return nil, err

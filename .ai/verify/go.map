@@ -101,6 +101,7 @@ internal/foldergit/**  ./internal/foldergit/ ./internal/verifymap/
 internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
 internal/gitpatch/**  ./internal/gitpatch/ ./internal/verifymap/
 internal/putfile/**  ./internal/putfile/ ./internal/verifymap/
+internal/startgate/**  ./internal/startgate/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
 domain/tracker/**  ./domain/tracker/ ./internal/verifymap/

@@ -27,7 +27,9 @@ import (
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 type Handler struct {
@@ -53,6 +55,7 @@ const (
 const (
 	statePlan    = "plan"
 	stateRefused = "refused"
+	stateTrust   = "trust"
 )
 
 type question struct {
@@ -192,6 +195,10 @@ type answer struct {
 	Path    string `json:"path"`
 	Name    string `json:"name"`
 	Project string `json:"project"`
+	// Trust is the person's answer about the folder; while State is "trust" nothing else is shown.
+	Trust nodes.Trust `json:"trust"`
+	// Address is the repository's origin as text.
+	Address string `json:"address"`
 	// Add says that the folder can be added as it is, Noted that it is on the list of those being
 	// connected, NoRepository that one can be made in it.
 	Add          bool     `json:"add"`
@@ -252,6 +259,15 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	defer cancel()
 	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}}
 	out.Project, out.Add = h.Acts.Listed(ctx, h.Home, path)
+	// Until a yes nothing of the folder is taken up: the page asks first.
+	if asked, err := h.Acts.Asked(ctx, h.Home, path); err == nil {
+		out.Trust = asked.Trust
+		out.Address, _ = foldergit.Origin(ctx, "git", asked.Path)
+		if asked.Trust != nodes.TrustYes {
+			out.State, out.Path, out.Name = stateTrust, asked.Path, filepath.Base(asked.Path)
+			return out
+		}
+	}
 	with, noBoard := h.chosen(ctx, path, "", t)
 	seen, err := h.Acts.Look(ctx, h.Home, path, with)
 	if err != nil {
@@ -442,6 +458,26 @@ type decision struct {
 	Accept bool   `json:"accept"`
 }
 
+// answered is what a person says of a project, or else of the folder at path.
+type answered struct {
+	Project string `json:"project"`
+	Path    string `json:"path"`
+	Yes     bool   `json:"yes"`
+}
+
+// Trust takes the person's answer whether they trust the project.
+func (h *Handler) Trust(r *web.Request) *web.Response {
+	in, err := r.Bind[answered]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := h.Acts.SetTrust(r, h.Home, in.Project, in.Path, in.Yes); err != nil {
+		h.Log.Warn("an answer about trust was not taken", "error", plain(err))
+		return web.JSON(sent{Error: plain(err)})
+	}
+	return web.JSON(sent{})
+}
+
 // Connect makes the commit of the plan that was shown.
 func (h *Handler) Connect(r *web.Request) *web.Response {
 	in, err := r.Bind[form]()
@@ -573,6 +609,8 @@ type row struct {
 	Since time.Time `json:"since"`
 	// Reading says that an agent's documents wait for the person.
 	Reading bool `json:"reading"`
+	// Trust is the person's answer about the folder.
+	Trust nodes.Trust `json:"trust"`
 }
 
 type rows struct {
@@ -589,7 +627,7 @@ func (h *Handler) Rows(r *web.Request) *web.Response {
 	}
 	out := rows{Rows: []row{}}
 	for _, c := range all {
-		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since, Reading: c.Proposed}
+		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since, Reading: c.Proposed, Trust: c.Trust}
 		if c.Why != nil {
 			one.State, one.Why = stateRefused, plain(c.Why)
 		}
