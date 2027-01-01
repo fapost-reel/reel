@@ -15,8 +15,11 @@ paths:
   - adapters/delivery/laravel/resources/js/components/QueueBoard.vue
   - adapters/delivery/laravel/resources/js/components/QueueCard.vue
   - adapters/tasks/jig/parked.go
+  - adapters/delivery/laravel/resources/js/starts.ts
+  - adapters/delivery/laravel/resources/js/components/HeldLine.vue
+  - adapters/delivery/laravel/resources/js/components/HeldSaid.vue
 summary: "What the queue page lets a person arrange, as a board or a list: what each column and a drop on it mean, why a move over a group's edge changes the priority, and what it leaves to Jig."
-reviewed_at: 2026-12-29
+reviewed_at: 2027-01-01
 ---
 # The queue page
 
@@ -54,6 +57,11 @@ the commands or the numbers behind the order.
 - One rule, `columnOf` in `queue.ts`, says the column. A pause stands before all else, then what asks the person.
 - A drop means what the column says: onto "Paused" pauses, out of it resumes, onto "In progress" starts a run by hand, and within the backlog it orders. It asks
   first where the start would pass over a wait or a hotfix, or the task has no goal. A column that nothing can be dropped on takes nothing.
+- A task that cannot be run by hand says why before the press, with a link to the run that holds it. The reason is the press's own
+  (`lead.TaskStarts` asks what `StartManual` asks), and says "by hand": the autopilot works in trees of its own, so columns, holds
+  and `standing()` do not change. The Run button and dragging stay: a press asks anew. With no answer nothing is said. The page asks
+  in one request for the backlog, and again when those tasks or the unfinished runs change, not on every live message, since each
+  asking starts git and may ask the forge.
 - The buttons do all that dragging does, and keep the focus on the task they moved: over the edge of a group its row is drawn anew.
 - A task is known by its title and goal as well as by its id: an id alone does not say what it is about.
 - A project without runs says on its runs page how many tasks wait and how many are under way, and offers the queue's next one. It takes

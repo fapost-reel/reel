@@ -51,6 +51,11 @@ type machine struct {
 	// words are those of the forge of the project; asked are the checkouts Accounts was asked of.
 	words forge.Words
 	asked []string
+	// holds is what each task's start would meet, noLook how the look fails; looked are the tasks
+	// of each look.
+	holds  map[string]lead.TaskStart
+	noLook error
+	looked [][]string
 }
 
 func (m *machine) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
@@ -128,6 +133,19 @@ func (m *machine) Stands(context.Context, string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.noStand
+}
+
+func (m *machine) TaskStarts(_ context.Context, _ string, tasks []string) ([]lead.TaskStart, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.looked = append(m.looked, tasks)
+	out := []lead.TaskStart{}
+	for _, task := range tasks {
+		s := m.holds[task]
+		s.Task = task
+		out = append(out, s)
+	}
+	return out, m.noLook
 }
 
 func serveWith(e *reeltest.Env, m *machine) {

@@ -9,13 +9,13 @@ import Window from './Window.vue'
 
 /** What sets a run going again, beside what the run is: a paused one resumes, and a task whose run ended without its work starts anew. */
 const props = defineProps<{ project: string; run: Run; waiting: Waiting | null; again: boolean; busy: boolean }>()
-const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
+const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; refused: [] }>()
 
 const paused = computed(() => (props.run.status === 'waiting' && props.waiting?.need === 'paused' && !props.run.cancelling ? props.waiting : null))
 /** A pause asked for behind the question the run stops at. */
 const asked = computed(() => props.run.status === 'waiting' && !paused.value && !!props.run.pause && !props.run.pause.honoured && !props.run.cancelling)
 
-const { busy: beginning, refusal, logins, start, choose } = useStart((path) => '/projects/' + props.project + path)
+const { busy: beginning, refusal, logins, start, choose } = useStart((path) => '/projects/' + props.project + path, { refused: () => emit('refused') })
 const { switching } = useSwitching()
 const forge = useForge()
 watch(

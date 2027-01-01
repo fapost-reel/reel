@@ -171,15 +171,39 @@ func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTa
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartNew(ctx, project, task) })
 }
 
+func (s *starter) TaskStarts(ctx context.Context, project string, tasks []string) ([]lead.TaskStart, error) {
+	if s.lost.Load() {
+		// Every press would meet this, so it is said of each task.
+		out := make([]lead.TaskStart, len(tasks))
+		for i, task := range tasks {
+			out[i] = lead.TaskStart{Task: task, Err: errLost}
+		}
+		return out, nil
+	}
+	starts, err := s.leader.TaskStarts(ctx, project, tasks)
+	return choosingEach(starts), err
+}
+
+// choosingEach is choosing for what holds each start, where an account to choose holds none.
+func choosingEach(starts []lead.TaskStart) []lead.TaskStart {
+	for i := range starts {
+		starts[i].Err = choosing(starts[i].Err)
+	}
+	return starts
+}
+
 func (s *starter) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartBreakage(ctx, project, task, hold) })
 }
+
+// errLost is why a Reel that leads no runs starts none.
+var errLost = errors.New("Reel could not take up its runs when it started: " + startAgain)
 
 // starting starts a run while there is a leader to lead it, and says in the interface's words that
 // an account has to be chosen.
 func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	if s.lost.Load() {
-		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: " + startAgain)
+		return nodes.Run{}, errLost
 	}
 	run, err := start()
 	return run, choosing(err)

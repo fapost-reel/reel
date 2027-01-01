@@ -13,6 +13,7 @@ import CopyId from '../components/CopyId.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
 import FirstRunBlock from '../components/FirstRun.vue'
+import HeldSaid from '../components/HeldSaid.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
 import Judged from '../components/Judged.vue'
@@ -37,6 +38,7 @@ import { stepOf } from '../route'
 import { merge } from '../live'
 import { mark } from '../scripts'
 import { choose, frameProps, reload, useLive } from '../socket'
+import { useHeldStarts } from '../starts'
 import type { DocumentKind, FirstRun, Frame, IssueSeen, JournalPart, Node, Proposal, Run, Talk, Tracker, Waiting } from '../types'
 
 const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; proposals?: Proposal[]; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
@@ -128,6 +130,8 @@ const startsAgain = computed(() => {
     if (!run || run.fix || !['cancelled', 'failed'].includes(run.status)) return false
     return ![...props.runs.filter((r) => r.task === run.task), ...(run.runs ?? [])].some((r) => r.createdAt > run.createdAt)
 })
+
+const holds = useHeldStarts(() => props.project.id, () => (startsAgain.value ? [props.run!.task] : []), () => props.runs)
 
 /** A pause that was asked for and waits behind the question the run stops at. */
 const pauseAsked = computed(() => !!props.run?.pause && !props.run.pause.honoured)
@@ -300,7 +304,7 @@ function loadOlder() {
         <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
         <div v-else class="run-view">
             <RunStatus :run="run" :clock="clock" :step="step" @step="showStep">
-                <RunOn :project="project.id" :run="run" :waiting="waiting" :again="startsAgain" :busy="busy" @act="act" />
+                <RunOn :project="project.id" :run="run" :waiting="waiting" :again="startsAgain" :busy="busy" @act="act" @refused="holds.again()" />
             </RunStatus>
             <div class="run-said">
                 <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
@@ -319,8 +323,9 @@ function loadOlder() {
                 </p>
                 <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
                 <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
-                <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
-                <p v-if="startsAgain && run.mode === 'manual'" class="banner quiet">
+                <HeldSaid v-if="holds.held.value[run.task]" :held="holds.held.value[run.task]!" :asking="holds.asking.value" :at="'/projects/' + project.id" @again="holds.again()" />
+                <!-- Until Reel answers what holds a start: without a word of what was left the folder may be clean, or not looked at yet. -->
+                <p v-else-if="startsAgain && run.mode === 'manual' && !holds.answered.value" class="banner quiet">
                     <Icon name="pending" />
                     <span v-if="run.left" class="banner-text">To run {{ run.task }} again, first commit, stash or undo these changes.</span>
                     <span v-else class="banner-text">To run {{ run.task }} again, the project folder must have no uncommitted changes.</span>

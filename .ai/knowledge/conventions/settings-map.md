@@ -160,6 +160,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/reviews/reviews.go` | `doneShown` 20 requests to the person that are over go to the page |
 | `handlers/release/release.go` | `within` 2 min for a request that reads the release |
 | `resources/js/pages/Release.vue` | `freshFor` 30 s before the window's focus reads the default branch again; 5 changes and 3 queued tasks are shown, the rest behind "more" |
+| `handlers/runs/start.go` | `within` 2 min for a look at what holds the starts by hand, of at most `mostAsked` 500 tasks |
+| `resources/js/starts.ts` | `freshFor` 30 s before the window's focus asks again what holds a start |
 | `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |

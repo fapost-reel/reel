@@ -2,12 +2,13 @@
 import { computed, reactive, ref } from 'vue'
 import { columnOf, columns, dropOn, name, onBoard, startsRun, stepIn, turnsPause, type Column, type ColumnKey, type Move } from '../queue'
 import { remember } from '../remember'
+import type { Held } from '../starts'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Icon from './Icon.vue'
 import QueueCard from './QueueCard.vue'
 
 /** The queue as a board. A card's column is told by its state, so a drop on another one is a request: a run on In progress, a pause on Paused, its end out of it. */
-const props = defineProps<{ queue: Queue; autopilot: Autopilot; at: string; starting?: string }>()
+const props = defineProps<{ queue: Queue; autopilot: Autopilot; at: string; starting?: string; holds?: Record<string, Held> }>()
 const emit = defineEmits<{ open: [id: string]; start: [item: QueueItem]; pause: [item: QueueItem]; place: [item: QueueItem, move: Move, button: string] }>()
 
 const all = computed(() => columns(props.queue))
@@ -80,7 +81,7 @@ function turn(item: QueueItem) {
             <TransitionGroup v-if="!folded[c.key]" tag="ul" name="board" class="board-cards">
                 <QueueCard
                     v-for="i in c.items" :key="i.id" :item="i" :queue="queue" :autopilot="autopilot" :at="at"
-                    :up="!!stepIn(c, i, -1)" :down="!!stepIn(c, i, 1)" :dragged="dragged === i.id || starting === i.id" :mark="mark(i.id)" :turn="turn(i)"
+                    :up="!!stepIn(c, i, -1)" :down="!!stepIn(c, i, 1)" :dragged="dragged === i.id || starting === i.id" :mark="mark(i.id)" :turn="turn(i)" :held="holds?.[i.id]"
                     @open="emit('open', i.id)" @start="emit('start', i)" @pause="emit('pause', i)" @grab="dragged = i.id" @release="release"
                     @move="emit('place', i, stepIn(c, i, $event)!, `Move ${i.id} ${$event < 0 ? 'up' : 'down'}`)"
                     @over="hoverCard(c, i, $event)" @drop="dropCard(c, i)"

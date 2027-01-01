@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
-import { how, name, pausable, resumable, runOf, target, unmet, words } from '../queue'
+import { how, name, pausable, resumable, runnable, runOf, target, unmet, words } from '../queue'
+import type { Held } from '../starts'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Command from './Command.vue'
 import CopyId from './CopyId.vue'
+import HeldLine from './HeldLine.vue'
 import Icon from './Icon.vue'
 
 /** A task on the board. One that has started keeps its place, and can be paused. */
@@ -20,6 +22,8 @@ const props = defineProps<{
     dragged?: boolean
     mark?: string
     turn?: string
+    /** What holds its start by hand, if Reel said. */
+    held?: Held
 }>()
 const emit = defineEmits<{ open: []; start: []; pause: []; move: [by: -1 | 1]; grab: []; release: []; over: [event: DragEvent]; drop: [] }>()
 
@@ -58,8 +62,9 @@ function grab(event: DragEvent) {
         <template v-if="!item.started">
             <p v-for="w in unmet(item)" :key="w.ref + w.on" class="board-why c2" :title="w.reason"><Icon name="link" />After <b>{{ target(w.on) }}</b>, which {{ how(w) }}</p>
         </template>
+        <HeldLine v-if="held" :held="held" :at="at" />
         <div v-if="pausable(item) || up || down" class="board-moves" role="group" :aria-label="'Move ' + item.id">
-            <button v-if="!item.started && item.hold !== 'paused' && !item.pauseAsked" type="button" class="btn small" :aria-label="'Run ' + item.id" title="Run" @click="emit('start')"><Icon name="runs" /></button>
+            <button v-if="runnable(item)" type="button" class="btn small" :aria-label="'Run ' + item.id" title="Run" @click="emit('start')"><Icon name="runs" /></button>
             <button v-if="pausable(item)" type="button" class="btn small" :aria-label="(resumable(item) ? 'Resume ' : 'Pause ') + item.id" :title="resumable(item) ? 'Resume' : 'Pause'" @click="emit('pause')"><Icon :name="resumable(item) ? 'runs' : 'pause'" /></button>
             <button v-if="up" type="button" class="btn small" :aria-label="'Move ' + item.id + ' up'" title="Move up" @click="emit('move', -1)"><Icon name="up" /></button>
             <button v-if="down" type="button" class="btn small" :aria-label="'Move ' + item.id + ' down'" title="Move down" @click="emit('move', 1)"><Icon name="down" /></button>

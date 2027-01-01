@@ -19,6 +19,8 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
     // These are about the list; the board, which stands first, has tests of its own.
     localStorage.setItem('reel.queue.board', 'no')
+    // The page asks what holds a start; here nothing answers.
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
     vi.mocked(router.post).mockReset()
     reload.mockClear()
     document.body.innerHTML = ''
