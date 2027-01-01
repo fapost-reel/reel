@@ -10,7 +10,7 @@ paths:
   - "adapters/trees/**"
   - "adapters/secrets/**"
 summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
-reviewed_at: 2026-12-28
+reviewed_at: 2027-01-01
 ---
 # Seatbelt sandbox
 
@@ -143,7 +143,13 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.
 - Submodules and Git LFS files are pointers in a tree.
-- A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included.
+- A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included, such as Claude Code's
+  `.claude/settings.local.json`. The refusal names the files and the way out, `.git/info/exclude` or `.gitignore`, which the start, the
+  snapshots and the clean-up all read. Passing such a file over at the start alone is no way: each snapshot of the run
+  would take it into the change, which is sent and then taken back out of the folder. To pass it over, a run has to keep which files lay
+  there at its start, and with what content: by the person's patterns alone a file the agent wrote would be hidden too, and that one of Claude Code can name programs.
+  The way out has the same price, as in any project that ignores that file: what an agent writes into it in the person's checkout is in no change, and no sandbox
+  closes it. So it is a person's choice, named and not made by Reel.
 - pnpm warns, and yarn 1 and composer stop, when the home folder is closed. Reel's own checks give them an empty one; an agent's
   command and a project's script do not get it.
 

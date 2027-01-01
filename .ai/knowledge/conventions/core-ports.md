@@ -316,7 +316,7 @@ attempt alone.
   the data folder with that path, and remove only the recorded path.
 - MUST give the named commit of the repository it is given with its history, and the carried paths of the project's
   folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
-  branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
+  branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, naming the files, and remove only a directory it made.
 - MUST, in `Fill`, only fill empty places of a tree no node has been in, bring no `.env` but those packages published in a named `node_modules` or `vendor`, no half of a folder and nothing git would take for the
   run's change, start no copy after its limit of time, and say of each path it did not take why, with no path of this machine.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the

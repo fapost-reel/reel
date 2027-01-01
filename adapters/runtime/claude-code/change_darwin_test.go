@@ -48,6 +48,32 @@ func TestScriptedNodeInTheRealSandbox(t *testing.T) {
 	}
 }
 
+// The refusal of a manual start sends a person to .git/info/exclude for a file that only their own git
+// settings ignore (adapters/trees/apfs), so the change of a run may not take such a file.
+func TestAFileOfInfoExcludeIsInNoChange(t *testing.T) {
+	t.Parallel()
+	f := scripted(t, `
+		echo hello > hello.txt
+		echo "Adds a greeting." > "$out/change.md"`)
+	const own = ".claude/settings.local.json"
+	write(t, filepath.Join(f.request.Tree, own), "of-the-person\n")
+	write(t, filepath.Join(f.request.Tree, ".git", "info", "exclude"), own+"\n")
+	res := result(t, f.start(t))
+	if res.Status != executors.Completed {
+		t.Fatalf("%+v", res.Failure)
+	}
+	change, err := artifacts.ParseChange(res.Artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(change.Patch, "+hello") || strings.Contains(change.Patch, "settings.local") {
+		t.Errorf("the patch is\n%s", change.Patch)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.request.Tree, own)); err != nil || string(b) != "of-the-person\n" {
+		t.Errorf("the person's file: %q %v", b, err)
+	}
+}
+
 // A repository inside the tree is the node's to write, and its settings name a program that git runs
 // for whoever takes the tree.
 func TestSnapshotRunsGitInside(t *testing.T) {

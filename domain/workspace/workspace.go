@@ -160,7 +160,8 @@ type Trees interface {
 	// apply; where the difference from the tree's commit is not the patch byte for byte; and where it
 	// holds a person's own settings of Jig. It never writes to the main checkout.
 	Put(ctx context.Context, tree Tree, was string, patch []byte) (hash string, err error)
-	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
+	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy. Where files
+	// are in the way it names some of them and counts the rest.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)
 	// Restore takes a patch back out of the main checkout's files, with git in the sandbox and .git

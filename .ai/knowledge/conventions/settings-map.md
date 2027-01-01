@@ -248,6 +248,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/scripts_darwin.go` | `drained` 5 s for the end of the output after a stop |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
+| `adapters/trees/apfs/trees_darwin.go` | `mainNamedLimit` 5 files that stand in the way of a manual start are named, the rest counted |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
