@@ -37,12 +37,12 @@ const { draft, clear } = useDraft(props.project.id, key())
 // A suggested id without its number: two that differ in that alone are both suggestions.
 const stem = (id: string) => id.replace(/-\d+$/, '')
 if (mends.value && JSON.stringify(draft) === JSON.stringify(emptyDraft())) {
-    const { title, goal } = mends.value
+    const { title, goal, id } = mends.value
     // The depth and the priority of the task of a defect are the person's own.
-    Object.assign(draft, { title, goal }, defect.value && { id: defect.value.id }, breakage.value && { depth: breakage.value.depth, priority: breakage.value.priority })
-} else if (defect.value?.id && stem(draft.id) === stem(defect.value.id)) {
-    // The kept one may be taken by now, by a task of another mark.
-    draft.id = defect.value.id
+    Object.assign(draft, { title, goal, id }, breakage.value && { depth: breakage.value.depth, priority: breakage.value.priority })
+} else if (mends.value?.id && stem(draft.id) === stem(mends.value.id)) {
+    // The kept one may be taken by now, by a task of another mark or of another run.
+    draft.id = mends.value.id
 }
 const { busy, refusal, post } = useAction()
 const address = (path: string) => '/projects/' + props.project.id + path

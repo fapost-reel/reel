@@ -151,7 +151,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/desktop/launchd` | A failed start at login is made again no sooner than 30 s after the last one, and a Reel is given 60 s to end; Reel gives up after 5 starts in 15 minutes, or 20 in 24 hours, that did not end well; `launchctl` is waited for 5 s; the log of these starts is up to 1 MB and the one before it |
 | `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
-| `handlers/runs/newtask.go` | `mendingTries` 100 numbers are tried for the id of a task that mends a defect |
+| `handlers/runs/newtask.go` | `mendingTries` 100 numbers are tried for the id of a task that mends a breakage or a defect |
 | `domain/artifacts/breakage.go`, `defect.go` | `breakageTitle` 100 characters of the title of a task filed for a breakage or a defect, `breakageQuote` 6000 of the output of checks its goal quotes |
 | `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
 | `cmd/reel-build/follow.go`, `main.go` | The follower asks origin for `main` every 30 s and a busy next every 5 s; a commit that could not be built is tried again after 10 min; a build has 60 s to serve and 45 s to end, and one that ended by itself is started again where it ran for 1 min; one question may take 1 min, a clone 5 min; `buildTail` 20 lines of a failed build are shown; it builds with at most 4 processes of Go (`-p`), at niceness 10; `followedPort` 4749; `stopWait` 10 s for what a stopped command started |

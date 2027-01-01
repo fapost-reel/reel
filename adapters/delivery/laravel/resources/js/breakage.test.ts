@@ -69,6 +69,17 @@ describe('a run held by a red check', () => {
         expect(link(later, another)).toBeDefined()
     })
 
+    // The button may come first for a reason of its own, and that is what the page says then.
+    for (const [fresh, why] of [['old', 'These checks are red without your change too.'], ['author', 'The author found nothing to repair.']] as const) {
+        it(`gives no advice for a task named at an earlier verification, where the checks are ${fresh === 'old' ? 'red without the change' : 'for nobody to repair'}`, () => {
+            const page = dock({ fresh, breakage: { task: 'mend', run: 'r2', merged: true, open: false, earlier: true } })
+            expect(page.text()).toContain('mend is merged.')
+            expect(page.text()).not.toContain('mend is merged: continue')
+            expect(page.text()).toContain(why)
+            expect(buttons(page)[0]).toBe('*Continue on fresh main')
+        })
+    }
+
     it('asks what it waits for again when another run of the project moves', () => {
         const page = (waiting: Waiting) => mount(Project, { props: { ...frame, run: null, node: null, journal: { run: '', events: [], older: false, cursor: 0, before: 0, replaced: false }, waiting } })
         page(red)
@@ -80,7 +91,7 @@ describe('a run held by a red check', () => {
 
 describe('the form of a breakage', () => {
     const routes: Routes = { error: '', classes: [] }
-    const form = { run: 'r1', node: 'n1', stop: 7, title: 'Mend the red check go: tests (go test)', goal: 'Checks are red.', depth: 'hotfix', priority: 0 }
+    const form = { run: 'r1', node: 'n1', stop: 7, id: 'mend-the-red-check-1', title: 'Mend the red check go: tests (go test)', goal: 'Checks are red.', depth: 'hotfix', priority: 0 }
     const show = (breakage: typeof form | null) =>
         mount(NewTask, { props: { ...frame, runs: [{ id: 'r1', task: 'other', inCheckout: true, status: 'waiting', strip: [] }] as never, routes, queued: null, startable: '', breakage } })
     const title = (page: ReturnType<typeof show>) => page.find<HTMLInputElement>('[name="title"]').element.value
@@ -106,5 +117,24 @@ describe('the form of a breakage', () => {
         later.unmount()
 
         expect(title(show(null))).toBe('My half-written task')
+    })
+
+    it('sends the id that is free now, and leaves one the person wrote', async () => {
+        const sent = async (page: ReturnType<typeof show>) => {
+            await page.findAll('button').find((b) => b.text() === 'Add to queue')!.trigger('click')
+            page.unmount()
+            return vi.mocked(router.post).mock.lastCall![1] as unknown as Record<string, unknown>
+        }
+        const first = show(form)
+        await first.find('[name="goal"]').setValue('Edited')
+        expect(await sent(first)).toMatchObject({ id: 'mend-the-red-check-1' })
+        // Another run held by the same check has taken it since.
+        const next = show({ ...form, id: 'mend-the-red-check-2' })
+        expect(await sent(next)).toMatchObject({ id: 'mend-the-red-check-2', goal: 'Edited' })
+
+        const own = show({ ...form, id: 'mend-the-red-check-2' })
+        await own.find('[name="id"]').setValue('my-own')
+        own.unmount()
+        expect(await sent(show({ ...form, id: 'mend-the-red-check-3' }))).toMatchObject({ id: 'my-own' })
     })
 })
