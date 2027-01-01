@@ -91,7 +91,7 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	s.Conflict = p.MergeableState == "dirty"
 	s.Behind = p.MergeableState == "behind"
 	s.Blocked = p.MergeableState == "blocked"
-	if s.Passed, s.Failed, s.Pending, s.Missing, err = f.checks(ctx, r, account, p.Head.SHA, required); err != nil {
+	if err = f.checks(ctx, r, account, p.Head.SHA, required, &s); err != nil {
 		return forge.State{}, err
 	}
 	return s, nil
@@ -262,17 +262,18 @@ func (f *Forge) ranBeside(ctx context.Context, r forge.Repository, account, sha,
 	return names, running, nil
 }
 
-// checks counts the check runs and statuses of a commit by how they stand, and tells which of the required
-// names none of them proves.
-func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha string, required []string) (passed, broken, pending int, missing []string, err error) {
+// checks counts into state the check runs and statuses of a commit by how they stand, names the red
+// ones and tells which of the required names none of them proves.
+func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha string, required []string, state *forge.State) error {
 	words, err := f.checkRuns(ctx, r, account, sha)
 	if err != nil {
-		return 0, 0, 0, nil, err
+		return err
 	}
 	statuses, err := f.statuses(ctx, r, account, sha)
 	if err != nil {
-		return 0, 0, 0, nil, err
+		return err
 	}
+	var took forge.Span
 	succeeded := map[string]bool{}
 	for _, s := range append(words, statuses...) {
 		// Of whatever app or group of runs, and a status too: every one of the name.
@@ -280,20 +281,34 @@ func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha str
 		succeeded[s.name] = s.word == "success" && (before || !seen)
 		switch {
 		case s.word == "success":
-			passed++
+			state.Passed++
 		case red(s.word):
-			broken++
+			state.Failed++
+			if s.name == "" {
+				state.Unnamed++
+			} else {
+				state.Red = append(state.Red, s.name)
+			}
 		case s.word == "skipped" || s.word == "neutral":
 		default:
 			// Whatever is not known to be over is waited for.
-			pending++
+			state.Pending++
 		}
+		took.Add(s.took.Began, s.took.Done)
 	}
-	return passed, broken, pending, forge.Missing(required, succeeded), nil
+	// Out of maps, so in no order of its own.
+	slices.Sort(state.Red)
+	state.Red = slices.Compact(state.Red)
+	state.Took, state.Missing = took.Said(), forge.Missing(required, succeeded)
+	return nil
 }
 
 // checkWord is how a check stands, under its name; "" is a workflow run that no check speaks for.
-type checkWord struct{ name, word string }
+type checkWord struct {
+	name, word string
+	// took is that of what of it ended.
+	took forge.Span
+}
 
 // short refuses checks that cannot all be read: a part of them must never pass for all of them.
 func short(why string) error {
@@ -344,12 +359,13 @@ func counted[T any](ctx context.Context, f *Forge, r forge.Repository, account, 
 
 // checkRun is one check run as GitHub lists it, of whatever attempt.
 type checkRun struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	Status     string `json:"status"`
-	Conclusion string `json:"conclusion"`
-	StartedAt  string `json:"started_at"`
-	Suite      struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Status      string `json:"status"`
+	Conclusion  string `json:"conclusion"`
+	StartedAt   string `json:"started_at"`
+	CompletedAt string `json:"completed_at"`
+	Suite       struct {
 		ID int64 `json:"id"`
 	} `json:"check_suite"`
 	App struct {
@@ -391,8 +407,8 @@ func (w flow) group() string {
 type instance struct {
 	id   int64
 	word string
-	// started is zero when GitHub does not say.
-	started time.Time
+	// started is zero when GitHub does not say, done too, which it is of one that has not ended.
+	started, done time.Time
 	// run and attempt order the instances; attempt is 0 when it is not known.
 	run     int64
 	attempt int
@@ -501,6 +517,9 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 			i.word = c.Conclusion
 		}
 		i.started, _ = time.Parse(time.RFC3339, c.StartedAt)
+		if c.Status == "completed" {
+			i.done, _ = time.Parse(time.RFC3339, c.CompletedAt)
+		}
 		group := fmt.Sprint("suite ", c.Suite.ID)
 		if actions(c) {
 			w, known := flows[c.Suite.ID]
@@ -533,7 +552,13 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 	within, explained := map[string][]string{}, map[int64]bool{}
 	for k, c := range checks {
 		word := c.word()
-		words = append(words, checkWord{k.name, word})
+		var took forge.Span
+		for _, i := range c.runs {
+			if !i.done.IsZero() && i.word != "skipped" {
+				took.Add(i.started, i.done)
+			}
+		}
+		words = append(words, checkWord{name: k.name, word: word, took: took})
 		if !c.actions {
 			continue
 		}
@@ -657,6 +682,8 @@ func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha s
 	type one struct {
 		id    int64
 		state string
+		// said is from the first status of the context to its latest.
+		said forge.Span
 	}
 	latest := map[string]one{}
 	for number := 1; ; number++ {
@@ -664,15 +691,20 @@ func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha s
 			ID      int64  `json:"id"`
 			Context string `json:"context"`
 			State   string `json:"state"`
+			Created string `json:"created_at"`
 		}
 		path := fmt.Sprintf("/commits/%s/statuses?per_page=%d&page=%d", sha, pageSize, number)
 		if err := f.get(ctx, r, account, path, &page); err != nil {
 			return nil, err
 		}
 		for _, s := range page {
-			if before, ok := latest[s.Context]; !ok || s.ID > before.id {
-				latest[s.Context] = one{s.ID, s.State}
+			before, ok := latest[s.Context]
+			if !ok || s.ID > before.id {
+				before.id, before.state = s.ID, s.State
 			}
+			at, _ := time.Parse(time.RFC3339, s.Created)
+			before.said.Add(at, at)
+			latest[s.Context] = before
 		}
 		if len(page) < pageSize {
 			break
@@ -684,7 +716,11 @@ func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha s
 	}
 	states := make([]checkWord, 0, len(latest))
 	for name, s := range latest {
-		states = append(states, checkWord{name, s.state})
+		word := checkWord{name: name, word: s.state}
+		if s.state != "pending" {
+			word.took = s.said
+		}
+		states = append(states, word)
 	}
 	return states, nil
 }
@@ -779,17 +815,18 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 	}
 	// "unstable" is said of a failed check and of a pending one alike, and one may have failed since
 	// the caller looked.
-	passed, broken, pending, missing, err := f.checks(ctx, r, account, commit, required)
+	var seen forge.State
+	err = f.checks(ctx, r, account, commit, required, &seen)
 	switch {
 	case err != nil:
 		return err
-	case broken > 0:
+	case seen.Failed > 0:
 		return notMerged("a check failed")
-	case pending > 0:
+	case seen.Pending > 0:
 		return failed(executors.Network, "not merged: a check has not ended")
-	case len(missing) > 0:
-		return notMerged("the check `" + missing[0] + "` did not pass on this commit")
-	case passed == 0 && !unchecked:
+	case len(seen.Missing) > 0:
+		return notMerged("the check `" + seen.Missing[0] + "` did not pass on this commit")
+	case seen.Passed == 0 && !unchecked:
 		return notMerged("no check ran")
 	}
 

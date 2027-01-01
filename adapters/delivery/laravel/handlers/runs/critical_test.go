@@ -111,14 +111,14 @@ func TestThePageShowsTheThreeTexts(t *testing.T) {
 	for _, digest := range []string{strings.Repeat("0", 64), artifacts.Digest([]byte(docs[2].Text))} {
 		refused("/approve", sentOn(w, map[string]any{"digest": digest}), "documents have changed since they were shown")
 	}
-	refused("/design-answer", sentOn(w, map[string]any{"remark": "no", "about": "plan"}), "the specification, the alternatives or the design")
-	refused("/design-answer", sentOn(w, map[string]any{"about": "specification", "choices": []map[string]string{{"id": "Which store?", "choice": "files"}}}), "Say what is to change in the specification")
+	refused("/design-answer", sentOn(w, map[string]any{"remark": "no", "about": "plan", "cause": "other"}), "the specification, the alternatives or the design")
+	refused("/design-answer", sentOn(w, map[string]any{"cause": "other", "about": "specification", "choices": []map[string]string{{"id": "Which store?", "choice": "files"}}}), "Say what is to change in the specification")
 	if decisions(e, r.ID, "gate") != 0 {
 		t.Fatal("a refusal wrote a decision")
 	}
 
 	stale := sentOn(w, nil)
-	e.Post(from, from+"/design-answer", sentOn(w, map[string]any{"remark": "say who may ask", "about": "specification"}))
+	e.Post(from, from+"/design-answer", sentOn(w, map[string]any{"remark": "say who may ask", "about": "specification", "cause": "other"}))
 	if stage := e.Node(r.ID).Stage; stage != "specify" {
 		t.Fatalf("the run is at %s", stage)
 	}
@@ -176,7 +176,7 @@ func TestAnAnswerIsOnATextTheGateShows(t *testing.T) {
 	}
 	from := path(e, r)
 	for _, about := range []string{"specification", "alternatives"} {
-		got := refusal(e, e.Post(from, from+"/design-answer", sentOn(w, map[string]any{"remark": "no", "about": about})), "action")
+		got := refusal(e, e.Post(from, from+"/design-answer", sentOn(w, map[string]any{"remark": "no", "about": about, "cause": "other"})), "action")
 		if !strings.Contains(got, "shows no "+about) {
 			t.Errorf("%s: %q", about, got)
 		}

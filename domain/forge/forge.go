@@ -281,6 +281,13 @@ type State struct {
 	// Passed, Failed and Pending count the checks of Head. One that was skipped or says neither yes
 	// nor no is in none of them.
 	Passed, Failed, Pending int
+	// Red are the names of the checks that failed, sorted and each once, though several checks may have
+	// one name. They are words of others.
+	Red []string
+	// Unnamed counts those of Failed that no name in Red speaks for.
+	Unnamed int
+	// Took is from the first start to the last end of the checks that ended.
+	Took Span
 	// Conflict says that it cannot be merged into its base as it is, Behind that a rule of the base
 	// wants the branch to hold the base's latest commits, Blocked that a rule still asks for something
 	// else, such as a review. All are false while the forge does not know.
@@ -288,6 +295,27 @@ type State struct {
 	// Missing are the required names that no check of Head proves, in the order they were asked, nil for a
 	// pull request that is over.
 	Missing []string
+}
+
+// Span is a stretch of time, zero while the forge does not say.
+type Span struct{ Began, Done time.Time }
+
+// Add widens the span by a check that ran from began to done. A time that is not known is zero.
+func (s *Span) Add(began, done time.Time) {
+	if !began.IsZero() && (s.Began.IsZero() || began.Before(s.Began)) {
+		s.Began = began
+	}
+	if done.After(s.Done) {
+		s.Done = done
+	}
+}
+
+// Said is the span when it is one: both ends known and the last after the first.
+func (s Span) Said() Span {
+	if s.Began.IsZero() || !s.Done.After(s.Began) {
+		return Span{}
+	}
+	return s
 }
 
 // Missing are the required names that are not proven. succeeded holds, for each name of a check that ran,

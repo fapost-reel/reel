@@ -22,6 +22,8 @@ type gates struct {
 	during  func(context.Context)
 	asked   int
 	discard []string
+	// says is how many words it says before it answers.
+	says int
 }
 
 func (g *gates) Gate(ctx context.Context, _ executors.Request, emit func(string, string)) executors.Result {
@@ -31,6 +33,9 @@ func (g *gates) Gate(ctx context.Context, _ executors.Request, emit func(string,
 	g.mu.Unlock()
 	if during != nil {
 		during(ctx)
+	}
+	for range g.says {
+		emit("hooks", "a word")
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -208,5 +213,26 @@ func TestDiscardGoesToTheGates(t *testing.T) {
 	g := &gates{}
 	if err := (&Runtime{Gates: g}).Discard(context.Background(), "a"); err != nil || !slices.Equal(g.discard, []string{"a"}) {
 		t.Errorf("%v %q", err, g.discard)
+	}
+}
+
+// What does not fit while nobody reads is dropped and counted, and a ship of which all was kept says 0.
+func TestTheEventsAShipLostAreCounted(t *testing.T) {
+	t.Parallel()
+	for _, says := range []int{3, 40} {
+		w, req := guarded(t, reach.PullRequest, &gates{refuse: true, says: says})
+		execution, err := w.ship.Start(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Nobody reads until the end.
+		res, err := execution.Result(context.Background())
+		kept := 0
+		for range execution.Observe() {
+			kept++
+		}
+		if err != nil || res.Lost == nil || kept+*res.Lost != says || (says == 3) != (*res.Lost == 0) {
+			t.Errorf("%d said, %d kept: %+v %v", says, kept, res, err)
+		}
 	}
 }

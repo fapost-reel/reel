@@ -71,6 +71,10 @@ func TestAStaleAnswerIsRefused(t *testing.T) {
 	}
 	// An action that does not fit the stop is the engine's to refuse.
 	page = e.Post(at, at+"/rework", body(map[string]any{"node": again.Node, "stop": again.Stop}))
+	if said := refusal(e, page, "action"); !strings.Contains(said, "why it is sent back") {
+		t.Errorf("rework with no cause: %q", said)
+	}
+	page = e.Post(at, at+"/rework", body(map[string]any{"node": again.Node, "stop": again.Stop, "cause": "other"}))
 	if said := refusal(e, page, "action"); !strings.Contains(said, "does not wait") {
 		t.Errorf("rework of an access stop: %q", said)
 	}

@@ -134,12 +134,28 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	stands := m.standing()
 	state.Draft = m.Draft || m.Status == "draft_status"
 	state.Conflict, state.Behind, state.Blocked = stands == conflicted, stands == behind, stands == ruled
-	if state.Passed, state.Failed, state.Pending, err = s.checks(ctx, m, p); err != nil {
+	var red []int
+	var took forge.Span
+	if state.Passed, state.Failed, state.Pending, err = s.checks(ctx, m, p, func(one pipeline) {
+		// A time that cannot be read is no time.
+		began, _ := time.Parse(time.RFC3339, one.Created)
+		done, _ := time.Parse(time.RFC3339, one.Updated)
+		// One that is still being canceled is red and not over.
+		if one.Status != "canceling" {
+			took.Add(began, done)
+		}
+		if one.Status != "success" {
+			red = append(red, one.ID)
+		}
+	}); err != nil {
 		return none, err
 	}
 	if state.Missing, err = s.missing(ctx, m, p, required); err != nil {
 		return none, err
 	}
+	// Last, so that a slow answer takes no time from what the merge is decided by.
+	state.Took = took.Said()
+	state.Red, state.Unnamed = s.redJobs(ctx, red)
 	return state, nil
 }
 
@@ -168,7 +184,7 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 			return none, err
 		}
 		// One that was moved into base has base's own commit for its last, with base's pipelines.
-		passed, broken, pending, err := s.checksBeside(ctx, m, p, base)
+		passed, broken, pending, err := s.checksBeside(ctx, m, p, base, nil)
 		if err != nil {
 			return none, err
 		}
@@ -248,8 +264,9 @@ func (s *session) newest(ctx context.Context, base string) ([]int, error) {
 
 // job is one of a pipeline. GitLab lists the latest try of each alone.
 type job struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	Name         string `json:"name"`
+	Status       string `json:"status"`
+	AllowFailure bool   `json:"allow_failure"`
 }
 
 func (s *session) jobs(ctx context.Context, pipeline int) ([]job, error) {
@@ -421,7 +438,7 @@ func (s *session) mayMerge(ctx context.Context, number int, commit string, requi
 	if err := s.held(m); err != nil {
 		return false, false, err
 	}
-	passed, broken, pending, err := s.checks(ctx, m, p)
+	passed, broken, pending, err := s.checks(ctx, m, p, nil)
 	switch {
 	case err != nil:
 	case broken > 0:
@@ -490,16 +507,18 @@ type pipeline struct {
 	Status  string `json:"status"`
 	Source  string `json:"source"`
 	Created string `json:"created_at"`
+	Updated string `json:"updated_at"`
 }
 
 // checks counts the pipelines of the merge request's commit by how they stand. One that was skipped,
-// or passed with no job that did, is in none of the counts.
-func (s *session) checks(ctx context.Context, m request, p project) (passed, broken, pending int, err error) {
-	return s.checksBeside(ctx, m, p, "")
+// or passed with no job that did, is in none of the counts. over, unless nil, is told each passed and
+// each red one.
+func (s *session) checks(ctx context.Context, m request, p project, over func(pipeline)) (passed, broken, pending int, err error) {
+	return s.checksBeside(ctx, m, p, "", over)
 }
 
 // checksBeside is checks without the pipelines of the branch, none for "".
-func (s *session) checksBeside(ctx context.Context, m request, p project, branch string) (passed, broken, pending int, err error) {
+func (s *session) checksBeside(ctx context.Context, m request, p project, branch string, over func(pipeline)) (passed, broken, pending int, err error) {
 	if p.CI == "disabled" {
 		return 0, 0, 0, nil
 	}
@@ -526,9 +545,15 @@ func (s *session) checksBeside(ctx context.Context, m request, p project, branch
 			}
 			if ran {
 				passed++
+				if over != nil {
+					over(one)
+				}
 			}
 		case "failed", "canceled", "canceling":
 			broken++
+			if over != nil {
+				over(one)
+			}
 		case "skipped":
 		default:
 			// Whatever is not known to be over is waited for.
@@ -536,6 +561,30 @@ func (s *session) checksBeside(ctx context.Context, m request, p project, branch
 		}
 	}
 	return passed, broken, pending, nil
+}
+
+// redJobs are the names of the jobs that broke the pipelines, sorted and each once, and how many of the
+// pipelines have none. They only tell which check it was: a pipeline whose jobs cannot be had is red
+// all the same.
+func (s *session) redJobs(ctx context.Context, pipelines []int) (names []string, unnamed int) {
+	slices.Sort(pipelines)
+	for _, id := range pipelines {
+		jobs, err := s.jobs(ctx, id)
+		if err != nil {
+			jobs = nil
+		}
+		before := len(names)
+		for _, j := range jobs {
+			if (j.Status == "failed" || j.Status == "canceled") && !j.AllowFailure && j.Name != "" {
+				names = append(names, j.Name)
+			}
+		}
+		if len(names) == before {
+			unnamed++
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names), unnamed
 }
 
 // missing are the required names that no job of the counted pipelines proves: every latest try of that

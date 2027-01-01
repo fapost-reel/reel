@@ -139,6 +139,11 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			usage[i], invalid = m.Discarded(), append(invalid, err.Error())
 		}
 	}
+	// Without a count there is no row: how many events were lost is unknown, not 0.
+	if res.Lost != nil {
+		lost := float64(*res.Lost)
+		usage = append(usage, journal.Measurement{Metric: "events.lost", Unit: "event", Source: "reel", Availability: journal.Measured, Value: &lost, MethodVersion: "1"})
+	}
 	// A check's end that cannot be read is left out: nothing of it can be kept as it is.
 	var checks []journal.CheckEnd
 	for _, check := range res.CheckResults {

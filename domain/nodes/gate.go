@@ -366,19 +366,22 @@ func (e *Engine) ApproveDesign(ctx context.Context, run, digest string) error {
 // design when none is given. It is never a yes: that document is written again with the answer
 // beside, then those that stand on it, and the gate opens again.
 func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
-	return e.AnswerDraft(ctx, run, digest, "", choices, remark, about...)
+	return e.AnswerDraft(ctx, run, digest, "", "", choices, remark, about...)
 }
 
 // AnswerDraft is AnswerDesign where the remark carries the agreement of a conversation, named by the
 // digest of its draft: the answer then confirms it. With "" a draft that waits is dropped, for the
-// gate was answered without it.
-func (e *Engine) AnswerDraft(ctx context.Context, run, digest, draft string, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
+// gate was answered without it. cause is why the gate is sent back, "" when none is named.
+func (e *Engine) AnswerDraft(ctx context.Context, run, digest, draft string, cause BackCause, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
 	kind := artifacts.Design
 	if len(about) == 1 {
 		kind = about[0]
 	}
 	if len(about) > 1 || !slices.Contains([]artifacts.Kind{artifacts.Specification, artifacts.Alternatives, artifacts.Design}, kind) {
 		return fmt.Errorf("%w: an answer is on the specification, the alternatives or the design", ErrRefused)
+	}
+	if err := cause.known(); err != nil {
+		return err
 	}
 	list := slices.Clone(choices)
 	var words []string
@@ -433,6 +436,9 @@ func (e *Engine) AnswerDraft(ctx context.Context, run, digest, draft string, cho
 			return fmt.Errorf("%w: the gate shows no %s", ErrRefused, kind)
 		}
 		if err := c.decideGate(&r, &n, g, gateAnswered, digest, oneLine(strings.Join(words, "; "))); err != nil {
+			return err
+		}
+		if err := c.cause(&r, &n, cause); err != nil {
 			return err
 		}
 		said, err := c.publish(nodeScope(&r, &n), artifacts.Answers, artifacts.Producer{Actor: c.by}, []string{g.Design.ID}, a.digest, a.size)

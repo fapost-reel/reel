@@ -80,6 +80,9 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 	}
 	for _, e := range events {
 		why := nodes.ScriptSaid(e)
+		if e.Type == nodes.PullChecks {
+			why = nodes.ChecksSaid(e)
+		}
 		if strings.HasPrefix(e.Type, external.CardEvents) {
 			why = external.CardSaid(e)
 		}

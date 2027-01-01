@@ -19,6 +19,8 @@ type Intervention struct {
 	Kind, Question, Choice string
 	// Reason is what was said, "" when no reason was named. For is the digest or commit a yes was for.
 	Reason, For string
+	// Cause is why a run was sent back, "" for any other intervention and where none was named.
+	Cause BackCause
 	// Client is the program that held the agent's conversation, empty for every other actor.
 	Client string
 }
@@ -66,7 +68,7 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	const decided = "decision."
 	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{
 		decided, pullHeld, PullAgain, PullMerged, PullLeft, PullUnwatched, "class.kept", planUnchecked,
-		ScriptAsked, ScriptStop, ScriptLeft, external.Ended, "run." + string(RunCancelled), proposalPrefix,
+		ScriptAsked, ScriptStop, ScriptLeft, external.Ended, "run." + string(RunCancelled), proposalPrefix, SentBack,
 	}})
 	if err != nil {
 		return nil, err
@@ -126,6 +128,11 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			}
 			out = append(out, told(decisions[at]))
 			decisions = slices.Delete(decisions, at, at+1)
+		// It is no entry of its own: it says why of the decision just before it.
+		case e.Type == SentBack:
+			if n := len(out); n > 0 && (out[n-1].Kind == "rework" || out[n-1].Kind == gateDecision) {
+				out[n-1].Cause = BackCause(e.Reason)
+			}
 		// What an answer of a person's brings about is told by the answer.
 		case e.Type == PullLeft && e.Actor == journal.Person:
 		// A run closed by a cancel says so in the decision. Without one Reel closed it itself.

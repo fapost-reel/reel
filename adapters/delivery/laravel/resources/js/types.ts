@@ -285,6 +285,8 @@ export interface Intervention {
     choice: string
     /** "" when no reason was named. */
     reason: string
+    /** Why a run was sent back, absent for anything else and where no cause was named. */
+    cause?: string
     /** The digest or commit a yes was for, "" for the rest. */
     for: string
 }

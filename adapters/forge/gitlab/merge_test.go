@@ -167,7 +167,9 @@ func TestPipelinesDecideAMerge(t *testing.T) {
 			f, s := ready(t)
 			c.set(s)
 			got, err := f.State(ctx, repo, "ada", 1, nil)
-			want := forge.State{Head: head, Base: "main", Passed: c.passed, Failed: c.failed, Pending: c.pending}
+			want := forge.State{Head: head, Base: "main", Passed: c.passed, Failed: c.failed, Pending: c.pending,
+				// No pipeline here lists a job that broke it.
+				Unnamed: c.failed}
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Errorf("%+v, want %+v: %v", got, want, err)
 			}

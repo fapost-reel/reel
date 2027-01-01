@@ -374,7 +374,7 @@ func TestSendingTheDesignBackSettlesTheDraft(t *testing.T) {
 	if len(shown.Gate.Documents) != 1 || shown.Gate.Documents[0].Node != design.ID {
 		t.Errorf("the document names no step: %+v", shown.Gate.Documents)
 	}
-	answer := named(w, map[string]any{"digest": w.Gate.Digest, "remark": "Use files.", "draft": got.Draft.Digest, "choices": []any{}})
+	answer := named(w, map[string]any{"digest": w.Gate.Digest, "remark": "Use files.", "draft": got.Draft.Digest, "choices": []any{}, "cause": "other"})
 	if said := refusal(e, e.Post(at, at+"/design-answer", answer), "action"); said != "" {
 		t.Fatal(said)
 	}

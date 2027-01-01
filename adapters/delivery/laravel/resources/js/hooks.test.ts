@@ -18,8 +18,8 @@ describe('the stop at a script of the project', () => {
         expect(page.text()).toContain('A script of the project refused at ship.')
         expect(page.text()).toContain('<img src=x>.sh')
         expect(page.find('img').exists()).toBe(false)
-        expect(names(page)).toEqual(['Set aside', 'Set aside', 'Send back to implement', 'Run again', 'Cancel the run'])
-        await page.findAll('button')[3].trigger('click')
+        expect(names(page)).toEqual(['Set aside', 'Set aside', 'Why is it sent back?', 'Send back to implement', 'Run again', 'Cancel the run'])
+        await page.findAll('button')[4].trigger('click')
         expect(page.emitted('act')).toEqual([['repeat', { node: 'n9', stop: 70 }]])
     })
 
@@ -38,8 +38,8 @@ describe('the stop at a script of the project', () => {
 
     it('keeps the buttons of a verification that did not pass', () => {
         expect(names(dock({ ...stop, need: 'verification', hooks: [{ gate: 'ready', path: 'a.sh' }] }))).toEqual([
-            'Set aside', 'Send back to implement', 'Verify again', 'Cancel the run',
+            'Set aside', 'Why is it sent back?', 'Send back to implement', 'Verify again', 'Cancel the run',
         ])
-        expect(names(dock({ ...stop, need: 'verification', hooks: [] }))).toEqual(['Send back to implement', 'Verify again', 'Cancel the run'])
+        expect(names(dock({ ...stop, need: 'verification', hooks: [] }))).toEqual(['Why is it sent back?', 'Send back to implement', 'Verify again', 'Cancel the run'])
     })
 })

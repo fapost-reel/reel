@@ -9,9 +9,12 @@ import (
 	"testing/synctest"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -145,4 +148,53 @@ func TestChecksThatCannotBeReadNameTheirKey(t *testing.T) {
 			t.Errorf("%s", w.state(run.ID))
 		}
 	})
+}
+
+// A red CI ends the wait, and the journal names what was red: also where the look that led to the
+// merge was green and the forge refused. The verdict and its reason are as they were.
+func TestARedCheckOfAPullRequestIsRecorded(t *testing.T) {
+	green := forge.State{Passed: 1}
+	red := forge.State{Passed: 1, Failed: 2, Red: []string{"lint", "te\x1b\u202est\nunit"}}
+	for name, c := range map[string]struct {
+		looks  []forge.State
+		reason string
+	}{
+		"at a look":            {nil, "a check failed"},
+		"at the merge refused": {[]forge.State{green, green}, "GitHub refused to merge it: a check failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.reach(reach.Merge)
+				head := w.outbox.state.Head
+				red := red
+				red.Head = head
+				for _, look := range c.looks {
+					look.Head = head
+					w.outbox.states = append(w.outbox.states, look)
+				}
+				w.outbox.state = red
+				r := w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				settle()
+				left := w.events(r.ID, nodes.PullLeft)
+				checks := w.events(r.ID, nodes.PullChecks)
+				if len(left) != 1 || !strings.HasSuffix(left[0].Reason, "a check failed") || left[0].Reason != c.reason {
+					t.Fatalf("%+v", left)
+				}
+				if len(checks) == 0 {
+					t.Fatal("the journal says nothing of the checks")
+				}
+				last := checks[len(checks)-1]
+				if got := nodes.ChecksSaid(last); got != "failed: lint, test unit" || last.Seq > left[0].Seq {
+					t.Errorf("%q %+v", got, checks)
+				}
+				if times := w.measured(r.ID, "ci.time"); len(times) != len(checks) || times[0].Availability != journal.Unavailable {
+					t.Errorf("%+v", times)
+				}
+			})
+		})
+	}
 }

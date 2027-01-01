@@ -209,7 +209,8 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 		h.statuses = []object{said("a", "success", 4), said("b", "failure", 3), said("c", "error", 2),
 			said("d", "pending", 1), said("e", "of its own", 5)}
 		got, err := state(t, h)
-		want := forge.State{Head: head, Base: "main", Passed: 1 + 1, Failed: 5 + 2, Pending: 3 + 5 + 2}
+		want := forge.State{Head: head, Base: "main", Passed: 1 + 1, Failed: 5 + 2, Pending: 3 + 5 + 2,
+			Red: []string{"b", "c", "c1", "c2", "c3", "c4", "c5"}}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%+v, want %+v: %v", got, want, err)
 		}

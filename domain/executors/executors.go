@@ -225,6 +225,20 @@ type Result struct {
 	// Framed says that Reel was asked for checks, so the artifact of a verification begins with what Reel wrote.
 	// Whoever asked sets it, and no runtime does.
 	Framed bool
+	// Lost counts the events of the attempt that nobody recorded, nil when nobody counted them.
+	Lost *int
+}
+
+// Unused is the usage of an attempt whose agent never started: there is nothing that could have been
+// spent, which is not the same as a number nobody knows.
+func Unused() []journal.Measurement {
+	none := func(metric, unit string) journal.Measurement {
+		return journal.Measurement{Metric: metric, Unit: unit, Source: "reel", Availability: journal.NotApplicable, MethodVersion: "1"}
+	}
+	return []journal.Measurement{
+		none("tokens.input", "token"), none("tokens.output", "token"), none("tokens.cache_read", "token"),
+		none("tokens.cache_write", "token"), none("cost", "usd"), none("time", "s"),
+	}
 }
 
 // Runtime runs attempts with one agent CLI or a script.

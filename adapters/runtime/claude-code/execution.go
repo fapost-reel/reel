@@ -50,6 +50,8 @@ type attempt struct {
 	// mu keeps an event off a channel that is closed, which over says.
 	mu   sync.Mutex
 	over bool
+	// lost counts the events that did not fit, under mu.
+	lost int
 	// told are the refusals of the sandbox that were told.
 	told sync.Map
 }
@@ -74,6 +76,7 @@ func (a *attempt) emit(kind, message string) {
 	select {
 	case a.events <- executors.Event{Type: kind, Message: message, At: a.runtime.now()}:
 	default:
+		a.lost++
 	}
 }
 
@@ -165,6 +168,8 @@ func (a *attempt) background(follow func()) {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			a.over = true
+			lost := a.lost
+			a.result.Lost = &lost
 			close(a.events)
 		}()
 		follow()

@@ -7,6 +7,7 @@ import type { State } from './live'
 import Artifact from './components/Artifact.vue'
 import NodeInputs from './components/NodeInputs.vue'
 import Project from './pages/Project.vue'
+import Dropdown from './components/Dropdown.vue'
 import { newer } from './typed'
 import { forgeWords } from './forge'
 import { what, why } from './history'
@@ -64,6 +65,12 @@ const show = (props: object = {}) =>
             ...props,
         },
     })
+
+/** Names why it is sent back, which every way back waits for. */
+async function because(page: any, cause = 'wrong_result') {
+    page.findAllComponents(Dropdown).find((d: any) => d.props('label') === 'Why it is sent back').vm.$emit('update:modelValue', cause)
+    await nextTick()
+}
 
 /** The tab of the run the person looks at. */
 const turn = (page: { findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void> }[] }, name: string) =>
@@ -200,7 +207,7 @@ describe('answering', () => {
         for (const need of ['attempts', 'unknown', 'access']) expect(buttons({ need })).toEqual(['*Repeat', 'Cancel the run'])
         expect(buttons({ need: 'class', raised: 'T3' })).toEqual(['*Continue as T1', 'Cancel the run'])
         expect(buttons({ need: 'class', raised: 'T3', higher: true })).toEqual(['*Start again as T3', 'Continue as T1', 'Cancel the run'])
-        expect(buttons({ need: 'verification' })).toEqual(['*Send back to implement', 'Verify again', 'Cancel the run'])
+        expect(buttons({ need: 'verification' })).toEqual(['Why is it sent back?', '*Send back to implement', 'Verify again', 'Cancel the run'])
         expect(show({ waiting: { ...waiting, questions: [], need: 'verification' } }).text()).toContain('The verification did not pass.')
     })
 
@@ -220,13 +227,25 @@ describe('answering', () => {
         expect([marks('asks'), marks('failed'), marks('unknown'), marks('sending'), marks()]).toEqual([true, true, true, false, false])
     })
 
+    it('keeps the cause through a refresh of the same stop, and asks anew at another', async () => {
+        const stopped: Waiting = { ...waiting, questions: [], need: 'verification' }
+        const page = show({ waiting: stopped })
+        const back = () => page.findAll('.dock button').find((b) => b.text() === 'Send back to implement')!.attributes('disabled')
+        await because(page)
+        await page.setProps({ waiting: { ...stopped } })
+        expect(back()).toBeUndefined()
+        await page.setProps({ waiting: { ...stopped, stop: 8 } })
+        expect(back()).toBeDefined()
+    })
+
     it('names the stop with each action', async () => {
         for (const [label, path, more] of [
-            ['Send back to implement', 'rework', {}],
+            ['Send back to implement', 'rework', { cause: 'wrong_result' }],
             ['Verify again', 'repeat', {}],
         ] as const) {
             vi.mocked(router.post).mockReset()
             const page = show({ waiting: { ...waiting, questions: [], need: 'verification' } })
+            if (path === 'rework') await because(page)
             await page.findAll('.dock button').find((b) => b.text() === label)!.trigger('click')
             expect(sent()).toEqual([['/projects/p/runs/r1/' + path, { node: 'n1', stop: 7, ...more }]])
         }
@@ -353,14 +372,18 @@ describe('a run of another route', () => {
         const dock = show({ waiting: { ...waiting, need: 'review', reason: 'review', questions: [], stage: 'review-standards' } }).find('.dock')
         expect(dock.text()).toContain('A review found a P0 or a P1.')
         expect(dock.findAll('button').map((b) => [b.text(), b.classes('primary')])).toEqual([
-            ['Send back to implement', true], ['Review again', false], ['Cancel the run', false],
+            ['Why is it sent back?', false], ['Send back to implement', true], ['Review again', false], ['Cancel the run', false],
         ])
-        await dock.findAll('button')[0].trigger('click')
+        // Nothing is chosen for the person, and the way back waits for the word.
+        const back = () => dock.findAll('button')[1]
+        expect(back().attributes('disabled')).toBeDefined()
+        await because(dock, 'missing_part')
+        await back().trigger('click')
         vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
         await nextTick()
-        await dock.findAll('button')[1].trigger('click')
+        await dock.findAll('button')[2].trigger('click')
         expect(sent()).toEqual([
-            ['/projects/p/runs/r1/rework', { node: 'n1', stop: 7 }],
+            ['/projects/p/runs/r1/rework', { node: 'n1', stop: 7, cause: 'missing_part' }],
             ['/projects/p/runs/r1/repeat', { node: 'n1', stop: 7 }],
         ])
     })
@@ -427,6 +450,18 @@ describe('a run held by a red check', () => {
         expect(blocks[0]).toContain('from the run before')
         expect(blocks[1]).toContain('from the run before')
         expect(blocks[2]).not.toContain('from the run before')
+    })
+
+    it('says why it was sent back, and reads a return that names nothing', () => {
+        const entry = { at: at(1), by: 'person', stage: '', kind: 'gate', question: '', choice: 'answered', reason: 'Use files.', for: '' }
+        expect(why({ ...entry, cause: 'other_approach' })).toBe('Another approach is wanted: Use files.')
+        expect(why({ ...entry, kind: 'rework', reason: '', cause: 'failed_check' })).toBe('A check failed')
+        expect(why({ ...entry, kind: 'rework', reason: '' })).toBe('No reason named')
+        // The journal says it once, on the row of the decision.
+        const record = (seq: number, type: string, reason: string) => ({ seq, type, actor: 'person', reason, at: at(1), node: 'n1', attempt: '' }) as JournalEvent
+        const about = { stages: [], history: [{ ...entry, kind: 'rework', reason: '', cause: 'missing_part' }], root: '', repairs: 2, forge: forgeWords() }
+        const told = entries([record(1, 'decision.rework', 'rework'), record(2, 'stage.sent_back', 'missing_part')], about).map((e) => text(e.parts))
+        expect(told.filter((line) => line.includes('A part is missing'))).toEqual(['You sent the change back: A part is missing'])
     })
 
     it('tells it in the history and the journal', () => {

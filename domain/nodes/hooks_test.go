@@ -224,7 +224,7 @@ func TestAPersonAtARefusal(t *testing.T) {
 		t.Fatalf("activate: %v %v", ok, err)
 	}
 	h.end(r.ID, refusal("failed", "hooks.ship: a.sh: fail (exited 1)"))
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	back := h.node(r.ID)
 	if back.Stage != "implement" || refusals(h.kindsOf(back)) != 1 || !slices.Contains(h.kindsOf(back), artifacts.Change) {
 		t.Fatalf("rework: %s %v", back.Stage, h.kindsOf(back))

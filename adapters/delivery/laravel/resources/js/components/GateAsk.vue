@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
+import { causeChoices } from '../history'
 import type { Agreed, DocumentKind, Gate } from '../types'
 import CancelAsk from './CancelAsk.vue'
+import Dropdown from './Dropdown.vue'
 
 /**
  * The questions of a design and the two ways out of its gate. A yes takes every recommendation, so
@@ -15,7 +17,7 @@ const props = defineProps<{ gate: Gate; busy: boolean; agreement?: Agreed | null
 const emit = defineEmits<{
     approve: [digest: string]
     read: [document: DocumentKind]
-    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string }]
+    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string; cause: string }]
     discuss: [node: string, stage: string]
     cancel: [data: Record<string, unknown>]
 }>()
@@ -35,6 +37,8 @@ type Asked = (typeof asked.value)[number]
 const chosen = ref<Record<string, number | 'own'>>(Object.fromEntries(asked.value.map((q) => [q.text, q.rec])))
 const own = ref<Record<string, string>>({})
 const remark = ref('')
+/** Why the gate is sent back; nothing until the person says. */
+const cause = ref('')
 // Several documents are shown at T4, and the remark is on one of them.
 const several = computed(() => props.gate.documents.length > 1)
 const documents: { kind: DocumentKind; name: string; stage: string }[] = [
@@ -101,7 +105,7 @@ const left = computed(() => documents.filter((d) => props.unread?.includes(d.kin
 const approve = () => !props.busy && !changed.value && !left.value.length && emit('approve', props.gate.digest)
 /** The agreement the answer confirms: the one whose text the remark holds. */
 const confirms = () => (agreed.value && agreed.value.digest === taken.value && remark.value.trim() ? taken.value : '')
-const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value, draft: confirms() })
+const sendBack = () => !props.busy && changed.value && cause.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value, draft: confirms(), cause: cause.value })
 
 // Digits choose, as at any question, but only from inside the decision: it may be out of sight.
 // No key answers here: a yes is pressed.
@@ -179,9 +183,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         Open {{ several ? 'each text' : 'the design' }} before you approve it:
         <button v-for="d in left" :key="d.kind" type="button" class="btn small" @click="emit('read', d.kind)">Open the {{ d.kind }}</button>
     </p>
+    <!-- Asked for only once there is something to send back. -->
+    <Dropdown v-if="changed" v-model="cause" :options="causeChoices(true)" label="Why it is sent back" placeholder="Why is it sent back?" :disabled="busy" />
     <div class="actions">
         <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed || !!left.length" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
-        <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
+        <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed || !cause" @click="sendBack">Send back to {{ backTo }}</button>
         <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
         <span class="discuss-gate">
             <button v-for="d in shown" :key="d.kind" type="button" class="btn" :disabled="busy || talking" @click="emit('discuss', d.node, d.stage)">Discuss the {{ d.kind }}</button>

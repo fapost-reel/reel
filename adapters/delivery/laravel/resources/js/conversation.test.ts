@@ -1,10 +1,11 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import History from './components/History.vue'
 import JournalRaw from './components/JournalRaw.vue'
 import Project from './pages/Project.vue'
+import Dropdown from './components/Dropdown.vue'
 import { daemon, socket, Socket, type Asked } from './testterminal'
 import type { Discuss, Gate, Node, Run, Stage, Talk, Waiting } from './types'
 
@@ -93,6 +94,12 @@ const answered = async (errors?: Record<string, string>) => {
 }
 const bodies = () => asked.map((a) => [a.path, JSON.parse(a.init.body as string)])
 const chat = (page: Page) => page.find('.conversation')
+
+/** Names why it is sent back, which every way back waits for. */
+async function because(page: any, cause = 'wrong_result') {
+    page.findAllComponents(Dropdown).find((d: any) => d.props('label') === 'Why it is sent back').vm.$emit('update:modelValue', cause)
+    await nextTick()
+}
 
 async function open(page: Page, name = 'Discuss') {
     await press(page, name)
@@ -448,9 +455,10 @@ describe('at a gate', () => {
         expect(page.find('.agreement').exists()).toBe(false)
         expect(page.text()).toContain('Approving drops what you agreed in the conversation.')
         expect(button(page, 'Approve the design')!.attributes('disabled')).toBeDefined()
+        await because(page)
         await press(page, 'Send back to design')
         expect(sent()).toEqual([
-            ['/projects/p/runs/r1/design-answer', { node: 'n2', stop: 3, digest: 'g1', choices: [], remark: 'Notes are searched too.', about: '', draft: 'd-agreed' }],
+            ['/projects/p/runs/r1/design-answer', { node: 'n2', stop: 3, digest: 'g1', choices: [], remark: 'Notes are searched too.', about: '', draft: 'd-agreed', cause: 'wrong_result' }],
         ])
     })
 
@@ -463,6 +471,7 @@ describe('at a gate', () => {
         await press(page, 'Keep mine')
         expect(remark(page).element.value).toBe('My remark.')
         expect(page.text()).toContain('Sending back without it drops it.')
+        await because(page)
         await press(page, 'Send back to design')
         expect(sent().at(-1)![1]).toMatchObject({ remark: 'My remark.', draft: '' })
     })
@@ -473,6 +482,7 @@ describe('at a gate', () => {
         await page.setProps({ talk: fromTalk })
         await press(page, 'Replace it')
         expect(remark(page).element.value).toBe('Notes are searched too.')
+        await because(page)
         await press(page, 'Send back to design')
         expect(sent().at(-1)![1]).toMatchObject({ draft: 'd-agreed' })
     })

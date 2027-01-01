@@ -81,8 +81,28 @@ func (h *Handler) Repeat(r *web.Request) *web.Response {
 	})
 }
 
+type reworkForm struct {
+	Named
+	// Cause is why it is sent back, one of nodes.BackCause.
+	Cause string `json:"cause"`
+}
+
+// noCause is what a send-back without a cause is told.
+const noCause = "Say why it is sent back."
+
 // Rework sends a change that did not pass back to the stage that wrote it.
-func (h *Handler) Rework(r *web.Request) *web.Response { return h.onStop(r, h.Engine.Rework) }
+func (h *Handler) Rework(r *web.Request) *web.Response {
+	form, err := r.Bind[reworkForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if form.Cause == "" {
+		return web.Invalid("action", noCause)
+	}
+	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
+		return h.Engine.Rework(ctx, run, nodes.BackCause(form.Cause))
+	})
+}
 
 // Fresh continues a run that waits at a red check on the newest commit of the default branch, and leads
 // to the run that took its place.

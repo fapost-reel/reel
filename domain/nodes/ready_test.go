@@ -206,7 +206,7 @@ func TestAnUnprovedTestIsRepairedTwice(t *testing.T) {
 			h.must(h.activate())
 		}
 		h.send(checked("failed", "failed", red))
-		h.must(h.engine.Rework(h.ctx, r.ID))
+		h.must(h.engine.Rework(h.ctx, r.ID, ""))
 		h.goTo("implement")
 	}
 }

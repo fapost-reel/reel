@@ -73,7 +73,7 @@ user rights, execution profiles and trust boundaries.
 ## What an evaluation can be made of (2027-01-01)
 
 Which figures Reel has for the engine, read in the code at `fcb94a4c`. *Kept*: a record holds it. *Derived*: it can be
-worked out of the records, afterwards too. *Recorded from now*: runs before migration 0042 lack it for good. *None*:
+worked out of the records, afterwards too. *Recorded from now*: runs before migration 0042, or before the build that brought the record, lack it for good. *None*:
 neither a figure nor what to make it of.
 
 | Figure | State | Where, or why not |
@@ -85,7 +85,8 @@ neither a figure nor what to make it of.
 | How each check ended, why, and how long it took | recorded from now | `check_results`; before, a check that did not finish left one short message and no check its time |
 | A verification as a whole, the proof of a risk test | kept | the artifact of the verification |
 | Findings: severity, place, round, how each was settled | kept | `findings` |
-| First pass, rounds, returns to a stage | derived | nodes, `run.repair`; why a stage was returned to is text |
+| First pass, rounds, returns to a stage | derived | nodes, `run.repair` |
+| Why a person sent a run back | recorded from now | `stage.sent_back`, one word of a list; before, and after a conversation, it is text |
 | Who gave a verdict, and on what | derived | the node's model, instruction and inputs, `findings`, `decisions` |
 | False findings of a review; the ones it missed | derived; none | dismissed findings; the missed need reference tasks (phase 8) |
 | Route, class, settings, cause of a failed attempt | kept | `runs`, `nodes`, `attempts`, events of the settings |
@@ -94,13 +95,13 @@ neither a figure nor what to make it of.
 | Instruction word for word, knowledge given | kept | by digest; `knowledge.given` |
 | What the agent read and ran | derived | the stream; the events of an attempt may miss some |
 | Merge, its time, reviews on the forge | kept | `pull.*` |
-| Which check of the forge was red, how long it ran | derived | the forge, by the commit, for as long as it keeps them; the journal says only "a check failed" |
+| Which check of the forge was red, how long CI took | recorded from now | `pull.checks` and the observation `ci.time`, where Reel waits for the checks to merge; else the forge, by the commit, for as long as it keeps them |
 | A defect found after the merge and the run that brought it | kept | decisions `defect` and `defect_task`, where a person marked the merged run on its page. No mark is "not marked", never that there was none; a mark taken back is no defect |
 | How far a figure can be trusted | kept | availability and method of every observation; missing ones are counted |
-| Events of an attempt that were dropped | none | nothing counts them |
+| Events of an attempt that were dropped | recorded from now | the observation `events.lost`; no row means that nobody counted |
 
-An attempt whose checks were red before its agent began has its tokens as unavailable, though no model ran and they do not
-apply. The project's scripts at the gate of ship leave their lines in the events alone.
+An attempt whose checks were red before its agent began has its tokens as not applicable; one from before REEL-62 has them as
+unavailable, though no model ran. The project's scripts at the gate of ship leave their lines in the events alone.
 
 Jig's own figures of 44 tasks since 2026-12-28: tokens of 21 (no stage was marked, or no transcript found), cost of none (its
 prices of 2026-11-03 name no model 5.6), CI and reviews on the forge of none (read when housekeeping files a closed task),

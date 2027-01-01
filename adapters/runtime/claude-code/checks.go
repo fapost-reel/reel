@@ -50,7 +50,7 @@ func (a *attempt) checkThenRun() {
 	if a.stopErr != nil {
 		*end = unproven(a.stopErr)
 	}
-	end.TreeHash, end.Usage = a.result.TreeHash, usage(nil)
+	end.TreeHash, end.Usage = a.result.TreeHash, executors.Unused()
 	a.result = *end
 	// What may still be running may still be writing there.
 	if a.stopErr == nil {

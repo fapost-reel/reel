@@ -46,7 +46,7 @@ func TestReworkAfterAFailedReview(t *testing.T) {
 	r := h.toReview(nodes.Off)
 	list := h.nodesOf(r.ID)
 	implement, first, second := list[1], list[2], list[3]
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	// The stage's own inputs, the change and every report of this round.
 	want := append(slices.Clone(implement.Inputs), implement.Output, first.Output, second.Output)
 	if n := h.node(r.ID); n.Stage != "implement" || n.From != second.ID || !slices.Equal(n.Inputs, want) {
@@ -59,7 +59,7 @@ func TestReworkAfterAFailedReview(t *testing.T) {
 	if got := h.run(r.ID); got.Need != nodes.NeedReview {
 		t.Fatalf("%s %s", got.Status, got.Need)
 	}
-	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.must(h.engine.Rework(h.ctx, r.ID, ""))
 	h.expect("T2 lean implement", brief, spec, changed, artifacts.Review, artifacts.Review)
 	if slices.Contains(h.node(r.ID).Inputs, first.Output) {
 		t.Error("the report of an earlier round is read again")
