@@ -144,7 +144,7 @@ function choose(login: string) {
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot, forge) }}</p>
             <p v-if="mendsGone" class="banner quiet" role="status">{{ mendsGone }}</p>
             <div class="new-grid">
-                <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
+                <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="whyUntrusted(project.trust) || startable" @edited="edited" />
                 <div class="new-main">
                     <IssueField v-if="tracker" :project="project.id" :tracker="tracker" :draft="draft" @filled="['title', 'id', 'goal'].forEach(edited)" />
                     <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />

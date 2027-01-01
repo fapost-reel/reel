@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -162,5 +163,86 @@ func TestNoManualStartWithoutAYes(t *testing.T) {
 		w.trust(false)
 		_, err := w.leader(w.store).StartManual(w.ctx, w.project, "a")
 		w.untrusted("a manual start", err)
+	})
+}
+
+// AC-05: a merge held for a conversation is not let go by the no that closes the conversation.
+func TestANoKeepsTheMergeOfARunInATalk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		d.reach(reach.Merge)
+		d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+		r := d.auto("a", nodes.Free)
+		stop := run(d.world, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		d.discuss(l, r.ID, "implement")
+		d.must(l.Engine.SetTrust(d.ctx, d.project, "", false))
+		d.outbox.set(green)
+		settle()
+		d.must(l.Engine.SetTrust(d.ctx, d.project, "", true))
+		settle()
+		d.outbox.set(func(o *outbox) {
+			if len(o.merged) != 0 {
+				t.Errorf("merged %v", o.merged)
+			}
+		})
+	})
+}
+
+// AC-01, AC-03: the looks for review requests, the channel and the board ask nothing of a project without
+// a yes. The same daemon with a yes does ask, so that silence is not for want of something to ask.
+func TestTheDaemonAsksNothingAboutAnUntrustedProject(t *testing.T) {
+	t.Run("review requests and the channel", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRequested(t)
+			r.opened("a")
+			r.trust(false)
+			stop := run(r.world, r.Leader)
+			defer stop()
+			r.asks(7)
+			r.waits(20 * time.Minute)
+			looks := func() (n int) {
+				r.desk.set(func(d *desk) { n = len(d.asked) + len(d.read) })
+				r.room.set(func(c *room) { n += c.calls + len(c.reads) + len(c.sent) })
+				return n
+			}
+			if n := looks(); n != 0 {
+				t.Errorf("%d calls about a project with a no", n)
+			}
+			r.trust(true)
+			r.waits(20 * time.Minute)
+			if looks() == 0 {
+				t.Error("nothing is asked with a yes either")
+			}
+		})
+	})
+	t.Run("the board", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBoarded(t)
+			b.opened("FP-1-a")
+			b.trust(false)
+			b.served(20 * time.Minute)
+			// The sweep takes back what an earlier daemon of Reel left, whatever the project.
+			if got := b.board.take(); got != "" && got != "sweep" {
+				t.Errorf("asked of the tracker with a no: %s", got)
+			}
+			b.trust(true)
+			b.served(time.Minute)
+			if got := b.board.take(); got == "" || got == "sweep" {
+				t.Error("nothing is asked with a yes either")
+			}
+		})
+	})
+}
+
+// A press made during a no would be done at the next yes.
+func TestNoMergeIsAskedForWithoutAYes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.sentAndPending()
+		w.trust(false)
+		w.untrusted("check again", w.engine(w.store).CheckAgain(w.ctx, r.ID, 0))
 	})
 }

@@ -486,6 +486,9 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 	// may is asked right before a step takes effect.
 	may := func(holds func(reach.Level) bool) func() error {
 		return func() error {
+			if err := l.Engine.Trusted(ctx, c.Project, ""); err != nil {
+				return err
+			}
 			_, to, err := l.levelNow(ctx, c)
 			switch {
 			case err != nil:

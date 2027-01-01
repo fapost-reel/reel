@@ -617,6 +617,9 @@ func (e *Engine) AskScript(ctx context.Context, run, path string, seq int64, pla
 		if err != nil {
 			return err
 		}
+		if err := p.Trust.Allows(); err != nil {
+			return err
+		}
 		if plan.Digest == "" || p.ScriptsDigest != plan.Digest {
 			return refusedScript("the scripts are not the ones you allowed; look at them in the settings")
 		}

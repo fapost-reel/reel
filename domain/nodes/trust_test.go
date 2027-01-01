@@ -167,3 +167,20 @@ func (h *harness) queued(id string) string {
 	h.task(id)
 	return id
 }
+
+// AC-05: a change of files that waits to be merged is left open by a no, so that no later yes merges it.
+func TestANoLeavesOpenWhatWaitsToBeMerged(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	change := nodes.FileChange{ID: "c1", Project: h.project, Kind: nodes.TeamSettings, State: nodes.ChangeSending}
+	h.must(h.engine.RecordFileChange(h.ctx, change, nodes.Anew{}))
+	change.State = nodes.ChangeWaiting
+	h.must(h.engine.MoveFileChange(h.ctx, change))
+	h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+		got, err := tx.FileChange("c1")
+		if got.State != nodes.ChangeOpened || got.Reason != nodes.LeftUntrusted {
+			t.Errorf("%s %q", got.State, got.Reason)
+		}
+		return err
+	}))
+}

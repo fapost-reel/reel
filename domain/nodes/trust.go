@@ -140,7 +140,10 @@ func (e *Engine) SetTrust(ctx context.Context, project, folder string, yes bool)
 		if err := c.pauseAll(e, p.ID); err != nil {
 			return err
 		}
-		return c.holdAll(p.ID)
+		if err := c.holdAll(p.ID); err != nil {
+			return err
+		}
+		return c.leaveChanges(p.ID)
 	})
 	if err == nil && !yes {
 		e.way().revoke(project, folder)
@@ -185,7 +188,12 @@ func (c *change) holdAll(project string) error {
 		if err != nil {
 			return err
 		}
-		if r.Reach != reach.Merge || !sent || pull.Held || pull.Ended || pull.Waits() {
+		// A hold for a conversation ends with the conversation, which this no closes: it is written over.
+		talk, err := HeldByTalk(c, r.ID)
+		if err != nil {
+			return err
+		}
+		if r.Reach != reach.Merge || !sent || pull.Held && !talk || pull.Ended || pull.Waits() {
 			continue
 		}
 		if err := c.event(runScope(&r), pullHeld, LeftUntrusted); err != nil {
@@ -210,6 +218,30 @@ func (c *change) holdAll(project string) error {
 				continue
 			}
 			if err := c.about(&r, one, ScriptHeldBack, scriptRecord{Why: HeldUntrusted}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// leaveChanges leaves open every change of the project's files that waits to be merged. One still being
+// sent stays as it is: what of it has arrived is not known here.
+func (c *change) leaveChanges(project string) error {
+	for _, kind := range ChangeKinds() {
+		all, err := c.FileChanges(project, kind)
+		if err != nil {
+			return err
+		}
+		for _, one := range all {
+			if one.State != ChangeWaiting {
+				continue
+			}
+			one.State, one.Reason, one.UpdatedAt = ChangeOpened, LeftUntrusted, c.now
+			if err := c.UpdateFileChange(one); err != nil {
+				return err
+			}
+			if err := c.event(journal.Scope{Project: project}, kind.word()+"."+string(one.State), one.Reason); err != nil {
 				return err
 			}
 		}
