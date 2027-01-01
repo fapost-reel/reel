@@ -33,7 +33,7 @@ same change.
   typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
   `convention-releases`, read from the default branch. Without that document Reel finds these in the project's files, and a person chooses
-  only what stays unclear.
+  what stays unclear, and may correct the rest beside the number.
 - The account of `gh` that `make stable` clones and asks GitHub as is a setting of the clone, `git config reel.account <login>`, kept in its git settings and shared by its
   worktrees. Without it the only account `gh` holds is taken; with several `make stable` refuses before it builds, and `make next` leaves the check of GitHub unknown.
   The active account is never taken. It is not in Reel's database: opening that brings stable's records up to date, and before the first stable build there is none.

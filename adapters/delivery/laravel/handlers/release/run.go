@@ -191,6 +191,53 @@ func (h *Handler) Add(r *web.Request) *web.Response {
 	})
 }
 
+type correctForm struct {
+	Run  string `json:"run"`
+	Node string `json:"node"`
+	Stop int64  `json:"stop"`
+	// Answers are by the id of the line of the rules.
+	Answers map[string]string `json:"answers"`
+}
+
+// Correct starts the run again with the rules Reel found as the person corrected them.
+func (h *Handler) Correct(r *web.Request) *web.Response {
+	form, err := r.Bind[correctForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.begin(r, func(ctx context.Context, project string) error {
+		// The tree is made with no lock held, as for a run that goes on from a fresh branch.
+		at := acts.Named{Node: form.Node, Stop: form.Stop}
+		if err := h.Acts.Act(ctx, project, form.Run, &at, func(context.Context, string) error { return nil }); err != nil {
+			return err
+		}
+		_, err := h.Leader.CorrectRules(ctx, project, form.Run, form.Answers, h.Acts.Starting)
+		return err
+	})
+}
+
+type rules struct {
+	// Why says why the rules cannot be corrected, "" where they can.
+	Why     string    `json:"why"`
+	Choices []offered `json:"choices"`
+}
+
+// Rules answers with the ready answers to each line of the rules Reel found for a run.
+func (h *Handler) Rules(r *web.Request) *web.Response {
+	project, refused := h.there(r)
+	if refused != nil {
+		return refused
+	}
+	ctx, cancel := context.WithTimeout(r, within)
+	defer cancel()
+	got, err := h.Leader.RulesToCorrect(ctx, project, r.URL.Query().Get("run"))
+	if err != nil {
+		h.Log.Warn("the rules of a release cannot be corrected", "project", project, "error", err)
+		return web.JSON(rules{Why: plain(err), Choices: []offered{}})
+	}
+	return web.JSON(rules{Choices: offer(got)})
+}
+
 // begin starts a run of a release. Unlike a change of the plan it is not held against other starts
 // as a whole, for the forge is asked and a tree made: the leader holds them off where it must.
 func (h *Handler) begin(r *web.Request, do func(ctx context.Context, project string) error) *web.Response {
@@ -239,25 +286,32 @@ func (h *Handler) Start(r *web.Request) *web.Response {
 	ctx, cancel := context.WithTimeout(r, within)
 	defer cancel()
 	var prefix *string
-	if query := r.URL.Query(); query.Has("prefix") {
+	query := r.URL.Query()
+	if query.Has("prefix") {
 		p := query.Get("prefix")
 		prefix = &p
 	}
-	got, err := h.Leader.ReleaseStart(ctx, project, prefix)
+	got, err := h.Leader.ReleaseStart(ctx, project, prefix, query.Get("from"))
 	if err != nil {
 		h.Log.Warn("what holds a release cannot be asked", "project", project, "error", err)
 		out.Why = plain(err)
 		return web.JSON(out)
 	}
 	out.Why, out.Settings, out.Found = said(got.Why), got.Settings, got.Found
-	for _, c := range got.Choices {
+	out.Choices = offer(got.Choices)
+	return web.JSON(out)
+}
+
+func offer(choices []lead.ReleaseChoice) []offered {
+	out := []offered{}
+	for _, c := range choices {
 		p := offered{ID: c.ID, Text: c.Text, Options: []option{}, Recommended: c.Recommended}
 		for _, o := range c.Options {
 			p.Options = append(p.Options, option{o.Value, o.Label})
 		}
-		out.Choices = append(out.Choices, p)
+		out = append(out, p)
 	}
-	return web.JSON(out)
+	return out
 }
 
 // cutTag is the form of the tag a rule names, without who makes it.

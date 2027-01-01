@@ -326,11 +326,25 @@ func (s *starter) AddToNotes(ctx context.Context, project, run string, hold func
 	return s.leader.AddToNotes(ctx, project, run, hold)
 }
 
-func (s *starter) ReleaseStart(ctx context.Context, project string, prefix *string) (lead.ReleaseStart, error) {
+func (s *starter) RulesToCorrect(ctx context.Context, project, run string) ([]lead.ReleaseChoice, error) {
+	if s.lost.Load() {
+		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.RulesToCorrect(ctx, project, run)
+}
+
+func (s *starter) CorrectRules(ctx context.Context, project, run string, answers map[string]string, hold func() func()) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.CorrectRules(ctx, project, run, answers, hold)
+}
+
+func (s *starter) ReleaseStart(ctx context.Context, project string, prefix *string, from string) (lead.ReleaseStart, error) {
 	if s.lost.Load() {
 		return lead.ReleaseStart{}, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
-	return s.leader.ReleaseStart(ctx, project, prefix)
+	return s.leader.ReleaseStart(ctx, project, prefix, from)
 }
 
 func (s *starter) SendRoadmap(ctx context.Context, project string, set lead.RoadmapSet) (nodes.FileChange, error) {

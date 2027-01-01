@@ -235,7 +235,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
   proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow", or until "Connect" for a folder (lost with the
-  page), the roadmap edits chosen and not sent yet
+  page), the rules and the first commit chosen for a release until its press (lost with the page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet, with the ticks of what it takes back (feature-stage-conversations) and the title and text of a pull request that are being written and not saved yet, with the documents ticked to be left out and the words of a "Send back" (`SendPreview.vue`), the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
   and how a person likes to look at a page: the theme, the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), the queue

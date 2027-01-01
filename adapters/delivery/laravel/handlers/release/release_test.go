@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/jigformat"
@@ -33,8 +34,9 @@ type leader struct {
 	did    []string
 	refuse error
 	start  lead.ReleaseStart
-	// asked is the prefix the start was last looked at for.
+	// asked and from are the prefix and the first commit the start was last looked at for.
 	asked *string
+	from  string
 }
 
 func (l *leader) PrepareRelease(_ context.Context, _ string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error) {
@@ -62,8 +64,22 @@ func (l *leader) AddToNotes(_ context.Context, _, run string, hold func() func()
 	return nodes.Run{}, l.refuse
 }
 
-func (l *leader) ReleaseStart(_ context.Context, _ string, prefix *string) (lead.ReleaseStart, error) {
-	l.asked = prefix
+func (l *leader) RulesToCorrect(_ context.Context, _, run string) ([]lead.ReleaseChoice, error) {
+	l.did = append(l.did, "rules "+run)
+	return l.start.Choices, l.refuse
+}
+
+func (l *leader) CorrectRules(_ context.Context, _, run string, answers map[string]string, hold func() func()) (nodes.Run, error) {
+	said := fmt.Sprintf("correct %s %v", run, answers)
+	if hold == nil {
+		said += " without a hold"
+	}
+	l.did = append(l.did, said)
+	return nodes.Run{}, l.refuse
+}
+
+func (l *leader) ReleaseStart(_ context.Context, _ string, prefix *string, from string) (lead.ReleaseStart, error) {
+	l.asked, l.from = prefix, from
 	return l.start, l.refuse
 }
 
@@ -351,11 +367,64 @@ func TestThePressesThatBeginARun(t *testing.T) {
 	if got := read(e, at+"/read"); got["run"].(map[string]any)["earlier"] != "https://example.invalid/pull/141" {
 		t.Errorf("%v", got["run"])
 	}
-	got := read(e, at+"/start")
+	got := read(e, at+"/start?prefix=v&from=abc")
+	if l.from != "abc" || l.asked == nil || *l.asked != "v" {
+		t.Errorf("looked from %q with the prefix %v", l.from, l.asked)
+	}
+	got = read(e, at+"/start")
 	choices, _ := json.Marshal(got["choices"])
 	if got["why"] != "The work could not be sent: no token." || got["settings"] != true ||
 		string(choices) != `[{"id":"number","options":[{"label":"VERSION","value":"VERSION"}],"recommended":"VERSION","text":"Which file holds the number of the release?"}]` {
 		t.Errorf("%v", got)
+	}
+}
+
+// A correction of the rules names the run, the stop it was pressed at and the answers; one made at an
+// earlier stop does nothing, and a refusal comes back in its place.
+func TestTheRulesAreCorrectedAtTheStopThatWasShown(t *testing.T) {
+	l := &leader{read: []lead.Release{given()}, start: lead.ReleaseStart{Choices: []lead.ReleaseChoice{{ID: "tag", Text: "Who sets the tag of a release?",
+		Options: []lead.ReleaseOption{{Value: "none", Label: "No tag"}}, Recommended: "none", Settled: true}}}}
+	e, _ := served(t, l)
+	r := e.Start("release-notes-2026-12-30")
+	var stood acts.Named
+	e.Must(e.Store.Read(t.Context(), func(tx nodes.Tx) (err error) {
+		now, err := tx.Run(r.ID)
+		if err != nil {
+			return err
+		}
+		stood, err = acts.StopOf(tx, now)
+		return err
+	}))
+	at := "/projects/" + e.Project.ID + "/release"
+	send := func(stop int64) string {
+		page := e.Post(at, at+"/correct", fmt.Sprintf(`{"run":%q,"node":%q,"stop":%d,"answers":{"tag":"none"}}`, r.ID, stood.Node, stop))
+		if page.Component != "Release" {
+			e.Fatalf("%d %q", page.Status, page.Component)
+		}
+		var errs map[string]string
+		page.Prop(e, "errors", &errs)
+		return errs["action"]
+	}
+	if refusal := send(stood.Stop + 1); refusal != "The run has moved on since this was shown." || len(l.did) != 0 {
+		t.Errorf("%q, %q", refusal, l.did)
+	}
+	if refusal := send(stood.Stop); refusal != "" || !slices.Equal(l.did, []string{"correct " + r.ID + " map[tag:none]"}) {
+		t.Errorf("%q, %q", refusal, l.did)
+	}
+	got := read(e, at+"/rules?run="+r.ID)
+	choices, _ := json.Marshal(got["choices"])
+	if got["why"] != "" || string(choices) != `[{"id":"tag","options":[{"label":"No tag","value":"none"}],"recommended":"none","text":"Who sets the tag of a release?"}]` || l.did[1] != "rules "+r.ID {
+		t.Errorf("%v, %q", got, l.did)
+	}
+	l.refuse = fmt.Errorf("%w: the run no longer waits for its number", nodes.ErrRefused)
+	if refusal := send(stood.Stop); refusal != "The run no longer waits for its number." {
+		t.Errorf("%q", refusal)
+	}
+	if got := read(e, at+"/rules?run="+r.ID); got["why"] != "The run no longer waits for its number." {
+		t.Errorf("%v", got)
+	}
+	if page := e.PostWithoutToken(at+"/correct", `{}`); page.Status != 403 {
+		t.Errorf("without the token: %d", page.Status)
 	}
 }
 

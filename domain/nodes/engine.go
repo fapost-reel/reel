@@ -718,16 +718,16 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		return Run{}, err
 	}
 	var told []byte
-	var previous string
+	var previous, asked string
 	if own != nil {
-		told, previous = own.release, own.previous
+		told, previous, asked = own.release, own.previous, own.asked
 	}
 	var route process.Route
 	class := files.Class
 	// A release has one route, whatever the task says of its class and depth.
 	if told != nil {
 		route = proc.Release
-		if previous != "" {
+		if previous != "" && asked == "" {
 			route = proc.ReleaseAgain
 		}
 		if len(route.Stages) == 0 {
@@ -786,7 +786,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 			if err := e.classFree(c, previous); err != nil {
 				return err
 			}
-			if err := c.replaceNotes(previous, project, task); err != nil {
+			if err := c.replaceRelease(previous, asked, project, task); err != nil {
 				return err
 			}
 		}

@@ -64,6 +64,13 @@ they came to and those ahead what they wait for. As one long page of lists it to
   be followed holds the release until it is fixed on the default branch; only "Add them to the notes" goes on with the text its run was told. Without one Reel finds the rules in the project's files; what
   stays unclear is chosen on the page, nothing is typed, and they stand beside the number. The document is Reel's own text, shown before
   the yes.
+- Rules Reel found can be changed beside the number, each line among its ready answers, until a number is given in the run or in one whose
+  notes it writes again. The press asks what every start asks, with the tip of that moment, and puts a new run in the place of the old one; a refusal leaves the old one
+  waiting. It is refused where the branch has a document by now, whole or broken, and where the run moved on. Where no answer fits, the
+  person writes the document on the default branch, cancels and prepares anew: nothing is typed on the page.
+- What a start tells its agent is searched for secrets before the press too. A title of a commit that looks like one is named by the commit
+  alone; it stays in the history, so that release is made by hand. The look before the press is asked for the prefix and the first commit chosen on
+  the page, and again when either changes: a first release that counts from a later commit is not held by an older title.
 - A project whose number is in the tag only and which keeps no notes cannot be prepared yet: a release would change no file.
 
 ## States
@@ -73,7 +80,7 @@ they came to and those ahead what they wait for. As one long page of lists it to
 | Next release | no plan, or the last release is tagged | planned, by "Plan the release" |
 | Planned | a task chosen or the plan pressed | preparing, by "Go to the number"; next release, by "Drop the plan" |
 | Cannot start | the check of a start refuses; also a plan not yet made | planned, by what mends it and "Check again" |
-| Number asked | the changes were read; rules Reel found stand beside it | writing, by a person's number; planned, by a cancel |
+| Number asked | the changes were read; rules Reel found stand beside it | writing, by a person's number; preparing, by other rules; planned, by a cancel |
 | Stopped | the run waits for something else | its own page, by "Open the run"; planned, by a cancel |
 | Writing | the number, or "Add them to the notes" | ready; planned, by "Cancel the run" or when the run fails |
 | Ready | the notes passed the check | sent, by the one yes; moved, by a commit after the notes; planned, by a cancel |

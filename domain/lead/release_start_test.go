@@ -15,8 +15,16 @@ import (
 
 var errNoToken = errors.New("no token")
 
+// secretTitle is made up and looks like a key of a forge.
+var secretTitle = "ghp_" + strings.Repeat("a1B2", 9)
+
 // start asks what a press would meet, and holds the look to making nothing.
 func (p *preparing) start() lead.ReleaseStart {
+	p.t.Helper()
+	return p.startFrom("")
+}
+
+func (p *preparing) startFrom(from string) lead.ReleaseStart {
 	p.t.Helper()
 	queue := func() int64 {
 		q, err := p.tasks.Queue(root)
@@ -24,7 +32,7 @@ func (p *preparing) start() lead.ReleaseStart {
 		return q.Revision
 	}
 	before, runs, trees := queue(), len(p.runs()), len(p.trees.created)
-	got, err := p.leading().ReleaseStart(p.ctx, p.project, nil)
+	got, err := p.leading().ReleaseStart(p.ctx, p.project, nil, from)
 	p.must(err)
 	if len(p.runs()) != runs || len(p.trees.created) != trees || queue() != before {
 		p.t.Errorf("the look made something: runs %d, trees %v", len(p.runs()), p.trees.created)
@@ -47,6 +55,7 @@ func TestWhatHoldsAReleaseIsSaidBeforeThePress(t *testing.T) {
 		"no route":               {change: func(p *preparing) { p.source.Proc.Release, p.source.Proc.ReleaseWhy = process.Route{}, "no reader" }},
 		"the send cannot be":     {change: func(p *preparing) { p.outbox.refuse = errNoToken }, settings: true},
 		"the number's file gone": {change: func(p *preparing) { delete(p.files, "VERSION") }},
+		"a secret in a title":    {change: func(p *preparing) { p.origin.since.Commits[1].Body = "Use " + secretTitle }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPreparing(t, c.chosen...)
@@ -60,7 +69,13 @@ func TestWhatHoldsAReleaseIsSaidBeforeThePress(t *testing.T) {
 			}
 		})
 	}
+	// It is named by its commit: the words of the refusal go to the log.
 	p := newPreparing(t)
+	p.origin.since.Commits[1].Body = "Use " + secretTitle
+	if why := p.start().Why; !strings.Contains(why, "ddddddd") || strings.Contains(why, secretTitle) {
+		t.Errorf("%q", why)
+	}
+	p = newPreparing(t)
 	if got := p.start(); got.Why != "" || got.Settings || got.Found || len(got.Choices) != 0 {
 		t.Errorf("%+v", got)
 	}
@@ -69,6 +84,25 @@ func TestWhatHoldsAReleaseIsSaidBeforeThePress(t *testing.T) {
 	if p.start(); p.origin.asked != asked {
 		t.Errorf("the forge was asked at the level Commit")
 	}
+}
+
+// A first release is looked at from the commit it is to count from: what stands before it holds nothing.
+func TestTheStartOfAFirstReleaseIsLookedAtFromItsCommit(t *testing.T) {
+	p := newPreparing(t)
+	p.origin.since.Release, p.origin.since.Tag = "", releasing.Tag{}
+	p.origin.since.Commits[1].Body = "Use " + secretTitle
+	at := p.origin.since.Commits[1].SHA
+	if why := p.start().Why; !strings.Contains(why, "ddddddd") {
+		t.Errorf("%q", why)
+	}
+	if why := p.startFrom(at).Why; why != "" {
+		t.Errorf("%q", why)
+	}
+	if why := p.startFrom("ddd").Why; !strings.Contains(why, "first-parent") {
+		t.Errorf("%q", why)
+	}
+	_, err := p.prepare(lead.ReleaseAsk{From: at})
+	p.must(err)
 }
 
 // With no release planned yet the look asks the same of the branch and the machine.
@@ -93,7 +127,7 @@ func TestTheStartOffersWhatIsChosen(t *testing.T) {
 	delete(p.files, artifacts.ReleaseRulesFile)
 	p.files["package.json"] = `{"version": "1.0.0"}`
 	got := p.start()
-	if got.Why != "" || !got.Found || len(got.Choices) != 1 || got.Choices[0].Recommended != "VERSION" || len(got.Choices[0].Options) != 2 {
+	if got.Why != "" || !got.Found || len(got.Choices) != 1 || got.Choices[0].Recommended != "VERSION" || len(got.Choices[0].Options) != 3 {
 		t.Fatalf("%+v", got)
 	}
 	p.outbox.refuse = errNoToken
@@ -109,7 +143,7 @@ func TestTheStartOffersWhatIsChosen(t *testing.T) {
 	p.files["package.json"], p.files["build"] = "{}", "1.0.0\n"
 	p.origin.since.Tag = releasing.Tag{Name: "v1.0.0", Prefix: "v", Number: "1.0.0"}
 	got = p.start()
-	if len(got.Choices) != 1 || got.Choices[0].Recommended != "package.json" || len(got.Choices[0].Options) != 3 {
+	if len(got.Choices) != 1 || got.Choices[0].Recommended != "package.json" || len(got.Choices[0].Options) != 4 {
 		t.Errorf("%+v", got.Choices)
 	}
 }

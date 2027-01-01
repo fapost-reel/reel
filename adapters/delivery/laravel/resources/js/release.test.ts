@@ -10,9 +10,9 @@ import Rail from './components/Rail.vue'
 import type { FileChange, Forge, Preview } from './types'
 
 // What a press would meet is asked apart from the readings, which a test counts.
-const server = vi.hoisted(() => ({ ask: vi.fn(), start: vi.fn(), connection: undefined as unknown as Ref<string> }))
+const server = vi.hoisted(() => ({ ask: vi.fn(), start: vi.fn(), rules: vi.fn(), connection: undefined as unknown as Ref<string> }))
 vi.mock('./socket', () => ({ frameProps: ['now'], useLive: () => server.connection }))
-vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: (path: string) => (path.includes('/release/start') ? server.start(path) : server.ask(path)) }))
+vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: (path: string) => (path.includes('/release/start') ? server.start(path) : path.includes('/release/rules') ? server.rules(path) : server.ask(path)) }))
 vi.mock('@inertiajs/vue3', async (original) => ({ ...(await original<typeof import('@inertiajs/vue3')>()), router: { post: vi.fn() } }))
 enableAutoUnmount(afterEach)
 
@@ -34,6 +34,7 @@ beforeEach(() => {
     answer = fixture()
     starting = { why: '', settings: false, found: false, choices: [] }
     server.start.mockReset().mockImplementation(async () => structuredClone(starting))
+    server.rules.mockReset()
     server.connection = ref('live')
     server.ask.mockReset().mockImplementation(async () => structuredClone(answer))
     vi.mocked(router.post).mockReset()
@@ -279,6 +280,26 @@ describe('the release page', () => {
             expect(go(page)).toBeUndefined()
         })
 
+        it('looks at a first release again from the commit it is to count from', async () => {
+            answer = { ...answer, released: '', tag: null }
+            answer.plan!.waits = []
+            server.start.mockImplementation(async (path: string) => held(path.includes('from=') ? '' : 'The title of ddddddd looks like a secret.'))
+            const page = await show()
+            expect(inBar(page)).toContain('The title of ddddddd looks like a secret.')
+            expect(go(page)).toBeUndefined()
+            await page.find('[aria-label="Count the first release from a commit"]').setValue(' abc ')
+            await flushPromises()
+            expect(server.start).toHaveBeenLastCalledWith(base + '/start?from=abc')
+            await go(page).trigger('click')
+            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: 'abc', answers: {} }]])
+
+            // It is out while the page stands open: the next one counts from it.
+            answer = { ...fixture(), plan: { ...fixture().plan!, waits: [] } }
+            await back(1)
+            expect(server.start).toHaveBeenLastCalledWith(base + '/start')
+            expect(go(page)).toBeUndefined()
+        })
+
         it('asks once the last wait is over, though only the tasks were read', async () => {
             answer = fixture()
             const page = await show()
@@ -464,7 +485,7 @@ describe('the release page', () => {
             const page = await show()
             expect(dock(page).text()).toContain('Which number does this release get?')
             expect(dock(page).text()).toContain('Recommended: 0.2.0. A feature came.')
-            expect(acts(page).filter((a) => !['0.2.0, minor', '0.1.1, patch'].includes(a))).toEqual(['Write the notes for 0.2.0', 'Cancel the run'])
+            expect(acts(page).filter((a) => !['0.2.0, minor', '0.1.1, patch'].includes(a))).toEqual(['Change', 'Write the notes for 0.2.0', 'Cancel the run'])
             expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
             await page.find('[aria-label="Your own number"]').setValue('0.3.0')
             await button(page, 'Write the notes for 0.3.0').trigger('click')
@@ -522,6 +543,92 @@ describe('the release page', () => {
             const written = await show()
             expect(written.find('.rel-document').exists()).toBe(true)
             expect(dock(written).find('.rel-rules').exists()).toBe(false)
+        })
+
+        describe('the rules that were found wrong', () => {
+            const asksNumber = { need: 'question', stage: 'analyze', number: '', section: '', lines: [], questions: [{ id: 'release_number', text: 'Which?', options: ['0.2.0'], steps: ['minor'], recommended: '0.2.0', reason: '' }] }
+            const document = '# How this project releases'
+            const lines = (): Choice[] => [
+                { id: 'number', text: 'Which file holds the number of the release?', options: [{ value: 'VERSION', label: 'VERSION' }, { value: '', label: 'Only in the tag' }], recommended: 'VERSION' },
+                { id: 'tag', text: 'Who sets the tag of a release?', options: [{ value: 'by a person', label: 'A person' }, { value: 'by CI', label: 'CI, after the merge' }], recommended: 'by a person' },
+            ]
+            const pressed = (page: Page) => dock(page).findAll('.option').filter((o) => o.attributes('aria-pressed') === 'true').map((o) => o.text())
+            beforeEach(() => void server.rules.mockImplementation(async () => ({ why: '', choices: lines() })))
+
+            it('are corrected by a choice, and the run is begun again with them', async () => {
+                under({ ...asksNumber, document })
+                const page = await show()
+                expect(server.rules).not.toHaveBeenCalled()
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                expect(server.rules.mock.calls).toEqual([['/projects/p/release/rules?run=run-1']])
+                expect(pressed(page)).toEqual(['VERSION', 'A person'])
+                // The number of notes that will not be written is not asked beside it.
+                expect(button(page, 'Write the notes for 0.2.0')).toBeUndefined()
+                expect(blue(page)).toEqual(['Start again with these rules'])
+                expect(button(page, 'Start again with these rules').attributes('disabled')).toBeDefined()
+                expect(dock(page).text()).toContain('The agent reads the changes again and asks for the number anew.')
+                await button(page, 'CI, after the merge').trigger('click')
+                await button(page, 'Start again with these rules').trigger('click')
+                expect(posted()).toEqual([[base + '/correct', { run: 'run-1', node: 'n', stop: 3, answers: { number: 'VERSION', tag: 'by CI' } }]])
+            })
+
+            it('stay as they are when they are kept', async () => {
+                under({ ...asksNumber, document })
+                const page = await show()
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                await button(page, 'Only in the tag').trigger('click')
+                await button(page, 'Keep these rules').trigger('click')
+                expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                expect(pressed(page)).toEqual(['VERSION', 'A person'])
+            })
+
+            it('are offered anew after a refusal, and no more once the run has moved on', async () => {
+                under({ ...asksNumber, document })
+                const page = await show()
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                await button(page, 'Only in the tag').trigger('click')
+                await button(page, 'Start again with these rules').trigger('click')
+                const other = lines()
+                other[0]!.options = [{ value: 'package.json', label: 'package.json' }]
+                other[0]!.recommended = 'package.json'
+                server.rules.mockImplementation(async () => ({ why: '', choices: other }))
+                await answered_('The project changed since: choose again.')
+                expect(dock(page).find('[role="alert"]').text()).toBe('The project changed since: choose again.')
+                expect(pressed(page)).toEqual(['package.json', 'A person'])
+
+                under({ ...asksNumber, document, id: 'run-2', stop: 1 })
+                await page.setProps({ now: '2026-12-25T09:06:00Z' })
+                await flushPromises()
+                expect(button(page, 'Keep these rules')).toBeUndefined()
+                expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
+            })
+
+            it('say why they cannot be changed', async () => {
+                under({ ...asksNumber, document })
+                server.rules.mockImplementation(async () => ({ why: 'The project has rules of its own by now.', choices: [] }))
+                const page = await show()
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                expect(dock(page).find('[role="alert"]').text()).toBe('The project has rules of its own by now.')
+                expect(button(page, 'Start again with these rules').attributes('disabled')).toBeDefined()
+                server.rules.mockRejectedValue(new Error('gone'))
+                await button(page, 'Keep these rules').trigger('click')
+                await button(page, 'Change').trigger('click')
+                await flushPromises()
+                expect(dock(page).find('[role="alert"]').text()).toBe('Reel does not answer, so the rules cannot be changed now.')
+            })
+
+            it('are changed here neither where the project wrote them nor where the number was given before', async () => {
+                under({ ...asksNumber, document: '' })
+                expect(button(await show(), 'Change')).toBeUndefined()
+                under({ ...asksNumber, document, number: '0.2.0' })
+                expect(button(await show(), 'Change')).toBeUndefined()
+            })
         })
 
         it('shows the notes to read and sends them with the digest of what was shown', async () => {

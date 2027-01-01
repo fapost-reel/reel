@@ -90,8 +90,8 @@ func (r Rules) Prefix() (string, bool) {
 	return m[1], true
 }
 
-// WriteRules is the knowledge document of the rules, from what a person answered: raises is their
-// own words on what raises which part of the number, day the day it is written.
+// WriteRules is the knowledge document of the rules, as Reel found them in the project and a person chose
+// among its answers: raises says what raises which part of the number, day is the day it is written.
 func WriteRules(r Rules, raises, day string) ([]byte, error) {
 	for _, value := range []string{r.Number, r.Notes, r.Tag} {
 		if strings.ContainsAny(value, "\r\n") {

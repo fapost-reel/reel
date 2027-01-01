@@ -13,7 +13,7 @@ import ReleaseWay from '../components/ReleaseWay.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { day } from '../format'
-import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Read, type Start, type Task } from '../release'
+import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Choice, type Read, type Start, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
 import { stopSentences } from '../stops'
 import type { Frame, Preview } from '../types'
@@ -188,6 +188,8 @@ const cannot = computed(() => {
 
 /** The commit a first release counts from, "" for all of the branch. */
 const from = ref('')
+/** The same while the release is the first: the page may stand open until it is out. */
+const countsFrom = computed(() => (first.value ? from.value.trim() : ''))
 
 /** What a press that starts the release would meet, as last answered; an older answer stands until
  * a newer one comes. */
@@ -216,7 +218,8 @@ async function askStart() {
     silent.value = false
     let got: Start
     try {
-        got = await ask<Start>('/projects/' + props.project.id + '/release/start' + (of === null ? '' : '?prefix=' + encodeURIComponent(of)))
+        const query = new URLSearchParams({ ...(of !== null && { prefix: of }), ...(countsFrom.value && { from: countsFrom.value }) }).toString()
+        got = await ask<Start>('/projects/' + props.project.id + '/release/start' + (query && '?' + query))
     } catch {
         if (mine !== askedStart) return
         silent.value = true
@@ -226,7 +229,7 @@ async function askStart() {
     if (mine === askedStart) start.value = got
 }
 watch(
-    () => (startable.value ? fullReads.value + ' ' + readFor.value : ''),
+    () => (startable.value ? fullReads.value + ' ' + readFor.value + ' ' + countsFrom.value : ''),
     (now) => {
         if (now) void askStart()
     },
@@ -237,15 +240,15 @@ const why = computed(() => (startable.value ? (start.value?.why ?? '') : ''))
 const checking = computed(() => startable.value && !start.value && !silent.value)
 const choices = computed(() => (startable.value && !why.value ? (start.value?.choices ?? []) : []))
 /** The answer to each choice: the one picked while it is offered, else the recommended one. */
-const chosenAnswers = computed(() =>
-    Object.fromEntries((start.value?.choices ?? []).map((c) => [c.id, c.options.some((o) => o.value === answers.value[c.id]) ? answers.value[c.id]! : c.recommended])),
-)
+const answered = (choices: Choice[], picked: Record<string, string>) =>
+    Object.fromEntries(choices.map((c) => [c.id, c.options.some((o) => o.value === picked[c.id]) ? picked[c.id]! : c.recommended]))
+const chosenAnswers = computed(() => answered(start.value?.choices ?? [], answers.value))
 const pick = (id: string, value: string) => (answers.value = { ...answers.value, [id]: value })
 const settings = computed(() => '/projects/' + props.project.id + '/settings')
 
 function prepare() {
     pressed.value = ''
-    post('/projects/' + props.project.id + '/release/prepare', { prefix: prefix.value, from: from.value.trim(), answers: chosenAnswers.value }, { onFinish: () => void load() })
+    post('/projects/' + props.project.id + '/release/prepare', { prefix: prefix.value, from: countsFrom.value, answers: chosenAnswers.value }, { onFinish: () => void load() })
 }
 
 /** What stopped the run, in the words the run's own page uses. */
@@ -264,15 +267,47 @@ const stopWay = computed(() =>
 const number = computed(() => run.value?.questions.find((q) => q.id === numberQuestion))
 const picked_ = ref('')
 const own = ref('')
+/** The rules Reel found are being corrected in place of the number. */
+const correcting = ref(false)
 watch(
     () => (run.value ? run.value.id + ' ' + run.value.stop : ''),
     () => {
+        correcting.value = false
         picked_.value = number.value?.recommended ?? ''
         own.value = ''
     },
     { immediate: true },
 )
 const choice = computed(() => own.value.trim() || picked_.value)
+
+/** The ready answers to each line of those rules, the one in force as recommended; null until they come. */
+const rules = ref<{ why: string; choices: Choice[] } | null>(null)
+const corrections = ref<Record<string, string>>({})
+const corrected = computed(() => answered(rules.value?.choices ?? [], corrections.value))
+const differs = computed(() => !!rules.value?.choices.some((c) => corrected.value[c.id] !== c.recommended))
+let askedRules = 0
+async function askRules() {
+    const mine = ++askedRules
+    rules.value = null
+    let got: { why: string; choices: Choice[] }
+    try {
+        got = await ask('/projects/' + props.project.id + '/release/rules?run=' + encodeURIComponent(run.value!.id))
+    } catch {
+        got = { why: 'Reel does not answer, so the rules cannot be changed now.', choices: [] }
+    }
+    if (mine === askedRules) rules.value = got
+}
+function correct() {
+    refusal.value = ''
+    cancelling.value = false
+    corrections.value = {}
+    correcting.value = true
+    void askRules()
+}
+function keepRules() {
+    refusal.value = ''
+    correcting.value = false
+}
 
 /** What a yes would send, as the run's own page asks it. */
 type Looked = Pick<Preview, 'error' | 'changes' | 'digest' | 'merges'>
@@ -300,6 +335,14 @@ function press(path: string, data: Record<string, unknown>) {
 }
 const answerNumber = () => press(runAddress.value + '/answer', { ...at.value, answers: [{ id: numberQuestion, choice: choice.value }] })
 const send = () => press(runAddress.value + '/send', { ...at.value, digest: preview.value!.digest, merge: !!preview.value!.merges })
+/** After a refusal the answers are asked anew: it may be for what the branch holds by now. */
+const startAgain = () =>
+    post('/projects/' + props.project.id + '/release/correct', { run: run.value!.id, ...at.value, answers: corrected.value }, {
+        onFinish: () => {
+            if (refusal.value && run.value) void askRules()
+            void load()
+        },
+    })
 const addToNotes = () => press('/projects/' + props.project.id + '/release/add', { run: run.value!.id })
 const cancelling = ref(false)
 const cancel = () => press(runAddress.value + '/cancel', { ...at.value })
@@ -399,7 +442,15 @@ const heldSaid = computed(() => {
                         <p v-if="atFoot" class="rel-refused" role="alert">{{ atFoot }}</p>
                     </div>
                     <div v-else-if="run" class="rel-dock">
-                        <template v-if="state === 'number' && number">
+                        <template v-if="correcting">
+                            <p><b>How this project releases</b></p>
+                            <p v-if="!rules" class="c3">Reading the project.</p>
+                            <p v-else-if="rules.why && !refusal" class="rel-refused" role="alert">{{ rules.why }}</p>
+                            <ReleaseChoices :choices="rules?.choices ?? []" :picked="corrected" @pick="(id, value) => (corrections = { ...corrections, [id]: value })" />
+                            <p>The agent reads the changes again and asks for the number anew.</p>
+                            <p class="c2">Does none of these fit? Write the rules in <code>.ai/knowledge/conventions/releases.md</code> on the main branch, then cancel the run and prepare the release anew.</p>
+                        </template>
+                        <template v-else-if="state === 'number' && number">
                             <p><b>Which number does this release get?</b></p>
                             <ol class="options">
                                 <li v-for="(option, i) in number.options" :key="option">
@@ -412,6 +463,8 @@ const heldSaid = computed(() => {
                             <input v-model="own" type="text" class="field own" aria-label="Your own number" placeholder="Or your own number" :disabled="busy" />
                             <template v-if="run.document">
                                 <p><b>How this project releases</b> <span class="c2">Found in the project. It is kept with this release and not asked again.</span></p>
+                                <!-- A number that was given stands with its rules. -->
+                                <p v-if="!run.number"><button type="button" class="btn" :disabled="busy" @click="correct">Change</button></p>
                                 <dl class="rel-rules">
                                     <dt>Number</dt><dd><code>{{ run.numberFile || 'in the tag only' }}</code></dd>
                                     <dt>Notes</dt><dd><code>{{ run.notesFile || 'none' }}</code></dd>
@@ -441,7 +494,11 @@ const heldSaid = computed(() => {
                             <p class="c2">{{ stopWay }}</p>
                         </template>
                         <div class="actions">
-                            <template v-if="cancelling">
+                            <template v-if="correcting">
+                                <button type="button" class="btn primary" :disabled="busy || !differs" @click="startAgain">Start again with these rules</button>
+                                <button type="button" class="btn" :disabled="busy" @click="keepRules">Keep these rules</button>
+                            </template>
+                            <template v-else-if="cancelling">
                                 <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
                                 <button type="button" class="btn ghost" @click="cancelling = false">Keep it</button>
                             </template>
@@ -618,7 +675,7 @@ const heldSaid = computed(() => {
                         </p>
                     </div>
                     <p v-if="!run && first && !plan?.left" class="rel-line">
-                        <input v-model="from" class="field" aria-label="Count the first release from a commit" placeholder="Count from a commit (full hash), or leave empty for the whole branch" />
+                        <input v-model.lazy="from" class="field" aria-label="Count the first release from a commit" placeholder="Count from a commit (full hash), or leave empty for the whole branch" />
                     </p>
                     <template v-if="run">
                         <dl class="rel-rules">

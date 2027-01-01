@@ -22,6 +22,9 @@ type Prepared struct {
 	release []byte
 	// previous is the run of a release this one takes the place of, "" for none.
 	previous string
+	// asked are the questions previous waits with, where its rules are corrected before any notes are
+	// written, "" where its notes are written again.
+	asked string
 	// breakage is the run of a task that mends what holds another one: its tree is its own, and it
 	// is no small fix.
 	breakage bool
@@ -123,8 +126,9 @@ func (e *Engine) Unqueued(ctx context.Context, project, task string) error {
 	return e.leftOut(ctx, project, p.Path, task, queued, false)
 }
 
-// Replaces is p for a run that writes the notes of the run previous again.
-func (p Prepared) Replaces(previous string) Prepared {
-	p.previous = previous
+// Replaces is p for a run that writes the notes of the run previous again, or with asked, the questions
+// previous waits with (RulesCorrectable), for one that goes the whole route with corrected rules.
+func (p Prepared) Replaces(previous, asked string) Prepared {
+	p.previous, p.asked = previous, asked
 	return p
 }
