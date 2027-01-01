@@ -4,6 +4,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -50,15 +51,32 @@ type stage struct {
 	// Kind is "stage", or "gate", "ship" or "external", which have no model to choose.
 	Kind     string   `json:"kind"`
 	Executor executor `json:"executor"`
-	// Owner is whose the model is: "Reel", "Project" or "Yours", "" where there is none.
+	// Owner is whose the model is: "Reel", "Project", "General", "Every" or "Class", the last three
+	// the person's, and "" where there is none.
 	Owner string `json:"owner"`
-	// Chosen says that the stage has a choice of its own, which can be taken back.
+	// Chosen says that the stage has a choice for every class, which can be taken back.
 	Chosen bool `json:"chosen"`
+	// Every and EveryOwner are the model and its owner without a choice for this class alone, and Here
+	// is that choice.
+	Every      executor  `json:"every"`
+	EveryOwner string    `json:"everyOwner"`
+	Here       *executor `json:"here"`
+	// Classes are the kinds of route that have a choice of their own for this stage.
+	Classes []string `json:"classes"`
+}
+
+// unshown is a choice for a stage that is not in the route shown: the person's depth leaves it out, or
+// the process has dropped it. A task with a depth of its own, or a run of an older commit, may take it.
+type unshown struct {
+	Name     string   `json:"name"`
+	Executor executor `json:"executor"`
 }
 
 type route struct {
-	Class  string  `json:"class"`
-	Stages []stage `json:"stages"`
+	// Class is the kind of the route, a class or "release", "" for that of a task with no class.
+	Class   string    `json:"class"`
+	Stages  []stage   `json:"stages"`
+	Unshown []unshown `json:"unshown"`
 }
 
 type flow struct {
@@ -108,7 +126,8 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	return inertia.Render("Flow", props)
 }
 
-// read adds what the process says: the route of each class at the person's depth.
+// read adds what the process says: the route of each class at the person's depth, and that of a
+// release where the process gives one or a choice is kept for it.
 func (h *Handler) read(ctx context.Context, p nodes.Project, chosen nodes.Models, out *flow) {
 	proc, err := h.process(ctx, p)
 	if err != nil {
@@ -116,13 +135,29 @@ func (h *Handler) read(ctx context.Context, p nodes.Project, chosen nodes.Models
 		return
 	}
 	if len(proc.Unclassed.Stages) > 0 {
-		out.Classify = executor(chosen.Executor(process.Classify, proc.Unclassed.Stages[0].Executor))
+		out.Classify = executor(chosen.Executor("", process.Classify, proc.Unclassed.Stages[0].Executor))
 	}
+	// A choice holds for a kind whose route has the stage at some depth; only such a one is named.
+	full := map[nodes.RouteKind]process.Route{}
+	for _, class := range []process.Class{process.T0, process.T1, process.T2, process.T3, process.T4} {
+		full[nodes.ClassKind(class)], _ = proc.Route(class, process.Full)
+	}
+	released := proc.ReleaseWhy == "" && len(proc.Release.Stages) > 0
+	if released {
+		full[nodes.ReleaseKind] = proc.Release
+	}
+	v := view{chosen: chosen, project: proc.ProjectExecutors, full: full}
 	for _, class := range []process.Class{"", process.T0, process.T1, process.T2, process.T3, process.T4} {
 		taken, ok := proc.Route(class, process.DepthFor("", p.Depth, class))
 		if ok {
-			out.Routes = append(out.Routes, route{Class: string(class), Stages: stages(taken, chosen, proc.ProjectExecutors)})
+			out.Routes = append(out.Routes, v.route(nodes.ClassKind(class), taken))
 		}
+	}
+	switch {
+	case released:
+		out.Routes = append(out.Routes, v.route(nodes.ReleaseKind, proc.Release))
+	case len(chosen.Classes[nodes.ReleaseKind]) > 0:
+		out.Routes = append(out.Routes, v.route(nodes.ReleaseKind, process.Route{}))
 	}
 }
 
@@ -138,33 +173,77 @@ func (h *Handler) process(ctx context.Context, p nodes.Project) (process.Process
 	return h.Engine.Source.Process(ctx, p.Path, commit)
 }
 
-func stages(taken process.Route, chosen nodes.Models, project map[string]bool) []stage {
-	list := taken.Stages
-	if reader, at := taken.Stage(process.ReReview); at >= 0 {
-		list = slices.Insert(slices.Clone(list), at+1, reader)
+// view is what the routes of the page are told from.
+type view struct {
+	chosen  nodes.Models
+	project map[string]bool
+	full    map[nodes.RouteKind]process.Route
+}
+
+func (v view) route(kind nodes.RouteKind, taken process.Route) route {
+	out := route{Class: string(kind), Stages: v.stages(kind, taken), Unshown: []unshown{}}
+	for _, name := range slices.Sorted(maps.Keys(v.chosen.Classes[kind])) {
+		if !slices.ContainsFunc(out.Stages, func(shown stage) bool { return shown.Name == name }) {
+			out.Unshown = append(out.Unshown, unshown{Name: name, Executor: executor(v.chosen.Classes[kind][name])})
+		}
 	}
+	return out
+}
+
+// withReReader is the stages of a route with its reader of a repair after the last reader.
+func withReReader(r process.Route) []process.Stage {
+	if reader, at := r.Stage(process.ReReview); at >= 0 {
+		return slices.Insert(slices.Clone(r.Stages), at+1, reader)
+	}
+	return r.Stages
+}
+
+// owner is whose the model of a stage is in a kind of route, "" for every kind.
+func (v view) owner(kind nodes.RouteKind, name string) string {
+	if _, ok := v.chosen.Classes[kind][name]; ok {
+		return "Class"
+	}
+	if _, ok := v.chosen.Stages[name]; ok {
+		return "Every"
+	}
+	switch {
+	case v.chosen.General != executors.Executor{}:
+		return "General"
+	case v.project[name]:
+		return "Project"
+	}
+	return "Reel"
+}
+
+func (v view) stages(kind nodes.RouteKind, taken process.Route) []stage {
 	out, gate := []stage{}, taken.Gated()
-	for _, s := range list {
+	for _, s := range withReReader(taken) {
 		// The gate is no stage of the route; it is shown where a run stops at it.
 		if gate && s.Output == artifacts.Change {
-			out, gate = append(out, stage{Name: "gate", Kind: "gate"}), false
+			out, gate = append(out, stage{Name: "gate", Kind: "gate", Classes: []string{}}), false
 		}
 		if s.Executor.Runtime == executors.Reel {
-			out = append(out, stage{Name: s.Name, Kind: "ship", Executor: executor(s.Executor)})
+			out = append(out, stage{Name: s.Name, Kind: "ship", Executor: executor(s.Executor), Classes: []string{}})
 			continue
 		}
-		one := stage{Name: s.Name, Kind: "stage", Owner: "Reel", Executor: executor(chosen.Executor(s.Name, s.Executor))}
-		_, one.Chosen = chosen.Stages[s.Name]
-		switch {
-		case one.Chosen || chosen.General != executors.Executor{}:
-			one.Owner = "Yours"
-		case project[s.Name]:
-			one.Owner = "Project"
+		one := stage{
+			Name: s.Name, Kind: "stage", Executor: executor(v.chosen.Executor(kind, s.Name, s.Executor)), Owner: v.owner(kind, s.Name),
+			Every: executor(v.chosen.Executor("", s.Name, s.Executor)), EveryOwner: v.owner("", s.Name),
+			Classes: []string{},
+		}
+		_, one.Chosen = v.chosen.Stages[s.Name]
+		if e, ok := v.chosen.Classes[kind][s.Name]; ok {
+			one.Here = given(e)
+		}
+		for _, other := range nodes.RouteKinds {
+			if _, ok := v.chosen.Classes[other][s.Name]; ok && slices.ContainsFunc(withReReader(v.full[other]), func(in process.Stage) bool { return in.Name == s.Name }) {
+				one.Classes = append(one.Classes, string(other))
+			}
 		}
 		out = append(out, one)
 	}
 	for _, s := range taken.External {
-		out = append(out, stage{Name: s.Name, Kind: "external"})
+		out = append(out, stage{Name: s.Name, Kind: "external", Classes: []string{}})
 	}
 	return out
 }
@@ -188,6 +267,9 @@ func providers(all []nodes.Project) []provider {
 		for _, e := range m.Stages {
 			typed = append(typed, e)
 		}
+		for _, stages := range m.Classes {
+			typed = slices.AppendSeq(typed, maps.Values(stages))
+		}
 	}
 	slices.SortFunc(typed, func(a, b executors.Executor) int { return slices.Compare([]string{a.Model}, []string{b.Model}) })
 	var out []provider
@@ -210,6 +292,7 @@ func providers(all []nodes.Project) []provider {
 func (h *Handler) Model(r *web.Request) *web.Response {
 	form, err := r.Bind[struct {
 		For      string `json:"for"`
+		Class    string `json:"class"`
 		Stage    string `json:"stage"`
 		Runtime  string `json:"runtime"`
 		Provider string `json:"provider"`
@@ -228,6 +311,8 @@ func (h *Handler) Model(r *web.Request) *web.Response {
 		err = h.Engine.SetModel(r, project, choice)
 	case "stage":
 		err = h.Engine.SetStageModel(r, project, form.Stage, choice)
+	case "class":
+		err = h.Engine.SetClassModel(r, project, nodes.RouteKind(form.Class), form.Stage, choice)
 	case "conversations":
 		err = h.Engine.SetConversationModel(r, project, choice)
 	default:

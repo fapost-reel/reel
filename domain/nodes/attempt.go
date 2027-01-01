@@ -82,7 +82,7 @@ func (c *change) choose(r *Run, n *Node) error {
 		return err
 	}
 	if m, err := ModelsOf(p.Models); err == nil {
-		n.Executor = m.Executor(n.Stage, n.Executor)
+		n.Executor = m.Executor(r.Kind(), n.Stage, n.Executor)
 	}
 	return nil
 }

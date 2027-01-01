@@ -22,7 +22,8 @@ but ship, which Reel carries out itself. A depth takes stages of T2 away and may
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
 form of the stage's output where Reel checks one, and the stage's text. Its version is the SHA-256 of the whole.
 Over the executors of both files lies a person's own choice of models, which is in no file and no route
-(adr-20261231-a-stage-takes-the-persons-model-as-it-starts). `Process.ProjectExecutors` says which executors the project's file named.
+(adr-20261231-a-stage-takes-the-persons-model-as-it-starts); it may differ from class to class and in a release
+(adr-20270101-a-choice-for-one-class-comes-before-a-choice-for-every-class). `Process.ProjectExecutors` says which executors the project's file named.
 
 ## Why
 

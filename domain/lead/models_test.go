@@ -193,3 +193,35 @@ func TestAConversationAboutARunningStepKeepsItsModel(t *testing.T) {
 		settle()
 	})
 }
+
+// A conversation about a step no model ever answered on runs on what was chosen for the class of
+// its run, not for another one.
+func TestAConversationAboutAStepTakesItsClassesModel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		engine := d.engine(d.store)
+		d.choose(engine.SetStageModel(d.ctx, d.project, "implement", claude("claude-nonsense-9")))
+		d.choose(engine.SetStageModel(d.ctx, d.project, "analyze", claude("opus")))
+		d.agent.do = func(req executors.Request) turn {
+			switch req.Stage {
+			case "analyze":
+				return turn{result: &executors.Result{Status: executors.Completed, Model: "claude-opus-5-6", Kind: req.Output, Artifact: content(req.Output), Usage: usage}}
+			case "implement":
+				return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Configuration, Message: "no such model"}, Usage: usage}}
+			}
+			return turn{}
+		}
+		r := d.manual("a")
+		defer run(d.world, l)()
+		settle()
+		d.choose(engine.SetStageModel(d.ctx, d.project, "implement", claude("haiku")))
+		d.choose(engine.SetClassModel(d.ctx, d.project, "T1", "implement", claude("fable")))
+		d.choose(engine.SetClassModel(d.ctx, d.project, "T4", "implement", claude("sonnet")))
+		talk, _ := d.discuss(l, r.ID, "implement")
+		if got := d.heard().Executor; got != claude("fable") {
+			t.Errorf("about implement of a T1: %+v", got)
+		}
+		d.must(talk.Close(d.ctx))
+		settle()
+	})
+}
