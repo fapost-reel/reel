@@ -4,6 +4,28 @@ What each release of Reel brings, for the people who use it. A release is a sect
 of `VERSION`, then lines that begin with `- `, as plain text: no markup and no names of tasks. A plain line may
 stand before them, to say what they are about.
 
+## 0.4.1
+
+Reel itself is as in 0.4.0. This release is there because 0.4.0 could not be made stable from its own sources.
+
+Before you upgrade
+
+- Coming from 0.3.0, go straight to 0.4.1: the command make stable takes the newest release by itself. What 0.4.0 lists
+  under this heading still holds, but that renewing the part which carries out the switch was tried since, as told below.
+  Where it says to bring your sources to 0.4.0, bring them to 0.4.1.
+
+What was fixed
+
+- In the sources of 0.4.0, make stable stopped at the tests for your Mac, and the release could not be switched to. One of
+  those tests took a setting that make stable passes on for its own. Nothing in Reel was at fault, and that test now
+  leaves the setting out.
+
+What was tried since 0.4.0
+
+- Renewing the part that carries out the switch before you switch: 0.3.0 started under that of 0.4.0. Also make stable
+  with an account named by git config: it asked GitHub and went on to the build and the tests.
+- The switch from 0.3.0 itself and the way back are still untried.
+
 ## 0.4.0
 
 You can now choose the model of every stage yourself, set up a board of YouTrack, GitHub Projects or GitLab without writing a file, and see on one page the reviews asked of you and how those of your runs' pull requests stand. Reel can tell your team in Slack about a pull request, after your yes. And a run held by a fault that is not its own no longer has to be done again. After a power cut in the middle of a stage, the autopilot without stops repeats that stage by itself.
