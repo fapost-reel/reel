@@ -12,6 +12,13 @@ a tree with changes in no commit says so; one made outside a checkout names none
 Informal synonyms: version (avoid: that of a journal event, or of a release).
 Use in: source code, documentation.
 
+## Trusted project
+
+A project a person said yes to when it was connected (`trust` is `yes`): Reel runs its scripts and follows its instructions. One with no answer *waits for your answer*, one with a no is
+*not trusted*; nothing begins in either (adr-20270101-a-person-says-once-whether-they-trust-a-project). The permissions for a container, a board or scripts are no part of it.
+
+Use in: source code, schema, documentation.
+
 ## Release
 
 A commit of Reel's `main` with the tag `vX.Y.Z`, that number in `VERSION` and a section of `CHANGELOG.md` that says what is new.

@@ -116,6 +116,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   socket. Checked by `adapters/runtime/claude-code/container_test.go`, `adapters/container/docker/command_test.go`,
   `adapters/sandbox/seatbelt/docker_darwin_test.go` and `domain/lead/checkplace_test.go`.
   (adr-20261225-checks-run-in-the-container-a-person-allowed)
+- Nothing of a project begins before a person's yes to it, and nothing new after their no: a run is held where its row is written, any other work in `Engine.Enter`, and a loop over
+  projects passes over one without a yes. `Trust.Allows` alone decides, and only a person on the page answers. Whoever adds a place that starts work adds it to
+  `internal/startgate/startgate_test.go`. Checked by it, `domain/nodes/trust_test.go`, `domain/lead/trust_test.go`, `adapters/delivery/tools/trust_test.go` and, with a planted
+  folder, `cmd/reel/trust_darwin_test.go`. (adr-20270101-a-person-says-once-whether-they-trust-a-project)
 - After a check in a container changed what git runs or Reel reads, nothing of Reel's starts git in that project outside a sandbox
   until a person has looked. Whoever adds a way to start git asks `workspace.GitHeld` first. Checked by
   `domain/nodes/checkplace_test.go` and `domain/lead/checkplace_test.go`. (adr-20261225-checks-run-in-the-container-a-person-allowed)
