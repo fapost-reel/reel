@@ -2,8 +2,8 @@
 # The interface's checks: types, component tests and the build of the page. A narrowed run keeps types
 # and build whole, as neither can be narrowed, and runs the tests that reach the changed files.
 set -u
-# shellcheck source=../../scripts/lib/profile.sh
-. "$(dirname "$0")/../../scripts/lib/profile.sh"
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
 jp_begin interface
 

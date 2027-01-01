@@ -1,5 +1,5 @@
 # A layer over go: its checks run through scripts/in-turn, which shares the build cache between checkouts
-# and keeps the Mac usable. In CI the script runs go as it is.
+# and keeps the Mac usable. CI calls go itself (.github/workflows/checks.yml).
 name: reel-go
 description: The Go checks of Reel, at a low priority on a Mac.
 extends: go

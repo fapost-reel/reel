@@ -2,7 +2,7 @@
 # package, and of nothing that depends on it: CI runs every package on the pull request, and `go vet` of
 # everything (checks.static.narrowed in .ai/profiles/reel-go) names a caller the change broke. Tests that
 # Linux skips are run by `make mac`. The map is for macOS: on Linux `go vet` stops at the packages that
-# build only there. A full `jig verify`, here or in CI, reads no map.
+# build only there. A full run reads no map: neither a full `jig verify` nor CI.
 #
 # Each path ends in "/" on purpose: Jig then takes it as it is, and without it adds every package
 # that depends on it, cmd/reel among them. After an upgrade of Jig, look at the package list again.
