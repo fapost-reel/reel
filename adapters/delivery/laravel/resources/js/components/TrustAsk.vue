@@ -38,7 +38,7 @@ async function answer(yes: boolean) {
             <dt class="c3">Folder</dt>
             <dd>{{ path }}</dd>
             <dt class="c3">Repository</dt>
-            <dd>{{ address === '' ? 'No origin' : address ?? 'no data: the address could not be read' }}</dd>
+            <dd>{{ address === '' ? 'No origin' : address ?? 'no data: Reel cannot tell which address git uses' }}</dd>
         </dl>
         <p :id="what">Reel will run this project's scripts and follow its instructions.</p>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>

@@ -55,7 +55,7 @@ describe('the question about trust', () => {
         const said = (address?: string | null) => mount(TrustAsk, { props: { path: '/work/their', trust: '', address } }).text()
         expect(said('')).toContain('No origin')
         for (const unread of [null, undefined]) {
-            expect(said(unread)).toContain('no data: the address could not be read')
+            expect(said(unread)).toContain('no data: Reel cannot tell which address git uses')
             expect(said(unread)).not.toContain('No origin')
         }
     })
