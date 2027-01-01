@@ -456,6 +456,8 @@ type output struct {
 	notPassed bool
 	// left are the names of what a verification says was left to CI.
 	left []string
+	// macOnly are the tests built for macOS alone that a verification says did not run.
+	macOnly []string
 	// named are the criteria a verification leaves to checks of the pull request.
 	named []artifacts.CIRow
 	// ran is what a verification says of the checks Reel ran itself (checksRan).
@@ -490,6 +492,7 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 		out.notPassed = artifacts.DidNotPass(kind, content)
 		if kind == artifacts.Verification {
 			out.left = artifacts.LeftToCI(content)
+			out.macOnly = artifacts.MacOnly(content)
 			out.named = artifacts.CIRows(content)
 		}
 	case artifacts.PullRequest:
@@ -663,6 +666,9 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	}
 	if out.kind == artifacts.Verification {
 		if err := c.keepLeft(r, out.left); err != nil {
+			return err
+		}
+		if err := c.keepMacOnly(r, out.macOnly); err != nil {
 			return err
 		}
 		if err := c.keepNamed(r, out.named); err != nil {

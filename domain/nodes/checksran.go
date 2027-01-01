@@ -22,7 +22,8 @@ type OwnChecks struct {
 	Without []string
 }
 
-// All reports whether the work was checked by Reel. Only such work is merged without a person's yes.
+// All reports whether the work was checked by Reel. Only such work is merged without a person's yes, but
+// by the autopilot without stops, which records what was not.
 func (o OwnChecks) All() bool { return o.Known && o.Ran && len(o.Without) == 0 }
 
 // Lack is what Reel says of the checks that it did not run, "" when it ran them all.

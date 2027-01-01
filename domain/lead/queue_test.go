@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -1291,5 +1292,172 @@ func TestTheQueueWaitsForTheOtherLine(t *testing.T) {
 				w.expectTaken("a")
 			})
 		})
+	}
+}
+
+// Without stops a question about the merge holds no place: the next task is taken while a person is asked.
+// With stops it does.
+func TestAQuestionAboutTheMergeHoldsNoPlaceWithoutStops(t *testing.T) {
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Stops} {
+		t.Run(string(mode), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.outbox.state.Passed, w.outbox.state.Head = 1, release
+				w.raises("a", artifacts.VersionChange{Known: true, File: "VERSION", Old: "1.0.0", New: "1.1.0"})
+				w.queue("a", 0)
+				w.queue("b", 1)
+				w.autopilot(mode)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				asked := 0
+				for _, r := range w.runs() {
+					if r.Task == "a" {
+						asked = len(w.events(r.ID, nodes.PullReady))
+					}
+				}
+				if asked != 1 || len(w.outbox.merged) != 0 {
+					t.Fatalf("asked %d times, merged %v", asked, w.outbox.merged)
+				}
+				if mode == nodes.Free {
+					w.expectTaken("a", "b")
+				} else {
+					w.expectTaken("a")
+				}
+			})
+		})
+	}
+}
+
+// Without stops a run that was answered and cannot go on holds no new task. With stops it does.
+func TestARunThatCannotGoOnHoldsNoNewTaskWithoutStops(t *testing.T) {
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Stops} {
+		t.Run(string(mode), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				asked := false
+				w.agent.do = func(req executors.Request) turn {
+					if asked {
+						return turn{}
+					}
+					asked = true
+					return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+						`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+				}
+				r := w.auto("first", nodes.Stops)
+				stop := w.daemon(w.store)
+				settle()
+				stop()
+				w.queue("second", 0)
+				w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+				w.autopilot(mode)
+				stop = w.daemon(recordless{w.store, func(e journal.Event) bool {
+					return e.Run == r.ID && e.Type == "run."+string(nodes.RunRunning)
+				}})
+				defer stop()
+				settle()
+				if got := w.run(r.ID); got.Status != nodes.RunReady {
+					t.Fatal(w.state(r.ID))
+				}
+				if mode == nodes.Free {
+					w.expectTaken("first", "second")
+				} else {
+					w.expectTaken("first")
+				}
+			})
+		})
+	}
+}
+
+// Without stops a ready run whose base cannot be had holds no other ready run of its project. With stops
+// those behind it wait with it.
+func TestARunWhoseBaseIsLostHoldsNoOtherWithoutStops(t *testing.T) {
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Stops} {
+		t.Run(string(mode), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				asked := map[string]bool{}
+				w.agent.do = func(req executors.Request) turn {
+					if asked[req.Run.ID] {
+						return turn{}
+					}
+					asked[req.Run.ID] = true
+					return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+						`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+				}
+				first := w.auto("first", nodes.Stops)
+				stop := w.daemon(w.store)
+				settle()
+				stop()
+				w.task("second")
+				second, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "second", freshTip, "/work/trees/first")
+				w.must(err)
+				stop = w.daemon(w.store)
+				settle()
+				stop()
+				for _, r := range []string{first.ID, second.ID} {
+					w.must(w.engine(w.store).Answer(w.ctx, r, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+				}
+				w.autopilot(mode)
+				l := w.leader(w.store)
+				l.Bases = &bases{commit: freshTip, lost: map[string]bool{head: true}, fail: map[string]error{root: fault{executors.Network}}}
+				stop = run(w, l)
+				defer stop()
+				settle()
+				if got := w.run(first.ID); got.Status != nodes.RunReady {
+					t.Fatal(w.state(first.ID))
+				}
+				if went := w.run(second.ID).Status != nodes.RunReady; went != (mode == nodes.Free) {
+					t.Error(w.state(second.ID))
+				}
+			})
+		})
+	}
+}
+
+// An answered run that can go on again goes before a new task in every mode: once its base is fetched back,
+// and once the hotfix that held it is over.
+func TestAnAnsweredRunThatCanGoOnAgainGoesFirst(t *testing.T) {
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Stops} {
+		for _, held := range []string{"base", "hotfix"} {
+			t.Run(string(mode)+" "+held, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					w := newWorld(t)
+					w.asking()
+					r := w.auto("first", nodes.Stops)
+					stop := w.daemon(w.store)
+					settle()
+					stop()
+					w.answer(r.ID)
+					w.queue("second", 0)
+					w.autopilot(mode)
+					l := w.leader(w.store)
+					if held == "base" {
+						l.Bases = &bases{commit: freshTip, lost: map[string]bool{head: true}, back: true}
+					} else {
+						w.jigHotfix(root)
+					}
+					stop = run(w, l)
+					defer stop()
+					settle()
+					// Off the beat of the leader's pause: nothing tells it that the hotfix ended.
+					time.Sleep(7 * time.Second)
+					w.jigHotfix("")
+					settle()
+					went, began := int64(0), int64(0)
+					for _, e := range w.events(r.ID, "run."+string(nodes.RunRunning)) {
+						went = e.Seq
+					}
+					for _, other := range w.runs() {
+						if other.Task == "second" {
+							began = w.events(other.ID, "run.")[0].Seq
+						}
+					}
+					if went == 0 || began == 0 || began < went {
+						t.Errorf("the answered run went on at %d, the new task began at %d; %s", went, began, w.state(r.ID))
+					}
+				})
+			})
+		}
 	}
 }

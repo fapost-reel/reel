@@ -40,7 +40,8 @@ reviewed_at: 2027-01-01
   nothing about the sandbox. The pull request says so and names the macOS version. Claude Code has a hook that
   refuses `jig task ship` without it; Codex, a terminal and Reel do not.
 - **In a run of Reel these tests do not run:** a sandbox does not start in another. Where the change is inside one of
-  their packages, the checks name them as left to CI and the person asked before the merge runs `make mac`. A change that
+  their packages, the checks name them as left to CI and the person asked before the merge runs `make mac`. Without stops
+  nobody is asked: the record of the merge names the tests built for macOS alone, and whoever reads it runs them. A change that
   reaches them through other packages is not named: `make stable` runs `make mac ALL=1` on the build before it
   may be switched to, and `make next` does not.
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.

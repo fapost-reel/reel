@@ -1,6 +1,9 @@
 package artifacts
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 var (
 	// leftLine is a check that was left to CI, "<profile>: <check>: left to CI (<note>)"; a note may
@@ -12,6 +15,21 @@ var (
 
 // MacUnchecked is said wherever something was left to CI.
 const MacUnchecked = "If CI does not run on macOS, nobody checked the tests that are for macOS alone."
+
+// MacOnlyNote begins a line that Reel writes under its results for a package that was left unrun and has
+// tests built for macOS alone.
+const MacOnlyNote = "Built for macOS only, not run here: "
+
+// MacOnly are the packages with their tests that the section of a verification that Reel writes names as
+// built for macOS alone and not run.
+func MacOnly(content []byte) (out []string) {
+	for _, line := range section(content) {
+		if rest, ok := strings.CutPrefix(line, MacOnlyNote); ok {
+			out = append(out, rest)
+		}
+	}
+	return out
+}
 
 // LeftName is what a result line of the checks says was left to CI, by its name alone.
 func LeftName(line string) (string, bool) {

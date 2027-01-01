@@ -199,6 +199,8 @@ type checks struct {
 	stack *stack
 	// held are the covers of the run or of the plan.
 	held []cover
+	// mac names, by package, the tests built for macOS alone of what was left to CI.
+	mac map[string]string
 	// clock is the time of the commands that no line has yet.
 	clock *meter
 }
@@ -285,6 +287,9 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		report.notes = append(report.notes, artifacts.MacUnchecked)
 	}
 	if note := req.accessNote(); note != "" && unread == nil {
+		report.notes = append(report.notes, note)
+	}
+	if note := c.macNote(); note != "" {
 		report.notes = append(report.notes, note)
 	}
 	// Named only where something was left to CI: a row of the verification may rest on one of them.

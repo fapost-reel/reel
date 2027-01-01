@@ -137,9 +137,12 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The merge of a manual run, of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), of a run that left a check to CI
   (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) and of one whose work Reel did not check itself
-  (adr-20261226-work-reel-did-not-check-waits-for-a-person, proposed) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
+  (adr-20261226-work-reel-did-not-check-waits-for-a-person) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
+- Without stops only a raised version is asked about. The rest is merged once its checks have passed, after `merge.unchecked` has named what did not
+  run here, and a question of before is taken back by `pull.unasked`
+  (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down). Who is asked is decided in one place, `due.asks`.
 - What Reel checked itself is the last `checks.ran` of the run, written with each verification: `all`, `none`, or `part` and the profiles Reel
   does not run. No event, or another word, is not known and holds the merge. The leader says whether it asked for checks (`Result.Checked`), and
   the lines of Reel's section say what ran (`artifacts.RanHere`): whoever changes a line of `domain/verify` keeps its `ran_test.go` green.
@@ -217,7 +220,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   one is there: `PullOf`, `PullTalks`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
   the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
-  new tasks waiting, also while a person is asked about a raise of the version.
+  new tasks waiting, also while a person is asked about a raise of the version, but for one without stops that is asked.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
   default branch is decided by a repository that has the forge's present tip. The setting `reel.from` in a copy's git config says which
   repository and branch it was fetched from; without a match its last ref counts for nothing.

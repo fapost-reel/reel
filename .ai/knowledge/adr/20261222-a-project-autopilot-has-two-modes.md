@@ -29,7 +29,8 @@ Decided with the owner at the gate of the core model.
   the autopilot's limit. "Create and start" is a manual run; when the checkout is taken, the task goes to the
   queue, but for the task of a breakage (adr-20261231-a-breakage-is-mended-beside-the-run-that-waits). This changes adr-20261222-every-task-starts-with-an-immutable-brief, where it took a slot.
 - A task has at most one unfinished run. A run that waits holds no slot; answered, it is ready and gets the next
-  slot before a new task.
+  slot before a new task. Since 2027-01-01 one that cannot go on holds no new task without stops
+  (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - A run keeps the mode it started with. A person may change it for one run, as a journalled decision.
 - Every place where a run needs a decision passes one point (`Decide` in `domain/nodes`). A manual run and
   autopilot with stops wait for the person. Autopilot without stops takes the recommendation that the stage

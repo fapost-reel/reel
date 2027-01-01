@@ -404,24 +404,29 @@ func TestShipIsToldWhatTheRouteLeftOut(t *testing.T) {
 // A green CI does not say that it ran what was left to it: the autopilot asks a person before the
 // merge of such a run, and before no other.
 func TestARunWithALeftCheckIsNotMergedUnasked(t *testing.T) {
-	for name, left := range map[string]bool{"a check left": true, "none left": false} {
+	for name, c := range map[string]struct {
+		left bool
+		mode nodes.Switch
+	}{"a check left": {true, nodes.Stops}, "a check left, without stops": {true, nodes.Free},
+		"none left": {false, nodes.Free}, "none left, with stops": {false, nodes.Stops}} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
 				w.accessed()
 				w.source.Settings = settings.Team{Profiles: []string{"go"}}
-				if left {
+				if c.left {
 					w.leaves()
 				}
 				w.reach(reach.Merge)
 				w.outbox.set(func(o *outbox) { o.state.Passed = 1 })
-				r := w.auto("a", nodes.Free)
+				r := w.auto("a", c.mode)
 				stop := w.daemon(w.store)
 				defer stop()
 				settle()
 				time.Sleep(2 * time.Minute)
 				synctest.Wait()
-				if !left {
+				// Without stops a check left to CI asks nobody.
+				if !c.left || c.mode == nodes.Free {
 					if len(w.outbox.merged) != 1 {
 						t.Fatalf("not merged: %s", w.state(r.ID))
 					}
