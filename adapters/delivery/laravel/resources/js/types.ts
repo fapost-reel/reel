@@ -41,6 +41,8 @@ export interface PullLeft {
     waits: boolean
     /** "Check again" would be taken; end is the end of the wait it names. */
     again: boolean
+    /** Reel looks at it again by itself, as do tells. */
+    looks: boolean
     end: number
 }
 

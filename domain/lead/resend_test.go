@@ -318,7 +318,10 @@ func TestABranchSeenBeforeAResendAndThenGoneWaits(t *testing.T) {
 }
 
 // messagesOf is how many messages of a stop the run has on the Mac.
-func (w *world) messagesOf(run string) (n int) {
+func (w *world) messagesOf(run string) int { return w.noticesOf(run, "stop") }
+
+// noticesOf is how many messages of a kind the run has on the Mac.
+func (w *world) noticesOf(run, kind string) (n int) {
 	w.t.Helper()
 	for more := true; more; {
 		var err error
@@ -328,7 +331,7 @@ func (w *world) messagesOf(run string) (n int) {
 	w.read(func(tx nodes.Tx) error {
 		list, err := tx.Notices(nodes.NoticeFilter{Channel: nodes.ChannelMac})
 		for _, notice := range list {
-			if notice.Run == run && notice.Kind == "stop" {
+			if notice.Run == run && notice.Kind == kind {
 				n++
 			}
 		}

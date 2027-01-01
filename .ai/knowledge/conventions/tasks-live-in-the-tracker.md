@@ -11,8 +11,9 @@ summary: New work is a card in the REEL project of the tracker; the task is file
 
 ## Practice
 
-- **New work is a card first**, in the `REEL` project of the tracker (YouTrack), in `Backlog`, with its priority and
-  its "depends on" links. Nothing is filed in this repository yet: no `jig task new`, no place in `jig queue`.
+- **New work is a card first**, in the `REEL` project of the tracker (YouTrack), in `Backlog`, with its priority,
+  its "depends on" links and its assignee: a card gets one as it is created, never later. The owner, 2027-01-01: "Не забывай в
+  задачах указывать исполнителя" (do not forget to name who does a task). Nothing is filed in this repository yet: no `jig task new`, no place in `jig queue`.
 - **The task comes into the project when it is started.** File it under the card's number, `REEL-35-short-name`, with the
   description from the card, give it its priority in the queue, and start it at once.
 - **When the task moves in the project, move its card in the same step:**

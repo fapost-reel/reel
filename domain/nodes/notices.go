@@ -407,6 +407,10 @@ func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	if err != nil || own || talk.Seq > e.Seq || strings.HasSuffix(e.Reason, leftClosed) {
 		return "", err
 	}
+	// Reel looks again by itself before anybody is told.
+	if left, _, err := LeftPullOf(tx, r, p); err != nil || !left.Looks.IsZero() {
+		return "", err
+	}
 	if MayBeMerged(e.Reason) {
 		return noticeMaybeMerged, nil
 	}

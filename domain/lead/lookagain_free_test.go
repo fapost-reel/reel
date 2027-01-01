@@ -1,0 +1,255 @@
+package lead_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// standsLeft is the pull request Reel stopped leading, as the page and the queue read it.
+func (w *world) standsLeft(run string) (left nodes.LeftPull) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) error {
+		r, err := tx.Run(run)
+		if err != nil {
+			return err
+		}
+		p, err := nodes.PullOf(tx, run)
+		if err != nil {
+			return err
+		}
+		left, _, err = nodes.LeftPullOf(tx, r, p)
+		return err
+	})
+	return left
+}
+
+// talks writes what a conversation about the run left in the journal.
+func (w *world) talks(run, kind, reason string) {
+	w.t.Helper()
+	w.must(w.store.Write(w.ctx, func(tx nodes.Tx) error {
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: w.project, Task: "a", Run: run}, Type: kind,
+			Actor: journal.Person, Reason: reason, Version: "t", OccurredAt: time.Now(), RecordedAt: time.Now()})
+	}))
+}
+
+func (w *world) looksByReel(run string) (n int) {
+	for _, e := range w.events(run, nodes.PullAgain) {
+		if e.Actor == "autopilot" {
+			n++
+		}
+	}
+	return n
+}
+
+// A reason that may pass is looked at again by Reel, after a pause, and merged once it has.
+func TestReelLooksAgainAtWhatItLeftForWant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(35 * time.Minute)
+		synctest.Wait()
+		w.left(r.ID, "it could not be merged within")
+		// Nobody is asked while Reel is going to look, and the run keeps no place of the queue.
+		if left := w.standsLeft(r.ID); left.Waits || left.Looks.IsZero() || w.noticesOf(r.ID, "left") != 0 {
+			t.Fatalf("%+v", left)
+		}
+		w.green()
+		time.Sleep(40 * time.Minute)
+		synctest.Wait()
+		if w.looksByReel(r.ID) != 1 || len(w.events(r.ID, lead.PullMerged)) != 1 || !slices.Equal(w.outbox.merged, []string{sent}) {
+			t.Errorf("looked %d times, %v", w.looksByReel(r.ID), w.events(r.ID, "pull."))
+		}
+	})
+}
+
+// Three looks and no more: then the person is waited for, and the run kept no place meanwhile.
+func TestTheLooksAtALeftPullRequestEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		if w.looksByReel(r.ID) != 3 || len(w.events(r.ID, lead.PullLeft)) != 4 || !w.standsLeft(r.ID).Waits || w.noticesOf(r.ID, "left") != 1 {
+			t.Errorf("looked %d times, %v", w.looksByReel(r.ID), w.events(r.ID, "pull."))
+		}
+		w.read(func(tx nodes.Tx) error {
+			taken, err := nodes.PlacesTaken(tx, w.project)
+			if taken != 0 {
+				t.Errorf("%d places", taken)
+			}
+			return err
+		})
+		// A person's press begins the count anew.
+		w.again(r.ID)
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		if w.looksByReel(r.ID) != 6 {
+			t.Errorf("looked %d times after the press", w.looksByReel(r.ID))
+		}
+	})
+}
+
+// A look of Reel's own keeps no place while it lasts: nothing waits for the pull request but Reel.
+func TestALookOfReelsOwnTakesNoPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		defer w.daemon(w.store)()
+		time.Sleep(70 * time.Minute)
+		synctest.Wait()
+		w.read(func(tx nodes.Tx) error {
+			p, err := nodes.PullOf(tx, r.ID)
+			if err != nil {
+				return err
+			}
+			taken, err := nodes.PlacesTaken(tx, w.project)
+			if p.Ended || !p.Again || taken != 0 {
+				t.Errorf("%+v, %d places", p, taken)
+			}
+			return err
+		})
+	})
+}
+
+// What a person chose, and what another look would not change, is left as it is.
+func TestReelDoesNotLookAgainWhereItMayNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		mode nodes.Switch
+		// before is said while the checks are pending, after once the run is left.
+		before, after func(w *world, run string)
+	}{
+		"a check failed":      {mode: nodes.Free, before: func(w *world, _ string) { w.outbox.set(func(o *outbox) { o.state.Failed = 1 }) }},
+		"held":                {mode: nodes.Free, before: func(w *world, r string) { w.must(w.engine(w.store).HoldMerge(w.ctx, r, "no")) }},
+		"lowered":             {mode: nodes.Free, before: func(w *world, _ string) { w.reach(reach.PullRequest) }},
+		"lowered after":       {mode: nodes.Free, after: func(w *world, _ string) { w.reach(reach.PullRequest) }},
+		"trust taken back":    {mode: nodes.Free, after: func(w *world, _ string) { w.trust(false) }},
+		"autopilot off":       {mode: nodes.Free, after: func(w *world, _ string) { w.autopilot(nodes.Off) }},
+		"autopilot stops":     {mode: nodes.Free, after: func(w *world, _ string) { w.autopilot(nodes.Stops) }},
+		"lowered for a while": {mode: nodes.Free, after: func(w *world, _ string) { w.reach(reach.PullRequest); w.reach(reach.Merge) }},
+		"off for a while":     {mode: nodes.Free, after: func(w *world, _ string) { w.autopilot(nodes.Off); w.autopilot(nodes.Free) }},
+		"a talk that broke off": {mode: nodes.Free, after: func(w *world, r string) {
+			w.talks(r, "talk.started", "t-1")
+			w.talks(r, "talk.ended", "t-1 "+string(nodes.TalkBroke))
+		}},
+		"held after":        {mode: nodes.Free, after: func(w *world, r string) { w.must(w.engine(w.store).HoldMerge(w.ctx, r, "no")) }},
+		"a run with stops":  {mode: nodes.Stops},
+		"a run of a person": {mode: nodes.Off},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.outbox.state.Pending = 1
+			var r nodes.Run
+			if c.mode == nodes.Off {
+				w.reach(reach.Merge)
+				r = w.manual("a")
+			} else {
+				r = w.auto("a", c.mode)
+			}
+			defer w.daemon(w.store)()
+			settle()
+			if c.mode == nodes.Off {
+				w.send(r.ID, digest)
+				settle()
+			}
+			if c.before != nil {
+				c.before(w, r.ID)
+			}
+			time.Sleep(25 * time.Minute)
+			synctest.Wait()
+			if c.after != nil && w.standsLeft(r.ID).Looks.IsZero() {
+				t.Fatalf("%s: %+v", name, w.standsLeft(r.ID))
+			}
+			if c.after != nil {
+				c.after(w, r.ID)
+			}
+			// Nothing but the rule keeps it open from here.
+			if c.before == nil {
+				w.green()
+			}
+			time.Sleep(12 * time.Hour)
+			synctest.Wait()
+			if w.looksByReel(r.ID) != 0 || len(w.outbox.merged) != 0 {
+				t.Errorf("%s: looked %d times, %v", name, w.looksByReel(r.ID), w.events(r.ID, "pull."))
+			}
+			if left := w.standsLeft(r.ID); name == "held after" && (left.Waits || left.Reason != nodes.LeftChosen) {
+				t.Errorf("held: %+v", left)
+			}
+		})
+	}
+}
+
+// What a look of Reel's own finds is judged as at any look: another commit is not merged, and a change
+// that raises the version is asked about.
+func TestALookOfReelsOwnMergesOnlyWhatMayBe(t *testing.T) {
+	for name, c := range map[string]struct {
+		raise bool
+		found func(o *outbox)
+		want  func(w *world, run string) bool
+	}{
+		"another commit": {found: func(o *outbox) { o.state.Head = strings.Repeat("b", 40) },
+			want: func(w *world, run string) bool {
+				left := w.events(run, lead.PullLeft)
+				return strings.Contains(left[len(left)-1].Reason, "another commit") && w.standsLeft(run).Waits
+			}},
+		"a red check": {found: func(o *outbox) { o.state.Failed = 1 },
+			want: func(w *world, run string) bool { return w.standsLeft(run).Waits }},
+		"a raised version": {raise: true, found: func(*outbox) {},
+			want: func(w *world, run string) bool { return len(w.events(run, nodes.PullReady)) == 1 }},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			if c.raise {
+				w.raises("a", artifacts.VersionChange{Known: true, File: "VERSION", Old: "1.0.0", New: "1.1.0"})
+				w.outbox.state.Head = release
+			}
+			w.outbox.state.Pending = 1
+			r := w.auto("a", nodes.Free)
+			defer w.daemon(w.store)()
+			time.Sleep(35 * time.Minute)
+			synctest.Wait()
+			w.green()
+			w.outbox.set(c.found)
+			time.Sleep(3 * time.Hour)
+			synctest.Wait()
+			if w.looksByReel(r.ID) != 1 || len(w.outbox.merged) != 0 || !c.want(w, r.ID) {
+				t.Errorf("%s: looked %d times, %v", name, w.looksByReel(r.ID), w.events(r.ID, "pull."))
+			}
+		})
+	}
+}
+
+// An end of before Reel looked again by itself stays the person's, who was told so.
+func TestReelDoesNotLookAtWhatAnEarlierReelLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Pending = 1
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		settle()
+		w.must(w.store.Write(w.ctx, func(tx nodes.Tx) error {
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: w.project, Task: r.Task, Run: r.ID}, Type: nodes.PullLeft,
+				Actor: journal.Reel, Reason: nodes.LeftTooLate + "30 min", Version: "t", OccurredAt: time.Now(), RecordedAt: time.Now()})
+		}))
+		w.green()
+		time.Sleep(12 * time.Hour)
+		synctest.Wait()
+		stop()
+		if w.looksByReel(r.ID) != 0 || !w.standsLeft(r.ID).Waits {
+			t.Errorf("looked %d times, %v", w.looksByReel(r.ID), w.events(r.ID, "pull."))
+		}
+	})
+}

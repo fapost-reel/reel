@@ -888,3 +888,28 @@ func (h *harness) disconnected() {
 		return tx.UpdateProject(p)
 	}))
 }
+
+// A look that Reel takes by itself begins no new count of resolutions: only a person's press does.
+func TestOnlyAPersonsCheckAgainCountsResolutionsAnew(t *testing.T) {
+	for actor, want := range map[journal.Actor]int{journal.Person: 0, journal.Autopilot: 1} {
+		h := newHarness(t, nodes.Free)
+		r := h.auto("a")
+		h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+			for _, e := range []journal.Event{{Type: "decision.conflict", Actor: journal.Reel}, {Type: nodes.PullAgain, Actor: actor}} {
+				e.Scope = journal.Scope{Project: h.project, Task: r.Task, Run: r.ID}
+				if err := tx.AppendEvent(e); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		run := h.run(r.ID)
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+			got, err := nodes.Resolutions(tx, run)
+			if got != want {
+				t.Errorf("%s: %d, want %d", actor, got, want)
+			}
+			return err
+		}))
+	}
+}

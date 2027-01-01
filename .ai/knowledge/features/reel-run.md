@@ -223,7 +223,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`), and right before the merge the default branch is read anew: when it no longer holds what the
   person saw, the pull request stays open (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does).
-- "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
+- "Check again" and, without stops, a look of Reel's own (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left) write `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
   one is there: `PullOf`, `PullTalks`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
   the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
@@ -490,7 +490,7 @@ the run, asks for no severity or place, and takes it from a person alone.
     autopilot's run is resolved by another run (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request);
   - it cannot send work into an epic, and refuses a manual run of such a task.
 - A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
-  later a person presses "Check again".
+  later a person presses "Check again": a red check is no reason Reel looks at again by itself.
 - A branch that somebody deletes in the moment between the last look and the push of an update is made anew by that push.
 - How GitHub lists attempts, runs and jobs was read on GitHub on 2026-12-23. An update of a branch was tried against git and a
   server that answers so, not on GitHub.
@@ -510,7 +510,7 @@ the run, asks for no severity or place, and takes it from a person alone.
 - "Do not merge" or a lower level that comes while Reel reads the forge for the last time before a merge, up to two minutes on GitLab, comes too late.
   So does a change of the default branch under a change of the team's file, of decisions on knowledge, of roadmap edits or of the section `board`.
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
-  left is tried again only after "Check again".
+  left is tried again only after "Check again" or, without stops, a look of Reel's own, which "Do not merge" ends too.
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.

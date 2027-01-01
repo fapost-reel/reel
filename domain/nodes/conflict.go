@@ -134,10 +134,12 @@ func resolutions(tx Tx, r Run) (n int, err error) {
 	}
 	slices.SortFunc(said, bySeq)
 	for _, e := range said {
-		if e.Type == PullAgain {
-			n = 0
-		} else {
+		switch {
+		case e.Type != PullAgain:
 			n++
+		// A look of Reel's own is no new word of a person's.
+		case e.Actor != journal.Autopilot:
+			n = 0
 		}
 	}
 	return n, nil

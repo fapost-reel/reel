@@ -105,3 +105,16 @@ func goesOn(held forge.Held, pull forge.PullState, here, before bool) (goes, set
 	return false, held == forge.HeldOther || held == forge.HeldNone && before ||
 		!here && (pull == forge.PullMerged || pull == forge.PullClosed)
 }
+
+// lookAtLeft begins anew the wait for the pull requests Reel left whose time to be looked at has come.
+func (l *Leader) lookAtLeft(ctx context.Context) {
+	due, err := l.Engine.DueLooks(ctx)
+	if err != nil && ctx.Err() == nil {
+		l.log().Error("which pull requests are to be looked at again cannot be read", "error", err)
+	}
+	for run, end := range due {
+		if err := l.Engine.LookAgain(context.WithoutCancel(ctx), run, end); err != nil {
+			l.log().Warn("a pull request is not looked at again", "run", run, "error", err)
+		}
+	}
+}

@@ -346,7 +346,14 @@ func (e *Engine) HoldMerge(ctx context.Context, run, why string) error {
 		case r.Status != RunCompleted || r.Reach != reach.Merge || !sent:
 			return fmt.Errorf("%w: the run has no pull request that waits to be merged", ErrRefused)
 		case p.Ended:
-			return fmt.Errorf("%w: the wait for the merge has ended", ErrRefused)
+			// Reel would look at it again by itself: that is over, by the person's own word.
+			if left, _, err := LeftPullOf(c, r, p); err != nil || left.Looks.IsZero() || why == TalkHold {
+				return errors.Join(err, fmt.Errorf("%w: the wait for the merge has ended", ErrRefused))
+			}
+			if err := c.event(runScope(&r), pullHeld, oneLine(why)); err != nil {
+				return err
+			}
+			return c.event(runScope(&r), PullLeft, LeftChosen)
 		case p.Waits():
 			return fmt.Errorf("%w: you are asked about the merge: answer that", ErrRefused)
 		}

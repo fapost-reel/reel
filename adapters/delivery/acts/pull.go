@@ -33,7 +33,9 @@ type Left struct {
 	Do    string `json:"do"`
 	Waits bool   `json:"waits"`
 	// Again says that "Check again" is offered: it would be taken and may help.
-	Again bool  `json:"again"`
+	Again bool `json:"again"`
+	// Looks says that Reel looks at it again by itself, which Do tells.
+	Looks bool  `json:"looks"`
 	End   int64 `json:"end"`
 	at    time.Time
 }
@@ -62,7 +64,10 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 	case nodes.MayBeMerged(left.Reason):
 		do = "See first whether it was merged. " + do
 	}
-	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Waits: left.Waits, Again: again, End: left.End, at: left.At}, nil
+	if !left.Looks.IsZero() {
+		do = "Reel looks at it again by itself after " + left.Looks.Local().Format("15:04") + " and merges it if the reason is gone. " + do
+	}
+	return &Left{Reason: left.Reason, URL: left.URL, Do: do, Waits: left.Waits, Again: again, Looks: !left.Looks.IsZero(), End: left.End, at: left.At}, nil
 }
 
 // OffersAgain says whether "Check again" is offered for a pull request left open for the reason: Reel

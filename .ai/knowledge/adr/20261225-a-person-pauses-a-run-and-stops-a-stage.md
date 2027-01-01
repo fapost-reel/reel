@@ -36,6 +36,7 @@ Approved by the owner at the gate, 2026-12-24.
 - **A held merge is a request too** (`pull.hold`), made by the button or by a pause that stands when the run ends. Reel stops merging, asks the
   forge how the pull request stands, and only then writes merged or left. It is read again right before a merge. "Check again" takes
   it back. A fault that does not go by itself, or a level that was lowered, ends the wait as left, and the reason says that it may have been merged.
+  One that Reel left and means to look at again is held too, and is left open at once (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - **The page tells a request from what was done.** A pause is quiet, a stopped stage waits for the person.
 - **A manual run goes on only while its folder stands on the run's base commit**, from a pause, a stop or an
   unknown outcome: other commits would be sent as its change.
