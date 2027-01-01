@@ -163,7 +163,7 @@ func (c *change) lostFacts(r *Run, n *Node, attempt string, s *Situation) (cance
 	stage, _ := r.Route.Stage(n.Stage)
 	earlier := slices.ContainsFunc(list, func(a Attempt) bool { return a.Status == AttemptUnknown && a.ID != attempt })
 	s.Need, s.OwnTreeOnly = NeedUnknown, !stage.ActsOutside
-	s.RetriedBefore, s.AttemptsLeft = earlier, len(list) < n.MaxAttempts
+	s.RetriedBefore, s.AttemptsLeft = earlier, spent(list) < n.MaxAttempts
 	if cancel, cancelled, err = c.cancelRequest(r.ID); err != nil {
 		return "", false, false, err
 	}

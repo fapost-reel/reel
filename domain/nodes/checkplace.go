@@ -106,9 +106,10 @@ func (e *Engine) HoldGit(ctx context.Context, repository string, files []string)
 			return nil
 		}
 		p.Tampered = strings.Join(all, "\n")
-		suspended := p.Autopilot != Off && p.Suspended == ""
+		// A reason that passes by itself gives way to this one, which does not.
+		suspended := p.Autopilot != Off && (p.Suspended == "" || p.Autopilot == Free && !strings.HasPrefix(p.Suspended, GitFilesChanged))
 		if suspended {
-			p.Suspended = "Files that git runs or Reel reads changed while checks ran in the container: " + strings.Join(all, ", ") +
+			p.Suspended = GitFilesChanged + ": " + strings.Join(all, ", ") +
 				". Look at them, press \"I have looked\" in the project's settings, then resume the autopilot."
 		}
 		if err := c.UpdateProject(p); err != nil {

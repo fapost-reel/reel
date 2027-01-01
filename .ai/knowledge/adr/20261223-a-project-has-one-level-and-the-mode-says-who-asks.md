@@ -14,6 +14,7 @@ paths:
   - "adapters/delivery/laravel/handlers/autopilot/**"
   - "adapters/delivery/laravel/handlers/runs/**"
 summary: A project has one level, a merge by default; the autopilot goes there by itself and a manual run asks before it sends and before it merges; which queued task is taken, and what suspends it.
+reviewed_at: 2027-01-01
 ---
 # A project has one level, and the mode of a run says who is asked
 
@@ -43,7 +44,8 @@ waits for the person at every gate.
 - **Nothing that fails before a run repeats itself for ever.** What only a person can mend suspends the autopilot with
   the reason: a refusal to send that a repeat does not change, a process or a queue that cannot be read, no commit, a tree that
   cannot be made. The network or a busy database is tried again after a pause. A task whose start is refused is left alone
-  for a while, and the others go on.
+  for a while, and the others go on. Since 2027-01-01 the suspension is tried again by itself without stops
+  (adr-20270101-without-stops-a-limit-and-a-suspension-pass-by-themselves).
 
 It replaces, and leaves the rest standing: of adr-20261222-reel-ships-the-work-itself, that a pull
 request is the default level, and that the level itself is the yes to sending and to merging a manual run; of adr-20261222-a-project-autopilot-has-two-modes, that only a failed attempt or three failed

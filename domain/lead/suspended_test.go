@@ -1,0 +1,296 @@
+package lead_test
+
+import (
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// breaking is a world whose agent ends every attempt with a fault of the kind while broken holds.
+func breaking(w *world, kind executors.ErrorKind, broken *bool) {
+	w.agent.do = func(req executors.Request) turn {
+		if *broken && req.Executor.Runtime != executors.Reel {
+			return outOfReach(kind)
+		}
+		return turn{}
+	}
+}
+
+// when are the times of the events of a type, counted from the newest suspension.
+func (w *world) when(kind string) (after []time.Duration) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) error {
+		all, err := tx.Events(0, 0)
+		var since time.Time
+		for _, e := range all {
+			switch e.Type {
+			case "autopilot.suspended":
+				since, after = e.OccurredAt, nil
+			case kind:
+				after = append(after, e.OccurredAt.Sub(since).Round(time.Minute))
+			}
+		}
+		return err
+	})
+	return after
+}
+
+func TestASuspensionPassesByItself(t *testing.T) {
+	cases := []struct {
+		name string
+		// spoil breaks the world and gives what mends it.
+		spoil func(w *world) (mend func())
+		// stops says that the same happens to an autopilot with stops.
+		stops bool
+	}{
+		{"a look at the queue", func(w *world) func() {
+			w.outbox.refuse = fault{executors.Authentication}
+			return func() { w.outbox.set(func(o *outbox) { o.refuse = nil }) }
+		}, true},
+		{"broken access", func(w *world) func() {
+			broken := true
+			breaking(w, executors.Authentication, &broken)
+			return func() { broken = false }
+		}, true},
+		{"three failures", func(w *world) func() {
+			broken := true
+			breaking(w, executors.Validation, &broken)
+			return func() { broken = false }
+		}, false},
+	}
+	queued := func(t *testing.T, mode nodes.Switch) *world {
+		w := newWorld(t)
+		for i, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
+			w.queue(id, i/2)
+		}
+		w.autopilot(mode)
+		return w
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := queued(t, nodes.Free)
+				mend := c.spoil(w)
+				stop := w.daemon(w.store)
+				defer stop()
+				time.Sleep(8 * time.Hour)
+				synctest.Wait()
+				want := []time.Duration{30 * time.Minute, 90 * time.Minute, 210 * time.Minute, 450 * time.Minute}
+				if got := w.when("autopilot.tried"); !slices.EqualFunc(got, want, func(a, b time.Duration) bool { return (a - b).Abs() <= 2*time.Minute }) {
+					t.Fatalf("tried %v after the suspension %q", got, w.projectNow().Suspended)
+				}
+				mend()
+				time.Sleep(5 * time.Hour)
+				synctest.Wait()
+				if p := w.projectNow(); p.Suspended != "" || p.Failures != 0 {
+					t.Errorf("suspended %q after %d failures", p.Suspended, p.Failures)
+				}
+				last := w.runs()[len(w.runs())-1]
+				if last.Status != nodes.RunCompleted {
+					t.Error(w.state(last.ID))
+				}
+			})
+		})
+		if !c.stops {
+			continue
+		}
+		t.Run(c.name+", with stops", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := queued(t, nodes.Stops)
+				c.spoil(w)
+				stop := w.daemon(w.store)
+				defer stop()
+				time.Sleep(8 * time.Hour)
+				synctest.Wait()
+				if p := w.projectNow(); p.Suspended == "" || w.said("autopilot.tried") != 0 {
+					t.Errorf("suspended %q, tried %d times", p.Suspended, w.said("autopilot.tried"))
+				}
+			})
+		})
+	}
+}
+
+// What runs git changed: a person looks, and a person resumes.
+func TestChangedFilesOfGitWaitForAPerson(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		broken := true
+		breaking(w, executors.Authentication, &broken)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		e := w.engine(w.store)
+		w.must(e.HoldGit(w.ctx, root, []string{".git/config"}))
+		w.must(e.Looked(w.ctx, w.project))
+		broken = false
+		time.Sleep(10 * time.Hour)
+		synctest.Wait()
+		if p := w.projectNow(); p.Suspended == "" || w.said("autopilot.tried") != 0 || w.agentStarts() != 1 {
+			t.Errorf("suspended %q, tried %d times, started %d times", p.Suspended, w.said("autopilot.tried"), w.agentStarts())
+		}
+	})
+}
+
+// After three failures one new task is tried, however many places there are.
+func TestAfterThreeFailuresOneTaskIsTried(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		for i, id := range []string{"a", "b", "c", "d", "e", "f"} {
+			w.queue(id, i/2)
+		}
+		w.must(w.engine(w.store).SetParallel(w.ctx, w.project, 2))
+		held := false
+		w.agent.do = func(executors.Request) turn {
+			if held {
+				return turn{hold: true}
+			}
+			return outOfReach(executors.Validation)
+		}
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		had := len(w.runs())
+		if w.projectNow().Suspended == "" || had > 4 {
+			t.Fatalf("suspended %q with %d runs", w.projectNow().Suspended, had)
+		}
+		held = true
+		time.Sleep(6 * time.Hour)
+		synctest.Wait()
+		if got := len(w.runs()); got != had+1 {
+			t.Errorf("%d runs after %d", got, had)
+		}
+	})
+}
+
+// A login that is broken is tried with the run that met it: no task is taken or closed, the person is
+// told once, and what works again goes on, with an empty queue too.
+func TestBrokenAccessTriesTheSameRun(t *testing.T) {
+	for name, tasks := range map[string][]string{"more in the queue": {"a", "b"}, "an empty queue": {"a"}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w, p := telling(t)
+				for i, id := range tasks {
+					w.queue(id, i)
+				}
+				broken := true
+				breaking(w, executors.Authentication, &broken)
+				w.autopilot(nodes.Free)
+				stop := run(w, w.teller(w.store, p))
+				defer stop()
+				time.Sleep(10 * time.Minute)
+				synctest.Wait()
+				told := len(p.messages())
+				time.Sleep(8 * time.Hour)
+				synctest.Wait()
+				runs := w.runs()
+				if len(runs) != 1 || runs[0].Status != nodes.RunWaiting || runs[0].Need != nodes.NeedAccess || w.agentStarts() != 5 {
+					t.Fatalf("%d runs, started %d times: %s", len(runs), w.agentStarts(), w.state(runs[0].ID))
+				}
+				if got := p.messages(); told == 0 || len(got) != told {
+					t.Errorf("told %d times and then: %q", told, got)
+				}
+				broken = false
+				time.Sleep(5 * time.Hour)
+				synctest.Wait()
+				if runs = w.runs(); len(runs) != len(tasks) {
+					t.Fatalf("%d runs", len(runs))
+				}
+				for _, r := range runs {
+					if r.Status != nodes.RunCompleted {
+						t.Error(w.state(r.ID))
+					}
+				}
+				if s := w.projectNow().Suspended; s != "" {
+					t.Errorf("suspended %q", s)
+				}
+			})
+		})
+	}
+}
+
+// One run is tried at a time, and what works again lets the others follow.
+func TestTheOtherRunsFollowATryThatWorked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.must(w.engine(w.store).SetParallel(w.ctx, w.project, 2))
+		a, b := w.auto("a", nodes.Free), w.auto("b", nodes.Free)
+		broken := true
+		breaking(w, executors.Authentication, &broken)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		broken = false
+		time.Sleep(25 * time.Minute)
+		synctest.Wait()
+		for _, id := range []string{a.ID, b.ID} {
+			if got := w.run(id); got.Status != nodes.RunCompleted {
+				t.Error(w.state(id))
+			}
+		}
+		if n := w.said("autopilot.tried"); n != 2 || w.projectNow().Suspended != "" {
+			t.Errorf("tried %d times, suspended %q", n, w.projectNow().Suspended)
+		}
+	})
+}
+
+// A stage that sends is repeated by itself only where it is known that nothing was sent.
+func TestAStageThatActsOutsideIsNotTriedAgain(t *testing.T) {
+	for message, ships := range map[string]int{"the forge answered 401": 1, "nothing was sent: no login": 5, "ship: nothing was sent: no login": 5} {
+		t.Run(message, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.queue("a", 0)
+				w.agent.do = func(req executors.Request) turn {
+					if req.Executor.Runtime != executors.Reel {
+						return turn{}
+					}
+					return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Authentication, Message: message}}}
+				}
+				w.autopilot(nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				time.Sleep(8 * time.Hour)
+				synctest.Wait()
+				got := 0
+				for _, req := range w.agent.requests() {
+					if req.Executor.Runtime == executors.Reel {
+						got++
+					}
+				}
+				if got != ships {
+					t.Errorf("sent %d times: %s", got, w.state(w.runs()[0].ID))
+				}
+			})
+		})
+	}
+}
+
+func TestARestartKeepsTheDeadlineOfATry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		broken := true
+		breaking(w, executors.Authentication, &broken)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		time.Sleep(20 * time.Minute)
+		stop()
+		stop = w.daemon(w.store)
+		defer stop()
+		time.Sleep(12 * time.Minute)
+		synctest.Wait()
+		if got := w.when("autopilot.tried"); len(got) != 1 {
+			t.Errorf("tried %v", got)
+		}
+	})
+}

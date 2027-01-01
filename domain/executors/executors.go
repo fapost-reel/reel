@@ -210,6 +210,8 @@ type Failure struct {
 type Result struct {
 	Status  Status
 	Failure Failure
+	// ResetsAt is when the provider said its limit is lifted, zero when it did not.
+	ResetsAt time.Time
 	// Model and RuntimeVersion are what actually ran, TreeHash is the tree it ran on.
 	Model, RuntimeVersion, TreeHash string
 	// Kind and Artifact are what the stage wrote: its output, or questions.

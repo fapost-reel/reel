@@ -2,6 +2,7 @@
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useForge } from '../forge'
+import { tries } from '../format'
 import { levels } from '../levels'
 import type { State } from '../live'
 import type { Frame } from '../types'
@@ -21,6 +22,9 @@ const positions = [
 ] as const
 
 const position = computed(() => positions.find((p) => p.to === props.frame.autopilot.position)?.label)
+
+const waiting = computed(() =>
+    props.frame.autopilot.waits === 'network' ? 'The network or the provider cannot be reached.' : "The provider's limit is reached.")
 
 // Kept here: the next live refresh brings the page's errors anew, without this one.
 const refusal = ref('')
@@ -81,8 +85,13 @@ function post(path: string, data: Record<string, string> = {}) {
     <NoticeBar v-if="frame.notice" :notice="frame.notice" :machine="machine ? '' : '/projects/' + frame.project.id + '/machine'" />
     <div v-if="frame.autopilot.suspended" class="banner fails">
         <Icon name="failed" class="tone-fail" />
-        <span class="banner-text"><b>Autopilot is suspended.</b> {{ frame.autopilot.suspended }}</span>
+        <span class="banner-text"><b>Autopilot is suspended.</b> {{ frame.autopilot.suspended }}<template v-if="frame.autopilot.again"> Reel tries again by itself {{ tries(frame.autopilot.again, frame.now) }}.</template></span>
         <button type="button" class="btn primary" :disabled="busy" @click="post('/autopilot/resume')">Lift</button>
+    </div>
+    <div v-else-if="frame.autopilot.waits && frame.autopilot.again" class="banner">
+        <Icon name="pending" />
+        <span class="banner-text"><b>Autopilot waits.</b> {{ waiting }} Reel tries again by itself {{ tries(frame.autopilot.again, frame.now) }}.</span>
+        <button type="button" class="btn" :disabled="busy" @click="post('/autopilot/resume')">Try now</button>
     </div>
     <p v-if="refusal" class="banner fails" role="alert">
         <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span>

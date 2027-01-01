@@ -1,6 +1,6 @@
 import type { IconName } from './components/Icon.vue'
 import type { ForgeWords } from './forge'
-import { words } from './format'
+import { moment, words } from './format'
 import { talked, what, who, why } from './history'
 import { outsideStatus, type Said } from './status'
 import type { Intervention, JournalEvent, Outside, Stage } from './types'
@@ -140,6 +140,7 @@ const kinds: Record<string, Row> = {
     'run.cancelled': plain('own', 'The run was cancelled', 'cancelled', 'quiet'),
     'run.superseded': own('Another run goes on with this work', 'superseded', 'quiet'),
     'run.repair': head(),
+    'run.postponed': row('own', (e) => ({ parts: ['The provider cannot be used now: the stage is tried again ' + moment(e.reason)], icon: 'pending', tone: 'plain' })),
     'run.stuck': own('The repairs make no progress', 'failed', 'fail'),
     'run.files': plain('line', 'Reel noted the files of the change'),
     'run.left_out': line('Not given to the tree of the run'),

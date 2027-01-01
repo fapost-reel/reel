@@ -14,7 +14,7 @@ defineProps<{ node: Node; project?: string }>()
     <ol v-else class="attempts">
         <li v-for="attempt in node.attempts" :key="attempt.id">
             <p>
-                <b>Attempt {{ attempt.number }} of {{ node.maxAttempts }}</b>
+                <b>Attempt {{ attempt.number }}<template v-if="attempt.number <= node.maxAttempts"> of {{ node.maxAttempts }}</template></b>
                 <Status :said="execution(attempt.status)" />
             </p>
             <dl class="pairs">

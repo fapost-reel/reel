@@ -47,7 +47,8 @@ Decided with the owner at the gate of the core model.
 - A configuration or authentication failure waits for the person in every mode, spends no further attempt, and
   suspends the project's autopilot. Three failed autopilot runs in a row suspend it too; a run that
   waits because its attempts ran out or its outcome is unknown counts as failed, a run a person cancelled does not.
-  Only a person lifts a suspension.
+  Only a person lifts a suspension; since 2027-01-01 it passes by itself without stops, and a limit or a lost network counts as no failure there
+  (adr-20270101-without-stops-a-limit-and-a-suspension-pass-by-themselves).
 - The autopilot takes a task only once. After a run of any ending only a person gives the task back to it.
 - In no mode does the autopilot accept a result, change instructions, routes or limits, write as the person, or
   call unverified work successful. Each decision is kept with its question, options, choice, reason and who
