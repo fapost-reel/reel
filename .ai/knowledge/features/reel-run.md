@@ -22,7 +22,7 @@ paths:
   - adapters/delivery/acts/defect.go
   - adapters/delivery/laravel/handlers/runs/defect.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # How the daemon carries a run
 
@@ -42,19 +42,23 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Constraints
 
-- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
+- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, but for one with no
+  unfinished attempt once the gate is shut, and what is counted in
   memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a message to the team, a merge, an update of a branch, the
   sending of a change, the connecting of a folder, a project being made in a tracker). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
   `Enter`, `MayBegin` and the write of a run's row also ask whether the person trusts the project (`ErrUntrusted`, adr-20270101-a-person-says-once-whether-they-trust-a-project): the autopilot passes over one without a yes in silence.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
   Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, messages to the team, connecting a folder, making a project in a tracker and whatever would set a waiting manual run
-  going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
+  going are refused with the reason, and so are the next stage of a running run and a script after a merge; merges, updates and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
   writes it running (`domain/nodes/gatekeeper.go`), which every write of a run's row passes. The end of work under way is never
   refused: the end of a conversation is written, and a manual run it held stays held while the gate is shut. A refusal is
   `ErrShut`, sets no task aside and suspends nothing. A gate that opens again writes no event, so whoever was refused has to look
-  again by itself (`lookLater`). A wait for a merge is not stretched by a closed gate, which is closed only
+  again by itself (`lookLater`). No stage begins while the gate is shut: the claim of an attempt asks it in the write that would
+  insert it, so nothing is spent. A run between its stages keeps its goroutine, which looks at the gate by itself (`follow`):
+  a run let go would stand for ever, since no event would bring it back, and the shared timer of `lookLater` could fire while the run is
+  still led. It holds nothing in memory that a restart needs. A script that is due stays due. A wait for a merge is not stretched by a closed gate, which is closed only
   for as long as a switch takes.
 - A run held by a red check is continued on a newer commit by `domain/lead/fresh.go`, on the request of the page and not from the loop: the tree
   has no run until it is written, so nothing is made before the sweep of a start is over. The checkout of the old run is taken back after the

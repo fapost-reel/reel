@@ -109,7 +109,8 @@ type Bases interface {
 // namesWithin is how long an attempt waits for the forge's word on the names of its checks.
 const namesWithin = 30 * time.Second
 
-// waitLook is how long a run that waits for the provider goes without being looked at.
+// waitLook is how long a run that waits for the provider, or for a switch of builds, goes without
+// being looked at.
 const waitLook = 10 * time.Second
 
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
@@ -761,10 +762,13 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 		// this Mac slept counts, which Go's timers stand still for, and it is looked at again every 10 s. A
 		// pause goes to the claim at once, which honours it.
 		if left := time.Until(until); left > 0 && !paused {
-			select {
-			case <-stop.Done():
-			case <-time.After(min(left, waitLook)):
-			}
+			sleep(stop, min(left, waitLook))
+			continue
+		}
+		// No stage begins while Reel waits to switch. The run keeps its goroutine and looks by itself:
+		// a gate that opens writes no event. A pause goes to the claim here too.
+		if !paused && l.Engine.GateState() == nodes.GateDraining {
+			sleep(stop, waitLook)
 			continue
 		}
 		kind, goOn := l.step(ctx, stop, r, node)
@@ -773,10 +777,7 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 		}
 		// The next attempt would only meet the same network or the same limit.
 		if (kind == executors.Network || kind == executors.ProviderLimit) && l.running(context.WithoutCancel(ctx), run) {
-			select {
-			case <-stop.Done():
-			case <-time.After(orElse(l.Pause, 30*time.Second)):
-			}
+			sleep(stop, orElse(l.Pause, 30*time.Second))
 		}
 	}
 	return seen
@@ -806,6 +807,11 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	a, sent, held, refused, err := l.claim(live, stop, run, node, stage)
 	// A pause was honoured instead, so the run waits.
 	if errors.Is(err, nodes.ErrHeld) {
+		return "", true
+	}
+	// The gate was shut after the look above, or is closed. The run is not let go, as above.
+	if errors.Is(err, nodes.ErrShut) {
+		sleep(stop, waitLook)
 		return "", true
 	}
 	if err != nil {
