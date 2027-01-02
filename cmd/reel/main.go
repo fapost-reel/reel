@@ -55,9 +55,9 @@ const stoppingGate = "Reel is restarting with a newer build. Try again in a mome
 // Run by a follower, it takes the follower's token, stops when asked and nothing is under way, and
 // ends with the follower.
 //
-// Started by a parent, it says "ready" once it has migrated, serves and was checked, and until the
-// parent answers "work" it touches nothing but the database: the page answers that Reel is starting,
-// the gate is closed and no leader runs.
+// Started by a parent, it takes the parent's key as the token of the page, says "ready" once it has
+// migrated, serves and was checked, and until the parent answers "work" it touches nothing but the
+// database: the page answers that Reel is starting, the gate is closed and no leader runs.
 func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	// work is closed once this build may begin, which without a parent is at once.
@@ -106,6 +106,10 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	if o.follower != nil {
 		token = o.follower.Token
 		stopping = func(ctx context.Context) ([]string, error) { return stopIfIdle(ctx) }
+	}
+	// Empty for a trial and under an older parent, and then the daemon makes its own.
+	if o.parent != nil {
+		token = o.parent.Key
 	}
 	return daemon.Serve(ctx, daemon.Options{
 		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping,

@@ -100,7 +100,9 @@ export function follow(source: Source, page: Page): () => void {
             probeIn(afterRestart)
             return
         }
-        if (status === null) {
+        // 503 is a build that is starting and not yet told to work: a page loaded now would be its
+        // one line of text, so it counts as nobody answering.
+        if (status === null || status === 503) {
             probeIn(again)
             return
         }

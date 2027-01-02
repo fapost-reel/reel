@@ -33,6 +33,8 @@ type Start struct {
 	Program   string
 	Args      []string
 	Switching bool
+	// Key is that of the page; a trial gets none.
+	Key string
 	// Stdout and Stderr get what the build writes, and Log gets both until Settled.
 	Stdout, Stderr io.Writer
 	Log            string
@@ -54,6 +56,11 @@ func Run(s Start) (*Child, error) {
 		if out.log, err = os.OpenFile(s.Log, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err != nil {
 			return nil, errors.Join(err, downR.Close(), downW.Close(), upR.Close(), upW.Close())
 		}
+	}
+	// Always written, and before the start, so that the build does not wait for it.
+	if err := (&sender{to: downW}).send(Message{Say: SayKey, Key: s.Key}); err != nil {
+		out.settle()
+		return nil, errors.Join(err, downR.Close(), downW.Close(), upR.Close(), upW.Close())
 	}
 	cmd := exec.Command(s.Program, s.Args...)
 	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", ParentVar, contract))
@@ -158,6 +165,7 @@ func (c *Child) ended() string {
 // Try starts a build on a data directory of its own, waits until it is ready and stops it. The error
 // is why it did not get ready.
 func Try(ctx context.Context, program, data, assets, log string, within, grace time.Duration) error {
+	// No Key: a trial runs on a copy of the records and never gets the real one.
 	c, err := Run(Start{Program: program, Args: Args(data, 0, assets, true), Stdout: io.Discard, Stderr: io.Discard, Log: log})
 	if err != nil {
 		return err

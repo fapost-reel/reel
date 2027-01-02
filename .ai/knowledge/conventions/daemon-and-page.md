@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-demo/**"
   - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-30
+reviewed_at: 2027-01-02
 ---
 # What the daemon, the live messages and a page promise
 
@@ -38,8 +38,12 @@ reviewed_at: 2026-12-30
 - MUST answer every request with "Reel is starting" until its parent says "work".
 - How the builds stand is asked for on every page (`GET /reel`), since a switch writes no event; a Reel that was started by itself
   is asked nothing. A press that is refused answers with the reason and changes nothing.
-- A parent that launchd started MUST open the page itself after a switch, for each build but the first, since nothing else does;
-  on a failure it writes only that it failed, never the link. It opens none at a start at login or after a crash.
+- The token of the page (the contract calls it `key`) is the parent's: made once as the parent starts, kept in its memory, and given to each build over the pipe alone, so an open tab
+  stays signed in through a switch and through a build that did not start. A trial MUST NOT get it. A new parent signs every tab out.
+- Only the first build opens the page itself. After a switch the parent MUST open it where the tabs were lost, which is where the build before or this one is
+  older than version 2 of the contract or the port is chosen by the system, and MUST NOT where they stay or the person gave `--no-open`. On a failure it writes only that it
+  failed, never the link. It opens none at a start at login or after a crash.
+- While a build waits for "work" a page that is signed in gets 503: it MUST take that for a Reel that does not answer, and load nothing anew.
 
 **The live messages** (`adapters/delivery/laravel/live`)
 

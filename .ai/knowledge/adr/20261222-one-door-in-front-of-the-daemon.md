@@ -8,7 +8,7 @@ paths:
   - "adapters/delivery/**"
   - "cmd/reel/**"
 summary: One guard before every page, file and WebSocket of the daemon; entry by a one-time code from a unix socket; Reel's own commands instead of the framework's console.
-reviewed_at: 2026-12-30
+reviewed_at: 2027-01-02
 ---
 # Everything the daemon serves stands behind one door, and Reel has commands of its own
 
@@ -29,7 +29,10 @@ Approved by the owner at the gate of the observation screen, 2026-12-22.
 - The token and every key are made at each start and live only in memory. A person gets in with `reel open`: the
   command asks the daemon on a unix socket for a code that works once, for 30 seconds, and the browser swaps it for
   the cookie. After a restart of the daemon the person runs `reel open` again.
-  *Under `make follow` the token is the follower's, and an open page stays signed in: adr-20261230-a-follower-keeps-next-on-main.*
+  *Under `make follow` the token is the follower's, and an open page stays signed in: adr-20261230-a-follower-keeps-next-on-main.
+  Under a parent it is the parent's and lives as long as the parent does, so an open page stays signed in through a switch of builds; the other keys are
+  still each build's own. It lives longer than one build and ends with the parent. Opening a new tab after each switch was the
+  way before, and left one more tab each time; decided with the owner on 2027-01-01 (REEL-98).*
 - The way to the socket is the data directory, which only its owner may enter. One daemon runs per data directory.
 - The commands (`reel serve`, `reel open`, `reel project add`) are Reel's own, in `cmd/reel`, the one place that
   wires the adapters. In this point it replaces the console of

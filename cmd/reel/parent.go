@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -36,8 +37,10 @@ var (
 const notStarted = "Reel was stopped while it was starting"
 
 type parent struct {
-	o              options
-	folder         local.Folder
+	o      options
+	folder local.Folder
+	// key is that of the page, the same for each build, and lives in memory alone.
+	key            string
 	state          builds.State
 	stdout, stderr io.Writer
 	signals        chan os.Signal
@@ -49,7 +52,7 @@ type parent struct {
 
 // serveParent runs the current build of the data directory, one after another as they are switched.
 func serveParent(ctx context.Context, o options, stdout, stderr io.Writer) error {
-	p := &parent{o: o, folder: local.Folder{Data: o.data}, stdout: stdout, stderr: stderr}
+	p := &parent{o: o, folder: local.Folder{Data: o.data}, key: rand.Text(), stdout: stdout, stderr: stderr}
 	// A file that cannot be read says nothing to guess from, so nothing is started or opened.
 	if _, _, err := p.folder.Load(); err != nil {
 		return err
@@ -128,6 +131,12 @@ func (p *parent) beside(ctx context.Context) (unlock func(), err error) {
 	}
 }
 
+// tabsKept says whether open tabs stay signed in from the build that worked before to this one, by
+// the versions of the contract they said: both take the key, and the address is the same.
+func tabsKept(before, now, port int) bool {
+	return port != 0 && before >= local.KeyContract && now >= local.KeyContract
+}
+
 // short is how a commit is said to a person.
 func short(commit string) string { return commit[:min(len(commit), 7)] }
 
@@ -181,8 +190,8 @@ func (p *parent) run(ctx context.Context) error {
 	}
 	// Why the build that was switched to did not start, for the case that the one before fails too.
 	var failed error
-	// started counts the builds that were told to work.
-	started := 0
+	// started counts the builds that were told to work, before is the version of the last of them.
+	started, before := 0, 0
 	for {
 		p.prune()
 		commit, switching := p.state.Current, p.state.Trying != nil
@@ -196,12 +205,12 @@ func (p *parent) run(ctx context.Context) error {
 			if err = p.free(ctx); err != nil {
 				return err
 			}
-			args := local.Args(p.o.data, p.o.port, p.o.assets, p.o.noOpen)
+			args := local.Args(p.o.data, p.o.port, p.o.assets, p.o.noOpen || started > 0)
 			// Only where it was named: a build of before the flag would not start with it.
 			if p.o.besideGiven {
 				args = append(args, "--beside", p.o.beside)
 			}
-			child, err = local.Run(local.Start{Program: program, Switching: switching, Log: p.folder.Log(commit),
+			child, err = local.Run(local.Start{Program: program, Switching: switching, Key: p.key, Log: p.folder.Log(commit),
 				Args: args, Stdout: p.stdout, Stderr: p.stderr})
 		}
 		if err == nil {
@@ -260,9 +269,11 @@ func (p *parent) run(ctx context.Context) error {
 			return err
 		}
 		child.Settled()
-		// A start at login opens no page. After a switch a person pressed, the one they pressed it on
-		// is signed out.
-		if started++; p.o.atLogin != "" && started > 1 {
+		// Only the first build opens a page itself. Where a switch lost the open tabs, one is opened
+		// for a start at login too, but not where the person asked for none.
+		kept := tabsKept(before, ready.V, p.o.port)
+		before = ready.V
+		if started++; started > 1 && !kept && (p.o.atLogin != "" || !p.o.noOpen) {
 			p.opening.Go(func() { p.reopen(ctx) })
 		}
 		again, err := p.supervise(ctx, child, commit)

@@ -171,6 +171,30 @@ describe('a connection that is lost', () => {
         expect(t.source.restart.mock.calls.length).toBeGreaterThan(1)
     })
 
+    it('does not load anew while the build that answers is still starting', async () => {
+        const out = setup()
+        out.source.probe.mockResolvedValue(401)
+        out.handlers().subscribed()
+        out.handlers().status('failed')
+        await after(5000)
+        out.source.probe.mockResolvedValue(503)
+        await after(30_000)
+        expect(out.source.restart).not.toHaveBeenCalled()
+        out.source.probe.mockResolvedValue(200)
+        await after(20_000)
+        expect(out.source.restart).toHaveBeenCalled()
+
+        const refused = setup()
+        refused.source.probe.mockResolvedValue(503)
+        refused.handlers().subscribed()
+        refused.handlers().status('refused')
+        await after(30_000)
+        expect(refused.source.restart).not.toHaveBeenCalled()
+        refused.source.probe.mockResolvedValue(200)
+        await after(20_000)
+        expect(refused.source.restart).toHaveBeenCalled()
+    })
+
     it('keeps trying by itself while nobody answers, though the socket gave up', async () => {
         const t = setup()
         t.source.probe.mockRejectedValue(new Error('refused'))

@@ -27,8 +27,8 @@ type door struct {
 	// cookie is named after the port: a browser sends cookies to every port of a host, and two
 	// daemons would put each other's browser out.
 	cookie string
-	// token is made at each start, or handed down by a follower, and lives only in memory and in the
-	// browser's cookie.
+	// token is made at each start, or handed down by a follower or a parent, and lives only in memory
+	// and in the browser's cookie.
 	token string
 	codes *codes
 	next  http.Handler

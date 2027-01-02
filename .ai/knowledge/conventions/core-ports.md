@@ -93,8 +93,11 @@ An implementation of a port keeps these promises, and its tests show it.
 **A parent and its build** (`adapters/builds/local`, pinned by `contract_test.go`). The two may come from different commits, so the
 contract only grows and each side ignores what it does not know.
 
-- The parent runs `serve` with the data folder, the port, the assets and `--no-open`, sets `REEL_PARENT`, and `REEL_SWITCH` for a
-  start that is not confirmed; descriptor 3 is read by the build and 4 written, one JSON object a line.
+- The parent runs `serve` with the data folder, the port, the assets and `--no-open`, sets `REEL_PARENT` to the version of the contract it
+  speaks, and `REEL_SWITCH` for a start that is not confirmed; descriptor 3 is read by the build and 4 written, one JSON object a line. The `v` of "ready" is the
+  version of the build.
+- From version 2 the first line the parent writes, before the start, is the token of the page (`key`), empty for a trial. A build MUST wait for it only where `REEL_PARENT`
+  says 2 or more, and makes a key of its own where it got none; a build of version 1 passes the line over. No message with a key is ever printed.
 - A build MUST say "ready" only after the migration, the page and the check of the sandbox, and until the parent says "work" touch
   nothing but the database: no recovery, no leader, no message, nothing written that is sent or kept in a project. It MUST stop
   when the parent is gone.
