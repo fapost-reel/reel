@@ -52,9 +52,9 @@ type ReleaseStart struct {
 	Choices []ReleaseChoice
 }
 
-// ReleaseStart asks what PrepareRelease would refuse, and starts and writes nothing. With no plan it
-// asks all but what is of the plan's task. A press asks anew.
-func (l *Leader) ReleaseStart(ctx context.Context, project string, prefix *string) (ReleaseStart, error) {
+// ReleaseStart asks what PrepareRelease would refuse with this prefix and this first commit, and starts
+// and writes nothing. With no plan it asks all but what is of the plan's task. A press asks anew.
+func (l *Leader) ReleaseStart(ctx context.Context, project string, prefix *string, from string) (ReleaseStart, error) {
 	var out ReleaseStart
 	if _, err := l.project(ctx, project); err != nil {
 		return out, err
@@ -74,9 +74,10 @@ func (l *Leader) ReleaseStart(ctx context.Context, project string, prefix *strin
 				return releaseReady{}, err
 			}
 		}
-		return l.releaseCheck(ctx, p, task, ReleaseAsk{Prefix: prefix, looking: true}, nil)
+		return l.releaseCheck(ctx, p, task, ReleaseAsk{Prefix: prefix, From: from, looking: true}, nil)
 	}()
-	out.Found, out.Choices = ready.at.document != "", ready.at.choices
+	out.Found = ready.at.document != ""
+	out.Choices = slices.DeleteFunc(slices.Clone(ready.at.choices), func(c ReleaseChoice) bool { return c.Settled })
 	if err != nil {
 		var lifted liftable
 		out.Why, out.Settings = err.Error(), errors.As(err, &lifted)
@@ -325,7 +326,7 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 	for _, c := range read.Changes {
 		content.Changes = append(content.Changes, artifacts.ReleaseInputChange{Commit: c.Commit, Title: c.Title, Request: c.Request, Task: c.Task})
 	}
-	if old != nil {
+	if old != nil && old.asked == "" {
 		if content.Last != old.told.Last {
 			return refuse("the last release is no longer the one these notes were written after: " + again)
 		}
@@ -336,19 +337,52 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 
 // AddToNotes writes the notes of the release of run again, from the branch as it is now.
 func (l *Leader) AddToNotes(ctx context.Context, project, run string, hold func() (release func())) (nodes.Run, error) {
-	return l.prepareRelease(ctx, project, ReleaseAsk{}, run, hold)
+	return l.prepareRelease(ctx, project, ReleaseAsk{}, run, l.replacedRelease, hold)
+}
+
+// RulesToCorrect are the ready answers to each line of the rules Reel found for the release of run,
+// which waits for its number; what it was told stands as the recommended one.
+func (l *Leader) RulesToCorrect(ctx context.Context, project, run string) ([]ReleaseChoice, error) {
+	old, err := l.correctedRelease(ctx, project, run)
+	if err != nil {
+		return nil, err
+	}
+	p, err := l.releaseOpen(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	ask := old.ask(nil)
+	ask.looking = true
+	at, err := l.releaseAt(ctx, p, old.run.Task, ask)
+	if err != nil {
+		return nil, err
+	}
+	if err := old.refuses(at); err != nil {
+		return nil, err
+	}
+	content, err := l.releaseContent(ctx, p, at, ask.From, old)
+	if err != nil {
+		return nil, err
+	}
+	return at.choices, nodes.ReleaseTellable(content)
+}
+
+// CorrectRules puts another run in the place of run, which waits for its number, told the rules
+// Reel found as the person corrected them: answers are by the id of the line.
+func (l *Leader) CorrectRules(ctx context.Context, project, run string, answers map[string]string, hold func() (release func())) (nodes.Run, error) {
+	return l.prepareRelease(ctx, project, ReleaseAsk{Answers: answers}, run, l.correctedRelease, hold)
 }
 
 // PrepareRelease starts the run that prepares the planned release: a manual run in a tree of Reel's
 // own, made as a fix's is, from the default branch as it is at this press. Everything is asked anew:
 // what the page showed may be old. hold, which may be nil, is taken around making the run.
 func (l *Leader) PrepareRelease(ctx context.Context, project string, ask ReleaseAsk, hold func() (release func())) (nodes.Run, error) {
-	return l.prepareRelease(ctx, project, ask, "", hold)
+	return l.prepareRelease(ctx, project, ask, "", nil, hold)
 }
 
-// prepareRelease starts the run of the planned release, or with previous the one that writes the
-// notes of that run again.
-func (l *Leader) prepareRelease(ctx context.Context, project string, ask ReleaseAsk, previous string, hold func() (release func())) (nodes.Run, error) {
+// prepareRelease starts the run of the planned release, or with previous the one that takes the place of
+// that run, which find reads and may refuse.
+func (l *Leader) prepareRelease(ctx context.Context, project string, ask ReleaseAsk, previous string, find func(ctx context.Context, project, run string) (*replaced, error), hold func() (release func())) (nodes.Run, error) {
 	var none nodes.Run
 	// Before anything is asked or made.
 	if nodes.ByAgent(ctx) {
@@ -366,9 +400,9 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 	if previous == "" {
 		task, err = l.plannedRelease(ctx, project)
 	} else {
-		old, err = l.replacedRelease(ctx, project, previous)
+		old, err = find(ctx, project, previous)
 		if err == nil {
-			task, ask = old.run.Task, old.ask()
+			task, ask = old.run.Task, old.ask(ask.Answers)
 		}
 	}
 	if err != nil {
@@ -379,7 +413,10 @@ func (l *Leader) prepareRelease(ctx context.Context, project string, ask Release
 		return none, err
 	}
 	base, team, contained, programs, content := ready.at.since.Tip, ready.team, ready.contained, ready.programs, ready.content
-	chosen := ready.chosen.Replaces(previous)
+	chosen := ready.chosen
+	if old != nil {
+		chosen = chosen.Replaces(previous, old.asked)
+	}
 	tree, without, err := l.fixTree(ctx, p, team, base, contained, nil)
 	if err != nil {
 		return none, err
@@ -451,10 +488,15 @@ func (l *Leader) releaseCheck(ctx context.Context, p nodes.Project, task string,
 	if out.at, err = l.releaseAt(ctx, p, task, ask); err != nil {
 		return out, err
 	}
-	if old != nil && out.at.since.Tip == old.run.BaseCommit {
-		return out, fmt.Errorf("%w: nothing more was merged since the notes were written", nodes.ErrRefused)
+	if old != nil {
+		if err := old.refuses(out.at); err != nil {
+			return out, err
+		}
 	}
 	if out.content, err = l.releaseContent(ctx, p, out.at, ask.From, old); err != nil {
+		return out, err
+	}
+	if err := nodes.ReleaseTellable(out.content); err != nil {
 		return out, err
 	}
 	base := out.at.since.Tip
@@ -469,7 +511,7 @@ func (l *Leader) releaseCheck(ctx context.Context, p nodes.Project, task string,
 		return out, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	route := proc.Release
-	if old != nil {
+	if old != nil && old.asked == "" {
 		route = proc.ReleaseAgain
 	}
 	if proc.ReleaseWhy != "" || len(route.Stages) == 0 {
@@ -535,17 +577,34 @@ func (l *Leader) plannedRelease(ctx context.Context, project string) (string, er
 	return plan.ID, nil
 }
 
-// replaced is the run of a release whose notes are written again, with what it was told and what
-// it reported.
+// replaced is the run of a release another one takes the place of, with what it was told and what it
+// reported.
 type replaced struct {
 	run     nodes.Run
 	told    artifacts.ReleaseContent
 	earlier artifacts.EarlierNotes
+	// asked are the questions it waits with, where its rules are corrected and it has no notes yet.
+	asked string
 }
 
-// ask chooses the tags the replaced run chose.
-func (r replaced) ask() ReleaseAsk {
-	out := ReleaseAsk{told: &r.told}
+// refuses says why the run is not replaced from this point of the branch.
+func (r replaced) refuses(at releasePoint) error {
+	switch {
+	case r.asked == "" && at.since.Tip == r.run.BaseCommit:
+		return fmt.Errorf("%w: nothing more was merged since the notes were written", nodes.ErrRefused)
+	case r.asked != "" && at.document == "":
+		return fmt.Errorf("%w: the default branch has rules of its own by now, in %s: cancel the run and prepare anew", nodes.ErrRefused, artifacts.ReleaseRulesFile)
+	}
+	return nil
+}
+
+// ask chooses the tags the replaced run chose. What it was told goes along only with its notes: corrected
+// rules are never put over a document of the project.
+func (r replaced) ask(answers map[string]string) ReleaseAsk {
+	out := ReleaseAsk{Answers: answers}
+	if r.asked == "" {
+		out.told = &r.told
+	}
 	// Rules that name no tag leave the choice made on the page, which the last tag shows.
 	if prefix, says := (release.Rules{Tag: r.told.Rules.Tag}).Prefix(); says {
 		out.Prefix = &prefix
@@ -572,4 +631,36 @@ func (l *Leader) replacedRelease(ctx context.Context, project, run string) (*rep
 	var err error
 	out.earlier, out.told, err = l.Engine.EarlierNotes(ctx, run)
 	return out, err
+}
+
+// correctedRelease is the run whose rules a person corrects. Once a number was given in it, or in one
+// whose notes it writes again, they stand: the number would go on into the new run unasked.
+func (l *Leader) correctedRelease(ctx context.Context, project, run string) (*replaced, error) {
+	out := &replaced{}
+	refuse := func(why string) error { return fmt.Errorf("%w: %s", nodes.ErrRefused, why) }
+	return out, l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if out.run, err = tx.Run(run); err != nil {
+			return err
+		}
+		if out.run.Project != project {
+			return refuse("the run is not of this project")
+		}
+		if out.asked, err = nodes.RulesCorrectable(tx, out.run); err != nil {
+			return err
+		}
+		number, err := nodes.NumberAnswered(ctx, tx, l.Engine.Content, out.run)
+		if err != nil {
+			return err
+		}
+		if number != "" {
+			return refuse("the number of this release was chosen already, and the rules stand with it: cancel the run and prepare anew")
+		}
+		if out.told, err = nodes.ToldRelease(ctx, tx, l.Engine.Content, out.run); err != nil {
+			return err
+		}
+		if out.told.Document == "" {
+			return refuse("the rules are the project's own: change them in " + artifacts.ReleaseRulesFile + " on the default branch")
+		}
+		return nil
+	})
 }

@@ -46,8 +46,10 @@ be changed.
 2. Press **Plan the release** if you chose tasks. The button is also there when nothing can be prepared yet. It
    files a release task in the queue. Come back when the tasks are merged.
 3. Press **Go to the number**. With no plan and nothing chosen, this one press files the task and starts the run.
-4. Choose a number, or type yours in **Or your own number**, and press **Write the notes for** it.
-5. Read the notes. Press **Release** and the number.
+4. Look at **How this project releases** under the numbers, if it is there: Reel found these rules in your files. If
+   a line is wrong, press **Change** now. Once you give a number, they stay.
+5. Choose a number, or type yours in **Or your own number**, and press **Write the notes for** it.
+6. Read the notes. Press **Release** and the number.
 
 At the level **Merge** Reel opens the pull request and merges it once its checks pass. If anything else is merged
 before that, it asks you again. At the other levels you merge it. The level is how far Reel takes work on its own;
@@ -62,6 +64,7 @@ and cannot take the release back.
 | **Add**, **Take out** | Puts a task into what the release waits for, or out. No question. The opposite button undoes it |
 | **Plan the release** | Files the release task. **Drop the plan** undoes it |
 | **Go to the number** | Starts the run. **Cancel the run** stops it |
+| **Change** | Shows ready answers to each rule Reel found. **Start again with these rules** puts a new run in place of this one, which reads the changes again and asks for the number anew. **Leave the rules as they were** goes back |
 | **Write the notes for** | Answers which number. Agents write the notes, and a second agent checks them |
 | **Release** | Sends the release. No question, no undo |
 | **Discuss the notes** | Opens the run, where you can talk about them |
@@ -77,6 +80,18 @@ Your chosen tasks are forgotten if you leave the page before **Plan the release*
 **Details** has a field to count from a commit (full hash). Empty means the whole branch.
 
 Reel may ask you to pick between two ways your project's files show, for example for the number. Press one.
+
+If no answer fits, write the rules in `.ai/knowledge/conventions/releases.md` on the main branch. Reel reads these
+three lines there and needs all of them:
+
+```
+Number: package.json
+Notes: CHANGELOG.md
+Tag: vX.Y.Z by a person
+```
+
+Write `only in the tag` where no file holds the number, and `none` where you keep no notes or set no tag. Then cancel
+the run, if one waits, and prepare the release anew. Rules from that file are not changed on this page.
 
 ## States
 
@@ -101,6 +116,7 @@ Reel holds back its own merges in the project while a release is under way, and 
 | Reel says | What to do |
 | --- | --- |
 | **The release cannot start yet.** | Read the reason, mend it, press **Check again**. A **Settings** link may help |
+| A commit's title **holds what looks like a secret** | No agent is given a key, so make this release by hand. A first release can count from a later commit instead: see **Details** |
 | **The main branch was not read** or **as it was last seen** | Mend the reason after it, then press **Try again**. Until then nothing is prepared or sent. You can still file a plan |
 | **origin is no repository of the forge** | The git remote `origin` of the project does not point at GitHub or GitLab. A release needs that |
 | **The last run of this release failed.** | Press **Open the run** |

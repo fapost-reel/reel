@@ -34,9 +34,8 @@ func (e *Engine) StartRelease(ctx context.Context, project, task string, chosen 
 	if err := artifacts.Check(artifacts.Release, content); err != nil {
 		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
-	// Titles of commits and the person's rules go into it.
-	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
-		return Run{}, fmt.Errorf("%w: what the release is told holds what looks like a secret (%s)", ErrRefused, strings.Join(kinds, ", "))
+	if err := ReleaseTellable(content); err != nil {
+		return Run{}, err
 	}
 	p, err := e.project(ctx, project)
 	if err != nil {
@@ -55,6 +54,25 @@ func (e *Engine) StartRelease(ctx context.Context, project, task string, chosen 
 		}
 		return Manual, nil
 	})
+}
+
+// ReleaseTellable refuses a content with what looks like a secret: titles of commits and the person's
+// rules go into it. A title is named by its commit alone, for the refusal goes to the log.
+func ReleaseTellable(content []byte) error {
+	kinds := artifacts.FindSecrets(content)
+	if len(kinds) == 0 {
+		return nil
+	}
+	where := "what the release is told"
+	if told, err := artifacts.ParseRelease(content); err == nil {
+		for _, c := range told.Changes {
+			if len(artifacts.FindSecrets([]byte(c.Title))) > 0 {
+				where = fmt.Sprintf("the title of the commit %.7s", c.Commit)
+				break
+			}
+		}
+	}
+	return fmt.Errorf("%w: %s holds what looks like a secret (%s), and no agent is given one: make this release by hand", ErrRefused, where, strings.Join(kinds, ", "))
 }
 
 // errReleaseClass refuses a word on the class of a release's run.

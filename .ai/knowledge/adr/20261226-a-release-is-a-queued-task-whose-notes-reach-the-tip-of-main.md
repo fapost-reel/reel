@@ -21,6 +21,7 @@ paths:
   - adapters/runtime/ship/ship.go
   - domain/lead/release_rules.go
 summary: "A release is Jig's queued task release-notes-<date> on Reel's own route: a person gives the number and one yes, Reel holds its other merges, and nothing is sent or merged once the default branch moved past the notes."
+reviewed_at: 2027-01-01
 ---
 # A release is a queued task whose notes reach the tip of the default branch
 
@@ -53,8 +54,12 @@ the last number (with no release yet, `VERSION` and the manifests that declare a
 dependencies, the files named like a changelog, and the
 form of the last tag with whether a line of the CI files sets one. What these show in two ways, or not at all (several files, one that only mentions the number, a CI that
 both sets a tag and runs on one, a CI file that cannot be read, no tag yet), is chosen among ready answers before the release begins,
-and nothing is guessed. What raises which part is "as in the earlier releases", or the usual rule for a first one. The person
-confirms the rules beside the number, and the document goes out with the release after its whole text was shown. The run's agent puts
+and nothing is guessed: a file settles the number only by a line that declares it and no second number, and CI sets the tag only by a command that
+does, as far as its line shows a name made anew for each release: `git tag nightly` is asked about. That a person sets it goes without a question only where every mention of a tag in CI is a known look at one; any other mention, a plain `git tag` among them, is asked about. What raises which part is "as in the earlier releases", or the usual rule for a first one. The person
+confirms the rules beside the number, and the document goes out with the release after its whole text was shown. Files that leave no doubt
+may still mislead Reel, so until a number is given the person can pick another ready answer for any line there. Another run then takes the
+place of the one that waits, is told the corrected rules and reads the changes anew: what a run was told never changes, and the number it
+recommends was reasoned from it (2027-01-01). The run's agent puts
 the file there and Reel refuses any other text than its own. A document an earlier run of the release was told stands while the branch
 has none and nothing else is chosen. A document the branch has and Reel cannot follow refuses the release, names what to fix, and is
 not written over; only notes written again go on with the text their run was told. The owner's word, 2026-12-28 and 2026-12-31: a form that asked for files and a tag's form was not something to

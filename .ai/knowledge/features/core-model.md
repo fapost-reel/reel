@@ -63,7 +63,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - The next attempt of any stage is told why its last answer was refused, with the request and not in the instruction: a run is pinned to
   the instruction it began with, so only this reaches a run that already stopped. An attempt that was cut short, or that asked a
   question, takes no refusal back.
-- A refusal for a secret names the kind, the file and the line, never the string. Only `FindSecrets` over the whole content decides; the places are
+- A refusal for a secret names the kind, the file and the line, or for a release the commit, never the string. Only `FindSecrets` over the whole content decides; the places are
   searched for afterwards and may be missing. There is no exception for tests: a sample key is put together from parts.
 - A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its
   stage is for: who looks for what ship sent asks for the kind `pull_request`.
@@ -80,7 +80,8 @@ together. A run is an entity of its own because one task may pass a route more t
 - A re-review gets two changes, the one read before and the present one, because the tree of an earlier attempt is gone. The
   `findings` artifact says which is which, and is written by Reel alone.
 - A route without `ReReview` belongs to a run begun before the ledger: it writes no findings and stops at the first P0 or P1.
-- A run that replaced another does not repeat its discovery, specification and plan, so it may start in the middle of its route. A
+- A run that replaced another does not repeat its discovery, specification and plan, so it may start in the middle of its route. Only a release whose
+  rules were corrected goes its whole route: its number was reasoned from the old ones. A
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
 - A run continued on a newer commit (`fresh.go`, adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change) begins with the node that wrote the change,

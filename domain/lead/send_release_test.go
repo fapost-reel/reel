@@ -58,6 +58,15 @@ func (w *world) releasesBy(next func(executors.Request) turn) {
 // Reel's copy of the default branch, which is what the forge says it holds.
 func sendingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...func(*preparing)) (p *preparing, r nodes.Run, tip *bases, stop func()) {
 	t.Helper()
+	p, r, tip, _, stop = askingRelease(t, then, before...)
+	p.must(p.engine(p.store).Answer(p.ctx, r.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
+	p.waitingToSend(r)
+	return p, r, tip, stop
+}
+
+// askingRelease runs a release up to the question which number it gets; l is the leader that works on it.
+func askingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...func(*preparing)) (p *preparing, r nodes.Run, tip *bases, l *lead.Leader, stop func()) {
+	t.Helper()
 	p = newPreparing(t)
 	route := processtest.Shipping(process.T2)
 	route.Stages[2].Checks = true
@@ -77,13 +86,11 @@ func sendingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...fu
 		then(p, r)
 	}
 	tip = &bases{commit: base}
-	l := p.leading()
+	l = p.leading()
 	l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
 	stop = run(p.world, l)
 	settle()
-	p.must(p.engine(p.store).Answer(p.ctx, r.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
-	p.waitingToSend(r)
-	return p, r, tip, stop
+	return p, r, tip, l, stop
 }
 
 // sender is the engine a yes goes to: tip is what the forge gives as the default branch.

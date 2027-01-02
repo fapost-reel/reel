@@ -30,7 +30,9 @@ type Leader interface {
 	DropRelease(ctx context.Context, project, task string, revision int64) error
 	PrepareRelease(ctx context.Context, project string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error)
 	AddToNotes(ctx context.Context, project, run string, hold func() func()) (nodes.Run, error)
-	ReleaseStart(ctx context.Context, project string, prefix *string) (lead.ReleaseStart, error)
+	RulesToCorrect(ctx context.Context, project, run string) ([]lead.ReleaseChoice, error)
+	CorrectRules(ctx context.Context, project, run string, answers map[string]string, hold func() func()) (nodes.Run, error)
+	ReleaseStart(ctx context.Context, project string, prefix *string, from string) (lead.ReleaseStart, error)
 }
 
 type Handler struct {
