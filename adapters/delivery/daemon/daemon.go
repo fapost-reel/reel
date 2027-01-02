@@ -38,6 +38,9 @@ type Options struct {
 	// Stop answers the follower over the socket: what is under way, else nothing and the daemon ends.
 	// nil does not know the question. It is asked only after Build returned.
 	Stop func(context.Context) (underWay []string, err error)
+	// Back goes back to the build before, for "reel back"; nil does not know the question. It is asked
+	// only after Build returned.
+	Back func(context.Context) error
 
 	now    func() time.Time // for tests
 	listen listener         // for tests
@@ -132,7 +135,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
 	// The server would answer "OPTIONS *" itself, past the door.
 	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
-	control := &http.Server{Handler: commandsOf(d, o.About, o.Stop), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
+	control := &http.Server{Handler: commandsOf(d, o.About, o.Stop, o.Back), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
 	served := len(web) + 1
 	servers := []*http.Server{control, page}
 	if toolsListener != nil {

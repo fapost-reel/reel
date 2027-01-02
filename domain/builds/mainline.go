@@ -21,14 +21,19 @@ func (s State) follows(b Build) bool {
 	return b.Main != nil && b.Main.Holds == s.Current && b.Commit != s.Current
 }
 
-// OfferMain is the newest build of main made to follow the one that runs. It may lack a check.
-func OfferMain(s State, list []Build) (Build, bool) {
+// OfferMain is the newest build of main made to follow the one that runs, or the newest unfit one where there is no other. It may
+// lack a check.
+func OfferMain(s State, list []Build) (out Build, ok bool) {
 	for _, b := range newestFirst(list) {
-		if s.follows(b) {
+		switch {
+		case !s.follows(b):
+		case b.Unfit == "":
 			return b, true
+		case !ok:
+			out, ok = b, true
 		}
 	}
-	return Build{}, false
+	return out, ok
 }
 
 // MissingOfMain names what keeps a build of main from taking over. The tests of this Mac are not asked for, and one that is known to

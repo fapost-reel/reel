@@ -98,17 +98,21 @@ contract only grows and each side ignores what it does not know.
   version of the build.
 - From version 2 the first line the parent writes, before the start, is the token of the page (`key`), empty for a trial. A build MUST wait for it only where `REEL_PARENT`
   says 2 or more, and makes a key of its own where it got none; a build of version 1 passes the line over. No message with a key is ever printed.
+- From version 3 the parent goes back by itself. A build under an older one MUST say so on the page and not promise it.
 - A build MUST say "ready" only after the migration, the page and the check of the sandbox, and until the parent says "work" touch
   nothing but the database: no recovery, no leader, no message, nothing written that is sent or kept in a project. It MUST stop
   when the parent is gone.
 - The parent MUST record a build as current before it says "work", open no database while a build lives, and switch nothing by
-  itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
-  `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
+  itself, but for the way back from a build of main that fell over (adr-20270102-a-bad-build-of-main-gives-way). It alone, holding `parent.lock`, writes `builds.json` and `main-parent.json`, returns a copy, and reads `trying` as a switch that failed. A
+  `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named; where the Mac follows main, a missing
+  program is a build that does not start.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
   until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
   the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
-- After the confirmation there is no automatic way back.
-- A build of `main` (`from-main.json` beside it) MUST be switched to only by the press that says so, and only after the build it names as the one it holds. Where a
+- After the confirmation there is no automatic way back where the records were changed, or on a Mac that keeps to releases. On one that follows main the parent MUST go back
+  by itself from a build of main that fell twice within an hour of life, and MUST NOT leave over a build or over what it cannot write.
+- The parent MUST name a build unfit only once another got ready, its start was cut off twice, or a person went back from it, and MUST NOT let that keep the current build from being started.
+- A build of `main` (`from-main.json` beside it) MUST be switched to only by the press that says so, but for a way back to it, and only after the build it names as the one it holds. Where a
   release runs, its program and the records MUST be copied to `before-main/` first, which nothing removes; without the copy nothing is switched
   (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 

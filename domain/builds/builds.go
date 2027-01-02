@@ -33,6 +33,8 @@ type Build struct {
 	Release *Release `json:"-"`
 	// Main is what the other file there says, nil for a build that was not made to follow main.
 	Main *Main `json:"-"`
+	// Unfit is why Reel takes this build no longer by itself, "" where it does.
+	Unfit string `json:"-"`
 }
 
 // Release is the release a build was made of.
@@ -71,14 +73,17 @@ type Trying struct {
 	Commit string `json:"commit"`
 	Back   bool   `json:"back,omitempty"`
 	Return string `json:"return,omitempty"`
+	// Stopped says that the parent left while it tried, as it was asked to, and was not cut off.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
-// Failure is a build that did not start.
+// Failure is a build that did not start, or with Fell one that worked, fell over and was gone back from.
 type Failure struct {
 	Commit    string    `json:"commit"`
 	Why       string    `json:"why"`
 	At        time.Time `json:"at"`
 	Dismissed bool      `json:"dismissed,omitempty"`
+	Fell      bool      `json:"fell,omitempty"`
 }
 
 // kept is how many of the newest builds stay beside the current and the previous one.

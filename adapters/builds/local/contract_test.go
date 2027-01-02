@@ -81,7 +81,7 @@ func asOfVersionOne() {
 
 // keyed says in "ready" which key it has, in Unfit where else the key can be read.
 func keyed(parent *Parent, mode string) {
-	ready := Message{Say: SayReady, Why: parent.Key}
+	ready := Message{Say: SayReady, Why: parent.Key, Event: int64(parent.Version)}
 	if parent.Key != "" && strings.Contains(strings.Join(append(os.Environ(), os.Args...), " "), parent.Key) {
 		ready.Unfit = "the key is in the arguments or the environment"
 	}
@@ -120,8 +120,8 @@ func child(t *testing.T, mode string, switching bool) *Child {
 // The lines and names that cross from a parent to a build of another commit. A change that fails
 // here would leave a newer build unable to start under an older parent.
 func TestTheContractIsPinned(t *testing.T) {
-	if ParentVar != "REEL_PARENT" || SwitchVar != "REEL_SWITCH" || fromFD != 3 || toFD != 4 || contract != 2 || KeyContract != 2 || SayKey != "key" {
-		t.Error(ParentVar, SwitchVar, fromFD, toFD, contract, KeyContract, SayKey)
+	if ParentVar != "REEL_PARENT" || SwitchVar != "REEL_SWITCH" || fromFD != 3 || toFD != 4 || contract != 3 || KeyContract != 2 || BackContract != 3 || SayKey != "key" {
+		t.Error(ParentVar, SwitchVar, fromFD, toFD, contract, KeyContract, BackContract, SayKey)
 	}
 	want := []string{"serve", "--data", "/d", "--port", "4747", "--assets", "/a", "--no-open"}
 	if got := Args("/d", 4747, "/a", true); !slices.Equal(got, want) {
@@ -227,7 +227,7 @@ func TestTheBuildGetsTheKeyOfItsParent(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "start.log")
 	var out bytes.Buffer
 	m, c := keyedBuild(t, "keyed", Start{Key: key, Log: log, Stdout: &out, Stderr: &out})
-	if m.Why != key || m.Unfit != "" || m.V != 2 {
+	if m.Why != key || m.Unfit != "" || m.V != 3 {
 		t.Error(m.Why == key, m.Unfit, m.V)
 	}
 	c.Stop(time.Minute)
@@ -267,7 +267,7 @@ func TestThisBuildDoesNotWaitForAnOlderParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, version := range []string{"1", "nonsense"} {
+	for version, known := range map[string]int64{"1": 1, "nonsense": 0} {
 		t.Run(version, func(t *testing.T) {
 			downR, downW, err := os.Pipe()
 			if err != nil {
@@ -292,8 +292,9 @@ func TestThisBuildDoesNotWaitForAnOlderParent(t *testing.T) {
 			}()
 			select {
 			case m := <-receive(upR):
-				if m.Say != SayReady || m.Why != "" {
-					t.Error(m.Say, m.Why != "")
+				// The build knows how old its parent is, for what it says of going back.
+				if m.Say != SayReady || m.Why != "" || m.Event != known || known >= BackContract {
+					t.Error(m.Say, m.Why != "", m.Event)
 				}
 			case <-time.After(time.Minute):
 				t.Fatal("it waits for a key")

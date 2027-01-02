@@ -55,7 +55,8 @@ for now.
 - Whoever may merge into `main` has their code run on that Mac with the person's rights, once the person presses. The owner took this on, 2027-01-01.
 - A build of `main` that migrated the records and worked can only be mended by a newer one. The release before it comes back from `before-main/`, without
   what Reel wrote since.
-- A build that serves and then falls over has no page to press on: until Reel takes an earlier build by itself, only `go-back.sh`, typed on the Mac itself, helps.
+- A build that serves and then falls over has no page to press on: the parent takes the build before by itself, or a person with `reel back`
+  (adr-20270102-a-bad-build-of-main-gives-way); after a migration and work only `go-back.sh`, typed on the Mac itself, helps.
 - After `go-back.sh` the records are older than the world: a run that was not finished at the move, or a task with no run then, may have been
   sent since, and a person may have left open a pull request whose merge was awaited. So in the copy every project a person trusted is not trusted (adr-20270101-a-person-says-once-whether-they-trust-a-project),
   which switches its autopilot off and holds its merges and scripts, and every unfinished run is paused. The person says yes to each project again and lets each go on. Scripts after a merge that is found only then may run once more.

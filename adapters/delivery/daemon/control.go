@@ -21,13 +21,16 @@ type stopped struct {
 	UnderWay []string `json:"underWay"`
 }
 
+// backPath is the command of "reel back": go back to the build before.
+const backPath = "/back"
+
 // failure is how a command says on the socket why it failed.
 type failure struct {
 	Error string `json:"error"`
 }
 
 // commandsOf serves the socket. It has no door: the data directory let the caller in.
-func commandsOf(d *door, about func(context.Context) (About, error), stop func(context.Context) ([]string, error)) http.Handler {
+func commandsOf(d *door, about func(context.Context) (About, error), stop func(context.Context) ([]string, error), back func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+openPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -43,6 +46,17 @@ func commandsOf(d *door, about func(context.Context) (About, error), stop func(c
 				return
 			}
 			_ = json.NewEncoder(w).Encode(stopped{append([]string{}, underWay...)})
+		})
+	}
+	if back != nil {
+		mux.HandleFunc("POST "+backPath, func(w http.ResponseWriter, r *http.Request) {
+			if err := back(r.Context()); err != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(failure{err.Error()})
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 	if about != nil {

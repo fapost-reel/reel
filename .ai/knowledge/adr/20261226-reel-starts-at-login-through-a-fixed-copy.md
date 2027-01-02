@@ -39,6 +39,7 @@ macOS ties what it lets an unsigned program do to its exact file. Written by an 
 It changes one consequence of adr-20261225-stable-and-next-are-two-lines-and-a-parent-switches-the-builds: a confirmed build that ends still stops Reel, and nothing falls back to an
 earlier one, but launchd then starts the same build again. The start recovers as after any crash, so an unknown outcome waits for a person. It adds one command to those of
 adr-20261222-everything-is-done-on-the-page.
+*On a Mac that follows main the parent falls back by itself and does not end: adr-20270102-a-bad-build-of-main-gives-way.*
 
 ## Alternatives
 

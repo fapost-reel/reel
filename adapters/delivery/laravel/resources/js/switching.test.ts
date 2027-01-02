@@ -8,7 +8,8 @@ import type { Switching } from './switching'
 enableAutoUnmount(afterEach)
 
 const state: Switching = { managed: true, phase: '', target: '', current: '930049dbbbb', waitsFor: null, busy: false, problem: '', offer: null, previous: null, failed: null,
-    versions: {}, news: [], unreleased: null, onMain: false, main: null, goBack: "sh '/data/before-main/go-back.sh'" }
+    versions: {}, news: [], unreleased: null, onMain: false, main: null, goBack: "sh '/data/before-main/go-back.sh'",
+    back: "'/data/reel' back --data '/data'", oldParent: false }
 let answer: Switching
 const posted: [string, unknown][] = []
 
@@ -33,7 +34,7 @@ async function itself(more: Partial<Switching>, under: Partial<Reel> = {}) {
 }
 const said = (page: { text: () => string }) => page.text().replace(/\s+/g, ' ')
 const offer = { commit: 'c0ec2d5aaaa', at: '2026-12-25T15:40:00Z', missing: [] as string[], version: '0.2.0', news: [{ version: '0.2.0', text: '- Runs can be paused.' }] }
-const main = { commit: 'abc1234ffff', at: '2026-12-26T10:00:00Z', missing: [] as string[], untested: true }
+const main = { commit: 'abc1234ffff', at: '2026-12-26T10:00:00Z', missing: [] as string[], untested: true, unfit: '' }
 const versions = { '930049dbbbb': '0.1.0', 'c0ec2d5aaaa': '0.2.0' }
 const run = { kind: 'run' as const, project: 'p', name: 'app', task: 'payments-retry', run: 'r1', stage: 'implement', what: '', since: '2026-12-25T13:48:00Z' }
 
@@ -53,7 +54,10 @@ describe('This Mac with builds', () => {
     it('moves to main by a press of its own, which says what it costs to come back', async () => {
         const page = await itself({ main, versions, offer })
         expect(said(page)).toContain('the tests on this Mac were not run')
-        expect(said(page)).toContain('does not take an earlier build by itself')
+        expect(said(page)).toContain('goes back to the build before')
+        expect(said(page)).toContain("'/data/reel' back --data '/data'")
+        expect(said(page)).toContain('all that Reel wrote since is lost to it')
+        expect(said(page)).not.toContain('reel login on')
         expect(said(page)).toContain("sh '/data/before-main/go-back.sh'")
         expect(said(page)).toContain('New release')
         const button = page.findAll('button').find((b) => b.text() === 'Move to main')
@@ -72,6 +76,23 @@ describe('This Mac with builds', () => {
         expect(posted).toEqual([['/reel/releases', {}]])
     })
 
+    it('says why a build of main was gone back from, and takes it only by a press', async () => {
+        const page = await itself({ onMain: true, main: { ...main, unfit: 'it fell over after it had started, twice: panic: boom' } })
+        expect(said(page)).toContain('Did not work')
+        expect(said(page)).toContain('It fell over after it had started, twice: panic: boom. Reel does not take it by itself any more.')
+        const button = page.findAll('button').find((b) => b.text() === 'Take it all the same')
+        await button!.trigger('click')
+        await flushPromises()
+        expect(posted).toEqual([['/reel/switch', { commit: main.commit, wait: false, main: true }]])
+    })
+
+    it('asks for a newer starter where the one there does not go back', async () => {
+        const page = await itself({ onMain: true, oldParent: true })
+        expect(said(page)).toContain('Run reel login on')
+        expect(said(page)).not.toContain('goes back to the build before. Your records')
+        expect(said(page)).not.toContain('starts it once more')
+    })
+
     it('has no button for a build of main that lacks a check', async () => {
         const lacking = await itself({ main: { ...main, missing: ['the tests on this Mac failed'] } })
         expect(lacking.find('button').exists()).toBe(false)
@@ -79,7 +100,7 @@ describe('This Mac with builds', () => {
     })
 
     it('says why a build of main did not start, and offers it once more', async () => {
-        const failed = await itself({ main, failed: { commit: main.commit, why: 'it broke', at: main.at } })
+        const failed = await itself({ main, failed: { commit: main.commit, why: 'it broke', at: main.at, fell: false } })
         expect(said(failed)).toContain('It broke.')
         expect(failed.find('button').text()).toBe('Try again')
     })
@@ -162,7 +183,7 @@ describe('This Mac with builds', () => {
         let page = await itself({ offer, phase: 'trying', target: offer.commit })
         expect(said(page)).toContain('Trying it on a copy of your records')
         page.unmount()
-        page = await itself({ offer, failed: { commit: offer.commit, why: 'it did not answer', at: '2026-12-25T16:02:00Z' } })
+        page = await itself({ offer, failed: { commit: offer.commit, why: 'it did not answer', at: '2026-12-25T16:02:00Z', fell: false } })
         expect(said(page)).toContain('Did not start')
         expect(page.find('button').text()).toBe('Try again')
     })
@@ -180,7 +201,7 @@ describe('The bar over every page', () => {
     })
 
     it('names builds by their releases', async () => {
-        answer = { ...state, versions, failed: { commit: offer.commit, why: 'it ended', at: '2026-12-25T16:02:00Z' } }
+        answer = { ...state, versions, failed: { commit: offer.commit, why: 'it ended', at: '2026-12-25T16:02:00Z', fell: false } }
         let page = mount(SwitchBar, link)
         await flushPromises()
         expect(said(page)).toContain('0.2.0 did not start, so 0.1.0 goes on')
@@ -192,13 +213,22 @@ describe('The bar over every page', () => {
     })
 
     it('says that a build did not start until it is closed', async () => {
-        answer = { ...state, failed: { commit: offer.commit, why: 'it ended', at: '2026-12-25T16:02:00Z' } }
+        answer = { ...state, failed: { commit: offer.commit, why: 'it ended', at: '2026-12-25T16:02:00Z', fell: false } }
         const page = mount(SwitchBar, link)
         await flushPromises()
         expect(said(page)).toContain('c0ec2d5 did not start, so 930049d goes on')
         await page.find('button').trigger('click')
         await flushPromises()
         expect(posted[0]?.[0]).toBe('/reel/dismiss')
+    })
+
+    it('says that Reel went back from a build that fell over, and that nothing is lost', async () => {
+        answer = { ...state, failed: { commit: main.commit, why: 'it fell over', at: '2026-12-25T16:02:00Z', fell: true } }
+        const page = mount(SwitchBar, link)
+        await flushPromises()
+        expect(said(page)).toContain('abc1234 fell over, so Reel went back to 930049d.')
+        expect(said(page)).toContain('the work done since are kept')
+        expect(said(page)).not.toContain('did not start')
     })
 
     it('says why a press came to nothing until it is closed', async () => {

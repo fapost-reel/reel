@@ -202,6 +202,7 @@ func play(as string) int {
 		}
 	}
 	nothing := func() error { return nil }
+	playFallen(as)
 	switch {
 	case as == "parent":
 		if file := os.Getenv(openedVar); file != "" {
@@ -218,6 +219,10 @@ func play(as string) int {
 		parentAt = func(at string) {
 			if at == "trying" && step == lateEvent {
 				lateAnswer()
+				return
+			}
+			if step == noRoom && at == "ready" {
+				runOut()
 				return
 			}
 			if at == step {

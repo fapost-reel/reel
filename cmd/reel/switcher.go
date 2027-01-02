@@ -38,6 +38,7 @@ var errUnderWay = errors.New("A switch is already under way.")
 
 type switcher struct {
 	data, assets string
+	port         int
 	folder       local.Folder
 	engine       *nodes.Engine
 	parent       *local.Parent
@@ -57,8 +58,8 @@ type switcher struct {
 
 var _ settings.Builds = (*switcher)(nil)
 
-func newSwitcher(life context.Context, data, assets string, engine *nodes.Engine, parent *local.Parent, log *slog.Logger) *switcher {
-	return &switcher{life: life, data: data, assets: assets, folder: local.Folder{Data: data}, engine: engine, parent: parent, log: log}
+func newSwitcher(life context.Context, data, assets string, port int, engine *nodes.Engine, parent *local.Parent, log *slog.Logger) *switcher {
+	return &switcher{life: life, data: data, assets: assets, port: port, folder: local.Folder{Data: data}, engine: engine, parent: parent, log: log}
 }
 
 func (s *switcher) read() (builds.State, []builds.Build, error) {
@@ -97,11 +98,16 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		out.Problem = err.Error()
 	}
 	out.OnMain = builds.OnMain(chosen, state, list)
+	if _, err := s.folder.Unfit(); err != nil {
+		out.Problem = err.Error()
+	}
 	if b, ok := builds.OfferMain(state, list); ok {
-		out.Main = &settings.MainBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.MissingOfMain(b)...), Untested: b.Mac != builds.Passed}
+		out.Main = &settings.MainBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.MissingOfMain(b)...), Untested: b.Mac != builds.Passed, Unfit: b.Unfit}
 	}
 	if out.Main != nil || out.OnMain {
 		out.GoBack = goBackCommand(s.data)
+		out.Back = backCommand(s.data, s.port)
+		out.OldParent = s.parent.Version < local.BackContract
 	}
 	var current builds.Build
 	for _, b := range list {
@@ -144,7 +150,7 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		}
 	}
 	if f := state.Failed; f != nil && !f.Dismissed {
-		out.Failed = &settings.FailedBuild{Commit: f.Commit, Why: f.Why, At: f.At}
+		out.Failed = &settings.FailedBuild{Commit: f.Commit, Why: f.Why, At: f.At, Fell: f.Fell}
 	}
 	return out
 }
@@ -174,6 +180,10 @@ func (s *switcher) MoveToMain(ctx context.Context, commit string, wait bool) err
 		current, err := s.folder.Read(state.Current)
 		if err == nil && (current.Main == nil || current.Release != nil) {
 			_, err = keepBeforeMain(ctx, s.folder, current, time.Now(), s.engine)
+		}
+		if program, missing := s.folder.Program(state.Current); err == nil {
+			// For "reel back", which the page tells the person to keep.
+			err = errors.Join(missing, keepLastGood(s.data, program))
 		}
 		if err != nil {
 			return fmt.Errorf("the copy of Reel as it is cannot be made: %w", err)

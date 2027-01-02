@@ -33,7 +33,7 @@ Use in: source code, documentation.
 ## Line
 
 A Reel on a data folder and a port of its own: `stable`, which carries the work and moves to another build only when a
-person presses for it, and `next`, started with `reel serve --next` beside it for trying Reel itself. Next runs the newest
+person presses for it, or on a Mac that follows main back by itself from one that fell over (an *unfit* build, which Reel takes no more unasked), and `next`, started with `reel serve --next` beside it for trying Reel itself. Next runs the newest
 build of stable's folder, or under a *follower* (`make follow`) the tip of `main` that the follower built. It has records of its
 own, sends no message and takes no project of stable's. The word *channel* is taken by the channels of messages.
 

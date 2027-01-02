@@ -28,6 +28,8 @@ gate of the first real run, 2026-12-22.
 - The daemon leads every run in its own process. Only agents and short tools (git, `gh`) are processes, and none of
   a run is left after a stage, a cancel or while the run waits.
 
+`reel back` was added for a Reel whose page does not open (adr-20270102-a-bad-build-of-main-gives-way).
+
 It replaces the point about the commands of adr-20261222-one-door-in-front-of-the-daemon, and `reel open` in its way
 in. The door, the one-time code and the socket stay as decided there.
 
