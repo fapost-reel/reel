@@ -1,6 +1,12 @@
 package forge
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// ErrNoRepository reports an origin that names no repository of a forge Reel knows.
+var ErrNoRepository = errors.New("origin is no repository of the forge")
 
 // Since is what Reel's copy of a project's default branch holds that a commit does not.
 type Since struct {

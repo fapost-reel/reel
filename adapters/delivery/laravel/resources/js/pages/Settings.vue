@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import TrustSettings from '../components/TrustSettings.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { ask } from '../actions'
 import { choicesOf } from '../choice'
@@ -68,6 +68,10 @@ onMounted(async () => {
  * most links to this page lead; the address ends in #team for the other.
  */
 const ofTeam = ref(location.hash === '#team')
+// A change of what follows the # alone builds no page anew.
+const followHash = () => void (ofTeam.value = location.hash === '#team')
+onMounted(() => window.addEventListener('hashchange', followHash))
+onBeforeUnmount(() => window.removeEventListener('hashchange', followHash))
 
 const base = ref('')
 async function askBase() {

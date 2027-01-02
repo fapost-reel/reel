@@ -9,13 +9,14 @@ paths:
   - adapters/delivery/laravel/handlers/projects/projects.go
   - adapters/store/sqlite/records.go
 summary: "How a project is taken out of Reel and brought back: nothing is deleted, the store finds it no more, and when it is refused."
-reviewed_at: 2026-12-29
+reviewed_at: 2027-01-02
 ---
 # Taking a project out of Reel
 
 ## What
 
-The card of a project on the page of all projects has a button that disconnects it, with a question first. Reel then neither shows, leads nor watches it.
+The card of a project on the page of all projects has a button that disconnects it, with a question first, which names what
+does not come back: the autopilot, the trust and the yes to a board. Reel then neither shows, leads nor watches it.
 The same folder added again is the same project, with its tasks and runs.
 
 ## Why

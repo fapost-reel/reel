@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
@@ -67,7 +68,7 @@ async function load(live = false) {
     if (!live || got.error) failed.value = got.error
     if (got.error) return
     if (!live) {
-        silent.value = got.stale && !!read.value && !read.value.stale
+        silent.value = got.stale && !!read.value && !read.value.stale && !got.noForge
         if (silent.value) {
             // An older branch never takes the place of a newer one; over the same one the tasks are news.
             if (got.commit === read.value!.commit) read.value = { ...got, stale: false }
@@ -185,6 +186,7 @@ const off = computed(() => !marked.value.length || busy.value || !editable.value
 const line = computed(() => {
     if (busy.value) return 'Reel is filing the tasks and writing the roadmap.'
     if (underWay.value) return 'The last changes are still under way.'
+    if (read.value?.noForge) return 'Nothing can be sent now.'
     if (stale.value) return `${forge.value.Service} did not answer, so nothing can be sent now.`
     if (failed.value || blocked.value) return 'Nothing can be sent now.'
     return marked.value.length ? summary(marked.value, read.value!.level, forge.value) : 'Nothing is written until you send.'
@@ -272,8 +274,9 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                 <div v-if="silent || read?.stale" class="banner quiet" role="status">
                     <Icon name="pause" />
                     <span v-if="silent" class="banner-text"><b>{{ forge.Service }} did not answer.</b> The page is as it was read before.</span>
+                    <span v-else-if="read!.noForge" class="banner-text"><b>Reel works with GitHub and GitLab, and does not recognize origin as either.</b> This is the main branch as this Mac has it. Without them, choose the level Commit in <Link :href="'/projects/' + project.id + '/settings'">Settings</Link>: your roadmap edits then stay in your repository. {{ read!.why }}</span>
                     <span v-else class="banner-text"><b>{{ forge.Service }} did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
-                    <button type="button" class="btn small" @click="load()">Try again</button>
+                    <button v-if="!read?.noForge" type="button" class="btn small" @click="load()">Try again</button>
                 </div>
                 <Proposals :project="project.id" :proposals="proposals ?? []" />
                 <SentRoadmap v-if="shownSet" :set="shownSet" :now="now" />

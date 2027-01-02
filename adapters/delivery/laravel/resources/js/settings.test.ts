@@ -280,6 +280,24 @@ describe('the two tabs of the settings', () => {
         expect(panels(page)).toEqual([false, true])
     })
 
+    it('follow the address of the open page, and stop listening once it is left', async () => {
+        const removed = vi.spyOn(window, 'removeEventListener')
+        const page = mount(Settings, { props: { ...frame, own, team: team() } })
+        await flushPromises()
+        expect(panels(page)).toEqual([true, false])
+        location.hash = '#team'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        await flushPromises()
+        expect(panels(page)).toEqual([false, true])
+        location.hash = '#autopilot'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        await flushPromises()
+        expect(panels(page)).toEqual([true, false])
+        page.unmount()
+        expect(removed.mock.calls.map(([name]) => name)).toContain('hashchange')
+        removed.mockRestore()
+    })
+
     it('say on the team’s that something there holds the work back', async () => {
         const mark = async (more: Partial<Team>) => {
             const page = mount(Settings, { props: { ...frame, own, team: { ...team(), ...more } } })

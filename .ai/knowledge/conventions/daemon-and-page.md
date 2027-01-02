@@ -99,8 +99,9 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - MUST show the text of artifacts and events only by interpolation, never as markup.
 - MUST name the forge and its pull request with the words of `resources/js/forge.ts`, never with a word of its own or a condition on the
   service. They are the prop `forge`, read from `origin` on a full visit only, for 2 s at most: a live refresh starts neither git nor
-  `glab`. For an `origin` that cannot be read the page says "origin". The list of programs on "This Mac" alone names GitHub and GitLab
-  itself: it is of the whole Mac, where a project of each may stand.
+  `glab`. For an `origin` that cannot be read the page says "origin". The list of programs on "This Mac" and the banner of the knowledge and
+  specs pages for an `origin` of no forge Reel knows alone name GitHub and GitLab themselves: the list is of the whole Mac, where a
+  project of each may stand, and the banner says which two Reel works with.
 - MUST ask what takes a sandbox or the network after the page is shown, with `inertia.Defer` or a request of its own. The list of programs
   on "This Mac" says whether an account is signed in, never which one or on what server.
 - MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment

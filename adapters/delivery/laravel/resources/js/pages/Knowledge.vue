@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
@@ -83,7 +84,7 @@ async function load() {
     failed.value = got.error
     if (got.error) return
     // An older reading never takes the place of a newer one.
-    silent.value = got.stale && !!read.value && !read.value.stale
+    silent.value = got.stale && !!read.value && !read.value.stale && !got.noForge
     if (silent.value) return
     for (const d of got.docs) if (opened.has(d.path) && opened.get(d.path) !== d.shown) changed.value.add(d.path)
     read.value = got
@@ -205,7 +206,9 @@ const off = computed(() => !chosen.value.length || busy.value || underWay.value 
 
 const line = computed(() => {
     if (busy.value) return 'Reel is writing the decisions.'
-    if (underWay.value) return `Merge this ${forge.value.request} to send more.`
+    // A set that waits is one Reel merges: one a person merges is not under way.
+    if (underWay.value) return props.set?.state === 'waiting' ? `You can send more once Reel has merged this ${forge.value.request}.` : 'You can send more once Reel has sent the last decisions.'
+    if (read.value?.noForge) return 'Nothing can be sent now.'
     if (stale.value) return `${forge.value.Service} did not answer.`
     if (failed.value || read.value?.why) return 'Nothing can be sent now.'
     return chosen.value.length ? sends(forge.value)[read.value!.level] : 'Nothing is written until you send.'
@@ -293,8 +296,9 @@ const shownSet = computed(() => {
                 <div v-if="stale" class="banner quiet" role="status">
                     <Icon name="pause" />
                     <span v-if="silent" class="banner-text"><b>{{ forge.Service }} did not answer.</b> The page is as it was read before, and your choices are kept.</span>
+                    <span v-else-if="read!.noForge" class="banner-text"><b>Reel works with GitHub and GitLab, and does not recognize origin as either.</b> This is the main branch as this Mac has it. Without them, choose the level Commit in <Link :href="'/projects/' + project.id + '/settings'">Settings</Link>: your decisions then stay in your repository. {{ read!.why }}</span>
                     <span v-else class="banner-text"><b>{{ forge.Service }} did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
-                    <button type="button" class="btn small" @click="load">Try again</button>
+                    <button v-if="!read?.noForge" type="button" class="btn small" @click="load">Try again</button>
                 </div>
                 <p v-if="told.length" class="banner quiet" role="status">
                     <Icon name="pause" />

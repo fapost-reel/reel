@@ -332,7 +332,7 @@ describe('a sending', () => {
         answer = { ...answer, underWay: true, why: 'The last set of decisions is still under way.' }
         const waiting = await show()
         expect(sendButton(waiting).element.disabled).toBe(true)
-        expect(waiting.text()).toContain('Merge this pull request to send more.')
+        expect(waiting.text()).toContain('You can send more once Reel has sent the last decisions.')
         expect(button(waiting, 'Accept')).toBeDefined()
         waiting.unmount()
 
@@ -426,6 +426,47 @@ describe('the marks', () => {
         expect(button(page, 'Keep the link')).toBeUndefined()
         expect(sendButton(page).element.disabled).toBe(true)
         expect(sessionStorage.getItem('reel.knowledge.p')).toContain('payments/RULES.md')
+    })
+})
+
+describe('what is said of an earlier set under way', () => {
+    it.each([
+        ['sending', 'You can send more once Reel has sent the last decisions.'],
+        ['waiting', 'You can send more once Reel has merged this pull request.'],
+    ] as const)('in the state %s', async (state, said) => {
+        const page = await show({ ...fixture().set, state, underWay: true })
+        expect(page.find('.know-send').text()).toContain(said)
+        expect(page.text()).not.toContain('to send more')
+    })
+})
+
+describe('an origin of no forge Reel knows', () => {
+    const why = 'Origin is no repository of the forge: sign in with: glab auth login --hostname git.other.test.'
+    const unknown = () => ({ ...answer, stale: true, noForge: true, why })
+    const said = (page: Page) => {
+        const banner = page.find('.banner.quiet')
+        expect(banner.text()).toContain('Reel works with GitHub and GitLab, and does not recognize origin as either.')
+        expect(banner.text()).toContain('This is the main branch as this Mac has it. Without them, choose the level Commit in Settings: your decisions then stay in your repository. ' + why)
+        expect(banner.find('a[href="/projects/p/settings"]').text()).toBe('Settings')
+        expect(page.text()).not.toContain('did not answer')
+        expect(button(page, 'Try again')).toBeUndefined()
+        expect(page.find('.know-send').text()).toContain('Nothing can be sent now.')
+        expect(sendButton(page).element.disabled).toBe(true)
+    }
+
+    it('is said in place of a silence, with the way out', async () => {
+        answer = unknown()
+        said(await show())
+    })
+
+    it('is not taken for a forge that falls silent', async () => {
+        const page = await show()
+        answer = unknown()
+        server.connection.value = 'reconnecting'
+        await nextTick()
+        server.connection.value = 'live'
+        await flushPromises()
+        said(page)
     })
 })
 

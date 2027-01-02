@@ -65,7 +65,7 @@ const disconnect = () => post(at(left.value!) + '/disconnect', {}, { onSuccess: 
     </ul>
     <Window v-if="left" :title="'Disconnect ' + left.name + '?'" shade @close="leaving = ''">
         <p>Reel leaves the project alone: it starts no run in it and watches none of its pull requests. The folder and its files stay as they are.</p>
-        <p class="c2">Connect the same folder again, and its tasks and runs are back.</p>
+        <p class="c2">Connect the same folder again, and its tasks and runs are back. The autopilot is then off, Reel asks again whether you trust the project, and a board you allowed needs your yes again.</p>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <div class="actions">
             <button type="button" class="btn danger" :disabled="busy" @click="disconnect">{{ busy ? 'Disconnecting' : 'Disconnect' }}</button>

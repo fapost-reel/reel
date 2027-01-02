@@ -2,11 +2,13 @@ package lead_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -41,6 +43,30 @@ func TestSpecsOfTheFreshMain(t *testing.T) {
 	w.bases = &bases{commit: moved}
 	if read := w.readSpecs(t, w.ctx); read.Stale || read.Why != "" || read.Commit != moved {
 		t.Errorf("%+v", read)
+	}
+}
+
+// An origin of no forge leaves the branch as this Mac has it, and is told apart from a silent forge.
+func TestAnOriginOfNoForge(t *testing.T) {
+	for name, want := range map[string]struct {
+		err     error
+		noForge bool
+	}{
+		"no forge": {fmt.Errorf("ship: %w: point origin at one", forge.ErrNoRepository), true},
+		"silent":   {fault{executors.Network}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newPublishing(t)
+			w.bases = &bases{commit: moved, err: want.err}
+			if read := w.readSpecs(t, w.ctx); !read.Stale || read.NoForge != want.noForge || read.Commit != base {
+				t.Errorf("specs: %+v", read)
+			}
+			read, err := w.publisherLeader().ReadKnowledge(w.ctx, w.project)
+			w.must(err)
+			if !read.Stale || read.NoForge != want.noForge {
+				t.Errorf("knowledge: stale %t, no forge %t, %s", read.Stale, read.NoForge, read.Why)
+			}
+		})
 	}
 }
 
