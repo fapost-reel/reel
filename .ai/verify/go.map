@@ -106,6 +106,7 @@ internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
 domain/tracker/**  ./domain/tracker/ ./internal/verifymap/
 domain/report/**  ./domain/report/ ./internal/verifymap/
+domain/packages/**  ./domain/packages/ ./internal/verifymap/
 domain/**  ./domain/ ./internal/verifymap/
 .ai/verify/go.map  ./internal/verifymap/
 Makefile  ./internal/turn/ ./cmd/reel-build/ ./internal/verifymap/

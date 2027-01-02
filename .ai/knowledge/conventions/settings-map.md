@@ -165,6 +165,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it; `endedFor` 1 day that a merged or failed set of roadmap edits stands on the page |
 | `domain/lead/release_rules.go` | To find the rules of a release in a project with no document of them, `lookedAt` 80 files at the top of the default branch are read for the last number; the forge is asked within `forgeWithin` |
+| `domain/packages/packages.go` | `maxBytes` 50 MB, the greatest lock, manifest or record of installed packages that is read; `maxDepth` 200 levels of its JSON; `maxPlace` 1024 characters of a place in the lock |
 | `domain/nodes/files.go` | `MaxCheckedFile` 8 MB, the greatest file a check of a release reads |
 | `handlers/reviews/reviews.go` | `doneShown` 20 requests to the person that are over go to the page |
 | `handlers/release/release.go` | `within` 2 min for a request that reads the release |

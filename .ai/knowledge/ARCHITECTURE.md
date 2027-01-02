@@ -66,6 +66,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
   - **report** (`domain/report`) — the fault report: closed fields, their form, the title, the link and the check of the person's edit
     (adr-20261226-a-fault-is-reported-by-the-persons-own-press);
+  - **packages** (`domain/packages`) — what the lock of npm brings and from where, why Reel would not install it, whether a folder holds it already and how two
+    locks differ. It reads files of a commit as data; nothing installs or asks it yet;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
