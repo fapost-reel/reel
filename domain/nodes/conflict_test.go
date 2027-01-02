@@ -765,19 +765,21 @@ func TestTheTaskOfAResolvedConflictIsClosed(t *testing.T) {
 			h.merged(next.ID)
 		}, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h, old, next := conflicted(t, nodes.Free, process.T1)
-			c.then(h, old, next)
-			h.closing()
-			want := next.ID
-			if c.old {
-				want = old.ID
-			}
-			closed := h.said(nodes.TaskClosed)
-			if h.files["a"].Status != "consolidated" || len(closed) != 1 || closed[0].Run != want {
-				t.Errorf("%s, %+v, left %+v", h.files["a"].Status, closed, h.said(nodes.TaskLeftOpen))
-			}
-		})
+		for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+			t.Run(name+" "+string(mode), func(t *testing.T) {
+				h, old, next := conflicted(t, mode, process.T1)
+				c.then(h, old, next)
+				h.closing()
+				want := next.ID
+				if c.old {
+					want = old.ID
+				}
+				closed := h.said(nodes.TaskClosed)
+				if h.files["a"].Status != "consolidated" || len(closed) != 1 || closed[0].Run != want {
+					t.Errorf("%s, %+v, left %+v", h.files["a"].Status, closed, h.said(nodes.TaskLeftOpen))
+				}
+			})
+		}
 	}
 }
 
@@ -785,40 +787,48 @@ func TestTheTaskOfAResolvedConflictIsClosed(t *testing.T) {
 // receipt of that run is not lost with the failure.
 func TestAReviewedTaskIsClosedAfterAFailedResolution(t *testing.T) {
 	t.Parallel()
-	h, f := mirrored(t, nodes.Free)
-	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
-	h.started(nodes.Free, process.T2, process.Lean)
-	h.finishes(1)
-	old := h.last()
-	next := h.resolveOf(old.ID)
-	h.onward()
-	h.send(resolution(2))
-	h.send(clean())
-	h.goTo("verify")
-	h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
-	h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
-	h.closing()
-	if closed := h.said(nodes.TaskClosed); len(closed) != 1 || closed[0].Run != old.ID {
-		t.Errorf("%+v, left %+v, receipt %q", closed, h.said(nodes.TaskLeftOpen), f.receipt())
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+		t.Run(string(mode), func(t *testing.T) {
+			h, f := mirrored(t, mode)
+			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+			h.started(mode, process.T2, process.Lean)
+			h.finishes(1)
+			old := h.last()
+			next := h.resolveOf(old.ID)
+			h.onward()
+			h.send(resolution(2))
+			h.send(clean())
+			h.goTo("verify")
+			h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
+			h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
+			h.closing()
+			if closed := h.said(nodes.TaskClosed); len(closed) != 1 || closed[0].Run != old.ID {
+				t.Errorf("%+v, left %+v, receipt %q", closed, h.said(nodes.TaskLeftOpen), f.receipt())
+			}
+		})
 	}
 }
 
 // Rows 32 and 33: merged by hand while its resolution still runs, the task is left for a later turn.
 func TestATaskIsNotClosedWhileItsResolutionRuns(t *testing.T) {
 	t.Parallel()
-	h, old, next := conflicted(t, nodes.Free, process.T1)
-	h.onward()
-	a := h.claim(next.ID)
-	h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
-	before := h.records()
-	h.closing()
-	if h.records() != before || h.files["a"].Status == "consolidated" {
-		t.Fatalf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
-	}
-	h.must(h.engine.Finish(h.ctx, a.ID, failure(executors.Cancelled)))
-	h.closing()
-	if h.run(next.ID).Status != nodes.RunCancelled || h.files["a"].Status != "consolidated" {
-		t.Errorf("%s %s", h.run(next.ID).Status, h.files["a"].Status)
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+		t.Run(string(mode), func(t *testing.T) {
+			h, old, next := conflicted(t, mode, process.T1)
+			h.onward()
+			a := h.claim(next.ID)
+			h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
+			before := h.records()
+			h.closing()
+			if h.records() != before || h.files["a"].Status == "consolidated" {
+				t.Fatalf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
+			}
+			h.must(h.engine.Finish(h.ctx, a.ID, failure(executors.Cancelled)))
+			h.closing()
+			if h.run(next.ID).Status != nodes.RunCancelled || h.files["a"].Status != "consolidated" {
+				t.Errorf("%s %s", h.run(next.ID).Status, h.files["a"].Status)
+			}
+		})
 	}
 }
 

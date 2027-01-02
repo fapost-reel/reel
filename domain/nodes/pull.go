@@ -155,8 +155,11 @@ func (e *Engine) Pull(ctx context.Context, run string, merged bool, reason strin
 		if p, err := PullOf(c, run); err != nil || p.Ended {
 			return err
 		}
-		if err := c.event(runScope(&r), kind, reason); err != nil || merged {
+		if err := c.event(runScope(&r), kind, reason); err != nil {
 			return err
+		}
+		if merged {
+			return toClose(c, r)
 		}
 		p, err := PullOf(c, run)
 		if err != nil {
@@ -202,8 +205,20 @@ func (e *Engine) Landed(ctx context.Context, run string, at time.Time) error {
 			OccurredAt: at.UTC(), RecordedAt: c.now}); err != nil {
 			return err
 		}
+		if err := toClose(c, r); err != nil {
+			return err
+		}
 		return c.dropResolution(r, "the pull request was merged before its resolution was recorded")
 	})
+}
+
+// toClose says with the merge of a run a person started that Reel closes its task; that of an
+// autopilot run needs no saying.
+func toClose(c *change, r Run) error {
+	if r.Mode.Autopilot() {
+		return nil
+	}
+	return c.event(runScope(&r), TaskToClose, "")
 }
 
 // shippedAt is when the node of ship ended, zero when the run has none.

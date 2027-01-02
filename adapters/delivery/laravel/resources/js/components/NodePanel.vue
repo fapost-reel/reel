@@ -38,6 +38,8 @@ const merge = computed(() => {
     if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     // How that one ended is on the page of the next run.
     if (run.merge?.next) return `The next run goes on with this ${forge.value.request}`
+    if (run.merge?.task === 'waits') return 'Merged. Reel closes its task once no session of Jig works on it and you trust the project.'
+    if (run.merge?.task === 'open') return `Merged. Reel left its task open: ${run.merge.why}. If that is settled and the task is still open, close it in Jig.`
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
     if (run.reach !== 'merge') return ''
     if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`

@@ -14,7 +14,7 @@ paths:
   - adapters/store/sqlite/schema.go
   - adapters/delivery/laravel/resources/js/components/SendPreview.vue
 summary: A small fix from a conversation is a T0 manual run in a tree of Reel's own from the default branch, never queued, whose one yes on the preview sends it and merges the commit that was shown.
-reviewed_at: 2026-12-26
+reviewed_at: 2027-01-02
 ---
 # A small fix runs in a tree of its own, is never queued, and asks one yes
 
@@ -103,14 +103,13 @@ It replaces, for a small fix alone, and leaves the rest standing:
 - Counting fixes against the autopilot's slots — rejected: a fix is the person's and starts at once; a limit can come later.
 - Merging without the person — rejected in the spec: they would see the change only in `main`.
 - One yes over the version, the checks left to CI and unchecked work too — rejected: those decisions stand for every run.
-- Reel closing the task after the merge — rejected: closing is the person's press; no press closes a merged manual run's task
-  in Reel yet.
+- Reel closing the task after the merge — rejected then, and done since adr-20270102-a-merge-closes-the-task-of-a-manual-run-too.
 
 ## Consequences
 
 - Small fixes run beside the person's work and beside each other; each takes a tree and a copy's history on the disk.
 - An older build does not open a store once a fix was started in it.
 - "Start again" on a cancelled fix starts an ordinary run in the checkout, which asks as a manual run does.
-- A merged fix's task stays open until it is closed in Jig, as a merged manual run's does.
+- A merged fix's task is closed by Reel, as a merged manual run's is (adr-20270102-a-merge-closes-the-task-of-a-manual-run-too).
 - A run continued on a newer commit is in a tree of its own too (adr-20261231-a-run-goes-on-from-a-newer-commit-with-the-same-change).
 - Whoever adds a place that means "in the checkout" asks `InCheckout()`, not the mode.

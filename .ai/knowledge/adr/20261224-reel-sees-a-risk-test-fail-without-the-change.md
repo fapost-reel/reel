@@ -11,8 +11,8 @@ paths:
   - "domain/process/**"
   - "adapters/runtime/claude-code/**"
   - "adapters/tasks/jig/**"
-summary: Reel runs each risk test on the change and in a copy without the change's code, asks a hotfix for its bug test, repairs what is not proved within the limit of two, and marks a task ready only when it will close it itself.
-reviewed_at: 2026-12-24
+summary: Reel runs each risk test on the change and in a copy without the change's code, asks a hotfix for its bug test, repairs what is not proved within the limit of two, and marks a task ready only in an autopilot run that it will merge itself.
+reviewed_at: 2027-01-02
 ---
 # Reel sees a risk test fail without the change
 
@@ -48,7 +48,8 @@ one attempt in which test and code appear together, and what an agent writes abo
 - **The project's scripts of `ready` run after the tests are proven**, as in Jig, where they are the last gate.
 - **After it, the records are asked once more**: no open P0 or P1, the present change read, every stage before with its record, a yes
   to the design. A run that lacks one waits for a person and spends no repair, since no change would bring it.
-- **`status: ready` is written into Jig's file only for a task Reel will close itself**: an autopilot run at the level merge. If
+- **`status: ready` is written into Jig's file only by an autopilot run at the level merge**, whose task Reel closes itself. A run started by hand marks nothing,
+  though its task is closed too since adr-20270102-a-merge-closes-the-task-of-a-manual-run-too. If
   the run fails, is cancelled or its pull request is left, the task is taken back to `active`, or it could not start again.
 - A run begun before this goes on as it did. T0 and T1 are not asked, nor is a project where Reel runs no checks.
 

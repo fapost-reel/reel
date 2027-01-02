@@ -409,7 +409,7 @@ export interface Run extends RunEntry {
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean; conflict?: boolean; kept?: string[] | null; left?: string[] | null; macOnly?: string[] | null; proven?: { what: string; check: string }[] | null; unproven?: { what: string; left: string }[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open,
      *  next that the run that resolved its conflict leads it since. */
-    merge: { merged: boolean; reason: string; left: number; next?: boolean } | null
+    merge: { merged: boolean; reason: string; left: number; next?: boolean; task?: '' | 'waits' | 'open'; why?: string } | null
 }
 
 /** The checks of the project that Reel itself ran; without are the profiles it does not run. */

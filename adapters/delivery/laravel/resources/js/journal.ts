@@ -246,6 +246,7 @@ const kinds: Record<string, Row> = {
     'task.ready': plain('line', 'The task is ready', 'ready'),
     'task.not_ready': own('The task is not ready', 'failed', 'fail'),
     'task.reopened': own('The task was opened again'),
+    'task.to_close': plain('line', 'Reel is to close the task'),
     'task.closed': plain('own', 'The task is closed', 'completed'),
     'task.left_open': own('The task stays open'),
     'conflict.edit_lost': own('An edit does not stand in the resolved conflict', 'failed', 'fail'),

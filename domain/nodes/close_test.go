@@ -17,7 +17,13 @@ import (
 // completedRun leads an autopilot run of a T1 task, whose verification Reel runs, to its end.
 func (h *harness) completedRun() nodes.Run {
 	h.Helper()
-	r := h.classed(nodes.Free, process.T1, "")
+	return h.completedAs(nodes.Free)
+}
+
+// completedAs is completedRun of a run in the mode, Off for one a person started.
+func (h *harness) completedAs(mode nodes.Switch) nodes.Run {
+	h.Helper()
+	r := h.classed(mode, process.T1, "")
 	h.follow(r.ID)
 	if got := h.run(r.ID).Status; got != nodes.RunCompleted {
 		h.Fatal(got)
@@ -131,8 +137,18 @@ func TestThePruneAfterACloseLeavesUnfinishedRuns(t *testing.T) {
 	}
 }
 
-// Nothing is closed without a merge, for a run a person started or for one begun before Reel ran the
-// checks.
+// mergedBefore writes the merge as a version before this one did: nothing says the task is to be closed.
+func (h *harness) mergedBefore(r nodes.Run) {
+	h.Helper()
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		now := h.engine.Now()
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: r.Project, Task: r.Task, Run: r.ID}, Type: nodes.PullMerged,
+			Actor: journal.Reel, Version: "reel-test", OccurredAt: now, RecordedAt: now})
+	}))
+}
+
+// Nothing is closed without a merge, for a run a person started that was merged before this version or
+// for an autopilot run begun before Reel ran the checks.
 func TestWhatIsNotClosed(t *testing.T) {
 	t.Parallel()
 	for name, run := range map[string]func(h *harness) nodes.Run{
@@ -141,10 +157,9 @@ func TestWhatIsNotClosed(t *testing.T) {
 			h.must(h.engine.Pull(h.ctx, r.ID, false, "a check failed"))
 			return r
 		},
-		"manual": func(h *harness) nodes.Run {
-			r := h.classed(nodes.Off, process.T1, "")
-			h.follow(r.ID)
-			h.merged(r.ID)
+		"manual, merged before this version": func(h *harness) nodes.Run {
+			r := h.completedAs(nodes.Off)
+			h.mergedBefore(r)
 			return r
 		},
 		"no checks in the route": func(h *harness) nodes.Run {
@@ -155,13 +170,14 @@ func TestWhatIsNotClosed(t *testing.T) {
 		},
 	} {
 		mode := nodes.Free
-		if name == "manual" {
+		if strings.HasPrefix(name, "manual") {
 			mode = nodes.Off
 		}
 		h := newHarness(t, mode)
 		r := run(h)
+		before := len(h.events())
 		h.must(h.engine.CloseTask(h.ctx, r.ID))
-		if got := h.closing(); len(got) != 0 || h.files["a"].Status != "active" || len(h.said(nodes.TaskLeftOpen)) != 0 {
+		if got := h.closing(); len(got) != 0 || h.files["a"].Status != "active" || len(h.said(nodes.TaskLeftOpen)) != 0 || len(h.events()) != before {
 			t.Errorf("%s: %v, status %s", name, got, h.files["a"].Status)
 		}
 	}
@@ -263,5 +279,173 @@ func TestATaskGivenBackIsNotClosedByALaterMerge(t *testing.T) {
 	h.closing()
 	if left := h.said(nodes.TaskLeftOpen); h.files["a"].Status != "active" || len(left) != 1 || len(h.said(nodes.TaskClosed)) != 0 {
 		t.Errorf("status %s, %+v", h.files["a"].Status, left)
+	}
+}
+
+// A merged run of a person closes its task as the autopilot's does, whether Reel merged it or found it
+// merged on the forge.
+func TestAMergedManualRunClosesItsTask(t *testing.T) {
+	t.Parallel()
+	for name, merge := range map[string]func(h *harness, run string){
+		"merged by Reel": func(h *harness, run string) { h.merged(run) },
+		"merged by hand": func(h *harness, run string) { h.must(h.engine.Landed(h.ctx, run, time.Time{})) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, nodes.Off)
+			asked := 0
+			h.engine.Tasks = pruning{tasks: h.files, asked: &asked}
+			r := h.completedAs(nodes.Off)
+			if got := h.closing(); len(got) != 0 {
+				t.Fatalf("before the merge: %v", got)
+			}
+			merge(h, r.ID)
+			h.closing()
+			h.closing()
+			if h.files["a"].Status != "consolidated" || len(h.said(nodes.TaskClosed)) != 1 || asked != 1 {
+				t.Errorf("%s, %d prunes, %+v", h.files["a"].Status, asked, h.said(nodes.TaskLeftOpen))
+			}
+		})
+	}
+}
+
+// A small fix is a person's run too.
+func TestAMergedFixClosesItsTask(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Off)
+	h.fixes(true)
+	r := h.fix("a")
+	h.follow(r.ID)
+	if got := h.run(r.ID).Status; got != nodes.RunCompleted {
+		t.Fatal(got)
+	}
+	h.merged(r.ID)
+	h.closing()
+	if h.files["a"].Status != "consolidated" || len(h.said(nodes.TaskClosed)) != 1 {
+		t.Errorf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
+	}
+}
+
+// A session of Jig that holds the task makes a person's run wait too, and says nothing.
+func TestAHeldTaskOfAManualRunIsClosedLater(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Off)
+	r := h.completedAs(nodes.Off)
+	h.merged(r.ID)
+	busy := errors.New("a session of Jig works on it")
+	h.engine.Tasks = failingClose{h.files, busy}
+	if err := h.engine.CloseTask(h.ctx, r.ID); !errors.Is(err, busy) {
+		t.Fatal(err)
+	}
+	if list, _ := h.engine.Unclosed(h.ctx); len(list) != 1 || len(h.said(nodes.TaskLeftOpen)) != 0 {
+		t.Fatalf("%v", list)
+	}
+	h.engine.Tasks = h.files
+	h.closing()
+	if h.files["a"].Status != "consolidated" || len(h.said(nodes.TaskClosed)) != 1 {
+		t.Errorf("%s", h.files["a"].Status)
+	}
+}
+
+// What was done to the task by hand before the close, and what stands against it.
+func TestHowTheTaskOfAManualRunEnds(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		then func(h *harness)
+		// why is the reason the task stays open, "" when it ends closed.
+		why string
+	}{
+		"closed by hand": {func(h *harness) {
+			f := h.files["a"]
+			f.Status = "consolidated"
+			h.files["a"] = f
+		}, ""},
+		"gone": {func(h *harness) { delete(h.files, "a") }, "not there"},
+		"run again": {func(h *harness) {
+			_, err := h.engine.StartManual(h.ctx, h.project, "a", "abc")
+			h.must(err)
+		}, "later run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, nodes.Off)
+			r := h.completedAs(nodes.Off)
+			h.merged(r.ID)
+			c.then(h)
+			h.closing()
+			closed, left := h.said(nodes.TaskClosed), h.said(nodes.TaskLeftOpen)
+			if c.why == "" && len(closed) != 1 {
+				t.Errorf("%+v", left)
+			}
+			if c.why != "" && (len(closed) != 0 || len(left) != 1 || !strings.Contains(left[0].Reason, c.why)) {
+				t.Errorf("%+v %+v", closed, left)
+			}
+		})
+	}
+}
+
+// A project the person no longer trusts, or whose files a check changed, has nothing written into it:
+// the task is asked about again and closes once that is answered.
+func TestACloseWaitsForTheTrustOfTheProject(t *testing.T) {
+	t.Parallel()
+	tamper := func(h *harness, files string) {
+		h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+			p, err := tx.Project(h.project)
+			if err != nil {
+				return err
+			}
+			p.Tampered = files
+			return tx.UpdateProject(p)
+		}))
+	}
+	for name, c := range map[string]struct{ hold, release func(h *harness) }{
+		"not trusted": {
+			func(h *harness) { h.must(h.engine.SetTrust(h.ctx, h.project, "", false)) },
+			func(h *harness) { h.must(h.engine.SetTrust(h.ctx, h.project, "", true)) },
+		},
+		"files changed by a check": {
+			func(h *harness) { tamper(h, ".git/config") },
+			func(h *harness) { tamper(h, "") },
+		},
+	} {
+		for _, mode := range []nodes.Switch{nodes.Off, nodes.Free} {
+			t.Run(name+" "+string(mode), func(t *testing.T) {
+				t.Parallel()
+				h := newHarness(t, mode)
+				r := h.completedAs(mode)
+				h.merged(r.ID)
+				c.hold(h)
+				before := len(h.events())
+				h.closing()
+				if h.files["a"].Status != "active" || len(h.events()) != before {
+					t.Fatalf("%s, %+v", h.files["a"].Status, h.events()[before:])
+				}
+				c.release(h)
+				h.closing()
+				if h.files["a"].Status != "consolidated" || len(h.said(nodes.TaskClosed)) != 1 {
+					t.Errorf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
+				}
+			})
+		}
+	}
+}
+
+// A person's run on a route from before Reel ran the checks leaves the task open and says so, and the
+// autopilot does not take that task again.
+func TestAManualRunWithoutChecksLeavesTheTaskToThePerson(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Off)
+	r := h.manual("a")
+	h.follow(r.ID)
+	if got := h.run(r.ID).Status; got != nodes.RunCompleted {
+		t.Fatal(got)
+	}
+	h.merged(r.ID)
+	h.closing()
+	h.closing()
+	h.open("active", "did not run the checks")
+	h.must(h.engine.SetAutopilot(h.ctx, h.project, nodes.Free))
+	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a2"); !refused(err) {
+		t.Errorf("taken again: %v", err)
 	}
 }

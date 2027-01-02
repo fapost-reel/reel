@@ -154,6 +154,15 @@ describe('the run page of a left pull request', () => {
         expect(next).not.toContain('Not merged')
     })
 
+    it('says what became of the task of a merged run', () => {
+        const node = { id: 'n', stage: 'ship', status: 'completed', inputs: [], attempts: [], executor: { runtime: 'reel', provider: '', model: '' }, instructionVersion: 'v', output: { id: 'o', kind: 'pull_request', digest: 'd'.repeat(64), size: 1, text: '', error: '', truncated: false, binary: false, gone: false, pull: { url, number: 7, branch: 'b', commit: 'c'.repeat(40), local: false, leftOut: [], version: { known: true, file: '', old: '', new: '' } } } }
+        const text = (task: string, why = '') => mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left()), merge: { merged: true, reason: '', left: 0, task, why } } } as never }).text()
+        expect(text('')).toContain('Merged')
+        expect(text('')).not.toContain('task')
+        expect(text('waits')).toContain('Merged. Reel closes its task once no session of Jig works on it and you trust the project.')
+        expect(text('open', 'the task has a later run')).toContain('Merged. Reel left its task open: the task has a later run. If that is settled and the task is still open, close it in Jig.')
+    })
+
     it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {
         const refused = show(left({ again: false }))
         await tab(refused, 'Your decision')!.trigger('click')
