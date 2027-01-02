@@ -318,27 +318,64 @@ func TestADismissalMovesTheFiles(t *testing.T) {
 	h.receiptOf(f, 3)
 }
 
-// The autopilot closes a T2 it merged, now that its receipt names the review, and not while a P1
-// of the task stands open in the ledger.
-func TestAReviewedTaskIsClosedAfterTheMerge(t *testing.T) {
-	for _, theirs := range []string{"", "F9\tP1\topen\t-\ttheirs\t2026-12-20\t\treview\t1\n"} {
-		h, f := mirrored(t, nodes.Free)
-		r := h.classed(nodes.Free, process.T2, "")
+// The notes of a release that are written again have no stage of the knowledge: its run closes the task
+// without a report of it.
+func TestARunWithoutAStageOfTheKnowledgeClosesItsTask(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+		h, f := mirrored(t, mode)
+		h.source.Proc = processtest.Gated()
+		route := h.source.Proc.Routes[process.T2]
+		route.NoKnowledge = true
+		route.Stages = slices.DeleteFunc(slices.Clone(route.Stages), func(s process.Stage) bool { return s.Output == artifacts.Knowledge })
+		for i := range route.Stages {
+			route.Stages[i].Inputs = slices.DeleteFunc(slices.Clone(route.Stages[i].Inputs), func(k artifacts.Kind) bool { return k == artifacts.Knowledge })
+		}
+		h.source.Proc.Routes[process.T2] = route
+		h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: process.T2}))
+		var r nodes.Run
+		var err error
+		if mode == nodes.Off {
+			r, err = h.engine.StartManual(h.ctx, h.project, "a", "abc")
+		} else {
+			r, err = h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a")
+		}
+		h.must(err)
 		h.follow(r.ID)
 		if got := h.run(r.ID).Status; got != nodes.RunCompleted {
-			t.Fatal(got)
-		}
-		if theirs != "" {
-			f.files.SetLedger("a", []byte(theirs))
+			t.Fatal(mode, got)
 		}
 		h.merged(r.ID)
 		h.closing()
-		want := nodes.TaskClosed
-		if theirs != "" {
-			want = nodes.TaskLeftOpen
+		if len(h.journaled(nodes.TaskClosed)) != 1 {
+			t.Errorf("%s: %+v %s", mode, h.journaled(nodes.TaskLeftOpen), f.receipt())
 		}
-		if len(h.journaled(want)) != 1 {
-			t.Errorf("%q: %+v %s", theirs, h.journaled(nodes.TaskLeftOpen), f.receipt())
+	}
+}
+
+// Reel closes a T2 that was merged, of the autopilot or of a person, now that its receipt names the review, and not while a P1
+// of the task stands open in the ledger.
+func TestAReviewedTaskIsClosedAfterTheMerge(t *testing.T) {
+	for _, theirs := range []string{"", "F9\tP1\topen\t-\ttheirs\t2026-12-20\t\treview\t1\n"} {
+		for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+			h, f := mirrored(t, mode)
+			r := h.classed(mode, process.T2, "")
+			h.follow(r.ID)
+			if got := h.run(r.ID).Status; got != nodes.RunCompleted {
+				t.Fatal(mode, got)
+			}
+			if theirs != "" {
+				f.files.SetLedger("a", []byte(theirs))
+			}
+			h.merged(r.ID)
+			h.closing()
+			want := nodes.TaskClosed
+			if theirs != "" {
+				want = nodes.TaskLeftOpen
+			}
+			if len(h.journaled(want)) != 1 {
+				t.Errorf("%s %q: %+v %s", mode, theirs, h.journaled(nodes.TaskLeftOpen), f.receipt())
+			}
 		}
 	}
 }
@@ -442,57 +479,59 @@ func TestATaskIsNotClosedOnAnOlderReceipt(t *testing.T) {
 		"hotfix":      "",
 		"no reader":   "no reviewer",
 	} {
-		h, f := mirrored(t, nodes.Free)
-		depth := process.Depth("")
-		if way == "hotfix" || way == "no reader" {
-			depth = process.Hotfix
-		}
-		r := h.classed(nodes.Free, process.T2, depth)
-		held := older
-		if way == "Jig's" {
-			held = theirs
-		}
-		_, err := f.files.WriteReview("", "a", nil, &held)
-		h.must(err)
-		if way == "not written" || way == "mended" {
-			f.files.FailReview(errors.New("the disk is full"))
-		}
-		if way == "no base" {
-			h.engine.Reader = noBase{}
-		}
-		h.follow(r.ID)
-		if got := h.run(r.ID).Status; got != nodes.RunCompleted {
-			t.Fatal(way, got)
-		}
-		switch way {
-		case "mended":
-			f.files.FailReview(nil)
-		case "no reader":
-			// A person took the hotfix back: the task is asked for a review its run never had.
-			task := f.tasks["a"]
-			task.Depth = ""
-			f.tasks["a"] = task
-		}
-		if way == "no base" || way == "Jig's" {
-			// The journal claims no receipt that does not stand in the folder.
-			for _, e := range h.journaled(nodes.ReviewWritten) {
-				if strings.Contains(e.Reason, "receipt of ") {
-					t.Errorf("%s: %s", way, e.Reason)
+		for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+			h, f := mirrored(t, mode)
+			depth := process.Depth("")
+			if way == "hotfix" || way == "no reader" {
+				depth = process.Hotfix
+			}
+			r := h.classed(mode, process.T2, depth)
+			held := older
+			if way == "Jig's" {
+				held = theirs
+			}
+			_, err := f.files.WriteReview("", "a", nil, &held)
+			h.must(err)
+			if way == "not written" || way == "mended" {
+				f.files.FailReview(errors.New("the disk is full"))
+			}
+			if way == "no base" {
+				h.engine.Reader = noBase{}
+			}
+			h.follow(r.ID)
+			if got := h.run(r.ID).Status; got != nodes.RunCompleted {
+				t.Fatal(mode, way, got)
+			}
+			switch way {
+			case "mended":
+				f.files.FailReview(nil)
+			case "no reader":
+				// A person took the hotfix back: the task is asked for a review its run never had.
+				task := f.tasks["a"]
+				task.Depth = ""
+				f.tasks["a"] = task
+			}
+			if way == "no base" || way == "Jig's" {
+				// The journal claims no receipt that does not stand in the folder.
+				for _, e := range h.journaled(nodes.ReviewWritten) {
+					if strings.Contains(e.Reason, "receipt of ") {
+						t.Errorf("%s %s: %s", mode, way, e.Reason)
+					}
 				}
 			}
-		}
-		h.merged(r.ID)
-		h.closing()
-		left, closed := h.journaled(nodes.TaskLeftOpen), h.journaled(nodes.TaskClosed)
-		if why == "" && len(closed) != 1 {
-			t.Errorf("%s: %+v", way, left)
-		}
-		if why != "" && (len(closed) != 0 || len(left) != 1 || !strings.Contains(left[0].Reason, why)) {
-			t.Errorf("%s: %+v %+v", way, closed, left)
-		}
-		// What failed to be written is signed whole when it is written again.
-		if way == "mended" && (len(*f.signed) == 0 || !(*f.signed)[len(*f.signed)-1].Anew) {
-			t.Errorf("%s: %+v", way, *f.signed)
+			h.merged(r.ID)
+			h.closing()
+			left, closed := h.journaled(nodes.TaskLeftOpen), h.journaled(nodes.TaskClosed)
+			if why == "" && len(closed) != 1 {
+				t.Errorf("%s %s: %+v", mode, way, left)
+			}
+			if why != "" && (len(closed) != 0 || len(left) != 1 || !strings.Contains(left[0].Reason, why)) {
+				t.Errorf("%s %s: %+v %+v", mode, way, closed, left)
+			}
+			// What failed to be written is signed whole when it is written again.
+			if way == "mended" && (len(*f.signed) == 0 || !(*f.signed)[len(*f.signed)-1].Anew) {
+				t.Errorf("%s %s: %+v", mode, way, *f.signed)
+			}
 		}
 	}
 }

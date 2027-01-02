@@ -2,6 +2,7 @@ package runs
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
@@ -190,6 +191,10 @@ type Merge struct {
 	Left int64 `json:"left"`
 	// Next says that the run that resolved its conflict leads the pull request since.
 	Next bool `json:"next"`
+	// Task is what became of the task of a merged run: "waits" to be closed, "open" for good, "" when
+	// there is nothing to say; Why is why it is open.
+	Task string `json:"task"`
+	Why  string `json:"why"`
 }
 
 // Judged is the first class of a task that had none.
@@ -400,6 +405,20 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
 		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason,
 			Next: merge[0].Type == nodes.PullUnwatched && merge[0].Reason == nodes.HandedOver}
+		if l.Merge.Merged {
+			task, err := tx.RunEvents(nodes.EventFilter{Run: run.ID,
+				Types: []string{nodes.TaskToClose, nodes.TaskClosed, nodes.TaskLeftOpen}, Limit: 1})
+			if err != nil {
+				return l, err
+			}
+			switch {
+			case len(task) == 0:
+			case task[0].Type == nodes.TaskToClose:
+				l.Merge.Task = "waits"
+			case task[0].Type == nodes.TaskLeftOpen:
+				l.Merge.Task, l.Merge.Why = "open", strings.TrimPrefix(task[0].Reason, "refused: ")
+			}
+		}
 		// end is the one that left the pull request open, if any did.
 		var end []journal.Event
 		switch merge[0].Type {

@@ -10,7 +10,7 @@ paths:
   - "domain/nodes/**"
   - "adapters/tasks/jig/**"
   - "domain/process/**"
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-02
 summary: "Reel runs the project's checks in the stage's sandbox before the agent of a verification, repairs a red one within the limit of review, waits for a person at a blocked one, and closes in Jig what it merged: T0, T1, and T2 and T3 with the receipt their class asks for."
 ---
 # Reel runs the project's checks itself, repairs a red one and closes the task after the merge
@@ -72,7 +72,7 @@ and the agent closes the task. In Reel a program leads the route, so the program
   same checks are red again, but for an author who left the tree as it was and says there is nothing to repair
   (adr-20261226-a-check-red-without-the-change-is-for-a-person), and for the red they saw alone
   (adr-20261231-a-refusal-and-an-authors-word-excuse-only-the-red-they-are-of). After that the run waits for a person in every mode. It still counts as a failed run.
-- **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
+- **After a proven merge Reel closes the task**, since adr-20270102-a-merge-closes-the-task-of-a-manual-run-too of a run started by hand too, with the knowledge decision, in one write under Jig's
   revision, and prunes the queue. A T4 is closed by the records of its route
   (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
   its class, but for a hotfix of T2, whose route has no review, a T3 without a yes to its `design.md` as it is, and any task with a P0 or a P1 open or fixed in its `findings`. Until 2026-12-24 Reel wrote no receipt, and

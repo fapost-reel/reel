@@ -460,8 +460,9 @@ the run, asks for no severity or place, and takes it from a person alone.
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
   `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
 - The time of ship starts anew after its scripts, and what would be sent is held to the yes and the level again after them.
-- The leader's loop of merges also closes tasks: a run with `pull.merged` and neither `task.closed` nor `task.left_open` is asked
-  about at each turn, so a restart loses none. It also takes a task back from `ready` when its run ended without a merge, so for up to 30
+- The leader's loop of merges also closes tasks: a run with `pull.merged`, and if a person started it with `task.to_close`, and neither `task.closed` nor `task.left_open` is asked
+  about at each turn, so a restart loses none (adr-20270102-a-merge-closes-the-task-of-a-manual-run-too).
+  Without trust, or while files of git changed by a check were not looked at, it waits. It also takes a task back from `ready` when its run ended without a merge, so for up to 30
   seconds after a cancel such a task cannot be started.
 
 ## Known limits
@@ -474,10 +475,11 @@ the run, asks for no severity or place, and takes it from a person alone.
   a GitLab.
 
 - Where Reel still does less than Jig:
-  - it writes no branch into a task's `state`, and closes there only the tasks of its autopilot whose run was merged, by whomever: a T0, a T1, and a T2 or a
+  - it writes no branch into a task's `state`, and closes there only the tasks whose run was merged, by whomever: a T0, a T1, and a T2 or a
     T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
     for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4
-    closes with a receipt of its review and a yes, both of its three texts as they are. A task of a manual run a person closes. The receipt is current on the branch Reel sent, unless consolidation
+    closes with a receipt of its review and a yes, both of its three texts as they are. The task of a manual run merged before
+    adr-20270102-a-merge-closes-the-task-of-a-manual-run-too a person closes. The receipt is current on the branch Reel sent, unless consolidation
     added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
     it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
     `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs

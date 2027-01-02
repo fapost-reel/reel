@@ -89,6 +89,8 @@ from its queue by itself. The autopilot is off by default. It works **with stops
   change raises the version or Reel cannot tell whether it does.
 - A lower class that an agent asks for without a reason is not followed, and nobody is asked about it.
 - A pull request with no check on it is not merged by a run.
+- After the merge, by Reel or by you, Reel closes the task and takes it out of the queue, in every mode. If it cannot,
+  the page of the run says why the task stays open.
 
 Some things wait for a person in every mode. For example:
 
