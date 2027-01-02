@@ -226,6 +226,9 @@ func migrations() []db.Migration {
 			"alter table projects add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
 			"alter table connections add column trust text not null default '' check (trust in ('', 'yes', 'no'))",
 			"update projects set trust = 'yes' where disconnected = 0"),
+		// A person edits a document in force, which is recorded as a decision. An older build knows no such
+		// verdict and would build another commit for the same set, so it refuses the records.
+		statements("0046_knowledge_edit"),
 	}
 }
 

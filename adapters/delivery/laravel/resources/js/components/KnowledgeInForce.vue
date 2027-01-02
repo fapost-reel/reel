@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { files, kinds, link, shelves, type Kept } from '../knowledge'
+import { files, kinds, link, shelves, stands, type Drafts, type Kept } from '../knowledge'
 import { body, parts } from '../prose'
 import Icon from './Icon.vue'
 import Prose from './Prose.vue'
 import '../../css/run.css'
 
 /** The knowledge in force: the tree of its documents and the one that is read. */
-const props = defineProps<{ docs: Kept[] }>()
+// drafts are the edits begun, editing the path of the document whose text stands open in the slot.
+const props = defineProps<{ docs: Kept[]; drafts: Drafts; editing: string }>()
 /** To the other tab, where a linked file that changed is decided. */
 defineEmits<{ decide: [] }>()
 
@@ -25,7 +26,7 @@ const found = computed(() => {
 })
 const shelved = computed(() => shelves(found.value))
 
-const current = ref('')
+const current = ref(props.editing)
 /** On a narrow screen the document stands in the place of the list. */
 const reading = ref(false)
 const doc = computed(() => props.docs.find((d) => d.path === current.value) ?? props.docs[0])
@@ -35,6 +36,13 @@ const told = computed(() => {
     return all[0]?.kind === 'heading' && all[0].level === 1 ? all.slice(1) : all
 })
 const linked = computed(() => (/\.(md|markdown)$/i.test(doc.value!.source) ? parts(body(doc.value!.linked)) : null))
+
+/** What the tree says of an edit of a document. */
+function mark(d: Kept): string {
+    const draft = props.drafts[d.path]
+    if (d.held && stands(draft ?? { shown: d.shown, again: '' }, d) === 'held') return 'Edited, not merged'
+    return draft ? 'Edited, not sent' : ''
+}
 
 const page = ref<HTMLElement>()
 async function show(path: string) {
@@ -72,12 +80,12 @@ function leads(to: string): (() => void) | string | undefined {
         <nav class="know-tree" aria-label="Knowledge in force">
             <input v-model="sought" type="search" class="field" name="search" placeholder="Find in the knowledge" aria-label="Find in the knowledge" autocomplete="off" />
             <ul v-if="shelved.top.length">
-                <li v-for="d in shelved.top" :key="d.path"><button type="button" class="arts-item" :aria-pressed="d === doc" @click="show(d.path)">{{ d.title }}</button></li>
+                <li v-for="d in shelved.top" :key="d.path"><button type="button" class="arts-item" :aria-pressed="d === doc" @click="show(d.path)">{{ d.title }} <span v-if="mark(d)" class="c3">{{ mark(d) }}</span></button></li>
             </ul>
             <details v-for="s in shelved.shelves" :key="s.name" class="arts-branch" :open="!!sought.trim() || s.docs.length <= shelf">
                 <summary><Icon name="chevron" />{{ s.name }} <span class="c3">{{ s.docs.length }}</span></summary>
                 <ul>
-                    <li v-for="d in s.docs" :key="d.path"><button type="button" class="arts-item" :aria-pressed="d === doc" :title="d.path" @click="show(d.path)">{{ d.title }}</button></li>
+                    <li v-for="d in s.docs" :key="d.path"><button type="button" class="arts-item" :aria-pressed="d === doc" :title="d.path" @click="show(d.path)">{{ d.title }} <span v-if="mark(d)" class="c3">{{ mark(d) }}</span></button></li>
                 </ul>
             </details>
             <p v-if="!found.length" class="c2 know-none" role="status">Nothing holds these words.</p>
@@ -88,6 +96,7 @@ function leads(to: string): (() => void) | string | undefined {
                 <h2 tabindex="-1">{{ doc.title }}</h2>
                 <p class="know-kind"><span v-if="doc.type" class="tag">{{ kinds[doc.type] ?? doc.type }}</span><code class="c2">{{ doc.path }}</code></p>
             </header>
+            <slot :doc="doc" />
             <details v-if="doc.binds.length" class="know-binds">
                 <summary>A stage that works on {{ doc.total === 1 ? 'one file' : 'one of ' + files(doc.total) }} is given it whole</summary>
                 <dl>
@@ -101,7 +110,7 @@ function leads(to: string): (() => void) | string | undefined {
                     </template>
                 </dl>
             </details>
-            <div class="prose"><Prose :parts="told" :under="2" :leads="leads" /></div>
+            <div v-if="editing !== doc.path" class="prose"><Prose :parts="told" :under="2" :leads="leads" /></div>
             <section v-if="doc.source" class="know-text">
                 <h3>The file it links, {{ doc.source }}</h3>
                 <p v-if="doc.state === 'missing'" class="know-note">The file is not there any more.</p>

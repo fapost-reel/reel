@@ -56,6 +56,10 @@
 .know-tree .know-none { padding: 6px 8px; }
 .know-kept details.know-binds { gap: 0; }
 .know-kept .know-binds[open] > summary { margin-bottom: 8px; }
+.know-edit { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.know-edit > :is(.know-text, .actions) { align-self: stretch; }
+.know-edit > .actions { align-items: center; }
+.know-edit textarea.field { min-height: 55vh; line-height: 1.6; }
 .prose { display: flex; flex-direction: column; gap: 12px; max-width: 76ch; line-height: 1.6; }
 .prose :is(h3, h4, h5, h6) { margin-top: 8px; font-size: 14px; }
 .prose .prose-1, .prose .prose-2 { font-size: 16px; }

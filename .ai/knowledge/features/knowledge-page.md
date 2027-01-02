@@ -14,7 +14,8 @@ paths:
   - adapters/delivery/laravel/resources/js/components/KnowledgeInForce.vue
   - adapters/delivery/laravel/resources/js/prose.ts
   - "adapters/delivery/laravel/resources/js/components/Prose*.vue"
-summary: "What the knowledge page promises: the documents in force are read there, a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
+  - adapters/delivery/laravel/resources/js/components/KnowledgeEdit.vue
+summary: "What the knowledge page promises: the documents in force are read and edited there, a verdict or an edit goes out for the text that was read, how marks and edits are kept and fall, and what the page does when GitHub is silent."
 reviewed_at: 2027-01-02
 ---
 # The knowledge page
@@ -24,8 +25,9 @@ reviewed_at: 2027-01-02
 `/projects/{project}/knowledge` has two tabs. "In force" is what the stages are given: a tree of the global documents and a shelf for each folder, the document
 chosen drawn to be read, and a search over all their words. "To approve", with its count, is what waits for a person's decision on the default branch: proposed documents by domain, and linked
 files that changed after they were approved. The person reads each whole, sees which files it binds, marks a verdict on each and
-sends all marks with one press. Jig has no such page: its skill `jig-accept` shows the documents in a conversation. How a set is judged,
-sent and merged is in feature-knowledge and adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does.
+sends all marks with one press. A document in force is edited in its place: its text in a field, then the difference, and from there alone the press that sends it. Jig has no such page: its skill `jig-accept` shows the documents in a conversation. How a set is judged,
+sent and merged is in feature-knowledge and adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does; how an edit is, in
+adr-20270102-a-person-edits-knowledge-in-force-on-its-page.
 
 ## Why
 
@@ -55,6 +57,12 @@ the page follows from that.
   that YAML and the line reader read differently: the page would not have shown the file a stage is given.
 - "Decide again" passes over the one set it was pressed on; a set made later holds the document again.
 - A document an earlier set holds has no buttons until "Decide again" is pressed; one of a set under way has none at all.
+- The text of an edit is kept in the browser's tab too, until the default branch holds it or the person discards it, and not only until it is sent: a sending may fail long after
+  the press. One rule, `stands`, says whether it can be sent: the document is gone or takes no edit, an earlier set holds it, its text is another by now, or none of these.
+- An edit over a text that somebody changed meanwhile is sent only after "Compare with the text of now". What the edit would take away of theirs stands there as removed lines.
+- The handler gives the front matter as a text (`head`), not as a length: Go counts bytes and the page does not, so a length would cut elsewhere where it holds Cyrillic.
+- `bootstrap` takes `decisions.*.text` out of the framework's trimming of posted text, which took the last line break of a document without a word. A new field that carries a document
+  has to be taken out too.
 - `knowledge.fixture.json` is the handler's answer, held to it by a Go test and read by the tests of the page: a renamed field turns one of them red.
 
 ## Known limits
@@ -65,7 +73,9 @@ the page follows from that.
   the autopilot makes it.
 - Marks are one tab's: another tab does not see them.
 - A refusal of the whole set, such as knowledge that would break, comes only when it is sent.
-- A document in force cannot be edited here yet (task `edit-knowledge`).
+- The front matter cannot be edited here, and neither can a document that links a file, is not UTF-8 or has carriage returns; the page says why. No document is made or removed here.
+- The edit of a pull request Reel left open because its document was changed meanwhile holds nothing. The line above the tabs tells of it until the text was compared anew; the old pull
+  request is the person's to close.
 - A proposal cannot be edited here, and the decision it names in `supersedes` is not retired; the page says that both stay in force.
 - The page of a demo reads nothing, since a demo has no leader.
 
@@ -76,4 +86,5 @@ the page follows from that.
 - Sending each verdict at once — rejected by the owner, 2026-12-24: one press, one pull request.
 - A question before the page is left with marks — rejected: they are kept, and a reload Reel makes itself could not ask.
 - The text of a proposal drawn as Markdown — rejected: what is approved is the source, and a drawn text hides parts of it. What is in force is read, not approved, and is drawn.
+- A question before "Discard the edit" — left out: the button stands apart, names what it does and is there only once something was written.
 - A third tab for the pull requests of knowledge — put off with the owner, 2026-12-27: one set is under way at a time, and a line above both tabs names it.

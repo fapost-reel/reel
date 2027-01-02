@@ -14,6 +14,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -98,6 +99,8 @@ func Options(s Settings) laravel.Options {
 			if s.Reverb != nil {
 				m.Reverb.Append(s.Reverb)
 			}
+			// The new text of a document goes out as it was written, its last line break too.
+			m.Global.Replace(middleware.TrimStrings{Except: []string{"decisions.*.text"}})
 			page := inertia.Middleware{ErrorPage: "Error", Share: s.Share}
 			if s.Version != nil {
 				page.Version = func(*web.Request) string { return s.Version() }

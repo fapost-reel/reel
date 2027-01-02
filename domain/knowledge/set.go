@@ -18,6 +18,8 @@ const (
 	Accepted Verdict = "accept"
 	Rejected Verdict = "reject"
 	Looked   Verdict = "reviewed"
+	// Edited gives a document in force another text under its front matter.
+	Edited Verdict = "edit"
 )
 
 // Decision is one verdict of a person, on the document as it was shown to them.
@@ -28,7 +30,12 @@ type Decision struct {
 	Shown string
 	// Again says that the person asks to decide it anew, although an earlier set decided it.
 	Again bool
+	// Text is the new text of an edit. A record keeps it in the file of the set alone.
+	Text string
 }
+
+// Name is what the document is called: its id, or its file for one that has none.
+func (d Decision) Name() string { return cmp.Or(d.ID, strings.TrimPrefix(d.Path, ".ai/knowledge/")) }
 
 // Shown names what a person is shown of a document: its bytes and the hash of the file it links, as
 // both readers of the link have it. It is "" for a document that is not there.
@@ -49,18 +56,28 @@ func Shown(b Base, p string) string {
 }
 
 // Decide judges a whole set as Jig's "knowledge decide" does and gives the files it changes. One
-// refusal refuses all of it. date is the day a document is marked as looked at.
+// refusal refuses all of it. date is the day a document is marked as looked at. An edit is Reel's own:
+// Jig has people change the file.
 func Decide(b Base, date string, decisions ...Decision) (Edits, error) {
 	if len(decisions) == 0 {
 		return nil, refusal("usage: jig knowledge decide: give at least one decision")
 	}
+	out := Edits{}
 	ids := map[Verdict][]string{}
 	given := map[string]bool{}
 	for _, d := range decisions {
-		if given[d.ID] {
-			return nil, refusal("knowledge decide: " + d.ID + " is given twice; decide each document once")
+		if given[d.Name()] {
+			return nil, refusal("knowledge decide: " + d.Name() + " is given twice; decide each document once")
 		}
-		given[d.ID] = true
+		given[d.Name()] = true
+		if d.Verdict == Edited {
+			content, err := edit(b, date, d)
+			if err != nil {
+				return nil, err
+			}
+			out[d.Path] = content
+			continue
+		}
 		now, err := byID(b, d.ID)
 		if err != nil {
 			return nil, err
@@ -84,7 +101,6 @@ func Decide(b Base, date string, decisions ...Decision) (Edits, error) {
 		}
 		ids[d.Verdict] = append(ids[d.Verdict], d.ID)
 	}
-	out := Edits{}
 	if len(ids[Accepted]) > 0 {
 		edits, err := Accept(b, ids[Accepted]...)
 		if err != nil {

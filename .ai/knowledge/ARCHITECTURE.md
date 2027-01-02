@@ -120,7 +120,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals on the page of
     what they are about (`handlers/proposals`, pressed through `handlers/waiting`), holds conversations (`handlers/conversations`), shows and arranges the queue (feature-queue-page), takes a person's
-    decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page) and the reviews with the team's board (feature-reviews-and-board-page), and has the settings of a project and of the machine;
+    decisions on knowledge and their edits of what is in force (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page) and the reviews with the team's board (feature-reviews-and-board-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the programs it finds, of the trees and of the containers, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
@@ -156,7 +156,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel) or a set of their decisions on knowledge
-  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does) or a set of their roadmap edits
+  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does), an edit of a document in force among them
+  (adr-20270102-a-person-edits-knowledge-in-force-on-its-page) or a set of their roadmap edits
   (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do) or a set of an agent's edits of a specification that the person pressed
   (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press) or the section `board` a person set up
   (adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text), and reads a change from its patch
@@ -234,7 +235,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
+  (feature-new-task-page), the marks on knowledge that are not sent yet and the edited text of a document in force (feature-knowledge-page), the answers on a folder's
   proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow", or until "Connect" for a folder (lost with the
   page), the values of the team's settings that are changed and not sent yet (lost with the page), the rules and the first commit chosen for a release until its press (lost with the page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet, with the ticks of what it takes back (feature-stage-conversations) and the title and text of a pull request that are being written and not saved yet, with the documents ticked to be left out and the words of a "Send back" (`SendPreview.vue`), the edited text of a

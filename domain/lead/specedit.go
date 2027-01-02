@@ -104,6 +104,12 @@ func (l *Leader) DraftSpec(ctx context.Context, project, spec string, edits []no
 			return refuse("edit %d holds what looks like a secret (%s)", i+1, strings.Join(kinds, ", "))
 		}
 	}
+	// A private key is known by its header, which may stand outside the edit that brings the rest.
+	for _, f := range d.Files {
+		if kinds := artifacts.AddedSecrets([]byte(f.Before), []byte(f.After)); len(kinds) > 0 {
+			return refuse("%s would hold what looks like a secret (%s)", f.Path, strings.Join(kinds, ", "))
+		}
+	}
 	if err := l.guardSpec(ctx, c.project, main, d); err != nil {
 		return none, err
 	}

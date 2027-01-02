@@ -7,7 +7,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/git/**"
 summary: How the documents of a stage are chosen, checked and decided as in Jig, what the program does in the agent's place, and where Reel differs.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Which knowledge a stage is given, and how it is decided
 
@@ -103,6 +103,10 @@ document that one in force requires cannot.
 Where it differs from Jig's `decide`: each send is a pull request of its own; the document and its source are compared, not the revision
 of the whole project; `reviewed` is taken only for a link in force whose file changed or was never approved; a link that YAML and the line reader read differently is not approved; and the program runs the
 check, where a skill told the agent to.
+
+An edit of a document in force is the verdict `edit` and goes the same road, alone (adr-20270102-a-person-edits-knowledge-in-force-on-its-page). `Editable`
+says why a document takes none, `Head` is the one place that parts its front matter from its text, and `Name` is what a document is called where it may have no id.
+Jig has no such command: there a person changes the file.
 
 ## Differences from Jig that are not a step taken over from the agent
 

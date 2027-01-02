@@ -5,14 +5,15 @@ import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import Icon from '../components/Icon.vue'
 import KnowledgeDocument from '../components/KnowledgeDocument.vue'
+import KnowledgeEdit from '../components/KnowledgeEdit.vue'
 import KnowledgeInForce from '../components/KnowledgeInForce.vue'
 import NoData from '../components/NoData.vue'
 import SentDecisions from '../components/SentDecisions.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import {
-    choices, decisions as counted, fell, files, groups, kind, link, means, meansInShort, sends, settle, standing, useMarks,
-    type Doc, type Fallen, type Held, type Read, type SentSet, type Verdict,
+    choices, decisions as counted, editable, fell, files, groups, kind, link, means, meansInShort, sends, settle, standing, stands, useDrafts, useMarks,
+    type Doc, type Draft, type Fallen, type Held, type Kept, type Read, type SentSet, type Verdict,
 } from '../knowledge'
 import { remember } from '../remember'
 import { frameProps, useLive } from '../socket'
@@ -31,7 +32,8 @@ const connection = useLive({
     request: () => ({ only: [...frameProps, 'set'] }),
 })
 
-const { marks, set: keep } = useMarks(props.project.id)
+const { all: marks, set: keep } = useMarks(props.project.id)
+const { all: drafts, set: keepDrafts } = useDrafts(props.project.id)
 const { busy, refusal, post } = useAction()
 
 /** The tab: what waits for a decision, or what is in force. */
@@ -57,7 +59,7 @@ const fallen = ref<Fallen[]>([])
 const changed = ref(new Set<string>())
 
 // The set of the props is there before the next reading.
-function heldBy(d: Doc): Held | null {
+function heldBy(d: Pick<Doc, 'path' | 'shown' | 'held'>): Held | null {
     const s = props.set
     const mine = s?.underWay ? s.decisions.find((e) => e.path === d.path && e.shown === d.shown) : undefined
     if (!s || !mine) return d.held
@@ -88,9 +90,11 @@ async function load() {
     if (silent.value) return
     for (const d of got.docs) if (opened.has(d.path) && opened.get(d.path) !== d.shown) changed.value.add(d.path)
     read.value = got
-    for (const d of got.docs) titles.set(d.path, d.title)
+    for (const d of [...got.docs, ...got.kept]) titles.set(d.path, d.title)
     // A sending holds what it sends; what is left of the marks is judged by the reading after it.
     if (!got.stale && !busy.value) judge()
+    // An edit that is the text of the main branch by now is done with.
+    if (!got.stale) for (const d of got.kept) if (drafts.value[d.path]?.text === editable(d)) put(d.path)
     if (!got.docs.some((d) => d.path === current.value)) {
         const first = ordered.value[0]
         // Nothing stood open, so this is where the person begins.
@@ -202,17 +206,18 @@ function nextUndecided() {
 
 const chosen = computed(() => ordered.value.filter((d) => marks.value[d.path]))
 const underWay = computed(() => !!props.set?.underWay || !!read.value?.underWay)
-const off = computed(() => !chosen.value.length || busy.value || underWay.value || stale.value || !!failed.value || !!read.value?.why)
-
-const line = computed(() => {
-    if (busy.value) return 'Reel is writing the decisions.'
+/** Why nothing can be sent now, "" when it can. */
+const hindered = computed(() => {
     // A set that waits is one Reel merges: one a person merges is not under way.
-    if (underWay.value) return props.set?.state === 'waiting' ? `You can send more once Reel has merged this ${forge.value.request}.` : 'You can send more once Reel has sent the last decisions.'
+    if (underWay.value) return props.set?.state === 'waiting' ? `You can send more once Reel has merged this ${forge.value.request}.` : `You can send more once Reel has sent the last ${props.set?.decisions.some((d) => d.verdict === 'edit') ? 'edit' : 'decisions'}.`
     if (read.value?.noForge) return 'Nothing can be sent now.'
     if (stale.value) return `${forge.value.Service} did not answer.`
     if (failed.value || read.value?.why) return 'Nothing can be sent now.'
-    return chosen.value.length ? sends(forge.value)[read.value!.level] : 'Nothing is written until you send.'
+    return ''
 })
+const off = computed(() => !chosen.value.length || busy.value || !!hindered.value)
+const yes = computed(() => (read.value ? sends(forge.value)[read.value.level] : ''))
+const line = computed(() => (busy.value ? 'Reel is writing the decisions.' : hindered.value || (chosen.value.length ? yes.value : 'Nothing is written until you send.')))
 
 /** The last sending that was refused: the documents the refusal names, as they were sent, or its words. */
 const refusing = ref<{ kind: 'changed' | 'held' | 'other'; sent: { path: string; shown: string }[]; words: string } | null>(null)
@@ -262,6 +267,61 @@ function send() {
     })
 }
 
+// The documents in force, and what the person edits of them.
+const inForce = computed(() => (read.value?.kept ?? []).map((d) => ({ ...d, held: heldBy(d) })))
+const editing = ref('')
+/** Why the last edit that was sent was refused. */
+const unsent = ref({ path: '', words: '' })
+const begun = (d: Kept) => drafts.value[d.path] ?? { shown: d.shown, again: again.value.get(d.path) ?? '' }
+/** How the edit of a document stands. A reading that may be old does not say that a text was changed since. */
+function stand(d: Kept) {
+    const now = stands(begun(d), d)
+    return now === 'changed' && stale.value ? 'ready' : now
+}
+const edited = computed(() => inForce.value.find((d) => d.path === editing.value && ['ready', 'changed'].includes(stand(d)))?.path ?? '')
+/** The edits of what is in force no more, or is a link by now: their text is the person's to copy. */
+const orphaned = computed(() =>
+    !read.value || stale.value ? [] : Object.entries(drafts.value).filter(([path, draft]) => stands(draft, inForce.value.find((d) => d.path === path)) === 'gone').map(([path, { text }]) => ({ path, text })),
+)
+
+function put(path: string, draft?: Draft) {
+    const next = { ...drafts.value }
+    if (draft) next[path] = draft
+    else delete next[path]
+    keepDrafts(next)
+    if (unsent.value.path === path) unsent.value = { path: '', words: '' }
+}
+const write = (d: Kept, text: string) => put(d.path, text === editable(d) ? undefined : { ...begun(d), text })
+function edit(d: Kept, anew: boolean) {
+    const draft = drafts.value[d.path]
+    if (anew) {
+        again.value.set(d.path, d.held!.set)
+        if (draft) put(d.path, { ...draft, again: d.held!.set })
+    }
+    editing.value = d.path
+}
+function sendEdit(d: Kept) {
+    const draft = drafts.value[d.path]
+    if (!draft || busy.value || hindered.value || stand(d) !== 'ready') return
+    unsent.value = { path: '', words: '' }
+    post(address.value + '/decisions', { decisions: [{ id: d.id, path: d.path, verdict: 'edit', shown: draft.shown, again: !!draft.again, text: draft.text }] }, {
+        // The text is kept until the main branch has it: the sending may still fail.
+        onSuccess: async () => {
+            editing.value = ''
+            again.value.delete(d.path)
+            await nextTick()
+            document.querySelector<HTMLElement>('.know-head h2')?.focus({ preventScroll: true })
+        },
+        onError: (errors) => {
+            // Said beside the button, and not as one general refusal.
+            refusal.value = ''
+            const words = errors.changed ? 'The document was changed on the main branch.' : errors.held ? 'An earlier edit of it is not merged yet.' : (errors.decisions ?? 'Nothing was done.')
+            unsent.value = { path: d.path, words: 'Your edit was not sent. ' + words + ' Your text is kept.' }
+        },
+        onFinish: () => void load(),
+    })
+}
+
 // What fell and is not named by the refusal already.
 const told = computed(() => fallen.value.filter((f) => !refusing.value?.sent.some((s) => s.path === f.path)))
 
@@ -269,7 +329,9 @@ const shownSet = computed(() => {
     const s = props.set
     if (!s) return null
     const ended = (s.state === 'failed' || s.state === 'merged') && Date.parse(props.now) - Date.parse(s.changedAt) < endedFor
-    return s.underWay || ended || read.value?.holding.includes(s.id) ? s : null
+    // An edit left open because the text was changed meanwhile holds nothing, and its reason is still to be read.
+    const left = s.reason && s.decisions.some((e) => e.verdict === 'edit' && drafts.value[e.path]?.shown === e.shown && inForce.value.some((d) => d.path === e.path && d.shown !== e.shown))
+    return s.underWay || ended || left || read.value?.holding.includes(s.id) ? s : null
 })
 </script>
 
@@ -304,10 +366,28 @@ const shownSet = computed(() => {
                     <Icon name="pause" />
                     <span class="banner-text"><template v-for="f in told" :key="f.path">Your choice on {{ title(f.path) }} was taken off: {{ fell[f.why] }}. </template></span>
                 </p>
+                <div v-for="l in orphaned" :key="l.path" class="banner quiet" role="status">
+                    <Icon name="pause" />
+                    <div class="banner-text">
+                        <p><b>{{ title(l.path) }} can no longer be edited here, so your edit of it cannot be sent.</b> Copy what you need of your text.</p>
+                        <pre class="artifact-text">{{ l.text }}</pre>
+                    </div>
+                    <button type="button" class="btn small" @click="put(l.path)">Discard the edit</button>
+                </div>
                 <SentDecisions v-if="shownSet" :set="shownSet" :now="now" />
             </div>
             <p v-if="!read" class="empty" role="status"><template v-if="!failed">Reading the main branch</template></p>
-            <KnowledgeInForce v-else-if="!deciding && read.kept.length" :docs="read.kept" @decide="deciding = true" />
+            <KnowledgeInForce v-else-if="!deciding && read.kept.length" :docs="inForce" :drafts="drafts" :editing="edited" @decide="deciding = true">
+                <template #default="{ doc: d }">
+                    <KnowledgeEdit
+                        :key="d.path" :doc="d" :draft="drafts[d.path]" :open="edited === d.path" :changed="stand(d) === 'changed'"
+                        :held="stand(d) === 'held'" :again="!d.held?.underWay && !stale && !forbidden" :forbidden="forbidden" :hindered="forbidden || hindered"
+                        :sends="yes" :refused="unsent.path === d.path ? unsent.words : ''" :busy="busy"
+                        @open="edit(d, $event)" @write="write(d, $event)" @take="put(d.path, { ...drafts[d.path]!, shown: d.shown })"
+                        @close="editing = ''" @discard="put(d.path); editing = ''" @send="sendEdit(d)"
+                    />
+                </template>
+            </KnowledgeInForce>
             <div v-else-if="!deciding" class="empty">
                 <h2>No knowledge in force</h2>
                 <p>Reel looked at the main branch. A document stands here once you approve it and that is merged.</p>

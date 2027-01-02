@@ -107,6 +107,12 @@ type kept struct {
 	Linked string `json:"linked"`
 	Binds  []bind `json:"binds"`
 	Total  int    `json:"total"`
+	// Shown is what an edit is compared with, Head the front matter as Text begins with it, Fixed why the
+	// text cannot be edited here, and Held the earlier set that keeps it from being edited.
+	Shown string `json:"shown"`
+	Head  string `json:"head"`
+	Fixed string `json:"fixed"`
+	Held  *held  `json:"held"`
 }
 
 type answer struct {
@@ -146,8 +152,9 @@ type decided struct {
 	Path    string            `json:"path"`
 	Verdict knowledge.Verdict `json:"verdict"`
 	Shown   string            `json:"shown"`
-	// Again is asked for by the page alone.
-	Again bool `json:"again,omitempty"`
+	// Again and Text, the new text of an edit, are sent by the page alone.
+	Again bool   `json:"again,omitempty"`
+	Text  string `json:"text,omitempty"`
 }
 
 func last(all []nodes.FileChange) *set {
@@ -253,7 +260,7 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		out.Docs = append(out.Docs, d)
 	}
 	for _, p := range knowledge.InForce(read.Base) {
-		out.Kept = append(out.Kept, keeps(read.Base, p, states[p]))
+		out.Kept = append(out.Kept, keeps(read, p, states[p]))
 	}
 	return web.JSON(out)
 }
@@ -278,10 +285,15 @@ func binds(b knowledge.Base, p string) (out []bind, total int) {
 }
 
 // keeps is a document in force as the page shows it.
-func keeps(b knowledge.Base, p, state string) kept {
+func keeps(read lead.Knowledge, p, state string) kept {
+	b := read.Base
 	card := knowledge.About(b, p)
 	out := kept{Path: text(p), ID: text(card.ID), Type: text(card.Type), Title: text(card.Title), Domains: []string{},
-		Text: text(string(b.Docs[p])), State: state}
+		Text: text(string(b.Docs[p])), State: state, Shown: knowledge.Shown(b, p), Head: text(string(knowledge.Head(b.Docs[p])))}
+	out.Held = holding(read.Waiting, p, out.Shown)
+	if err := knowledge.Editable(b, p); err != nil {
+		out.Fixed = plain(err)
+	}
 	for _, d := range card.Domains {
 		out.Domains = append(out.Domains, text(d))
 	}
@@ -307,17 +319,23 @@ func (h *Handler) document(read lead.Knowledge, p, source string, link bool) doc
 	}
 	out.Binds, out.Total = binds(b, p)
 	out.Verdicts, out.Why = h.verdicts(b, card, out, link)
-	// The newest of the sets that hold it: they do not come in the order they were made in.
+	out.Held = holding(read.Waiting, p, out.Shown)
+	return readable(out)
+}
+
+// holding is the newest of the sets that hold a document as it was shown: they do not come in the order
+// they were made in.
+func holding(sets []nodes.FileChange, p, shown string) (out *held) {
 	var by nodes.FileChange
-	for _, s := range read.Waiting {
-		if s.Holds(knowledge.Decision{Path: p, Shown: out.Shown}) && (out.Held == nil || s.At.After(by.At)) {
+	for _, s := range sets {
+		if s.Holds(knowledge.Decision{Path: p, Shown: shown}) && (out == nil || s.At.After(by.At)) {
 			by = s
 			i := slices.IndexFunc(s.Decisions, func(d knowledge.Decision) bool { return d.Path == p })
-			out.Held = &held{Set: s.ID, Verdict: s.Decisions[i].Verdict, State: s.State, UnderWay: s.State.UnderWay(), Reason: s.Reason,
+			out = &held{Set: s.ID, Verdict: s.Decisions[i].Verdict, State: s.State, UnderWay: s.State.UnderWay(), Reason: s.Reason,
 				URL: s.PullURL, Number: s.PullNumber, Branch: s.Branch}
 		}
 	}
-	return readable(out)
+	return out
 }
 
 // readable is the document with what is no text replaced: the answer cannot hold such bytes, and one
@@ -402,7 +420,7 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	}
 	var decisions []knowledge.Decision
 	for _, d := range form.Decisions {
-		decisions = append(decisions, knowledge.Decision{Verdict: d.Verdict, ID: d.ID, Path: d.Path, Shown: d.Shown, Again: d.Again})
+		decisions = append(decisions, knowledge.Decision{Verdict: d.Verdict, ID: d.ID, Path: d.Path, Shown: d.Shown, Again: d.Again, Text: d.Text})
 	}
 	ctx, cancel := context.WithTimeout(r, within)
 	defer cancel()

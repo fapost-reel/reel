@@ -252,6 +252,12 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 			switch c.Kind {
 			case KnowledgeDecisions:
 				what = "set of decisions"
+				if slices.ContainsFunc(all, func(o FileChange) bool {
+					_, edit := knowledge.EditOf(o.Decisions)
+					return edit && o.State.UnderWay()
+				}) {
+					what = "edit of a document"
+				}
 			case RoadmapEdits:
 				what = "set of roadmap edits"
 			case SpecEdits:
@@ -274,14 +280,17 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 				if c.Kind == RoadmapEdits {
 					return fmt.Errorf("%w: another set of roadmap edits was merged while this one was prepared: read the page again", ErrFileChanged)
 				}
+				if _, edit := knowledge.EditOf(c.Decisions); edit {
+					return fmt.Errorf("%w: other documents of knowledge were merged while this edit was sent: press again", ErrFileChanged)
+				}
 				return fmt.Errorf("%w: another set of decisions was merged while this one was prepared: decide again", ErrFileChanged)
 			}
 			if slices.Contains(anew.Released, o.ID) {
 				continue
 			}
 			for _, d := range c.Decisions {
-				if !d.Again && o.Holds(d) && !slices.Contains(held, d.ID) {
-					held = append(held, d.ID)
+				if !d.Again && o.Holds(d) && !slices.Contains(held, d.Name()) {
+					held = append(held, d.Name())
 				}
 			}
 			for _, e := range c.Edits {

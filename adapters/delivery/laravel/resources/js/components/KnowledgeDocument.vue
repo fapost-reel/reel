@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { tooLong } from '../diff'
 import { files, kind, type Doc } from '../knowledge'
 import NoData from './NoData.vue'
 import TeamDiff from './TeamDiff.vue'
@@ -12,12 +13,9 @@ defineEmits<{ back: [] }>()
 
 /** How many files of a glob stand open. */
 const few = 4
-/** Lines of one text by lines of the other, above which the two are not compared. */
-const compared = 4_000_000
 
 const changed = computed(() => props.doc.link && props.doc.state === 'changed' && props.doc.hadOld)
-// The difference is a table of one text's lines by the other's, which holds the page up when large.
-const long = computed(() => changed.value && props.doc.old.split('\n').length * props.doc.linked.split('\n').length > compared)
+const long = computed(() => changed.value && tooLong(props.doc.old, props.doc.linked))
 
 const whole = computed(() => {
     if (long.value) return 'Too long to compare line by line, so here is the whole file as it is now.'

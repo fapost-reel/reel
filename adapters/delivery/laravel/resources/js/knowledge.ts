@@ -1,11 +1,11 @@
 // What a person decides about in a project's knowledge: what the handler answers, the words for it,
 // and the marks that wait to be sent.
 import type { ForgeWords } from './forge'
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 import type { Said } from './status'
 import type { Level } from './types'
 
-export type Verdict = 'accept' | 'reject' | 'reviewed'
+export type Verdict = 'accept' | 'reject' | 'reviewed' | 'edit'
 export type SetState = 'sending' | 'waiting' | 'merged' | 'opened' | 'pushed' | 'kept' | 'failed'
 
 export interface Held {
@@ -42,8 +42,13 @@ export interface Doc {
     held: Held | null
 }
 
-/** A document in force, to be read. */
-export interface Kept extends Pick<Doc, 'path' | 'id' | 'type' | 'title' | 'domains' | 'text' | 'source' | 'state' | 'linked' | 'binds' | 'total'> {}
+/** A document in force, to be read and its text to be edited. */
+export interface Kept extends Pick<Doc, 'path' | 'id' | 'type' | 'title' | 'domains' | 'text' | 'source' | 'state' | 'linked' | 'binds' | 'total' | 'shown' | 'held'> {
+    /** The front matter as the text begins with it, which no edit touches. */
+    head: string
+    /** Why its text cannot be edited here, "" when it can. */
+    fixed: string
+}
 
 export interface Read {
     error: string
@@ -146,7 +151,7 @@ export function means(d: Doc, to: Verdict | undefined): string {
 }
 
 const said = (icon: Said['icon'], label: string, tone: Said['tone'] = 'plain'): Said => ({ icon, label, tone })
-const notMerged: Record<Verdict, string> = { accept: 'Accepted', reject: 'Rejected', reviewed: 'Kept' }
+const notMerged: Record<Verdict, string> = { accept: 'Accepted', reject: 'Rejected', reviewed: 'Kept', edit: 'Edited' }
 
 /** How a document stands in the list. */
 export function standing(d: Doc, held: Held | null, mark: Mark | undefined, again: boolean): Said {
@@ -210,32 +215,55 @@ export function settle(marks: Marks, docs: Doc[], held: (d: Doc) => Held | null)
     return { kept, fallen }
 }
 
-/** The marks of a project, kept in the tab: the page reloads by itself when Reel restarts. */
-export function useMarks(project: string) {
-    const key = 'reel.knowledge.' + project
-    const read = (): Marks => {
+/** What a person wrote over the text of a document in force, until it is that text or they discard it. */
+export interface Draft {
+    text: string
+    /** The fingerprint of the text it was begun from, or last compared with. */
+    shown: string
+    /** The earlier set it passes over because the person asked to edit again, "" for none. */
+    again: string
+}
+export type Drafts = Record<string, Draft>
+
+/** The text of a document that an edit changes. */
+export const editable = (d: Kept) => d.text.slice(d.head.length)
+
+/** The one rule for drafts: whether one can be sent as the document stands, or why it cannot. */
+export function stands(draft: Pick<Draft, 'shown' | 'again'>, d: Kept | undefined): 'ready' | 'changed' | 'held' | 'gone' {
+    if (!d || d.fixed) return 'gone'
+    if (d.held && d.held.set !== draft.again) return 'held'
+    return d.shown === draft.shown ? 'ready' : 'changed'
+}
+
+/** What a sent edit calls its document: one of the whole project has no id. */
+export const called = (d: { id: string; path: string }) => d.id || d.path.replace(root, '')
+
+/** Something of the person's for each document of a project, kept in the tab: the page reloads by itself when Reel restarts. */
+function useKept<T extends object>(key: string, needs: (keyof T)[]) {
+    const read = (): Record<string, T> => {
         try {
-            const kept = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, Partial<Mark> | null>
-            return Object.fromEntries(
-                Object.entries(kept).filter((e): e is [string, Mark] => typeof e[1]?.verdict === 'string' && typeof e[1].shown === 'string' && typeof e[1].again === 'string'),
-            )
+            const kept = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, Partial<T> | null>
+            return Object.fromEntries(Object.entries(kept).filter((e): e is [string, T] => needs.every((name) => typeof e[1]?.[name] === 'string')))
         } catch {
-            // No storage, or something else under this name: nothing is marked.
+            // No storage, or something else under this name: nothing is kept.
             return {}
         }
     }
-    const marks = ref(read())
+    const all = shallowRef(read())
 
     // At once: the page may be gone or reloaded before the next tick.
-    function set(next: Marks) {
-        marks.value = next
+    function set(next: Record<string, T>) {
+        all.value = next
         try {
             if (Object.keys(next).length) sessionStorage.setItem(key, JSON.stringify(next))
             else sessionStorage.removeItem(key)
         } catch {
-            // Without storage the marks last as long as the page does.
+            // Without storage it lasts as long as the page does.
         }
     }
 
-    return { marks, set }
+    return { all, set }
 }
+
+export const useMarks = (project: string) => useKept<Mark>('reel.knowledge.' + project, ['verdict', 'shown', 'again'])
+export const useDrafts = (project: string) => useKept<Draft>('reel.knowledge.edits.' + project, ['text', 'shown', 'again'])

@@ -117,6 +117,8 @@ type doc struct {
 
 type kept struct {
 	Path, ID, Type, Title, Source, State, Text, Linked string
+	Shown, Head, Fixed                                 string
+	Held                                               *held
 	Domains                                            []string
 	Binds                                              []bind
 	Total                                              int
@@ -487,6 +489,65 @@ func TestWhatIsInForce(t *testing.T) {
 	}
 	if k := got.Kept[4]; k.Source != "docs/api.md" || k.State != "changed" || k.Linked != "pages\uFFFD of 50\n" {
 		t.Errorf("%+v", k)
+	}
+}
+
+// A document in force comes with what an edit of it needs: what was shown, the front matter as it stands
+// in the text, and why it takes no edit. The front matter is a text and not a length, which a page would
+// count otherwise once it holds more than ASCII.
+func TestWhatAnEditNeeds(t *testing.T) {
+	front := "---\nid: feature-a\ntype: feature\nstatus: active\nsummary: \"Оплата: як є\"\n---\n"
+	b := base(map[string]string{
+		docs + "RULES.md":      "# Rules\n",
+		docs + "features/a.md": front + "# A\n",
+		docs + "features/b.md": document("b", "feature", "active", "# B\n", "source: docs/x.md"),
+		docs + "features/c.md": document("c", "feature", "active", "# C\n\xff\n"),
+		"docs/x.md":            "x\n",
+	})
+	path := docs + "features/a.md"
+	left := set("s1", then, nodes.ChangeOpened, knowledge.Decision{Verdict: knowledge.Edited, ID: "feature-a", Path: path, Shown: knowledge.Shown(b, path)})
+	left.PullURL, left.PullNumber = "https://github.com/o/r/pull/7", 7
+	e, at := served(t, &leader{read: lead.Knowledge{Base: b, Commit: commit, Waiting: []nodes.FileChange{left}}})
+	got := map[string]kept{}
+	for _, k := range read(e, at).Kept {
+		got[k.Path] = k
+		if k.Shown != knowledge.Shown(b, k.Path) || !strings.HasPrefix(k.Text, k.Head) {
+			t.Errorf("%s: shown %q, head %q", k.Path, k.Shown, k.Head)
+		}
+	}
+	if k := got[docs+"RULES.md"]; k.Head != "" || k.Fixed != "" || k.Held != nil {
+		t.Errorf("%+v", k)
+	}
+	if k := got[path]; k.Head != front || k.Fixed != "" ||
+		!reflect.DeepEqual(k.Held, &held{Set: "s1", Verdict: "edit", State: "opened", URL: "https://github.com/o/r/pull/7", Number: 7, Branch: "task/s1"}) {
+		t.Errorf("%+v %+v", k, k.Held)
+	}
+	for p, want := range map[string]string{
+		"features/b.md": "Its text is in the file it links, docs/x.md: edit that one in your project.",
+		"features/c.md": "It is not UTF-8 text, so the page cannot show it word for word: edit the file in your project.",
+	} {
+		if k := got[docs+p]; k.Fixed != want {
+			t.Errorf("%s: %q", p, k.Fixed)
+		}
+	}
+}
+
+// The text of an edit goes out as it was written, also of the largest documents there are, and a refusal
+// of it reaches the page: the text is not carried back in the session, which is a cookie.
+func TestASendingOfAnEdit(t *testing.T) {
+	l := &leader{}
+	e, at := served(t, l)
+	e.CookiesFit()
+	text := strings.Repeat("Рядок правил, довгий як є.\n", 20_000)
+	body, err := json.Marshal(map[string]any{"decisions": []map[string]any{{"id": "", "path": docs + "RULES.md", "verdict": "edit", "shown": "s1", "again": true, "text": text}}})
+	e.Must(err)
+	want := []knowledge.Decision{{Verdict: knowledge.Edited, Path: docs + "RULES.md", Shown: "s1", Again: true, Text: text}}
+	if got := refused(e, e.Post(at, at+"/decisions", string(body))); len(got) != 0 || len(l.sent) != 1 || !slices.Equal(l.sent[0], want) {
+		t.Errorf("%q, sent %d", got, len(l.sent))
+	}
+	l.err = &nodes.HeldError{IDs: []string{"RULES.md"}}
+	if got := refused(e, e.Post(at, at+"/decisions", string(body))); got["held"] != "RULES.md" {
+		t.Errorf("%q", got)
 	}
 }
 

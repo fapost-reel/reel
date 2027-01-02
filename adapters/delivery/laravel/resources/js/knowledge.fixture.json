@@ -132,7 +132,11 @@
                 "state": "",
                 "linked": "",
                 "binds": [],
-                "total": 0
+                "total": 0,
+                "shown": "8f1384610d775c9c4c5f688d3d2858e5a5e93828da45d75376deac617b0a22d8",
+                "head": "",
+                "fixed": "",
+                "held": null
             },
             {
                 "path": ".ai/knowledge/ARCHITECTURE.md",
@@ -145,7 +149,11 @@
                 "state": "",
                 "linked": "",
                 "binds": [],
-                "total": 0
+                "total": 0,
+                "shown": "fc8c3a61de32d55a7f64e5fcfae99c8e7a42d302b85e0b0e9108a7cf3b582cc3",
+                "head": "",
+                "fixed": "",
+                "held": null
             },
             {
                 "path": ".ai/knowledge/RULES.md",
@@ -158,7 +166,11 @@
                 "state": "",
                 "linked": "",
                 "binds": [],
-                "total": 0
+                "total": 0,
+                "shown": "7c24cfdd8b03e0f5d9915a5e9766d437c02a8e6f007dcc96a1a0308139e90e1b",
+                "head": "",
+                "fixed": "",
+                "held": null
             },
             {
                 "path": ".ai/knowledge/conventions/api.md",
@@ -179,7 +191,11 @@
                         ]
                     }
                 ],
-                "total": 1
+                "total": 1,
+                "shown": "f24bace8c8ec38ed7a55dcabccc6ec3f91ce5a52df0def97bc9edf3fa0c32856",
+                "head": "---\nid: convention-api\ntype: convention\nstatus: active\nsummary: S.\npaths: [api/**]\nsource: docs/api.md\nsource_hash: 1111111111111111111111111111111111111111\n---\n",
+                "fixed": "Its text is in the file it links, docs/api.md: edit that one in your project.",
+                "held": null
             }
         ]
     },

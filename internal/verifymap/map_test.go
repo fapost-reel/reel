@@ -374,6 +374,7 @@ var otherWays = []struct {
 	{"adapters/forge/forgetest/forgetest.go", "Run", 1, false, "by the forge, not the system"},
 	{"adapters/project/git/connect_test.go", "TestAConnectionIsCommittedWithoutTheFoldersHook", 1, false, "CI's git is new enough"},
 	{"adapters/project/git/jig_test.go", "runJig", 1, false, "CI has node"},
+	{"adapters/runtime/ship/decisions_test.go", "TestJigReadsAnEditedDocument", 1, false, "CI has node"},
 	{"adapters/runtime/ship/reach_test.go", "hostile", 1, false, "Linux has /usr/bin/git"},
 	{"adapters/tasks/jig/unreadable_test.go", "TestAStateWithNoRightToReadSaysSo", 1, false, "CI is not root"},
 	{"domain/attach/begin_test.go", "TestTheKitIsJigsOwn", 1, true, "needs Jig's own installation: a short check on a Mac runs it"},
