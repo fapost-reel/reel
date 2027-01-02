@@ -53,8 +53,8 @@ const said = computed(() => {
         </p>
         <p>{{ said }}</p>
         <p v-if="change.number || link">
-            <a v-if="link" :href="link" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ change.number }}</a>
-            <template v-else>{{ forge.Request }} #{{ change.number }}</template>
+            <a v-if="link" :href="link" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ change.number }}</a>
+            <template v-else>{{ forge.Request }} {{ forge.sigil }}{{ change.number }}</template>
         </p>
         <p class="c3">
             <code>{{ change.branch }}</code>

@@ -74,11 +74,11 @@ func (r Request) accessNote() string {
 	return out
 }
 
-// portBusy says whether a command that did not pass met a port somebody else holds. Only an open
-// one can hold a port at all.
-func (c *checks) portBusy(done Done) bool {
-	return c.req.Access == "open" && done.Busy && done.Code != 0
-}
+// portsOpen says that the checks may open ports of this Mac: only then can one they need be busy.
+func (c *checks) portsOpen() bool { return c.req.Access == "open" }
+
+// portBusy says whether a command that did not pass met a port somebody else holds.
+func (c *checks) portBusy(done Done) bool { return c.portsOpen() && done.Busy && done.Code != 0 }
 
 // left says whether what the sandbox refuses is left to CI.
 func (c *checks) left() bool { return c.req.Place == "" && c.req.Access != "" && c.req.ToCI }
@@ -198,7 +198,7 @@ func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, ch
 			p.said = p.said.with(builds)
 		}
 		switch {
-		case p.said.busy && c.req.Access == "open":
+		case p.said.busy && c.portsOpen():
 			held = append(held, p.name)
 		case p.said.refused:
 			refused = append(refused, p.name)

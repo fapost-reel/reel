@@ -105,6 +105,11 @@ func TestTheOtherKeysAreEdited(t *testing.T) {
 	if next, _, err := Edit([]byte("knowledge.require_frontmatter: yes\n"), true, same, "main"); !errors.As(err, &refused) || refused.Field != FieldFile {
 		t.Errorf("no change: %q %v", next, err)
 	}
+	// One that the file says in days already is no change of the person's.
+	if next, keys, err := Edit([]byte("hooks.timeout: 2\n"), true, Values{Keys: map[string][]string{"hooks.timeout": {"2"}, "forge": {"none"}}}, "main"); err != nil ||
+		string(next) != "hooks.timeout: 2\nforge: none\n" || !slices.Equal(keys, []string{"forge"}) {
+		t.Errorf("days in the file: %q %q %v", next, keys, err)
+	}
 	// In a file that is made, a person's branch stands in the place of the forge's.
 	if next, keys, err := Edit(nil, false, Values{Keys: map[string][]string{"git.base_branch": {"trunk"}}}, "main"); err != nil ||
 		string(next) != "git.base_branch: trunk\n" || !slices.Equal(keys, []string{"git.base_branch"}) {
@@ -127,6 +132,8 @@ func TestAWrongValueOfAnotherKeyIsRefused(t *testing.T) {
 		{"knowledge.require_frontmatter", []string{"maybe"}, "true, false"},
 		{"hooks.timeout", []string{"soon"}, "such as 5m"},
 		{"hooks.timeout", []string{""}, "such as 5m"},
+		// Jig reads a bare number as days, which nobody who types one means.
+		{"hooks.timeout", []string{"300"}, "such as 5m"},
 		{"git.base_branch", []string{""}, "such as main"},
 		{"git.base_branch", []string{"refs/heads/main"}, "own name"},
 		{"git.base_branch", []string{"origin/main"}, "own name"},

@@ -38,7 +38,7 @@ func untrusted(t *testing.T, what string, err error) {
 }
 
 var everyKind = []nodes.WorkKind{nodes.WorkScript, nodes.WorkDialog, nodes.WorkIssue, nodes.WorkMerge,
-	nodes.WorkUpdate, nodes.WorkSend, nodes.WorkConnect, nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace}
+	nodes.WorkUpdate, nodes.WorkSend, nodes.WorkConnect, nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace, nodes.WorkLeave}
 
 // AC-01, AC-03: in a project with no answer or a no nothing begins.
 func TestNoRunBeginsInAProjectWithoutAYes(t *testing.T) {

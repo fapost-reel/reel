@@ -28,8 +28,9 @@ type Decision struct {
 	ID, Path string
 	// Shown is the fingerprint of what was on the screen, as Shown gives it.
 	Shown string
-	// Again says that the person asks to decide it anew, although an earlier set decided it.
-	Again bool
+	// Again is the earlier set that the person asks to pass over, which decided it, "" for none. It is asked of
+	// a sending and is in no record.
+	Again string
 	// Text is the new text of an edit. A record keeps it in the file of the set alone.
 	Text string
 }

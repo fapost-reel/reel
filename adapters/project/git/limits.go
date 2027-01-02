@@ -59,7 +59,7 @@ func heldBy(ctx context.Context, root, commit string, plan *attach.Plan) (f atta
 	if f.Large, err = large(ctx, root, entries); err != nil {
 		return f, err
 	}
-	f.Unchecked, f.Unrun, f.Broken, err = unrun(ctx, root, commit, plan)
+	err = unrun(ctx, root, commit, plan, &f)
 	return f, err
 }
 
@@ -124,16 +124,16 @@ func large(ctx context.Context, root string, entries []entry) ([]string, error) 
 	return all, nil
 }
 
-// unrun says whether the project names no profile with checks, which of them Reel does not run and which end a run, all
-// as the plan leaves them.
-func unrun(ctx context.Context, root, commit string, plan *attach.Plan) (none bool, out, broken []string, err error) {
+// unrun says in f whether the project names no profile with checks, which of them Reel does not run and what ends a run
+// at them, all as the plan leaves it.
+func unrun(ctx context.Context, root, commit string, plan *attach.Plan, f *attach.Facts) error {
 	team, err := Source{}.Team(ctx, root, commit)
 	if err != nil {
-		return false, nil, nil, err
+		return err
 	}
-	files, err := Source{}.profiles(ctx, root, commit, nil, nil)
+	files, err := Source{}.profiles(ctx, root, commit, nil, []string{".ai/verify"})
 	if err != nil {
-		return false, nil, nil, err
+		return err
 	}
 	if plan != nil {
 		for _, c := range plan.Preview() {
@@ -141,7 +141,7 @@ func unrun(ctx context.Context, root, commit string, plan *attach.Plan) (none bo
 			case c.Mode == "":
 			case c.Path == settings.TeamFile:
 				if team, err = settings.ParseTeam(c.Content); err != nil {
-					return false, nil, nil, err
+					return err
 				}
 			case strings.HasPrefix(c.Path, ".ai/profiles/"):
 				files.entries = append(files.entries, entry{mode: c.Mode, path: c.Path})
@@ -149,9 +149,9 @@ func unrun(ctx context.Context, root, commit string, plan *attach.Plan) (none bo
 			}
 		}
 	}
-	none = !slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" })
-	out, broken, err = verify.Unrun(team.Profiles, files)
-	return none, out, broken, err
+	f.Unchecked = !slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" })
+	f.Unrun, f.Broken, f.Maps, err = verify.Unrun(team.Profiles, team.FullRun, files)
+	return err
 }
 
 // history is what the objects of the commit and of all before it take, 0 below long. Only a repository that is as large

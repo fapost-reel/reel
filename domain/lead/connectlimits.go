@@ -18,8 +18,9 @@ import (
 const ownSigned = "with a signed commit: `git merge --squash <branch>`, then `git commit -S`."
 
 // ConnectionLimits are what will not work with the forge of the folder's origin, or could not be learned of it within
-// ciWithin. It asks as the account the connection goes as, and changes nothing.
-func (l *Leader) ConnectionLimits(ctx context.Context, path, account string) ([]attach.Limit, error) {
+// ciWithin. It asks as the account the connection goes as, and changes nothing. connecting says that the folder is being
+// connected, so that its connection has to go out too.
+func (l *Leader) ConnectionLimits(ctx context.Context, path, account string, connecting bool) ([]attach.Limit, error) {
 	c, err := l.connectionOf(ctx, path, account)
 	if err != nil {
 		return nil, err
@@ -32,9 +33,13 @@ func (l *Leader) ConnectionLimits(ctx context.Context, path, account string) ([]
 		return nil, err
 	}
 	const sending = "Sending the work"
+	level, added := ", and it is Merge until you choose another", " once it is added"
+	if c.project.ID != "" {
+		level, added = "", ""
+	}
 	nowhere := func(why, way string) []attach.Limit {
-		return []attach.Limit{{What: sending, Why: why + ". No run starts while the project's level is above Commit, and it is Merge until you choose another. At Commit a run goes up to its commit, and nothing leaves this Mac.",
-			Way: way + ", or set the project to the level Commit once it is added."}}
+		return []attach.Limit{{What: sending, Why: why + ". No run starts while the project's level is above Commit" + level + ". At Commit a run goes up to its commit, and nothing leaves this Mac.",
+			Way: way + ", or set the project to the level Commit" + added + "."}}
 	}
 	if !origin {
 		return nowhere("The folder has no remote named origin", "Add the project's repository as origin"), nil
@@ -50,6 +55,9 @@ func (l *Leader) ConnectionLimits(ctx context.Context, path, account string) ([]
 	var out []attach.Limit
 	words := l.Outbox.Words(ctx, path)
 	run, sent, err := l.branchesOf(ctx, path)
+	if !connecting {
+		sent = nil
+	}
 	asked := sent
 	if run != "" {
 		asked = append([]string{run}, sent...)

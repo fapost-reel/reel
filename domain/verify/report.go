@@ -164,11 +164,17 @@ type scriptRun struct {
 	last, now printed
 	// bare says that a check that ran had its line ahead of anything written.
 	bare bool
-	// count is how many lines there were of each state.
-	count map[string]int
+	// count is how many lines there were of each kind.
+	count map[lineKind]int
 }
 
-// linesKept bounds the lines of a script that are kept of each state, the first of them.
+// lineKind is the state of a line and what its check met: a fault is not lost behind checks that were refused.
+type lineKind struct {
+	state string
+	met
+}
+
+// linesKept bounds the lines of a script that are kept of each kind, the first of them.
 const linesKept = 1000
 
 func (s *scriptRun) see(written []byte, refused, busy bool) {
@@ -188,10 +194,13 @@ func (s *scriptRun) see(written []byte, refused, busy bool) {
 	if s.now != (printed{}) {
 		s.last, s.now = s.now, printed{}
 	}
+	it := s.last.met
+	it.see(refused, busy)
 	if s.count == nil {
-		s.count = map[string]int{}
+		s.count = map[lineKind]int{}
 	}
-	if s.count[state]++; s.count[state] > linesKept {
+	kind := lineKind{state, it}
+	if s.count[kind]++; s.count[kind] > linesKept {
 		return
 	}
 	note := ""
@@ -199,24 +208,17 @@ func (s *scriptRun) see(written []byte, refused, busy bool) {
 		note = text[m[4]+len(" (") : m[5]-len(")")]
 	}
 	s.lines = append(s.lines, line{state: state, text: text, check: check, note: note})
-	it := s.last.met
-	it.see(refused, busy)
 	s.met = append(s.met, it)
 }
 
-// apart is what each check met, as only counts it, or nil where the order of the output does not tell: a
-// refusal stands after the last line, or in no place at all, or the lines stand before what they are of.
-func (s *scriptRun) apart(only func(met) met) (out []met) {
-	if s == nil || only(s.now.met) != (met{}) || s.bare && s.now.words {
+// apart is what each check met, or nil where the order of the output does not tell: a refusal stands after the
+// last line, or in no place at all, or the lines stand before what they are of.
+func (s *scriptRun) apart() []met {
+	if s == nil || s.now.met != (met{}) || s.bare && s.now.words ||
+		!slices.ContainsFunc(s.met, func(m met) bool { return m != met{} }) {
 		return nil
 	}
-	for _, m := range s.met {
-		out = append(out, only(m))
-	}
-	if !slices.ContainsFunc(out, func(m met) bool { return m != met{} }) {
-		return nil
-	}
-	return out
+	return s.met
 }
 
 // scripted takes the lines a script printed and judges it by its exit code, as Jig does. heard is what
@@ -245,7 +247,6 @@ func (c *checks) scripted(r *result, done Done, heard *scriptRun) {
 	// shut turns the failed checks that met a refusal or a busy port, or else the script, into what that
 	// makes of them. Where nobody can tell which check met it, none is taken for a fault.
 	shut := func() {
-		only := func(m met) met { return met{m.refused, m.busy && c.req.Access == "open"} }
 		set := func(res *result, check string, m met) {
 			if m.busy {
 				res.line(check, "blocked", busyNote)
@@ -254,7 +255,7 @@ func (c *checks) scripted(r *result, done Done, heard *scriptRun) {
 			note, _ := c.refusal()
 			c.refuse(res, check, note)
 		}
-		whole, apart, found := only(met{done.Refused, done.Busy}), heard.apart(only), false
+		whole, apart, found := met{done.Refused, c.portBusy(done)}, heard.apart(), false
 		for i, l := range r.lines {
 			if l.state != "fail" {
 				continue

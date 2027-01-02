@@ -42,7 +42,7 @@ func (s shownDocuments) marks(t *testing.T, verdicts map[string]string) map[stri
 			if !slices.Contains(d.Verdicts, v) {
 				t.Fatalf("%s offers %q, not %s", d.ID, d.Verdicts, v)
 			}
-			out = append(out, map[string]any{"id": d.ID, "path": d.Path, "verdict": v, "shown": d.Shown, "again": false})
+			out = append(out, map[string]any{"id": d.ID, "path": d.Path, "verdict": v, "shown": d.Shown, "again": ""})
 		}
 	}
 	if len(out) != len(verdicts) {

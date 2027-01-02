@@ -252,8 +252,8 @@ func (s *starter) ConnectionRequest(ctx context.Context, path, account string) (
 }
 
 // ConnectionLimits are the leader's too: it says itself that an account has to be chosen.
-func (s *starter) ConnectionLimits(ctx context.Context, path, account string) ([]attach.Limit, error) {
-	return s.leader.ConnectionLimits(ctx, path, account)
+func (s *starter) ConnectionLimits(ctx context.Context, path, account string, connecting bool) ([]attach.Limit, error) {
+	return s.leader.ConnectionLimits(ctx, path, account, connecting)
 }
 
 // HoldFolder is the leader's one place of a folder, against the agent that reads it.

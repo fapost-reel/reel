@@ -733,7 +733,7 @@ func TestAChangeIsRefusedAtItsField(t *testing.T) {
 	w.source.BranchErr = fmt.Errorf("%w: git takes no such name", settings.ErrInvalid)
 	_, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, want)
 	var refused *settings.FieldError
-	if !errors.As(err, &refused) || refused.Field != settings.FieldTemplate {
+	if !errors.As(err, &refused) || refused.Field != settings.FieldTemplate || !strings.Contains(refused.Reason, "such as "+settings.DefaultBranchTemplate) {
 		t.Errorf("a name git refuses: %v", err)
 	}
 }
@@ -752,7 +752,7 @@ func TestABaseBranchIsANameGitTakes(t *testing.T) {
 		_, sent := l.SendTeam(w.ctx, w.project, values, base, "any")
 		for when, err := range map[string]error{"preview": shown, "yes": sent} {
 			var refused *settings.FieldError
-			if !errors.As(err, &refused) || refused.Field != "git.base_branch" || strings.Contains(refused.Reason, "template") {
+			if !errors.As(err, &refused) || refused.Field != "git.base_branch" || strings.Contains(refused.Reason, "template") || !strings.Contains(refused.Reason, "such as main") {
 				t.Errorf("%s at the %s: %v", given, when, err)
 			}
 		}

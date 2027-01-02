@@ -34,8 +34,8 @@ const said = computed(() => {
 <template>
     <div class="set-change" :class="{ fails: set.state === 'failed' }" role="status">
         <p><b>The last edit sent of this specification.</b> {{ said }}
-            <a v-if="link(set.url)" :href="link(set.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ set.number }}</a>
-            <template v-else-if="set.number">{{ forge.Request }} #{{ set.number }}</template>
+            <a v-if="link(set.url)" :href="link(set.url)" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ set.number }}</a>
+            <template v-else-if="set.number">{{ forge.Request }} {{ forge.sigil }}{{ set.number }}</template>
         </p>
         <Command v-if="set.command" :text="set.command" />
     </div>

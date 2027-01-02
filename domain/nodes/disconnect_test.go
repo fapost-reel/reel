@@ -167,7 +167,7 @@ func TestNothingIsWrittenOfADisconnectedProject(t *testing.T) {
 func TestEveryKindOfWorkInTheWayIsNamed(t *testing.T) {
 	for _, kind := range []nodes.WorkKind{
 		nodes.WorkRun, nodes.WorkScript, nodes.WorkDialog, nodes.WorkIssue, nodes.WorkMerge, nodes.WorkUpdate, nodes.WorkSend, nodes.WorkConnect,
-		nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace,
+		nodes.WorkBoard, nodes.WorkMessage, nodes.WorkPlace, nodes.WorkLeave,
 	} {
 		h := newHarness(t, nodes.Off)
 		leave, err := h.engine.Enter(context.Background(), nodes.Work{Kind: kind, Project: h.project})

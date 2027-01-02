@@ -28,7 +28,7 @@ type Sender interface {
 	ConnectionBarred(ctx context.Context, path string) error
 	SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
-	ConnectionLimits(ctx context.Context, path, account string) ([]attach.Limit, error)
+	ConnectionLimits(ctx context.Context, path, account string, connecting bool) ([]attach.Limit, error)
 	TakeBackConnection(ctx context.Context, path, account string, taken forge.Taken) error
 }
 
@@ -338,12 +338,45 @@ func (a *Acts) Look(ctx context.Context, home, path string, with *attach.Tracker
 	if out.Plan != nil {
 		plan = &out.Plan.Plan
 	}
+	out.Facts, out.Unread = a.facts(ctx, out.Path, commit, plan)
+	return out, nil
+}
+
+// FolderLimits are what Reel does not carry of what the folder holds, as its branch stands, or origin's where the
+// connection is not pulled yet, with an error where not all of it is known. Nothing is read of a folder without the
+// person's yes.
+func (a *Acts) FolderLimits(ctx context.Context, home, path string) ([]attach.Limit, error) {
+	path, _, err := a.opened(ctx, home, path)
+	if err != nil {
+		return nil, err
+	}
+	asked, err := a.Asked(ctx, home, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := asked.Trust.Allows(); err != nil {
+		return nil, err
+	}
+	if err := a.Folder.Free(ctx, path); err != nil {
+		return nil, err
+	}
+	branch, err := a.Folder.Branch(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	facts, err := a.facts(ctx, path, cmp.Or(branch.Origin, branch.Tip), nil)
+	return facts.Limits(), err
+}
+
+// facts are what the folder's git says of the commit within the time there is for it.
+func (a *Acts) facts(ctx context.Context, path, commit string, plan *attach.Plan) (attach.Facts, error) {
 	ctx, cancel := context.WithTimeout(ctx, factsWithin)
 	defer cancel()
-	if out.Facts, out.Unread = a.Folder.Facts(ctx, out.Path, commit, plan); out.Unread != nil && ctx.Err() != nil {
-		out.Unread = ctx.Err()
+	facts, err := a.Folder.Facts(ctx, path, commit, plan)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
 	}
-	return out, nil
+	return facts, err
 }
 
 func (a *Acts) look(ctx context.Context, home, path string, with *attach.Tracker) (Looked, error) {
@@ -591,13 +624,14 @@ func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string
 	return a.Sender.ConnectionRequest(ctx, path, account)
 }
 
-// ConnectionLimits are what the forge of the folder's origin does not allow, or did not say.
-func (a *Acts) ConnectionLimits(ctx context.Context, home, path, account string) ([]attach.Limit, error) {
+// ConnectionLimits are what the forge of the folder's origin does not allow, or did not say. connecting asks about the
+// sending of a connection too.
+func (a *Acts) ConnectionLimits(ctx context.Context, home, path, account string, connecting bool) ([]attach.Limit, error) {
 	path, err := a.sendable(ctx, home, path)
 	if err != nil {
 		return nil, err
 	}
-	return a.Sender.ConnectionLimits(ctx, path, account)
+	return a.Sender.ConnectionLimits(ctx, path, account, connecting)
 }
 
 // TakeBack gives up the connection of the folder, whose branch was shown to hold taken.Commit: the

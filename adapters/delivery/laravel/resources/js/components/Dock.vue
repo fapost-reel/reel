@@ -303,7 +303,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             :busy="busy"
             @send="(digest, merge) => send('send', { digest, merge })"
             @leave="(documents) => send('leave-out', { documents })"
-            @back="(kind, words) => send('send-back', { kind, words })"
+            @back="(kind, words, cause) => send('send-back', { kind, words, cause })"
             @cancel="send('cancel', $event)"
         />
         <div v-else-if="unjudged" class="actions">

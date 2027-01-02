@@ -100,13 +100,13 @@ func (e *Engine) leavable(c *change, run string) (at leaving, err error) {
 }
 
 // LeavesOut says whether this project lets a document be left out of what the run would send. A script
-// of its own that judged the knowledge has judged it whole.
+// of its own that judged the knowledge has judged it whole, and a release is changed through its notes.
 func (e *Engine) LeavesOut(ctx context.Context, run string) (bool, error) {
 	if e.Keeper == nil {
 		return false, nil
 	}
 	var r Run
-	if err := e.Store.Read(ctx, func(tx Tx) (err error) { r, err = tx.Run(run); return err }); err != nil {
+	if err := e.Store.Read(ctx, func(tx Tx) (err error) { r, err = tx.Run(run); return err }); err != nil || r.Release {
 		return false, err
 	}
 	team, err := e.Team(ctx, r.Project, r.BaseCommit)
@@ -122,6 +122,11 @@ func (e *Engine) LeaveOut(ctx context.Context, run string, documents []string) e
 	if e.Keeper == nil {
 		return fmt.Errorf("%w: this Reel cannot write knowledge", ErrRefused)
 	}
+	leave, err := e.Enter(ctx, Work{Kind: WorkLeave, Run: run})
+	if err != nil {
+		return err
+	}
+	defer leave()
 	var at leaving
 	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
 		at, err = e.leavable(&change{Tx: tx, ctx: ctx, content: e.Content}, run)
@@ -328,9 +333,12 @@ func (c *change) notSent(r Run) (out []string, err error) {
 
 // SendBack is a person's word that the work they were shown before it is sent is to be done again: the
 // stage that wrote the change, or the knowledge, runs with their words, and the route goes on from
-// there as after an agreement. Reel's own repairs are counted anew. The questions are matched by
-// resources/js/history.ts.
-func (e *Engine) SendBack(ctx context.Context, run string, kind artifacts.Kind, words string) error {
+// there as after an agreement. Reel's own repairs are counted anew. cause is why, "" when none is named.
+// The questions are matched by resources/js/history.ts.
+func (e *Engine) SendBack(ctx context.Context, run string, kind artifacts.Kind, cause BackCause, words string) error {
+	if err := cause.known(); err != nil {
+		return err
+	}
 	question, known := map[artifacts.Kind]string{artifacts.Change: "Send the change back?", artifacts.Knowledge: "Send the knowledge back?"}[kind]
 	if !known {
 		return fmt.Errorf("%w: only the change or the knowledge is sent back, not %q", ErrRefused, kind)
@@ -377,6 +385,9 @@ func (e *Engine) SendBack(ctx context.Context, run string, kind artifacts.Kind, 
 		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &stop), Kind: "rework", Question: question,
 			Options: []string{"rework", "close"}, Choice: "rework", Reason: oneLine(text)}); err != nil {
+			return err
+		}
+		if err := c.cause(&r, &stop, cause); err != nil {
 			return err
 		}
 		return e.redo(c, &r, &from)

@@ -48,6 +48,27 @@ func (w *deciding) sendEdit(d ...knowledge.Decision) (nodes.FileChange, error) {
 	return w.leader().SendDecisions(w.ctx, w.project, d)
 }
 
+// "This Mac" calls an edit under way a document, and not decisions.
+func TestAnEditUnderWayIsCalledADocument(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newEditing(t)
+		w.reach(reach.Merge)
+		l := w.leader()
+		s := w.overheard(l)
+		l.Publisher = watchedPublisher{l.Publisher, s}
+		stop := run(w.world, l)
+		defer stop()
+		_, err := w.sendEdit(w.edit("on", "# New\n"))
+		w.must(err)
+		settle()
+		for _, step := range []string{"push", "merge"} {
+			if got := s.of(step); len(got) != 1 || got[0].What != "a document of knowledge" {
+				t.Errorf("%s: %+v", step, got)
+			}
+		}
+	})
+}
+
 // One press sends one document, as far as the level and no further, and both the commit and the pull
 // request name it and say none of its words.
 func TestAnEditGoesAlone(t *testing.T) {
@@ -132,7 +153,7 @@ func TestAnEditHoldsItsDocument(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newEditing(t)
 		w.reach(reach.PullRequest)
-		_, err := w.sendEdit(w.edit("RULES", "# R2\n"))
+		first, err := w.sendEdit(w.edit("RULES", "# R2\n"))
 		w.must(err)
 		read, err := w.leader().ReadKnowledge(w.ctx, w.project)
 		w.must(err)
@@ -149,7 +170,7 @@ func TestAnEditHoldsItsDocument(t *testing.T) {
 		if _, err := w.sendEdit(again); heldIDs(err) != "RULES.md" {
 			t.Errorf("%v", err)
 		}
-		again.Again = true
+		again.Again = first.ID
 		if _, err := w.sendEdit(again); err != nil {
 			t.Errorf("anew: %v", err)
 		}

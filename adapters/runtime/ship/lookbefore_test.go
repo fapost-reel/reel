@@ -290,3 +290,26 @@ func toLink(t *testing.T, w *world, path string) {
 	must(t, os.Rename(filepath.Join(w.node, path), filepath.Join(w.node, "elsewhere.md")))
 	must(t, os.Symlink(filepath.Join(w.node, "elsewhere.md"), filepath.Join(w.node, path)))
 }
+
+// A short file that comes when the room for lines is used up is not called too long itself.
+func TestAShortFileIsNotCalledTooLong(t *testing.T) {
+	t.Parallel()
+	w := looked(t)
+	// A line is 18 bytes with its mark, and what the other files take is left free.
+	long := strings.Repeat("0123456789abcdef\n", fileShown/18-40)
+	for i := range allShown / fileShown {
+		write(t, w.node, fmt.Sprintf("long%d.txt", i), long)
+	}
+	write(t, w.node, "short.txt", strings.Repeat("0123456789abcdef\n", 500))
+	change := w.implement()
+	shown := preview(t, w, w.request(change, w.snapshot("Noted.")))
+	for i := range allShown / fileShown {
+		if c := changeOf(t, shown, fmt.Sprintf("long%d.txt", i)); c.Lines == "" {
+			t.Errorf("%s is not shown: %s", c.Path, c.Unshown)
+		}
+	}
+	c := changeOf(t, shown, "short.txt")
+	if c.Lines != "" || strings.Contains(c.Unshown, "too long") || !strings.Contains(c.Unshown, "before it") || !strings.Contains(c.Unshown, "500 lines added, 0 removed") {
+		t.Errorf("%d bytes of lines, said %q", len(c.Lines), c.Unshown)
+	}
+}

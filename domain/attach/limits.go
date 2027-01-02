@@ -30,6 +30,8 @@ type Facts struct {
 	// that end a run at its checks.
 	Unchecked     bool
 	Unrun, Broken []string
+	// Maps are the maps of the tests that Reel cannot read, which ends a run at its checks too.
+	Maps []string
 }
 
 // Limits are the facts as a person reads them, the worst first.
@@ -39,6 +41,11 @@ func (f Facts) Limits() []Limit {
 		out = append(out, Limit{What: "Runs that change code",
 			Why: "Such a run stops at its checks: what .ai/profiles should hold for " + some(f.Broken) + " is missing or cannot be used.",
 			Way: "Put it right, or take what needs it out of profiles in .ai/config.yaml."})
+	}
+	if len(f.Maps) > 0 {
+		out = append(out, Limit{What: "Runs that change code",
+			Why: "Such a run stops at its checks: Reel cannot read " + some(f.Maps) + ", which says what tests a change needs.",
+			Way: "Put it right: each line is a path and then its tests, `-` or `ALL`."})
 	}
 	if f.Lacking {
 		out = append(out, Limit{What: "Runs of the autopilot",
@@ -55,7 +62,7 @@ func (f Facts) Limits() []Limit {
 			Why: "A run of the autopilot finds a few lines that name the file in place of " + some(f.Large) + ". Such a file that any run changes goes into git whole, past LFS.",
 			Way: "Change these files yourself."})
 	}
-	if len(f.Broken) == 0 && (f.Unchecked || len(f.Unrun) > 0) {
+	if len(f.Broken)+len(f.Maps) == 0 && (f.Unchecked || len(f.Unrun) > 0) {
 		why := "Reel has no checks to run here."
 		way := "Add a check profile that Reel runs, or one with a verify.sh of its own: its folder in .ai/profiles and its name under profiles in .ai/config.yaml."
 		if !f.Unchecked {

@@ -74,7 +74,7 @@ func TestASetAndASettingsChangeStandBesideEachOther(t *testing.T) {
 		ID: "set", Kind: nodes.KnowledgeDecisions, Project: f.project.ID, Branch: "task/knowledge-1", Base: "base", BaseBranch: "main",
 		Level: reach.Merge, Commit: "sha", At: at, State: nodes.ChangeSending,
 		Files: []nodes.WrittenFile{{Path: ".ai/knowledge/a.md", Before: []byte("a\xffb\r\n"), After: []byte("c\xffd\x00")}},
-		Decisions: []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00", Again: true},
+		Decisions: []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00"},
 			{Verdict: knowledge.Looked, ID: "b", Path: ".ai/knowledge/b.md", Shown: "ba5"}},
 	}
 	f.must(f.engine.RecordFileChange(f.ctx, team, nodes.Anew{}))

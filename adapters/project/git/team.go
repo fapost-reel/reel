@@ -33,7 +33,7 @@ func (s Source) Derived(ctx context.Context, root, commit string, profiles []str
 }
 
 // profiles are the manifests of the profiles at a commit and the other files that are named: those whose
-// text is read, and those of which only the name is.
+// text is read, and those of which only the name is. The maps of the tests are read wherever they are named.
 func (s Source) profiles(ctx context.Context, root, commit string, texts, names []string) (profileFiles, error) {
 	var none profileFiles
 	root, sha, err := s.Copies.holding(ctx, root, commit)
@@ -47,7 +47,7 @@ func (s Source) profiles(ctx context.Context, root, commit string, texts, names 
 	}
 	var wanted []entry
 	for _, e := range entries {
-		if e.regular() && (path.Base(e.path) == "profile.yaml" || slices.Contains(texts, e.path)) {
+		if e.regular() && (path.Base(e.path) == "profile.yaml" || path.Dir(e.path) == ".ai/verify" || slices.Contains(texts, e.path)) {
 			wanted = append(wanted, e)
 		}
 	}

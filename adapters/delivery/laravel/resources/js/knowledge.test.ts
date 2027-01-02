@@ -105,11 +105,10 @@ describe('a document on the knowledge page', () => {
         expect(document.querySelector('.know b b')).toBeNull()
     })
 
-    it('has the whole file in the place of a difference that cannot be had or would hold the page up', async () => {
+    it('has the whole file in the place of a difference that cannot be had', async () => {
         for (const [more, says] of [
             [{ hadOld: false, old: '' }, 'git keeps the approved text no more'],
             [{ state: 'unrecorded', hadOld: false, old: '' }, 'Nobody has approved a text of this file'],
-            [{ old: 'a\n'.repeat(3000), linked: 'b\n'.repeat(3000) }, 'Too long to compare line by line'],
         ] as const) {
             answer = fixture().documents
             change(API, more)
@@ -120,6 +119,27 @@ describe('a document on the knowledge page', () => {
             expect(page.find('.know-doc pre').element.textContent).toBe(doc(API).linked)
             page.unmount()
         }
+    })
+
+    it('shows what changed in a long file too', async () => {
+        const rows = (text: string, n = 2100) => Array.from({ length: n }, (_, i) => text + i + '\n').join('')
+        // All of it is another: what goes is shown before what comes.
+        change(API, { old: 'Keep.\n' + rows('a') + 'Gone.\n', linked: 'Keep.\n' + rows('b') })
+        const page = await show()
+        await open(page, API)
+        const shown = (page: Page, kind: string) => page.findAll('.know-doc .diff .' + kind + ' code').map((c) => c.text())
+        expect(shown(page, 'del')).toHaveLength(2101)
+        expect(shown(page, 'del').at(-1)).toBe('Gone.')
+        expect(shown(page, 'add')).toHaveLength(2100)
+        expect(shown(page, 'same')).toEqual(['Keep.'])
+        page.unmount()
+        // One line of it is: the rest is the same before and after.
+        change(API, { old: rows('a') + 'Gone.\n' + rows('c'), linked: rows('a') + rows('c') })
+        const other = await show()
+        await open(other, API)
+        expect(shown(other, 'del')).toEqual(['Gone.'])
+        expect(shown(other, 'add')).toEqual([])
+        expect(shown(other, 'same')).toEqual(['a2097', 'a2098', 'a2099', 'c0', 'c1', 'c2'])
     })
 
     it('says why a verdict is not offered, and offers none but what the answer names', async () => {
@@ -264,7 +284,7 @@ describe('an edit of a document in force', () => {
         expect(page.find('.know-edit').text()).toContain('One pull request, merged once checks pass.')
         expect(posted()).toEqual([])
         await click(page, 'Send the edit')
-        expect(posted()).toEqual([['/projects/p/knowledge/decisions', { decisions: [{ id: 'feature-pay', path: PAY, verdict: 'edit', shown: 's-features/pay.md', again: false, text: NEW }] }]])
+        expect(posted()).toEqual([['/projects/p/knowledge/decisions', { decisions: [{ id: 'feature-pay', path: PAY, verdict: 'edit', shown: 's-features/pay.md', again: '', text: NEW }] }]])
     })
 
     it('is kept until the main branch has it, whatever became of its sending', async () => {
@@ -332,6 +352,21 @@ describe('an edit of a document in force', () => {
         expect(posted()[0]![1]).toMatchObject({ decisions: [{ shown: 's2', text: NEW }] })
     })
 
+    it('leaves the edit of another document open when it is taken', async () => {
+        has(pay(), kept('features/tax.md', 'Taxes', { id: 'feature-tax', type: 'feature', head: HEAD, text: HEAD + 'Tax.\n' }))
+        const page = await inForce()
+        await write(page)
+        await click(page, 'See the difference')
+        await click(page, 'Send the edit')
+        await page.findAll('.know-tree .arts-item').find((i) => i.text().includes('Taxes'))!.trigger('click')
+        await flushPromises()
+        await click(page, 'Edit')
+        expect(field(page).element.value).toBe('Tax.\n')
+        await answers()
+        expect(field(page).element.value).toBe('Tax.\n')
+        expect(document.activeElement).toBe(field(page).element)
+    })
+
     it('passes over the one set it was pressed on, and no newer one', async () => {
         has(pay({ held: by('e1', { reason: 'The checks failed.' }) }))
         const page = await inForce()
@@ -344,7 +379,7 @@ describe('an edit of a document in force', () => {
         expect(drafts()[PAY]!.again).toBe('e1')
         await click(page, 'See the difference')
         await click(page, 'Send the edit')
-        expect(posted()[0]![1]).toMatchObject({ decisions: [{ again: true }] })
+        expect(posted()[0]![1]).toMatchObject({ decisions: [{ again: 'e1' }] })
         await answers()
         has(pay({ held: by('e2') }))
         await again()
@@ -440,13 +475,15 @@ describe('an edit of a document in force', () => {
         expect(page.find('.set-change').exists()).toBe(false)
     })
 
-    it('has the whole text in the place of a difference that would hold the page up', async () => {
-        has(pay({ text: HEAD + 'a\n'.repeat(3000) }))
+    it('shows what a long text takes away too', async () => {
+        has(pay({ text: HEAD + 'a\n'.repeat(3000) + 'Theirs.\n' }))
         const page = await inForce()
         await write(page, 'b\n'.repeat(3000))
         await click(page, 'See the difference')
-        expect(page.find('.know-edit .diff').exists()).toBe(false)
-        expect(page.find('.know-edit pre').element.textContent).toBe('b\n'.repeat(3000))
+        const gone = page.findAll('.know-edit .diff .del code').map((c) => c.text())
+        expect(gone).toHaveLength(3001)
+        expect(gone.at(-1)).toBe('Theirs.')
+        expect(page.findAll('.know-edit .diff .add')).toHaveLength(3000)
     })
 })
 
@@ -496,8 +533,8 @@ describe('a sending', () => {
         await sendButton(page).trigger('click')
         await sendButton(page).trigger('click')
         expect(posted()).toEqual([['/projects/p/knowledge/decisions', { decisions: [
-            { id: RULES, path: doc(RULES).path, verdict: 'accept', shown: doc(RULES).shown, again: false },
-            { id: API, path: doc(API).path, verdict: 'reviewed', shown: doc(API).shown, again: false },
+            { id: RULES, path: doc(RULES).path, verdict: 'accept', shown: doc(RULES).shown, again: '' },
+            { id: API, path: doc(API).path, verdict: 'reviewed', shown: doc(API).shown, again: '' },
         ] }]])
         expect(sendButton(page).element.disabled).toBe(true)
         const before = server.ask.mock.calls.length
@@ -756,7 +793,7 @@ describe('an earlier set', () => {
         expect(document.activeElement).toBe(button(page, 'Accept')!.element)
         await button(page, 'Reject')!.trigger('click')
         await sendButton(page).trigger('click')
-        expect(posted()[0]![1]).toEqual({ decisions: [{ id: BASKET, path: doc(BASKET).path, verdict: 'reject', shown: doc(BASKET).shown, again: true }] })
+        expect(posted()[0]![1]).toEqual({ decisions: [{ id: BASKET, path: doc(BASKET).path, verdict: 'reject', shown: doc(BASKET).shown, again: doc(BASKET).held!.set }] })
     })
 
     it('hands the focus on in the bar when it was pressed there, for a narrow screen shows no other', async () => {

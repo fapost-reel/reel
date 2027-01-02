@@ -6,7 +6,7 @@ import type { Trust } from '../types'
 
 /** The question whether the person trusts a project. Nothing is chosen beforehand. */
 const props = defineProps<{ project?: string; path: string; address?: string | null; trust: Trust }>()
-const emit = defineEmits<{ answered: [] }>()
+const emit = defineEmits<{ answered: [yes: boolean] }>()
 
 const title = useId()
 const what = useId()
@@ -22,7 +22,7 @@ async function answer(yes: boolean) {
     try {
         const got = await tell<{ error: string }>('/trust', gone.signal, { project: props.project ?? '', path: props.path, yes })
         if (got.error) refusal.value = got.error
-        else emit('answered')
+        else emit('answered', yes)
     } catch {
         if (!gone.signal.aborted) refusal.value = 'Reel does not answer; nothing is known to have changed.'
     } finally {

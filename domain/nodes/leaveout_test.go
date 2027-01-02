@@ -364,10 +364,13 @@ func TestWhereNothingIsLeftOut(t *testing.T) {
 		if _, _, held, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{}); err != nil || !held {
 			t.Fatal(held, err)
 		}
-		for _, err := range []error{h.engine.LeaveOut(h.ctx, r.ID, []string{doc}), h.engine.SendBack(h.ctx, r.ID, artifacts.Change, "Again.")} {
+		for _, err := range []error{h.engine.LeaveOut(h.ctx, r.ID, []string{doc}), h.engine.SendBack(h.ctx, r.ID, artifacts.Change, nodes.OtherCause, "Again.")} {
 			if !refused(err) || !strings.Contains(err.Error(), "release") {
 				t.Error(err)
 			}
+		}
+		if leaves, err := h.engine.LeavesOut(h.ctx, r.ID); err != nil || leaves {
+			t.Errorf("it is offered all the same: %v %v", leaves, err)
 		}
 	})
 }
@@ -410,5 +413,29 @@ func TestNothingIsLeftOutWithoutAYes(t *testing.T) {
 	l.must(l.engine.SetTrust(l.ctx, l.project, "", false))
 	if err := l.engine.LeaveOut(l.ctx, l.run, []string{doc}); !errors.Is(err, nodes.ErrUntrusted) {
 		t.Errorf("%v", err)
+	}
+}
+
+// It writes the files of the run's tree before its records, so a stop of the daemon has to see it.
+func TestALeavingOutIsInTheWayOfASwitch(t *testing.T) {
+	l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
+	now := func() (in []nodes.Work) {
+		l.must(l.store.Read(l.ctx, func(tx nodes.Tx) (err error) { in, err = l.engine.InTheWay(tx); return err }))
+		return in
+	}
+	var during []nodes.Work
+	l.keeper.leaving = func() { during = now() }
+	l.engine.Drain(why)
+	l.refused("a leaving out", l.engine.LeaveOut(l.ctx, l.run, []string{doc}))
+	l.engine.Reopen()
+	if during != nil {
+		t.Fatal("the files were touched through a shut gate")
+	}
+	l.must(l.engine.LeaveOut(l.ctx, l.run, []string{doc}))
+	if len(during) != 1 || during[0].Kind != nodes.WorkLeave || during[0].Run != l.run || during[0].Task != "a" {
+		t.Errorf("in the way while it was done: %+v", during)
+	}
+	if after := now(); len(after) != 0 {
+		t.Errorf("in the way after it: %+v", after)
 	}
 }

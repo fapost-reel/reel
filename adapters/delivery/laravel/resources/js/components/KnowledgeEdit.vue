@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { tooLong } from '../diff'
 import { useForge } from '../forge'
 import { editable, link, type Draft, type Kept } from '../knowledge'
 import TeamDiff from './TeamDiff.vue'
@@ -34,7 +33,6 @@ const text = computed(() => props.draft?.text ?? was.value)
 const compared = ref(false)
 /** A difference with a text that is another by now is not shown. */
 const comparing = computed(() => compared.value && !!props.draft && !props.changed)
-const long = computed(() => comparing.value && tooLong(was.value, text.value))
 
 const own = ref<HTMLElement>()
 // The pressed button goes with its press, so the focus is handed on.
@@ -92,11 +90,7 @@ function leave(how: 'close' | 'discard') {
             </div>
             <section v-if="comparing" class="know-text">
                 <h3 tabindex="-1">What you changed</h3>
-                <template v-if="long">
-                    <p class="c2 know-note">Too long to compare line by line, so here is your whole text. What it takes away is not shown.</p>
-                    <pre class="artifact-text whole">{{ text }}</pre>
-                </template>
-                <TeamDiff v-else :old="was" :new="text" />
+                <TeamDiff :old="was" :new="text" />
             </section>
         </template>
         <p v-if="refused" class="tone-fail know-note" role="alert">{{ refused }}</p>

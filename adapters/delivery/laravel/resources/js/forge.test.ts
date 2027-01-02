@@ -84,8 +84,8 @@ describe('a project on GitLab', () => {
 
     it.each<[string, Component, Record<string, unknown>, unknown, string[]]>([
         ['what would be sent', SendPreview, { address: '/r', busy: false }, preview, ['Merge request', 'sent to GitLab.']],
-        ['the question of a merge', MergeAsk, { asked, busy: false }, null, ['Merge request', '#7 on GitLab']],
-        ['the artifact of a merge request', Artifact, { artifact: artifact({ pull }) }, null, ['merge request', 'Merge request', '#7 on GitLab']],
+        ['the question of a merge', MergeAsk, { asked, busy: false }, null, ['Merge request', '!7 on GitLab']],
+        ['the artifact of a merge request', Artifact, { artifact: artifact({ pull }) }, null, ['merge request', 'Merge request', '!7 on GitLab']],
         ['a branch with none', Artifact, { artifact: artifact({ pull: { ...pull, number: 0 } }) }, null, ['No merge request was opened. The branch is on GitLab.']],
         ['the inputs of a node', NodeInputs, { node: { inputs: [artifact({})], attempts: [], executor, instructionVersion: 'v' }, baseCommit: 'c' }, null, ['merge request']],
         ['a stage outside that never began', RouteTable, { stages: [], outside: [outside], completed: true, clock: 0 }, null, ['no merge request was opened']],
@@ -96,11 +96,11 @@ describe('a project on GitLab', () => {
             { node: { id: 'n', stage: 'ship', status: 'completed', inputs: [], attempts: [], executor, instructionVersion: 'v', output: artifact({ pull }) }, run: { reach: 'merge', held: true, status: 'completed' }, baseCommit: 'c' },
             null, ['Asking GitLab how the merge request stands.'],
         ],
-        ['a change left open', TeamChangeState, { change: change('opened'), retry: false, busy: false }, null, ['The merge request is left open', 'Merge request #7']],
-        ['a change that waits', TeamChangeState, { change: change('waiting', { url: '' }), retry: false, busy: false }, null, ['checks of the merge request', 'Merge request #7']],
+        ['a change left open', TeamChangeState, { change: change('opened'), retry: false, busy: false }, null, ['The merge request is left open', 'Merge request !7']],
+        ['a change that waits', TeamChangeState, { change: change('waiting', { url: '' }), retry: false, busy: false }, null, ['checks of the merge request', 'Merge request !7']],
         ['a pushed change', TeamChangeState, { change: change('pushed', { number: 0, url: '' }), retry: false, busy: false }, null, ['No merge request was opened']],
-        ['decisions left open', SentDecisions, { set: set('opened'), now: frame.now }, null, ['The merge request is left open', 'Merge request #7']],
-        ['decisions that wait', SentDecisions, { set: set('waiting', { url: '' }), now: frame.now }, null, ['checks of the merge request', 'Merge request #7']],
+        ['decisions left open', SentDecisions, { set: set('opened'), now: frame.now }, null, ['The merge request is left open', 'Merge request !7']],
+        ['decisions that wait', SentDecisions, { set: set('waiting', { url: '' }), now: frame.now }, null, ['checks of the merge request', 'Merge request !7']],
         ['pushed decisions', SentDecisions, { set: set('pushed', { number: 0, url: '' }), now: frame.now }, null, ['No merge request was opened']],
         [
             'the scripts after a merge', ProjectScripts, { address: '/p' },
@@ -201,7 +201,7 @@ describe('a project on GitLab', () => {
         const waiting = { ...JSON.parse(answered).set, state: 'waiting', underWay: true }
         speaks((await knowledge({ underWay: true }, waiting)).find('.know-send').text(), 'You can send more once Reel has merged this merge request.')
         server.ask.mockResolvedValue({ ...reading, docs: [{ ...doc, held: { ...held, underWay: false } }] })
-        speaks((await knowledge({ docs: [{ ...doc, held: { ...held, underWay: false } }] })).text(), 'Merge request #7')
+        speaks((await knowledge({ docs: [{ ...doc, held: { ...held, underWay: false } }] })).text(), 'Merge request !7')
     })
 
     it('says which forge of an origin it could not read', async () => {
@@ -218,6 +218,11 @@ describe('the words', () => {
         const page = await show(MergeAsk, { asked, busy: false }, null)
         expect(page.text()).toContain('Pull request')
         expect(page.text()).toContain('#7 on GitHub')
+    })
+
+    it('have the sign before the number of a request: no component writes one of its own', () => {
+        const sources = import.meta.glob<string>(['./components/*.vue', './pages/*.vue'], { query: '?raw', import: 'default', eager: true })
+        expect(Object.entries(sources).filter(([, text]) => /#\{\{|#' \+/.test(text)).map(([file]) => file)).toEqual([])
     })
 
     it('follow a changed prop of the layout', async () => {

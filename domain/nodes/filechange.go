@@ -200,6 +200,13 @@ func (c FileChange) Holds(d knowledge.Decision) bool {
 		slices.ContainsFunc(c.Decisions, func(e knowledge.Decision) bool { return e.Path == d.Path && e.Shown == d.Shown })
 }
 
+// HoldsStill reports whether the first of the sets, which come in the order they were made in, holds the document
+// of a decision. One made again passes over the set it names and those before it: a newer one the person has not
+// seen, and a set nobody knows passes over none.
+func HoldsStill(sets []FileChange, d knowledge.Decision) bool {
+	return sets[0].Holds(d) && !slices.ContainsFunc(sets, func(o FileChange) bool { return o.ID == d.Again })
+}
+
 // ItemsHeldError names the items of a roadmap that an earlier set changed and still holds.
 type ItemsHeldError struct{ Handles []string }
 
@@ -234,8 +241,8 @@ type Anew struct {
 }
 
 // RecordFileChange writes a person's yes to a change. A project has one of each kind under way at a
-// time. A set of decisions takes no document an earlier set holds, unless the person asked for that
-// document anew, and a set of roadmap edits no item an earlier one holds. Neither is taken while
+// time. A set of decisions takes no document an earlier set holds, unless the person asked to pass that
+// set over, and a set of roadmap edits no item an earlier one holds. Neither is taken while
 // another set of its kind merged since it began.
 func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) error {
 	return e.write(ctx, journal.Person, func(tx *change) error {
@@ -268,7 +275,7 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 			return fmt.Errorf("%w: the last %s is still under way: wait until it is merged or left open", ErrRefused, what)
 		}
 		var held, items []string
-		for _, o := range all {
+		for i, o := range all {
 			// An edit of another specification touched no file of this one.
 			if c.Kind != TeamSettings && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) && c.SpecID() == o.SpecID() {
 				if c.Kind == SpecEdits {
@@ -289,7 +296,7 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 				continue
 			}
 			for _, d := range c.Decisions {
-				if !d.Again && o.Holds(d) && !slices.Contains(held, d.Name()) {
+				if HoldsStill(all[i:], d) && !slices.Contains(held, d.Name()) {
 					held = append(held, d.Name())
 				}
 			}

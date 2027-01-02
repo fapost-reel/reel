@@ -219,8 +219,8 @@ func (l *Leader) SendDecisions(ctx context.Context, project string, decisions []
 		return none, err
 	}
 	var holding []nodes.FileChange
-	for _, s := range sets {
-		if !s.State.UnderWay() && slices.ContainsFunc(decisions, func(d knowledge.Decision) bool { return !d.Again && s.Holds(d) }) {
+	for i, s := range sets {
+		if !s.State.UnderWay() && slices.ContainsFunc(decisions, func(d knowledge.Decision) bool { return nodes.HoldsStill(sets[i:], d) }) {
 			holding = append(holding, s)
 		}
 	}

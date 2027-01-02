@@ -25,7 +25,7 @@ const preview: Preview = {
 }
 const waiting: Waiting = { need: 'send', reason: 'send', stage: 'ship', node: 'n5', stop: 40, raised: '', higher: false, questions: [], error: '' }
 
-async function dock(got: Preview = preview) {
+async function dock(got: Preview | Promise<Preview> = preview) {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => got })))
     const page = mount(Dock, { props: { waiting, runClass: 'T1', busy: false, address: '/projects/p/runs/r' }, attachTo: document.body })
     await flushPromises()
@@ -111,17 +111,33 @@ describe('the work is sent back', () => {
         await page.find('textarea').setValue('  ')
         expect(button(page, 'Send back the code').attributes('disabled')).toBeDefined()
         await page.find('textarea').setValue(' The sum is wrong.\n')
+        // Why is asked as at every other stop.
+        expect(button(page, 'Send back the code').attributes('disabled')).toBeDefined()
+        await button(page, 'Why is it sent back?').trigger('click')
+        await page.findAll('[role=option]').find((o) => o.text() === 'The result is wrong')!.trigger('click')
         await button(page, 'Send back the code').trigger('click')
         await button(page, 'Change the code').trigger('click')
         await page.findAll('[role=option]').find((o) => o.text() === 'Write the knowledge again')!.trigger('click')
         await button(page, 'Send back the knowledge').trigger('click')
         expect(page.emitted('act')).toEqual([
-            ['send-back', { node: 'n5', stop: 40, kind: 'change', words: 'The sum is wrong.' }],
-            ['send-back', { node: 'n5', stop: 40, kind: 'knowledge', words: 'The sum is wrong.' }],
+            ['send-back', { node: 'n5', stop: 40, kind: 'change', words: 'The sum is wrong.', cause: 'wrong_result' }],
+            ['send-back', { node: 'n5', stop: 40, kind: 'knowledge', words: 'The sum is wrong.', cause: 'wrong_result' }],
         ])
         await button(page, 'Keep it').trigger('click')
         expect(page.find('textarea').exists()).toBe(false)
         expect(button(page, 'Send').attributes('disabled')).toBeUndefined()
+    })
+
+    it('is not offered for a release, which is changed through its notes', async () => {
+        let told = (_: Preview) => {}
+        const page = await dock(new Promise<Preview>((resolve) => (told = resolve)))
+        // Nor while it is not known whether it is one.
+        expect(button(page, 'Send')).toBeDefined()
+        expect(button(page, 'Send back')).toBeUndefined()
+        told({ ...preview, release: true })
+        await flushPromises()
+        expect(button(page, 'Send').attributes('disabled')).toBeUndefined()
+        expect(button(page, 'Send back')).toBeUndefined()
     })
 })
 

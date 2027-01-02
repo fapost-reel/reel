@@ -60,8 +60,10 @@ func (r *Runtime) looked(ctx context.Context, bare repo, base, change, tree stri
 			c.Unshown = "Git takes it for a binary file, so there are no lines to show."
 		case c.Lines == "":
 			c.Unshown = "It has no changed lines: it is empty, or only its mode changed."
-		case len(c.Lines) > min(fileShown, left):
+		case len(c.Lines) > fileShown:
 			c.Lines, c.Unshown = "", fmt.Sprintf("It is too long to show here: %d lines added, %d removed.", c.Added, c.Removed)
+		case len(c.Lines) > left:
+			c.Lines, c.Unshown = "", fmt.Sprintf("The files before it took up the room for lines here: %d lines added, %d removed.", c.Added, c.Removed)
 		default:
 			left -= len(c.Lines)
 			c.Lines = strings.ToValidUTF8(string(artifacts.Redact([]byte(c.Lines))), "\uFFFD")

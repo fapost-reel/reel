@@ -17,6 +17,21 @@ const line = (kind: Line['kind'], raw: string): Line =>
 function all(old: string, next: string): Line[] {
     const a = lines(old)
     const b = lines(next)
+    const shorter = Math.min(a.length, b.length)
+    let head = 0
+    while (head < shorter && a[head] === b[head]) head++
+    let tail = 0
+    while (tail < shorter - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++
+    const same = (raw: string) => line('same', raw)
+    return [...a.slice(0, head).map(same), ...between(a.slice(head, a.length - tail), b.slice(head, b.length - tail)), ...a.slice(a.length - tail).map(same)]
+}
+
+/** How many pairs of lines are compared: the table of more would hold the page up. */
+const pairs = 4_000_000
+
+/** The lines between the first and the last that differ. Of too many, all that went stands before all that came. */
+function between(a: string[], b: string[]): Line[] {
+    if (a.length * b.length > pairs) return [...a.map((raw) => line('del', raw)), ...b.map((raw) => line('add', raw))]
     // The length of the longest common run of lines from each pair of places on.
     const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
     for (let i = a.length - 1; i >= 0; i--)
@@ -54,9 +69,6 @@ export function ready(patch: string): Line[] {
     }
     return out
 }
-
-/** Whether two texts are too long to compare: the table of their lines would hold the page up. */
-export const tooLong = (old: string, next: string) => old.split('\n').length * next.split('\n').length > 4_000_000
 
 /** The changed lines with some unchanged ones around them; "gap" stands for what is left out. */
 export function diff(old: string, next: string, around = 3): Line[] {

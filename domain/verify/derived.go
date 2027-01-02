@@ -50,18 +50,18 @@ func Derived(profiles []string, tree Tree) (settings.Derived, error) {
 
 // Unrun are the profiles named, and those they extend, whose checks Reel does not run and leaves to a person: one that is
 // a link, or that it does not know and that brings no script. Those in broken end every run at its checks: one that is not
-// in the tree, or whose file cannot work.
-func Unrun(profiles []string, tree Tree) (unrun, broken []string, err error) {
+// in the tree, or whose file cannot work. So do maps, those a narrowed run cannot read.
+func Unrun(profiles []string, fullRun string, tree Tree) (unrun, broken, maps []string, err error) {
 	c := &checks{req: Request{Profiles: profiles}, files: tree.Files(), tree: tree}
 	stack, bad, err := c.stacked()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, r := range bad {
 		broken = append(broken, r.profile)
 	}
 	if len(broken) > 0 {
-		return nil, broken, nil
+		return nil, broken, nil, nil
 	}
 	c.stack = stack
 	for _, name := range stack.order {
@@ -76,8 +76,19 @@ func Unrun(profiles []string, tree Tree) (unrun, broken []string, err error) {
 		default:
 			if _, wrong := c.table(name, p); wrong != "" {
 				broken = append(broken, name)
+				continue
+			}
+			if fullRun != "ci" || !stack.narrows(name) || !stack.readsMap(name) {
+				continue
+			}
+			_, at, wrong, err := c.maps(name)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			if wrong != "" && !slices.Contains(maps, at) {
+				maps = append(maps, at)
 			}
 		}
 	}
-	return unrun, broken, nil
+	return unrun, broken, maps, nil
 }

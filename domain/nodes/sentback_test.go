@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -57,6 +58,17 @@ func TestAReturnKeepsItsCause(t *testing.T) {
 			}
 			h.must(h.engine.AnswerDraft(h.ctx, r.ID, digest, "", c.cause, nil, "Again."))
 			got, causes := h.returns(r.ID)
+			if len(got) != 1 || got[0].Cause != c.cause || got[0].Reason != "Again." || causes != c.causes {
+				t.Error(got, causes)
+			}
+		})
+		t.Run("before it is sent "+name, func(t *testing.T) {
+			l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
+			if err := l.engine.SendBack(l.ctx, l.run, artifacts.Change, "bored", "Again."); !refused(err) {
+				t.Fatal("a word of no list was taken", err)
+			}
+			l.must(l.engine.SendBack(l.ctx, l.run, artifacts.Change, c.cause, "Again."))
+			got, causes := l.returns(l.run)
 			if len(got) != 1 || got[0].Cause != c.cause || got[0].Reason != "Again." || causes != c.causes {
 				t.Error(got, causes)
 			}

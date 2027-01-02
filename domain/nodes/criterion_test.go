@@ -245,6 +245,11 @@ func TestAPressAfterTakingBackStands(t *testing.T) {
 	if n := len(slices.DeleteFunc(got, func(a string) bool { return !strings.Contains(a, "Proven well enough") })); n != 1 {
 		t.Errorf("%d presses given", n)
 	}
+	// A stage that begins anew reads the later word after the former, of whatever kind each is.
+	h.send(byAgent("passed", row, "- proven | AC-02 | a test"))
+	if got = h.given(artifacts.Answers); h.stage() == "verify" || len(got) != 2 || !strings.Contains(got[0], "I take it back") || !strings.Contains(got[1], "after all") {
+		t.Errorf("%s is given %q", h.stage(), got)
+	}
 }
 
 // Only a press that stands is taken back, and a confirmation that says nothing of the presses is a page

@@ -233,6 +233,15 @@ func limits(all []attach.Limit) []limit {
 	return out
 }
 
+// held are the limits that the folder's own git tells of, and why they are not all known.
+func held(all []attach.Limit, unread error) []limit {
+	out := limits(all)
+	if unread != nil {
+		out = append(out, limit{What: "What else this folder holds", Why: plain(unread), Unknown: true})
+	}
+	return out
+}
+
 // Show is the page. What the folder holds comes after it: reading it starts git.
 func (h *Handler) Show(r *web.Request) *web.Response {
 	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path"), "startable": h.NoAgents,
@@ -313,10 +322,7 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	}
 	// A folder without a plan may still be added as it is.
 	if seen.Why == nil || out.Add {
-		out.Limits = limits(seen.Facts.Limits())
-		if seen.Unread != nil {
-			out.Limits = append(out.Limits, limit{What: "What else this folder holds", Why: plain(seen.Unread), Unknown: true})
-		}
+		out.Limits = held(seen.Facts.Limits(), seen.Unread)
 	}
 	switch {
 	case seen.Why != nil:
@@ -627,13 +633,18 @@ type limited struct {
 	Limits []limit `json:"limits"`
 }
 
-// Limits answers with what the forge of the folder's origin does not allow. It is asked once the folder is shown.
+// Limits answers with what the forge of the folder's origin does not allow. It is asked once the folder is shown. Where
+// no look told of the folder itself, as after a yes in the settings, folder=yes asks for that too, and about no connection.
 func (h *Handler) Limits(r *web.Request) *web.Response {
 	ctx, cancel := context.WithTimeout(r, lookWithin)
 	defer cancel()
 	query := r.URL.Query()
-	got, err := h.Acts.ConnectionLimits(ctx, h.Home, query.Get("path"), query.Get("account"))
-	out := limited{limits(got)}
+	path, settled, out := query.Get("path"), query.Get("folder") == "yes", limited{[]limit{}}
+	if settled {
+		out.Limits = held(h.Acts.FolderLimits(ctx, h.Home, path))
+	}
+	got, err := h.Acts.ConnectionLimits(ctx, h.Home, path, query.Get("account"), !settled)
+	out.Limits = append(out.Limits, limits(got)...)
 	if err != nil {
 		out.Limits = append(out.Limits, limit{What: "Sending the work", Why: plain(err), Unknown: true})
 	}

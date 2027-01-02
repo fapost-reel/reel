@@ -409,10 +409,38 @@ func TestTheForgeIsAskedNothingOfAFolderWithoutAYes(t *testing.T) {
 	w.pub.origin = false
 	w.must(w.l.Engine.SetTrust(w.ctx, "", root, false))
 	for name, path := range map[string]string{"a no": root, "no answer": t.TempDir()} {
-		if got, err := w.l.ConnectionLimits(w.ctx, path, ""); !errors.Is(err, nodes.ErrUntrusted) || got != nil {
+		if got, err := w.l.ConnectionLimits(w.ctx, path, "", true); !errors.Is(err, nodes.ErrUntrusted) || got != nil {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}
+}
+
+// A folder gets its level when it is added, and a project has one. After a yes in its settings nobody is connecting it.
+func TestAProjectOfTheListIsToldOfNoOtherLevelAndNoConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newConnecting(t)
+		w.c.branch.Tip, w.pub.files[base] = base, "git.branch_template: reel/{id}\n"
+		folder := t.TempDir()
+		w.must(w.l.Engine.SetTrust(w.ctx, "", folder, true))
+		w.pub.origin = false
+		for path, ends := range map[string][2]string{
+			folder: {"above Commit, and it is Merge until you choose another. At Commit a run goes up to its commit, and nothing leaves this Mac.", "to the level Commit once it is added."},
+			root:   {"above Commit. At Commit a run goes up to its commit, and nothing leaves this Mac.", "to the level Commit."},
+		} {
+			got, err := w.l.ConnectionLimits(w.ctx, path, "", false)
+			w.must(err)
+			if len(got) != 1 || !strings.HasSuffix(got[0].Why, ends[0]) || !strings.HasSuffix(got[0].Way, ends[1]) {
+				t.Errorf("%s: %+v", path, got)
+			}
+		}
+		w.pub.origin = true
+		w.c.signing = forge.Signing{Base: "main", Into: true, On: []string{attach.AttachBranch}}
+		got, err := w.l.ConnectionLimits(w.ctx, root, "", false)
+		w.must(err)
+		if len(got) == 0 || got[0].What != "Merging" || strings.Contains(got[0].Why, "connection") {
+			t.Errorf("signed: %+v", got)
+		}
+	})
 }
 
 // What the forge does not allow is said as it is, and what it did not say is not known: never that all is well. An origin
@@ -424,7 +452,7 @@ func TestWhatTheForgeDoesNotAllowIsSaidOrNotKnown(t *testing.T) {
 		says   []string
 	}{
 		"nothing stands in the way": {},
-		"no origin":                 {change: func(w *connecting) { w.pub.origin = false }, says: []string{"Sending the work: The folder has no remote named origin. No run starts while the project's level is above Commit, and it is Merge until you choose another."}},
+		"no origin":                 {change: func(w *connecting) { w.pub.origin = false }, says: []string{"Sending the work: The folder has no remote named origin. No run starts while the project's level is above Commit. At Commit"}},
 		"no forge": {change: func(w *connecting) {
 			w.c.unreachable = fmt.Errorf("ship: %w: point origin elsewhere", forge.ErrNoRepository)
 		},
@@ -479,7 +507,7 @@ func TestWhatTheForgeDoesNotAllowIsSaidOrNotKnown(t *testing.T) {
 					c.change(w)
 				}
 				began := time.Now()
-				got, err := w.l.ConnectionLimits(w.ctx, root, "")
+				got, err := w.l.ConnectionLimits(w.ctx, root, "", true)
 				w.must(err)
 				if took := time.Since(began); took > 20*time.Second {
 					t.Errorf("it took %s", took)

@@ -140,7 +140,7 @@ const hint = computed(() => {
         </dd>
         <dt>{{ forge.Request }}</dt>
         <dd>
-            <template v-if="stands"><a :href="sent.url" target="_blank" rel="noopener">#{{ sent.number }}</a> is {{ stands }}.</template>
+            <template v-if="stands"><a :href="sent.url" target="_blank" rel="noopener">{{ forge.sigil }}{{ sent.number }}</a> is {{ stands }}.</template>
             <template v-else-if="sent.pull === 'none'">None of this run.</template>
             <template v-else-if="sent.pull === 'unattributed'">The branch has one. Whether it is of this run is not known.</template>
             <template v-else>{{ unsaid(sent.pull) }}</template>

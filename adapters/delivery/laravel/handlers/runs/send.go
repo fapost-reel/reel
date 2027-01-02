@@ -41,6 +41,8 @@ type preview struct {
 	Words    words  `json:"words"`
 	Own      string `json:"own"`
 	Reworded bool   `json:"reworded"`
+	// Release says that the run prepares a release, which is never sent back.
+	Release bool `json:"release"`
 }
 
 // fileChange is what would be sent of one file (forge.FileChange).
@@ -96,6 +98,7 @@ func (h *Handler) preview(r *web.Request, id string) *web.Response {
 		if err != nil {
 			return err
 		}
+		out.Release = run.Release
 		out.Resolving, err = nodes.Resolves(tx, run)
 		// An autopilot run may be merged with no question, so nothing is promised of it.
 		out.Resolves = !out.Resolving && !run.Mode.Autopilot() && to == reach.Merge && nodes.Resolvable(run)
@@ -207,6 +210,8 @@ type sendBackForm struct {
 	// Kind is what is sent back, the change or the knowledge.
 	Kind  string `json:"kind"`
 	Words string `json:"words"`
+	// Cause is why, one of nodes.BackCause.
+	Cause string `json:"cause"`
 }
 
 // SendBack has the work that was shown done again, with the person's words.
@@ -215,8 +220,11 @@ func (h *Handler) SendBack(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if form.Cause == "" {
+		return web.Invalid("action", noCause)
+	}
 	return h.atSend(r, form.Named, func(ctx context.Context, run string) error {
-		return h.Engine.SendBack(ctx, run, artifacts.Kind(form.Kind), form.Words)
+		return h.Engine.SendBack(ctx, run, artifacts.Kind(form.Kind), nodes.BackCause(form.Cause), form.Words)
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
@@ -224,14 +225,14 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	if slices.Contains(c.keys, "git.branch_template") {
 		name, err := (settings.Team{BranchTemplate: want.BranchTemplate}).Branch("task")
 		if err == nil {
-			err = l.named(ctx, root, settings.FieldTemplate, name)
+			err = l.named(ctx, root, settings.FieldTemplate, name, settings.DefaultBranchTemplate)
 		}
 		if err != nil {
 			return c, err
 		}
 	}
 	if given := want.Keys["git.base_branch"]; len(given) == 1 && slices.Contains(c.keys, "git.base_branch") {
-		if err := l.named(ctx, root, "git.base_branch", given[0]); err != nil {
+		if err := l.named(ctx, root, "git.base_branch", given[0], "main"); err != nil {
 			return c, err
 		}
 	}
@@ -253,11 +254,11 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	return c, nil
 }
 
-// named refuses at the field a name that git takes for no branch's.
-func (l *Leader) named(ctx context.Context, root, field, name string) error {
+// named refuses at the field a name that git takes for no branch's. such is a value the field may have.
+func (l *Leader) named(ctx context.Context, root, field, name, such string) error {
 	_, err := l.Engine.Source.BranchTaken(ctx, root, name)
 	if errors.Is(err, settings.ErrInvalid) {
-		return &settings.FieldError{Field: field, Reason: "Git takes " + name + " for no branch name."}
+		return &settings.FieldError{Field: field, Reason: "Git takes " + name + " for no branch name. Give another, such as " + such + "."}
 	}
 	return err
 }
@@ -636,6 +637,9 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 func whatChanges(c nodes.FileChange) string {
 	switch c.Kind {
 	case nodes.KnowledgeDecisions:
+		if _, edit := knowledge.EditOf(c.Decisions); edit {
+			return "a document of knowledge"
+		}
 		return "decisions on knowledge"
 	case nodes.RoadmapEdits:
 		return "edits of a roadmap"

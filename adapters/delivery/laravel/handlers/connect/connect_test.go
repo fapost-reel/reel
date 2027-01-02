@@ -69,6 +69,8 @@ func (f *folder) Remove(ctx context.Context, root, commit string) error {
 type sender struct {
 	sentAs []string
 	taken  []forge.Taken
+	// connecting is whether each look at the forge asked about the sending of a connection.
+	connecting []bool
 }
 
 func (s *sender) ConnectionBarred(context.Context, string) error { return nil }
@@ -89,7 +91,8 @@ func (s *sender) TakeBackConnection(_ context.Context, _, account string, taken 
 	return nil
 }
 
-func (s *sender) ConnectionLimits(_ context.Context, _, account string) ([]attach.Limit, error) {
+func (s *sender) ConnectionLimits(_ context.Context, _, account string, connecting bool) ([]attach.Limit, error) {
+	s.connecting = append(s.connecting, connecting)
 	if account == "" {
 		return nil, errors.New("fetch https://ada:hunter2@github.example/a.git failed")
 	}
@@ -725,6 +728,55 @@ func TestTheForgeIsAskedForItsLimitsByItself(t *testing.T) {
 	e.folder.held = errors.New("git is held off the project")
 	if got := limits("ada"); !slices.Equal(got.limited(), []string{"Sending the work?"}) {
 		t.Errorf("git held off: %+v", got.Limits)
+	}
+	if len(e.sender.connecting) == 0 || slices.Contains(e.sender.connecting, false) {
+		t.Errorf("the connection was left out: %v", e.sender.connecting)
+	}
+}
+
+// After a yes outside this page the folder is asked too, as it stands. One without a yes is not read.
+func TestTheFolderIsAskedForItsLimitsToo(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, installed)
+	gitIn(t, root, "update-index", "--add", "--cacheinfo", "160000,"+gitIn(t, root, "rev-parse", "HEAD")+",lib")
+	gitIn(t, root, "commit", "-qm", "a module")
+	says := func(when string, want ...string) answer {
+		t.Helper()
+		got := e.read(e.Get("/connect/limits?folder=yes&account=ada&path=" + url.QueryEscape(root)))
+		if !slices.Equal(got.limited(), want) {
+			t.Errorf("%s: %v, not %v", when, got.limited(), want)
+		}
+		return got
+	}
+	says("without a yes", "What else this folder holds?", "Merging", "Merging by itself?")
+	e.trust(root)
+	says("with one", "Submodules", "Merging by itself", "Merging", "Merging by itself?")
+	e.folder.unread = errors.New("fetch https://ada:hunter2@github.example/a.git failed")
+	got := says("read in part", "Submodules", "Merging by itself", "What else this folder holds?", "Merging", "Merging by itself?")
+	if len(got.Limits) > 2 && strings.Contains(got.Limits[2].Why, "hunter2") {
+		t.Errorf("%+v", got.Limits)
+	}
+	e.folder.held = errors.New("git is held off the project")
+	says("git held off", "What else this folder holds?", "Sending the work?")
+	if slices.Contains(e.sender.connecting, true) {
+		t.Errorf("asked about a connection nobody makes: %v", e.sender.connecting)
+	}
+}
+
+// A connection merged on origin and not pulled brings the checks that the folder has none of yet: it is read there, as
+// Connect reads it.
+func TestAFolderThatIsNotPulledIsAskedAsOriginHasIt(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"go.mod": "module a\n", "a.go": "package a\n"})
+	e.connect(root, e.look(root))
+	gitIn(t, root, "update-ref", "refs/remotes/origin/main", "reel/attach")
+	gitIn(t, root, "branch", "-D", "reel/attach")
+	if got := e.look(root); got.State != "pull" || len(got.Limits) > 0 {
+		t.Fatalf("%+v", got)
+	}
+	got := e.read(e.Get("/connect/limits?folder=yes&account=ada&path=" + url.QueryEscape(root)))
+	if want := []string{"Merging", "Merging by itself?"}; !slices.Equal(got.limited(), want) {
+		t.Errorf("%v, not %v", got.limited(), want)
 	}
 }
 

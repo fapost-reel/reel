@@ -366,9 +366,9 @@ func refused(e *reeltest.Env, page reeltest.Page) (errs map[string]string) {
 func TestASendingOfDecisions(t *testing.T) {
 	l := &leader{}
 	e, at := served(t, l)
-	body := `{"decisions":[{"id":"a","path":".ai/knowledge/a.md","verdict":"accept","shown":"s1","again":false},{"id":"b","path":".ai/knowledge/b.md","verdict":"reviewed","shown":"s2","again":true}]}`
+	body := `{"decisions":[{"id":"a","path":".ai/knowledge/a.md","verdict":"accept","shown":"s1","again":""},{"id":"b","path":".ai/knowledge/b.md","verdict":"reviewed","shown":"s2","again":"set-1"}]}`
 	want := []knowledge.Decision{{Verdict: knowledge.Accepted, ID: "a", Path: ".ai/knowledge/a.md", Shown: "s1"},
-		{Verdict: knowledge.Looked, ID: "b", Path: ".ai/knowledge/b.md", Shown: "s2", Again: true}}
+		{Verdict: knowledge.Looked, ID: "b", Path: ".ai/knowledge/b.md", Shown: "s2", Again: "set-1"}}
 	send := func() map[string]string { return refused(e, e.Post(at, at+"/decisions", body)) }
 	if got := send(); len(got) != 0 || len(l.sent) != 1 || !slices.Equal(l.sent[0], want) {
 		t.Errorf("%q %+v", got, l.sent)
@@ -539,9 +539,9 @@ func TestASendingOfAnEdit(t *testing.T) {
 	e, at := served(t, l)
 	e.CookiesFit()
 	text := strings.Repeat("Рядок правил, довгий як є.\n", 20_000)
-	body, err := json.Marshal(map[string]any{"decisions": []map[string]any{{"id": "", "path": docs + "RULES.md", "verdict": "edit", "shown": "s1", "again": true, "text": text}}})
+	body, err := json.Marshal(map[string]any{"decisions": []map[string]any{{"id": "", "path": docs + "RULES.md", "verdict": "edit", "shown": "s1", "again": "set-1", "text": text}}})
 	e.Must(err)
-	want := []knowledge.Decision{{Verdict: knowledge.Edited, Path: docs + "RULES.md", Shown: "s1", Again: true, Text: text}}
+	want := []knowledge.Decision{{Verdict: knowledge.Edited, Path: docs + "RULES.md", Shown: "s1", Again: "set-1", Text: text}}
 	if got := refused(e, e.Post(at, at+"/decisions", string(body))); len(got) != 0 || len(l.sent) != 1 || !slices.Equal(l.sent[0], want) {
 		t.Errorf("%q, sent %d", got, len(l.sent))
 	}

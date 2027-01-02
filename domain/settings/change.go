@@ -69,7 +69,7 @@ func (t Team) Field(key string) (Field, bool) {
 	case "git.base_branch":
 		return Field{Kind: Text, Now: []string{t.BaseBranch}}, true
 	case "forge":
-		return Field{Kind: OneOf, Now: []string{cmp.Or(t.Forge, "auto")}, Choices: choices[key]}, true
+		return Field{Kind: OneOf, Now: []string{cmp.Or(t.Forge, choices[key][0])}, Choices: choices[key]}, true
 	case "hooks.ready":
 		return Field{Kind: Paths, Now: t.HooksReady}, true
 	case "hooks.consolidate":
@@ -77,7 +77,7 @@ func (t Team) Field(key string) (Field, bool) {
 	case "hooks.ship":
 		return Field{Kind: Paths, Now: t.HooksShip}, true
 	case "hooks.timeout":
-		return Field{Kind: Text, Now: []string{cmp.Or(t.HooksTimeout, "5m")}}, true
+		return Field{Kind: Text, Now: []string{cmp.Or(t.HooksTimeout, DefaultHooksTimeout)}}, true
 	case "knowledge.require_frontmatter":
 		return Field{Kind: OneOf, Now: []string{strconv.FormatBool(!t.FrontmatterOptional)}, Choices: choices[key]}, true
 	}
@@ -107,8 +107,9 @@ func (f Field) value(key string, given []string) (value, wrong string) {
 	case f.Kind == OneOf && !slices.Contains(f.Choices, value):
 		return "", fmt.Sprintf("%s is one of: %s.", key, strings.Join(f.Choices, ", "))
 	case key == "hooks.timeout":
-		if _, ok := jigformat.Duration(value); !ok {
-			return "", "Give a number with s, m, h or d, such as 5m, or 0 for no limit."
+		// A bare number is days to Jig, which nobody who types one here means.
+		if limit, ok := jigformat.Duration(value); !ok || limit != 0 && !strings.ContainsAny(value, "smhd") {
+			return "", "Give a number with s, m, h or d, such as " + DefaultHooksTimeout + ", or 0 for no limit."
 		}
 	case key == "git.base_branch" && value == "":
 		return "", "Name the branch, such as main."
@@ -213,10 +214,11 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 			return nil, nil, err
 		}
 	}
-	if want.FullRun != "" && want.FullRun != "local" && want.FullRun != "ci" {
-		return refuse(FieldFullRun, "The full set of the checks runs at local or at ci, not at %q.", want.FullRun)
+	places := choices["verify.full_run"]
+	if want.FullRun != "" && !slices.Contains(places, want.FullRun) {
+		return refuse(FieldFullRun, "The full set of the checks runs at %s, not at %q.", strings.Join(places, " or at "), want.FullRun)
 	}
-	if want.FullRun != "" && want.FullRun != cmp.Or(team.FullRun, "local") {
+	if want.FullRun != "" && want.FullRun != cmp.Or(team.FullRun, places[0]) {
 		if err := set(FieldFullRun, "verify.full_run", want.FullRun); err != nil {
 			return nil, nil, err
 		}
