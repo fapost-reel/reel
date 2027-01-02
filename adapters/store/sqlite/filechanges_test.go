@@ -113,6 +113,14 @@ func TestASetAndASettingsChangeStandBesideEachOther(t *testing.T) {
 	}))
 }
 
+// A set recorded while "again" was kept with its decisions is read as any other.
+func TestASetThatKeptAgainIsRead(t *testing.T) {
+	got, err := decodeDecisions(`{"schema":1,"decisions":[{"verdict":"` + string(knowledge.Rejected) + `","id":"a","path":".ai/knowledge/a.md","shown":"f00","again":true}]}`)
+	if want := []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 // The new text of an edit is kept once, in the file it made.
 func TestTheTextOfAnEditIsKeptOnce(t *testing.T) {
 	f := newFixture(t)
