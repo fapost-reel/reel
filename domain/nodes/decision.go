@@ -872,7 +872,8 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 
 // ReturnToAutopilot is a person giving a task back: the autopilot may take it once more. The
 // decision is kept on the task's last run, so the next run uses it up. A task that never had a run,
-// or is given back already, is left as it is.
+// or is given back already, is left as it is. While Reel leads the pull request of an earlier run none is
+// given back.
 func (e *Engine) ReturnToAutopilot(ctx context.Context, project, task, reason string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		if _, err := c.Task(project, task); err != nil {
@@ -887,6 +888,9 @@ func (e *Engine) ReturnToAutopilot(ctx context.Context, project, task, reason st
 			return fmt.Errorf("%w: %s has an unfinished run", ErrRefused, task)
 		}
 		if given, err := c.returned(runs); err != nil || given {
+			return err
+		}
+		if err := noPullLed(c, project, task); err != nil {
 			return err
 		}
 		return c.decide(Decision{Scope: runScope(&last), Kind: returnDecision, Question: "Give the task back to the autopilot?", Options: []string{returnDecision, "keep"}, Choice: returnDecision, Reason: reason})

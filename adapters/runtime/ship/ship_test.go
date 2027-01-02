@@ -1105,6 +1105,10 @@ func TestReadyRefuses(t *testing.T) {
 			if err != nil && (!strings.Contains(err.Error(), c.say) || strings.Contains(err.Error(), password)) {
 				t.Errorf("says %q", err)
 			}
+			// Commits of the checkout alone are told from a forge without the branch, and both keep their kind.
+			if c.is == ErrNotOnForge && (errors.Is(err, forge.ErrUnpushed) != (c.commit != nil) || executors.FailureOf(err).Kind != executors.Configuration) {
+				t.Errorf("unpushed: %v", err)
+			}
 			var choose *ChooseAccount
 			if c.is == ErrChooseAccount && (!errors.As(err, &choose) || !slices.Equal(choose.Logins, []string{"a", "b"})) {
 				t.Errorf("no logins to choose from: %v", err)

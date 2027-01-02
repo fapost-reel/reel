@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -285,6 +286,10 @@ type newTaskForm struct {
 	// Priority is a pointer: one that is left out is not 0, the most urgent.
 	Priority *int `json:"priority"`
 	Start    bool `json:"start"`
+	// How is the way that was chosen. Without one, from a page of before there was a choice, Start alone
+	// says whether the task starts, and a checkout that a run holds sends it to the queue. Seen is of startForm.
+	How  acts.How `json:"how"`
+	Seen string   `json:"seen"`
 	// Card names what was read of the task's issue for this form, "" for none.
 	Card string `json:"card"`
 	// Talk is the dialog held about the form, whose memory the task takes over, "" for none.
@@ -353,6 +358,10 @@ func (f newTaskForm) fields(t nodes.NewTask, request func() string) wrong {
 	}
 	if t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix {
 		w.add("depth", "Choose My setting, Full, Lean or Hotfix. It picks how much of the route the task takes.")
+	}
+	// A task that starts is not queued, and its priority is not kept.
+	if starts := f.How != "" && f.How != acts.Queue; starts {
+		return w
 	}
 	if f.Priority == nil || *f.Priority < 0 || *f.Priority > 5 {
 		w.add("priority", "Choose a priority from 0 to 5. It orders the queue.")
@@ -431,8 +440,18 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	id := r.PathValue("project")
 	task := form.task()
 	reasons := form.fields(task, func() string { return h.request(r) })
+	switch form.How {
+	case "":
+	case acts.Queue, acts.Now, acts.Checkout, acts.Copy:
+		form.Start = form.How != acts.Queue
+	default:
+		reasons.add("start", "Reload the page, then choose how to start it.")
+	}
 	if form.Start && h.Machine == nil {
 		reasons.add("start", h.noMachine())
+	}
+	if form.Breakage != "" && form.How == acts.Checkout {
+		reasons.add("start", "The task of a breakage starts in a copy: the run that waits may hold your checkout.")
 	}
 	if other := reasons.sort(h.Engine.CheckTask(r, id, task), task); other != nil {
 		return frame.Fail(other)
@@ -460,6 +479,22 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 
 	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
+	if form.How != "" && form.Start {
+		run, err := h.Acts.StartNew(r, id, task, acts.Way{How: form.How, Seen: form.Seen}, func(ctx context.Context) error {
+			// Another press may have named a task since.
+			if form.Breakage != "" {
+				return h.Engine.MayFileBreakage(ctx, id, form.breakageAt())
+			}
+			if form.Defect != "" {
+				return h.mayMend(ctx, id, form)
+			}
+			return nil
+		}, func(ctx context.Context) {
+			h.nameBreakage(ctx, form, task.ID)
+			h.nameDefect(ctx, form, task.ID)
+		})
+		return h.started(r, id, task, form, reasons, run, err, page, `Start it with "Run a task".`)
+	}
 	// The task of a breakage starts in a tree of its own and takes the lock of the starts itself.
 	if form.Breakage != "" && form.Start {
 		run, err := h.Machine.StartBreakage(r, id, task, form.breakageAt(), h.Acts.Starting)
@@ -510,6 +545,7 @@ func queueIt(task string, priority int) string {
 // start at once, todo what to do with one that was saved and not started.
 func (h *Handler) started(r *web.Request, id string, task nodes.NewTask, form newTaskForm, reasons wrong, run nodes.Run, err error, page, todo string) *web.Response {
 	var choose *ChooseAccount
+	var busy *nodes.CheckoutBusy
 	switch {
 	case err == nil:
 		h.adopt(r, id, task.ID, form.Talk)
@@ -518,8 +554,11 @@ func (h *Handler) started(r *web.Request, id string, task nodes.NewTask, form ne
 		h.adopt(r, id, task.ID, form.Talk)
 		h.Log.Warn("a new task was saved and not started", "project", id, "task", task.ID, "error", err)
 		return saved(task, "its run did not start", todo, err)
-	case errors.Is(err, nodes.ErrCheckoutTaken):
+	// Changes of the person's own send nothing to the queue: the autopilot would take what they meant to lead.
+	case form.How == "" && errors.As(err, &busy) && busy.ByRun():
 		return h.file(r, id, task, form, page+"&taken=1")
+	case form.How == acts.Checkout && errors.As(err, &busy):
+		return web.InvalidErrors(refusedStart(form.How, err))
 	case errors.As(err, &choose):
 		return web.InvalidErrors(chooseAccount(choose))
 	}

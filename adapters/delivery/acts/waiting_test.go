@@ -18,7 +18,7 @@ func TestAQuestionAboutACardStandsBesideTheRun(t *testing.T) {
 	f := newFixture(t)
 	f.must(f.engine.AllowBoard(f.ctx, f.project, external.Setup{Digest: "d1"}))
 	f.file(f.ctx, "FP-1-a")
-	_, err := f.acts.Start(f.ctx, f.project, "FP-1-a")
+	_, err := f.acts.Start(f.ctx, f.project, "FP-1-a", acts.Way{})
 	f.must(err)
 	run := f.runs("FP-1-a")[0]
 	run.ID, run.Tree, run.Issue, run.Status = "carded", "/work/trees/carded", "FP-1", nodes.RunCompleted
@@ -71,7 +71,7 @@ func TestAQuestionAboutACardStandsBesideTheRun(t *testing.T) {
 func TestAMessageToTheTeamStandsBesideTheRun(t *testing.T) {
 	f := newFixture(t)
 	f.file(f.ctx, "a")
-	_, err := f.acts.Start(f.ctx, f.project, "a")
+	_, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	run := f.runs("a")[0]
 	record := func(kind, reason string) {

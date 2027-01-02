@@ -13,7 +13,7 @@ import (
 func TestARunIsToldAsMarkedOrNot(t *testing.T) {
 	f := newFixture(t)
 	f.file(f.ctx, "a")
-	run, err := f.acts.Start(f.ctx, f.project, "a")
+	run, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	shown := func() string {
 		t.Helper()

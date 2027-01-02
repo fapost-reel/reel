@@ -11,6 +11,14 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
+// standing is the person's checkout: what is changed in it, its HEAD, branch and index.
+func standing(t *testing.T, repo repository) string {
+	t.Helper()
+	return gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") + "\n" +
+		gitOut(t, repo.path, nil, "rev-parse", "HEAD") + "\n" + gitOut(t, repo.path, nil, "branch", "--show-current") + "\n" +
+		gitOut(t, repo.path, nil, "ls-files", "--stage")
+}
+
 // The daemon as it is wired, with git and a tree for real: a session asks for a small fix while the
 // person's checkout has changes, and nothing of the checkout is touched, its HEAD and index
 // neither. The fix works in a tree of its own.
@@ -36,12 +44,7 @@ func TestASmallFixLeavesTheCheckoutAsItWas(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo.path, "other.txt"), []byte("not tracked\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seen := func() string {
-		return gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") + "\n" +
-			gitOut(t, repo.path, nil, "rev-parse", "HEAD") + "\n" + gitOut(t, repo.path, nil, "branch", "--show-current") + "\n" +
-			gitOut(t, repo.path, nil, "ls-files", "--stage")
-	}
-	before := seen()
+	before := standing(t, repo)
 	t.Chdir(repo.path)
 
 	said := ask(t, data, [2]string{"small_fix", `{"id":"word","title":"Change the word","goal":"The word is another."}`})
@@ -55,7 +58,7 @@ func TestASmallFixLeavesTheCheckoutAsItWas(t *testing.T) {
 	if len(worked) != 1 || len(trees) != 1 || trees[0] == repo.path || strings.HasPrefix(trees[0], repo.path+string(os.PathSeparator)) {
 		t.Fatalf("worked on %q in %q", worked, trees)
 	}
-	if got := seen(); got != before {
+	if got := standing(t, repo); got != before {
 		t.Errorf("the checkout changed:\n%s\nwas\n%s", got, before)
 	}
 
@@ -89,7 +92,7 @@ func TestASmallFixLeavesTheCheckoutAsItWas(t *testing.T) {
 	if !merged.Merge.Merged {
 		t.Errorf("%+v", merged.Merge)
 	}
-	if got := seen(); got != before {
+	if got := standing(t, repo); got != before {
 		t.Errorf("the checkout changed:\n%s\nwas\n%s", got, before)
 	}
 }

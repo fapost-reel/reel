@@ -37,7 +37,7 @@ func (f *fixture) finish(run string, kind artifacts.Kind, content []byte) {
 func (f *fixture) asking(task string) nodes.Run {
 	f.Helper()
 	f.file(f.ctx, task)
-	run, err := f.acts.Start(f.ctx, f.project, task)
+	run, err := f.acts.Start(f.ctx, f.project, task, acts.Way{})
 	f.must(err)
 	f.finish(run.ID, artifacts.Questions, []byte(twoQuestions))
 	return f.run(run.ID)
@@ -49,7 +49,7 @@ func (f *fixture) shipping(task string, level reach.Level) nodes.Run {
 	f.engine.Source.(*processtest.Source).Proc.Routes[process.T1] = processtest.Shipping(process.T1)
 	f.must(f.engine.SetReach(f.ctx, f.project, level))
 	f.file(f.ctx, task)
-	run, err := f.acts.Start(f.ctx, f.project, task)
+	run, err := f.acts.Start(f.ctx, f.project, task, acts.Way{})
 	f.must(err)
 	change, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: "# c\n", Base: commit, Tree: commit, Patch: "p"})
 	f.must(err)
@@ -189,7 +189,7 @@ func kinds() []struct {
 		}},
 		{nodes.ProposeCancel, moved, func(f *fixture) (acts.ProposeInput, acts.TakeInput, func(), func() string) {
 			f.file(f.ctx, "a")
-			run, err := f.acts.Start(f.ctx, f.project, "a")
+			run, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 			f.must(err)
 			return acts.ProposeInput{Kind: nodes.ProposeCancel, Run: run.ID, Reason: "no longer needed"}, acts.TakeInput{},
 				func() { f.finish(run.ID, artifacts.Questions, []byte(twoQuestions)) }, decided(f, run.ID, "cancel")
@@ -208,7 +208,7 @@ func kinds() []struct {
 			f.file(f.ctx, "a", "b")
 			return acts.ProposeInput{Kind: nodes.ProposeCloseTask, Task: "a", Reason: "done elsewhere"}, acts.TakeInput{},
 				func() {
-					_, err := f.acts.Start(f.ctx, f.project, "a")
+					_, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 					f.must(err)
 				},
 				func() string { return strings.Join(f.queued(), " ") }
@@ -431,7 +431,7 @@ func TestASlipDoesNotSpendTheProposal(t *testing.T) {
 func TestTheReasonIsNotWrittenOnTheCancel(t *testing.T) {
 	f := newFixture(t)
 	f.file(f.ctx, "a")
-	run, err := f.acts.Start(f.ctx, f.project, "a")
+	run, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	p, err := f.acts.Propose(f.agent, f.project, acts.ProposeInput{Kind: nodes.ProposeCancel, Run: run.ID, Reason: "the person is wrong"})
 	f.must(err)
@@ -571,7 +571,7 @@ func TestTheListForThePerson(t *testing.T) {
 	// A paused run asks for nothing.
 	f.must(f.engine.Cancel(f.ctx, ask.ID, ""))
 	f.file(f.ctx, "c")
-	paused, err := f.acts.Start(f.ctx, f.project, "c")
+	paused, err := f.acts.Start(f.ctx, f.project, "c", acts.Way{})
 	f.must(err)
 	attempt := f.claim(paused.ID)
 	f.must(f.acts.Pause(f.ctx, f.project, paused.ID, ""))

@@ -288,6 +288,9 @@ var ErrRefused = errors.New("the forge refused")
 // known yet, so it is neither open nor merged.
 var ErrMerging = errors.New("the forge is merging it now")
 
+// ErrUnpushed reports a commit that is not known to be in the default branch of the forge.
+var ErrUnpushed = errors.New("the commit is not in the default branch")
+
 // ErrConflict says that git cannot join a branch with its base by itself.
 var ErrConflict = errors.New("the branch conflicts with its base")
 

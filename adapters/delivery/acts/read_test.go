@@ -20,7 +20,7 @@ func (f *fixture) view(run string) acts.View {
 func TestARunSaysWhyItStands(t *testing.T) {
 	f := newFixture(t)
 	f.file(f.ctx, "a")
-	run, err := f.acts.Start(f.ctx, f.project, "a")
+	run, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	attempt := f.claim(run.ID)
 	v := f.view(run.ID)

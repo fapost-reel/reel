@@ -24,7 +24,7 @@ func (f *fixture) every(ctx context.Context) {
 	f.must(f.acts.Edit(ctx, f.project, "a", nodes.BriefEdit{Goal: text("Another goal.")}, f.digest("a")))
 	priority := 1
 	f.must(f.acts.ChangeQueue(ctx, f.project, nodes.QueueChange{Op: "move", Ref: "task:b", Place: "top", Priority: &priority}))
-	run, err := f.acts.Start(ctx, f.project, "a")
+	run, err := f.acts.Start(ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	f.must(f.acts.Pause(ctx, f.project, run.ID, "wait"))
 	at := f.named(run.ID)
@@ -116,7 +116,7 @@ func TestOneStartAtATime(t *testing.T) {
 	var failed []error
 	for _, ctx := range []context.Context{f.ctx, f.agent, f.agent} {
 		done.Go(func() {
-			if _, err := f.acts.Start(ctx, f.project, "a"); err != nil {
+			if _, err := f.acts.Start(ctx, f.project, "a", acts.Way{}); err != nil {
 				mu.Lock()
 				failed = append(failed, err)
 				mu.Unlock()
@@ -134,7 +134,7 @@ func TestOneStartAtATime(t *testing.T) {
 func TestAStaleActionIsRefused(t *testing.T) {
 	f := newFixture(t)
 	f.file(f.ctx, "a")
-	run, err := f.acts.Start(f.ctx, f.project, "a")
+	run, err := f.acts.Start(f.ctx, f.project, "a", acts.Way{})
 	f.must(err)
 	var node string
 	f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {

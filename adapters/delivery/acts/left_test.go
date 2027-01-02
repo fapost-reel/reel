@@ -34,7 +34,7 @@ func (f *fixture) sent(task, url string) nodes.Run { f.Helper(); return f.sentAs
 func (f *fixture) sentAs(task, url string, mode nodes.Mode) nodes.Run {
 	f.Helper()
 	f.file(f.ctx, task)
-	_, err := f.acts.Start(f.ctx, f.project, task)
+	_, err := f.acts.Start(f.ctx, f.project, task, acts.Way{})
 	f.must(err)
 	run := f.runs(task)[0]
 	if mode != "" {

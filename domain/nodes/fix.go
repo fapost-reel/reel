@@ -11,7 +11,22 @@ import (
 )
 
 // A small fix is a manual run, so a person decides for it, that works in a tree of Reel's own and
-// not in the checkout. It takes no slot.
+// not in the checkout. It takes no slot. So is the run of a breakage and one that is started in a copy.
+// "Run now" starts in such a tree too, and is a run of the autopilot.
+
+// preparedKind is what a run is for which something was prepared.
+type preparedKind int
+
+const (
+	kindFix preparedKind = iota
+	// kindBreakage mends what holds another run, kindCopy is any run by hand begun in a copy: each is in
+	// a tree of its own and no small fix.
+	kindBreakage
+	kindCopy
+	// kindNow is a run of the autopilot that a press began, past its places.
+	kindNow
+	kindRelease
+)
 
 // Prepared is what the run of a fix is started with that is chosen before anything is made for it,
 // so that the forge is not asked once the task's folder is there.
@@ -22,9 +37,7 @@ type Prepared struct {
 	release []byte
 	// previous is the run of a release this one takes the place of, "" for none.
 	previous string
-	// breakage is the run of a task that mends what holds another one: its tree is its own, and it
-	// is no small fix.
-	breakage bool
+	kind     preparedKind
 }
 
 // PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
@@ -37,7 +50,18 @@ func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Pr
 // class yet, which the run judges.
 func (e *Engine) PrepareBreakage(ctx context.Context, project, task, base string) (Prepared, error) {
 	chosen, err := e.prepare(ctx, project, task, base, "")
-	chosen.breakage = true
+	chosen.kind = kindBreakage
+	return chosen, err
+}
+
+// PrepareAside is PrepareFix for a run of any task in a copy: one by hand or, with now, one of the
+// autopilot.
+func (e *Engine) PrepareAside(ctx context.Context, project, base string, task NewTask, now bool) (Prepared, error) {
+	chosen, err := e.prepare(ctx, project, task.ID, base, task.Class)
+	chosen.kind = kindCopy
+	if now {
+		chosen.kind = kindNow
+	}
 	return chosen, err
 }
 
@@ -60,8 +84,8 @@ func (e *Engine) prepare(ctx context.Context, project, task, base string, class 
 	return Prepared{id: id, task: task, base: base, names: branches}, nil
 }
 
-// StartFix starts the run of a fix, or of a breakage, in the tree made for it. begun.Level is the level
-// of the project the base was chosen for: under another one the start is refused.
+// StartFix starts the run that was prepared, of a fix or any other kind, in the tree made for it. begun.Level
+// is the level of the project the base was chosen for: under another one the start is refused.
 func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prepared, tree string, begun Begun) (Run, error) {
 	if task != chosen.task {
 		return Run{}, fmt.Errorf("%w: what was prepared is of another task", ErrRefused)
@@ -75,14 +99,27 @@ func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prep
 	}
 	return e.start(ctx, project, task, chosen.base, tree, []Begun{begun}, &chosen, func(c *change, p Project) (Mode, error) {
 		what, again := "a small fix", "the fix was being prepared: start it again as existing"
-		if chosen.breakage {
+		switch chosen.kind {
+		case kindBreakage:
 			what, again = "the task of a breakage", "it was being prepared: add the task to the queue"
+		case kindCopy, kindNow:
+			what, again = "a run in a copy", "the copy was being made: start it again"
+		}
+		// It says itself what has changed since it was shown.
+		if chosen.kind == kindNow {
+			if err := mayGoNow(c, p, task, begun.Seen); err != nil {
+				return "", err
+			}
 		}
 		switch {
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: %s needs a tree of its own", ErrRefused, what)
 		case p.Reach != begun.Level:
 			return "", fmt.Errorf("%w: %w while %s", ErrRefused, ErrLevelMoved, again)
+		case chosen.kind == kindNow:
+			return Mode(p.Autopilot), nil
+		case chosen.kind == kindCopy:
+			return Manual, noRunOf(c, project, task)
 		}
 		return Manual, nil
 	})

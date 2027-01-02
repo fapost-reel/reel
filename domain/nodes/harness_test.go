@@ -67,6 +67,7 @@ func (t tasks) LinkSpec(_, id, spec, expected string) error {
 	return nil
 }
 func (t tasks) MayStart(string, string) error      { return nil }
+func (t tasks) MayStartAside(string, string) error { return nil }
 func (t tasks) MayFix(string, nodes.NewTask) error { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil

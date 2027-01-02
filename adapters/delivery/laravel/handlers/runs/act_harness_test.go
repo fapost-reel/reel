@@ -113,6 +113,28 @@ func (m *machine) Changes(context.Context, string) (lead.Changes, error) {
 	return m.changes, m.noChanges
 }
 
+// StartAside does as the leader does, but for the network, the tree and what Jig's files say.
+func (m *machine) StartAside(ctx context.Context, project string, a lead.Aside) (nodes.Run, error) {
+	var none nodes.Run
+	chosen, err := m.e.Engine.PrepareAside(ctx, project, "abc", a.Task, a.Now)
+	if err != nil {
+		return none, err
+	}
+	defer a.Hold()()
+	if a.May != nil {
+		if err := a.May(ctx); err != nil {
+			return none, err
+		}
+	}
+	if !a.Existing {
+		if err := m.e.Engine.CreateTask(ctx, project, a.Task); err != nil {
+			return none, err
+		}
+		a.Made(ctx)
+	}
+	return m.e.Engine.StartFix(ctx, project, a.Task.ID, chosen, "/work/trees/"+a.Task.ID, nodes.Begun{Level: m.e.Project.Reach, Seen: a.Seen})
+}
+
 func (m *machine) StartFix(context.Context, string, nodes.NewTask, bool, func() func()) (nodes.Run, error) {
 	return nodes.Run{}, nodes.ErrRefused
 }

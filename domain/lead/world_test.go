@@ -456,7 +456,9 @@ func (t *trees) gone() []string {
 type outbox struct {
 	mu     sync.Mutex
 	refuse error
-	asked  []string
+	// refuseOf is what a start from the commit is refused with.
+	refuseOf map[string]error
+	asked    []string
 	// levels are those Ready was asked for.
 	levels []reach.Level
 	// names are the checks seen on pull requests.
@@ -648,7 +650,7 @@ func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.asked, o.levels = append(o.asked, root+" "+account+" "+commit), append(o.levels, to)
-	return o.refuse
+	return cmp.Or(o.refuseOf[commit], o.refuse)
 }
 
 func (o *outbox) Preview(_ context.Context, req executors.Request) (forge.Preview, error) {

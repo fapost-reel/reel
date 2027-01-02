@@ -48,7 +48,8 @@ func TestMainNamesWhatStandsInTheWay(t *testing.T) {
 			trees, _ := newTrees(t)
 			c.spoil(t, repo)
 			_, err := trees.Main(context.Background(), "run-1", repo, commit)
-			if !errors.Is(err, workspace.ErrBusy) {
+			var changed *workspace.Changed
+			if !errors.Is(err, workspace.ErrBusy) || !errors.As(err, &changed) || !strings.HasPrefix(c.named, changed.Files[0]) {
 				t.Fatalf("%v", err)
 			}
 			want := "apfs: " + repo + ": " + workspace.ErrBusy.Error() + ": " + c.named

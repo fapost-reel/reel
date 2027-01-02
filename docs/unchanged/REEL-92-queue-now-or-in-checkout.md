@@ -1,0 +1,1 @@
+- how-it-works/sandbox-and-token: a checkout with changes is refused as before; the refusal only carries the names of the files to its caller.

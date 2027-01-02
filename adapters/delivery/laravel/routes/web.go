@@ -123,7 +123,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// The reading has a limit of its own, and the framework's 30 s would cut it.
 	r.Post("/projects/{project}/tasks/issue", h.Runs.ReadIssue).Timeout(0)
 	r.Post("/projects/{project}/tasks/{task}/issue", h.Runs.IssueNow).Timeout(0)
-	r.Post("/projects/{project}/runs", h.Runs.Start)
+	r.Post("/projects/{project}/runs", h.Runs.Start).Timeout(0)
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)
 	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
 	// Git and the forge are asked; the look has a limit of its own, over the framework's 30 s.
