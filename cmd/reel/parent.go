@@ -31,6 +31,8 @@ var (
 	stopGrace = 45 * time.Second
 	// waitSwitch is how long a serve waits for a switch that another one carries out.
 	waitSwitch = 2 * time.Minute
+	// pausedAfter is how long a parent on main neither answers nor has a build before a serve beside it takes it to pause.
+	pausedAfter = 3 * time.Second
 	// parentAt is told of each step of the parent; a test ends it there, as a kill would.
 	parentAt = func(string) {}
 )
@@ -128,7 +130,10 @@ func errorIf(is bool, why string) error {
 // returns the lock where that parent is gone meanwhile, and this one is to take over.
 func (p *parent) beside(ctx context.Context) (unlock func(), err error) {
 	said := false
+	// When the data directory was last asked about, and since when no build holds it.
+	var asked, idle time.Time
 	for deadline := time.Now().Add(waitSwitch); ; {
+		pausing := false
 		s, _, err := p.folder.Load()
 		if err != nil {
 			return nil, err
@@ -145,10 +150,27 @@ func (p *parent) beside(ctx context.Context) (unlock func(), err error) {
 		if !errors.Is(err, local.ErrHeld) {
 			return unlock, err
 		}
-		if time.Now().After(deadline) {
+		if s.Trying != nil || p.o.atLogin != "" {
+			// A start at login waits on: an end in seconds would use up the starts launchd gives it.
+			idle = time.Time{}
+		} else if time.Since(asked) >= time.Second {
+			// Free takes the build's lock for a moment: a build that starts just then is refused, which counts as a fall.
+			// So it is asked once a second, not at each turn.
+			asked = time.Now()
+			if p.state = s; !p.onMain() || daemon.Free(p.o.data) != nil {
+				idle = time.Time{}
+			} else if idle.IsZero() {
+				idle = asked
+			} else {
+				// Decided by this look alone: a build may take the directory until the next one.
+				pausing = time.Since(idle) >= pausedAfter
+			}
+		}
+		// It is said and left at once: a serve that waited on would take over a stopped parent and keep `reel back` out.
+		if pausing || time.Now().After(deadline) {
 			if p.state = s; p.onMain() {
-				return nil, fmt.Errorf("a Reel runs %s and does not answer: it may wait before it starts again a build that fell over. Stop it with Ctrl+C where it runs, or with `reel login stop`. "+
-					"Then `reel serve` tries at once, and this goes back to the build before:\n    %s", p.o.data, backCommand(p.o.data, p.o.port))
+				return nil, fmt.Errorf("a Reel runs %s and does not answer. It may still be starting: run `reel serve` again in a moment. Or it may wait before it starts again a build that does not work: then stop it with Ctrl+C where it runs, or with `reel login stop`. "+
+					"After that `reel serve` tries at once, and this goes back to the build before:\n    %s", p.o.data, backCommand(p.o.data, p.o.port))
 			}
 			return nil, fmt.Errorf("a Reel runs %s and does not answer: run `reel serve` again", p.o.data)
 		}

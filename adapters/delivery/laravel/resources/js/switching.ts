@@ -17,7 +17,7 @@ export interface Switching {
     /** The release with the highest number past the current build. */
     offer: { commit: string; at: string; missing: string[]; version: string; news: Section[] } | null
     previous: { commit: string; why: string } | null
-    /** With fell it worked, fell over, and Reel went back from it. */
+    /** With fell Reel went back from it by itself, after it fell over or did not start twice. */
     failed: { commit: string; why: string; at: string; fell: boolean } | null
     /** The release number of each build that is one, by its commit. */
     versions: Record<string, string> | null

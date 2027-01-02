@@ -310,12 +310,12 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/tools/mcp/mcp.go` | `maxLine` 16 MiB of one message |
 | `cmd/reel/mcp.go` | The name a client gives itself is kept to 64 printable ASCII characters |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
-| `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
+| `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`); beside a parent on main a second `reel serve` says that it may be pausing once nobody has answered and no build has held the data folder for 3 s, looked at once a second (`pausedAfter`); a start at login waits the 2 min |
 | `domain/builds/fallen.go`, `cmd/reel/fallen.go` | On a Mac that follows main a build that fell is started again at once, and then after 1, 5 and 15 min and every hour (`Pauses`); one that lived 1 h is counted anew (`Steady`); the second cut off start makes a new build unfit |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
 | `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release and the build of `main` that are offered and the 3 newest stay (`kept`) |
 | `cmd/reel-build/mainline.go` | `looksBack` 50 commits of `main` are asked about before `make main` says that none passed its check |
-| `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
+| `adapters/builds/local/process.go` | The last 8 KB of what a build wrote to stderr are kept to say why it ended or did not start, and nothing of its stdout (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
 | `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`, which `make stable` and the tag of a release wait for; the tests of this Mac are `make mac ALL=1`, the whole list since a release's clone differs from `origin/main` in nothing, and every 30 s it says what they are at (`sayEvery`) |
 | `adapters/store/sqlite/backup.go` | `keptCopies` 20 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
