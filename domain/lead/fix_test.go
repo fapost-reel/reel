@@ -266,6 +266,10 @@ type askedForge struct {
 	called int
 }
 
+func (f *askedForge) BranchTipsOnForge(context.Context, string, string, string) ([]nodes.Tip, error) {
+	return nil, nil
+}
+
 func (f *askedForge) BranchOnForge(_ context.Context, _, _, name string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

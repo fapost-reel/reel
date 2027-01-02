@@ -237,7 +237,11 @@ type Content interface {
 // thing than a file in its place is refused, and what cannot be read names its key and wraps
 // settings.ErrInvalid. What is allowed is domain/settings'. BranchTaken reads the names of the
 // repository's own branches and of those fetched from origin, nothing else; it wraps
-// settings.ErrInvalid for a name git takes for no branch.
+// settings.ErrInvalid for a name git takes for no branch. BranchTips are those branches with the
+// commits at their tips, under the same rules.
+//
+// Contains reports whether the history of a commit holds tip, asked in the repository that holds
+// the commit: a tip that is not there is not in it, and what cannot be told is an error.
 //
 // Derived is what the profiles named in the team's settings ask a tree to be given, read from the
 // commit alone: a link in place of a folder or of a profile.yaml gives nothing.
@@ -255,6 +259,8 @@ type Source interface {
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
+	BranchTips(ctx context.Context, root, name string) ([]Tip, error)
+	Contains(ctx context.Context, root, commit, tip string) (bool, error)
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
 	Signs(ctx context.Context, root, commit string) (string, error)
@@ -265,9 +271,19 @@ type Source interface {
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
 // BranchOnForge reports whether that repository has a branch of the name, or branches below it,
-// whether or not one was ever fetched; account "" is the only one known. It writes nothing.
+// whether or not one was ever fetched; account "" is the only one known. BranchTipsOnForge are
+// those branches with the commits at their tips. It writes nothing.
 type Branches interface {
 	BranchOnForge(ctx context.Context, root, account, name string) (bool, error)
+	BranchTipsOnForge(ctx context.Context, root, account, name string) ([]Tip, error)
+}
+
+// Tip is a branch and the commit at its end. Name is the branch's, without "refs/heads/"; Fetched
+// says that it is what was last fetched of origin, not a branch of the repository's own.
+type Tip struct {
+	Name, Commit string
+	Fetched      bool
+	CheckedOut   bool // a working folder stands on this branch of the repository's own
 }
 
 // NewTask is what a task is created from.

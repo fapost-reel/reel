@@ -60,7 +60,13 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
 - Roadmap edits go as adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do says: one set of one specification per press,
   each chosen item compared as it was shown. The page offers File a task on an item that names no task and is not checked, Check it on
   one whose task is known to have merged, and neither while the branch is old, a set is under way, nothing can be sent at the
-  project's level or rules, the specification has an open epic or Jig's edits waiting on `spec/<id>`, or a set holds the item.
+  project's level or rules, the specification has an open epic or work on `spec/<id>` that the default branch lacks, or a
+  set holds the item.
+- A branch `spec/<id>` outlives its merge, so its name blocks nothing: each tip, here and (beyond level commit) on the
+  forge, has to be in the commit the specification was read from, or be the head a pull request was merged with into the
+  default branch (stricter than REEL-125's approved design, which took any merged one). A branch a working folder of the
+  Mac has checked out blocks even so, as edits may wait in it. So does what cannot be asked. A reading lists `spec` once,
+  and remembers a yes about a merge while Reel runs.
 - The edits chosen and not sent are kept in the browser's tab, by specification; one falls when its item is gone, another text or
   held, and the page says which and why.
 - A wait the roadmap's "after:" names is written only on a task of the set or one that is queued; the form says of each other one

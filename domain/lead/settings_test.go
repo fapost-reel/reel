@@ -505,6 +505,10 @@ type elsewhere struct {
 	asked []string
 }
 
+func (f *elsewhere) BranchTipsOnForge(context.Context, string, string, string) ([]nodes.Tip, error) {
+	return nil, f.err
+}
+
 func (f *elsewhere) BranchOnForge(_ context.Context, _, _, name string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -68,6 +68,21 @@ func (k knowing) BranchTaken(_ context.Context, _, name string) (bool, error) {
 
 type forgeBranches struct{ pub *publisher }
 
+func (f forgeBranches) BranchTipsOnForge(_ context.Context, _, _, name string) ([]nodes.Tip, error) {
+	f.pub.mu.Lock()
+	defer f.pub.mu.Unlock()
+	return tipsOf(f.pub.pushed, name), f.pub.fails["branches"]
+}
+
+func tipsOf(branches map[string]string, name string) (out []nodes.Tip) {
+	for branch, commit := range branches {
+		if branch == name || strings.HasPrefix(branch, name+"/") {
+			out = append(out, nodes.Tip{Name: branch, Commit: commit})
+		}
+	}
+	return out
+}
+
 func (f forgeBranches) BranchOnForge(_ context.Context, _, _, name string) (bool, error) {
 	f.pub.mu.Lock()
 	defer f.pub.mu.Unlock()

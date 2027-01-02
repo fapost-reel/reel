@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -121,5 +122,54 @@ func TestTheTeamsFileIsReadFromReelsCopy(t *testing.T) {
 	}
 	if taken, err := s.BranchTaken(ctx, mine.root, "task/theirs"); err != nil || taken {
 		t.Errorf("a branch of the copy's: %v, %v", taken, err)
+	}
+}
+
+func TestTheTipsOfABranchAndWhatTheDefaultBranchHolds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, base := newRepo(t, map[string]string{"a": "a\n"})
+	r.write("b", "b\n")
+	merged := r.commit()
+	r.write("c", "c\n")
+	main := r.commit()
+	r.git("checkout", "-q", "--detach", base)
+	r.write("d", "d\n")
+	apart := r.commit()
+	r.git("branch", "spec/reel", merged)
+	r.git("update-ref", "refs/remotes/origin/spec/reel", apart)
+	r.git("branch", "spec/reel-two", apart)
+	r.git("branch", "spec/under/one", apart)
+	r.git("checkout", "-q", "spec/reel")
+	linked := filepath.Join(t.TempDir(), "a b")
+	r.git("worktree", "add", "-q", linked, "spec/under/one")
+	if tips, err := (Source{}).BranchTips(ctx, linked, "spec/reel"); err != nil || len(tips) == 0 || !tips[0].CheckedOut {
+		t.Errorf("of the main checkout, asked from a linked one: %+v, %v", tips, err)
+	}
+	tips, err := (Source{}).BranchTips(ctx, r.root, "spec/reel")
+	want := []nodes.Tip{{Name: "spec/reel", Commit: merged, CheckedOut: true}, {Name: "spec/reel", Commit: apart, Fetched: true}}
+	if err != nil || !slices.Equal(tips, want) {
+		t.Errorf("%+v, %v", tips, err)
+	}
+	if tips, err := (Source{}).BranchTips(ctx, r.root, "spec/under"); err != nil || len(tips) != 1 || tips[0].Name != "spec/under/one" || !tips[0].CheckedOut {
+		t.Errorf("below the name: %+v, %v", tips, err)
+	}
+	for tip, want := range map[string]bool{merged: true, main: true, apart: false, strings.Repeat("1", 40): false} {
+		if in, err := (Source{}).Contains(ctx, r.root, main, tip); err != nil || in != want {
+			t.Errorf("%s: %v, %v", tip, in, err)
+		}
+	}
+	mine, _ := newRepo(t, map[string]string{"a": "mine\n"})
+	s := Source{Copies: Copies{Dir: t.TempDir()}}
+	if err := os.Rename(r.root, s.Copies.Of(mine.root)); err != nil {
+		t.Fatal(err)
+	}
+	for tip, want := range map[string]bool{merged: true, apart: false} {
+		if in, err := s.Contains(ctx, mine.root, main, tip); err != nil || in != want {
+			t.Errorf("in the copy %s: %v, %v", tip, in, err)
+		}
+	}
+	if _, err := s.Contains(ctx, mine.root, strings.Repeat("2", 40), merged); err == nil {
+		t.Error("a default branch that is nowhere holds nothing and says nothing")
 	}
 }

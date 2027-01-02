@@ -171,6 +171,25 @@ func TestAPullRequestThatIsOverIsFound(t *testing.T) {
 	}
 }
 
+type twice struct{ *fakeForge }
+
+func (twice) All(context.Context, forge.Repository, string, string) ([]forge.PullRequest, error) {
+	return []forge.PullRequest{{Number: 1}, {Number: 2}}, nil
+}
+
+func TestAPullRequestMergedIntoABranch(t *testing.T) {
+	t.Parallel()
+	w, c := teamWorld(t)
+	sha := built(t, w, c)
+	w.ship.Forge = twice{w.forge}
+	w.forge.over = map[int]forge.State{1: {Merged: true, Head: sha, Base: "main"}, 2: {Merged: true, Head: sha, Base: "staging"}}
+	for base, want := range map[string]bool{"main": true, "staging": true, "other": false, "": false} {
+		if got, err := w.ship.MergedInto(context.Background(), w.person, "ada", teamBranch, sha, base); err != nil || got != want {
+			t.Errorf("%q: %v, %v", base, got, err)
+		}
+	}
+}
+
 // An open pull request is left to Open: nothing that is asked about it, its checks among them, can
 // hold the change back.
 func TestAnOpenPullRequestIsNotAskedAbout(t *testing.T) {
@@ -306,6 +325,10 @@ func TestABranchNameTheForgeHas(t *testing.T) {
 	for name, want := range map[string]bool{"task/a": true, "task/b": true, "task/c": false, "task/d": false} {
 		if taken, err := w.ship.BranchOnForge(ctx, w.person, "ada", name); err != nil || taken != want {
 			t.Errorf("%s: taken %v, %v", name, taken, err)
+		}
+		tips, err := w.ship.BranchTipsOnForge(ctx, w.person, "ada", name)
+		if err != nil || (len(tips) > 0) != want || want && (tips[0].Commit != c.Parent || !strings.HasPrefix(tips[0].Name, name)) {
+			t.Errorf("%s: tips %+v, %v", name, tips, err)
 		}
 	}
 }

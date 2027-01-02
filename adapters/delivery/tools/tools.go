@@ -95,7 +95,8 @@ func All() []Tool {
 		{"specs", "The specifications of the default branch with their roadmap progress." + untrusted, reading(map[string]any{})},
 		{"spec", "One specification: phases, items, waves, and the state of the tasks filed from it." + untrusted,
 			reading(map[string]any{"spec": str("Id from `specs`."),
-				"text": map[string]any{"type": "boolean", "description": "Give spec.md and roadmap.md too, exactly as the commit has them: what `propose` spec_edit replaces text of."}}, "spec")},
+				"text":  map[string]any{"type": "boolean", "description": "Give spec.md and roadmap.md too, exactly as the commit has them: what `propose` spec_edit replaces text of."},
+				"phase": map[string]any{"type": "integer", "description": "Give instead `phase_text`: that phase's section of roadmap.md, exactly as the commit has it."}}, "spec")},
 		{"waiting", "Everything that waits for the person's press in a project, a pull request Reel stopped leading with its address and what can be done, with the open proposals, and the last proposals that were decided." + untrusted, reading(map[string]any{})},
 		{"file_tasks", "Create one or several tasks and queue them all in one write, with priorities and dependencies. Anything wrong writes nothing.",
 			schema([]string{"tasks"}, map[string]any{"tasks": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{

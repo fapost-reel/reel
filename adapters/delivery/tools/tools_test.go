@@ -452,7 +452,7 @@ func specsFixture(t *testing.T) (*fixture, *drafter) {
 		Specs: func(context.Context, string) (lead.Specs, error) {
 			return lead.Specs{Commit: "abc", Files: []jigformat.SpecFiles{{ID: "reel", Spec: []byte("# Reel\n\nEXACT-SPEC\n"), Roadmap: []byte("## Phase 1\n- [ ] EXACT-ITEM\n")}}}, nil
 		}}
-	f.handler = h.HTTP()
+	f.tools, f.handler = h, h.HTTP()
 	return f, d
 }
 
@@ -478,6 +478,31 @@ func TestASpecIsReadWholeAndItsEditsAreProposed(t *testing.T) {
 	}
 	if !strings.Contains(tools.Instructions, "spec_edit") {
 		t.Error("the instructions do not say when to take it")
+	}
+}
+
+// One phase of a long roadmap is read alone, byte for byte, so that a replacement of it applies.
+func TestAPhaseOfASpecificationIsReadAlone(t *testing.T) {
+	f, _ := specsFixture(t)
+	const roadmap = "# R\r\n\r\n## Phase 1 — A\r\n- [ ] one\r\n  more\r\n### sub\r\n\r\n## Phase 2\n- [ ] two\n## Waves\n## Phase 3\n## Phase 3\n"
+	f.tools.Specs = func(context.Context, string) (lead.Specs, error) {
+		return lead.Specs{Commit: "abc", Files: []jigformat.SpecFiles{{ID: "reel", Spec: []byte("# Reel\n"), Roadmap: []byte(roadmap)}}}, nil
+	}
+	f.handler = f.tools.HTTP()
+	var got struct {
+		Text  string `json:"phase_text"`
+		Files map[string]string
+	}
+	if err := json.Unmarshal([]byte(f.must(f.root, "spec", `{"spec":"reel","phase":1,"text":true}`)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "## Phase 1 — A\r\n- [ ] one\r\n  more\r\n### sub\r\n\r\n" || got.Files != nil {
+		t.Errorf("%+v", got)
+	}
+	for _, phase := range []string{"0", "3", "4"} {
+		if said, failed := f.call(f.root, "spec", `{"spec":"reel","phase":`+phase+`}`); !failed {
+			t.Errorf("phase %s: %s", phase, said)
+		}
 	}
 }
 

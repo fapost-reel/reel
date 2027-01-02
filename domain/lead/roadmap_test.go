@@ -56,6 +56,22 @@ func (m mapping) BranchTaken(_ context.Context, _, name string) (bool, error) {
 	return ok, nil
 }
 
+func (m mapping) BranchTips(_ context.Context, _, name string) ([]nodes.Tip, error) {
+	m.w.pub.mu.Lock()
+	defer m.w.pub.mu.Unlock()
+	tips := tipsOf(m.w.pub.kept, name)
+	for i := range tips {
+		tips[i].CheckedOut = tips[i].Name == m.w.pub.checkedOut
+	}
+	return tips, nil
+}
+
+func (m mapping) Contains(_ context.Context, _, _, tip string) (bool, error) {
+	m.w.pub.mu.Lock()
+	defer m.w.pub.mu.Unlock()
+	return m.w.pub.merged[tip], nil
+}
+
 // counted counts the writes of the queue and may hold the first back.
 type counted struct {
 	*nodestest.Tasks
@@ -347,6 +363,121 @@ func TestAWaitingBranchOfJigStopsItsSpecification(t *testing.T) {
 		if name != "a forge that does not answer" && read.Blocked["other"] != "" {
 			t.Errorf("%s: blocked %q", name, read.Blocked)
 		}
+	}
+}
+
+type counting struct {
+	forgeBranches
+	lead.Publisher
+	listed, asked []string
+}
+
+func (c *counting) BranchTipsOnForge(ctx context.Context, root, account, name string) ([]nodes.Tip, error) {
+	c.listed = append(c.listed, name)
+	return c.forgeBranches.BranchTipsOnForge(ctx, root, account, name)
+}
+
+func (c *counting) MergedInto(ctx context.Context, root, account, head, commit, base string) (bool, error) {
+	c.asked = append(c.asked, head)
+	return c.Publisher.MergedInto(ctx, root, account, head, commit, base)
+}
+
+// One listing for all specifications, and a merge the forge has said yes to is not asked again.
+func TestAReadingOfSpecificationsAsksTheForgeLittle(t *testing.T) {
+	w := newRoadmapping(t)
+	w.reach(reach.PullRequest)
+	for spec, into := range map[string]string{"spec/reel": "main", "spec/other": "staging"} {
+		w.pub.pushed[spec], w.pub.ended[spec], w.pub.into[spec] = "x", true, into
+	}
+	l := w.leader()
+	forge := &counting{forgeBranches: forgeBranches{w.pub}, Publisher: l.Publisher}
+	l.Engine.Forge, l.Publisher = forge, forge
+	read := func(asked []string, reel, other string) {
+		t.Helper()
+		forge.listed, forge.asked, w.outbox.basesFor = nil, nil, 0
+		got, err := l.ReadSpecs(w.ctx, w.project)
+		w.must(err)
+		slices.Sort(forge.asked)
+		if !slices.Equal(forge.listed, []string{"spec"}) || !slices.Equal(forge.asked, asked) || w.outbox.basesFor > 1 {
+			t.Errorf("listed %q, asked %q, %d times the default branch", forge.listed, forge.asked, w.outbox.basesFor)
+		}
+		for id, says := range map[string]string{"reel": reel, "other": other} {
+			if why := got.Blocked[id]; says == "" && why != "" || !strings.Contains(why, says) {
+				t.Errorf("%s: %q", id, why)
+			}
+		}
+	}
+	read([]string{"spec/other", "spec/reel"}, "", "on the forge")
+	read([]string{"spec/other"}, "", "on the forge")
+	w.pub.fails["ended"] = fault{executors.Network}
+	read([]string{"spec/other"}, "", "cannot be asked")
+	delete(w.pub.fails, "ended")
+	read([]string{"spec/other"}, "", "on the forge")
+	w.pub.fails["branches"] = fault{executors.Network}
+	read(nil, "cannot be asked", "cannot be asked")
+}
+
+func TestAMergedBranchStopsItsSpecificationNoMore(t *testing.T) {
+	for name, c := range map[string]struct {
+		level reach.Level
+		then  func(p *publisher)
+		says  string
+	}{
+		"merged here and there": {reach.PullRequest, func(p *publisher) {
+			p.kept["spec/reel"], p.pushed["spec/reel"], p.merged["in"] = "in", "in", true
+		}, ""},
+		"merged, but checked out here": {reach.Commit, func(p *publisher) {
+			p.kept["spec/reel"], p.merged["in"], p.checkedOut = "in", true, "spec/reel"
+		}, "is checked out on this Mac"},
+		"squash-merged": {reach.PullRequest, func(p *publisher) {
+			p.kept["spec/reel"], p.pushed["spec/reel"] = "squashed", "squashed"
+			p.ended["spec/reel"], p.endedAt["spec/reel"], p.into["spec/reel"] = true, "squashed", "main"
+		}, ""},
+		"merged into another branch": {reach.PullRequest, func(p *publisher) {
+			p.pushed["spec/reel"], p.ended["spec/reel"], p.into["spec/reel"] = "x", true, "staging"
+		}, "on the forge"},
+		"merged into a branch not known": {reach.PullRequest, func(p *publisher) {
+			p.pushed["spec/reel"], p.ended["spec/reel"] = "x", true
+		}, "on the forge"},
+		"merged at the level commit": {reach.Commit, func(p *publisher) {
+			p.kept["spec/reel"], p.merged["in"] = "in", true
+			p.fails["branches"] = fault{executors.Network}
+		}, ""},
+		"a commit after the squash": {reach.PullRequest, func(p *publisher) {
+			p.pushed["spec/reel"] = "more"
+			p.ended["spec/reel"], p.endedAt["spec/reel"] = true, "squashed"
+		}, "on the forge"},
+		"merged here, ahead on the forge": {reach.PullRequest, func(p *publisher) {
+			p.kept["spec/reel"], p.pushed["spec/reel"], p.merged["in"] = "in", "ahead", true
+		}, "on the forge"},
+		"ahead here": {reach.PullRequest, func(p *publisher) {
+			p.kept["spec/reel"], p.pushed["spec/reel"], p.merged["in"] = "ahead", "in", true
+		}, "on this Mac"},
+		"an open pull request": {reach.PullRequest, func(p *publisher) { p.pushed["spec/reel"] = "open" }, "on the forge"},
+		"a forge that cannot say how it ended": {reach.PullRequest, func(p *publisher) {
+			p.pushed["spec/reel"], p.fails["ended"] = "x", fault{executors.Network}
+		}, "cannot be asked"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newRoadmapping(t)
+				w.reach(c.level)
+				c.then(w.pub)
+				stop := w.daemon()
+				defer stop()
+				read, err := w.leader().ReadSpecs(w.ctx, w.project)
+				w.must(err)
+				why := read.Blocked["reel"]
+				_, err = w.leader().SendRoadmap(w.ctx, w.project, lead.RoadmapSet{Spec: "reel", Items: []lead.RoadmapMark{w.mark("reel", "done")}})
+				settle()
+				switch {
+				case c.says == "" && (why != "" || err != nil):
+					t.Errorf("blocked %q, %v", why, err)
+				case c.says != "" && (!strings.Contains(why, c.says) || !strings.Contains(why, "spec/reel") || err == nil || strings.Contains(why, "Jig")):
+					t.Errorf("blocked %q, %v", why, err)
+				}
+			})
+		})
 	}
 }
 

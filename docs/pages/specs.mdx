@@ -97,7 +97,7 @@ With no specs the page says **No specifications yet**. They are written with the
 | --- | --- |
 | **did not answer** | The page is old and nothing can be sent. Mend the reason, if one is given, and press **Try again** |
 | **Reel works with GitHub and GitLab, and does not recognize origin as either.** | `origin` is not at GitHub or GitLab, or is a GitLab of your own you are not signed in to. You can read, not send. For your own GitLab, sign in with the command the message shows. Else set **Level** to **Commit** in [Settings](/pages/settings) |
-| **Jig has roadmap edits waiting on** a branch | Ship or drop them in Jig, the tool these specs are written with |
+| **the branch** `spec/…` **has commits that the default branch lacks** | On GitHub or GitLab, merge it or delete it there. On your Mac, merge it into the default branch, or delete it if its work is there already. For `origin/spec/…`, delete it on GitHub or GitLab if its work is merged, then run `git fetch --prune`. A branch that is **checked out** on your Mac: commit and merge its edits if there are any, then switch to another branch |
 | **Nothing was sent:** an item **changed since you read** it | Read the item again and choose anew |
 | **was changed in an earlier set that is not done with** | Wait until that change is merged or closed |
 | **The tasks are filed, the roadmap was not sent.** | Link each task to its item with **One that is there**, send again |

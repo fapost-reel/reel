@@ -82,12 +82,11 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 		return forge.State{}, err
 	}
 	s := forge.State{
-		Merged: p.Merged, Closed: p.State == "closed" && !p.Merged, Draft: p.Draft, Head: p.Head.SHA,
+		Merged: p.Merged, Closed: p.State == "closed" && !p.Merged, Draft: p.Draft, Head: p.Head.SHA, Base: p.Base.Ref,
 	}
 	if p.State != "open" {
 		return s, nil
 	}
-	s.Base = p.Base.Ref
 	s.Conflict = p.MergeableState == "dirty"
 	s.Behind = p.MergeableState == "behind"
 	s.Blocked = p.MergeableState == "blocked"

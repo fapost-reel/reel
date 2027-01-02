@@ -52,6 +52,8 @@ type Publisher interface {
 	// Ended is a pull request of the branch with the commit that is merged or closed already, and
 	// none while one of the branch is open. It only asks.
 	Ended(ctx context.Context, root, account, head, commit string) (pr forge.PullRequest, merged, found bool, err error)
+	// MergedInto reports whether a pull request of the branch with the commit was merged into base.
+	MergedInto(ctx context.Context, root, account, head, commit, base string) (bool, error)
 	// Approved are the bytes of a file by the hash git gave it, found in the repository that holds the
 	// commit or in the project's own; had is false where git keeps them no more.
 	Approved(ctx context.Context, root, commit, hash string) (content []byte, had bool, err error)

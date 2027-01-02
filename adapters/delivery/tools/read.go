@@ -7,6 +7,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -373,6 +374,8 @@ func (c call) spec() (any, error) {
 		target
 		Spec string `json:"spec"`
 		Text bool   `json:"text"`
+		// Phase asks for one phase's text alone, so that a long roadmap is not read whole.
+		Phase *int `json:"phase"`
 	}
 	if err := c.read(&in); err != nil {
 		return nil, err
@@ -409,7 +412,18 @@ func (c call) spec() (any, error) {
 		phases = append(phases, line)
 	}
 	out["id"], out["title"], out["summary"], out["phases"], out["waves"] = s.ID, s.Title, s.Summary, phases, s.Waves
-	if in.Text {
+	switch {
+	case in.Phase != nil:
+		files, err := specText(read, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		text, err := jigformat.ParseRoadmap([]byte(files["roadmap.md"])).PhaseText(*in.Phase)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
+		}
+		out["phase_text"] = text
+	case in.Text:
 		files, err := specText(read, s.ID)
 		if err != nil {
 			return nil, err

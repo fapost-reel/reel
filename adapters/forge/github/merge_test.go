@@ -295,10 +295,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			h := newHub()
 			maps.Copy(h.pull, c.set)
 			c.want.Head = head
-			// Nothing is decided any more about one that is merged or closed.
-			if !c.want.Closed && !c.want.Merged {
-				c.want.Base = "main"
-			}
+			c.want.Base = "main"
 			if got, err := state(t, h); err != nil || !reflect.DeepEqual(got, c.want) {
 				t.Errorf("%s: %+v %v", name, got, err)
 			}

@@ -295,6 +295,31 @@ func (r *Roadmap) Count(merged map[string]bool) []Section {
 	return out
 }
 
+// PhaseText is the section of a phase, from its heading to the next "##" one, byte for byte as the
+// file has it. A phase that is not there, or that two headings name, is refused.
+func (r *Roadmap) PhaseText(n int) (string, error) {
+	var out strings.Builder
+	found, inside := 0, false
+	for i, line := range r.lines.awk() {
+		if section.MatchString(line) {
+			phase, _ := sectionHead(line)
+			if inside = phase == n && n >= 0; inside {
+				found++
+			}
+		}
+		if inside {
+			out.WriteString(r.lines[i].text + r.lines[i].end)
+		}
+	}
+	switch {
+	case found == 0:
+		return "", fmt.Errorf("the roadmap has no phase %d", n)
+	case found > 1:
+		return "", fmt.Errorf("the roadmap has %d phases with the number %d", found, n)
+	}
+	return out.String(), nil
+}
+
 // handle is Jig's digest of an item's text without its filing, over its bytes.
 func handle(text string) string {
 	if countFiled.MatchString(text) {
