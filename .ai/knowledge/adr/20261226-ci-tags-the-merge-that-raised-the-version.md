@@ -26,7 +26,8 @@ adr-20261226-stable-takes-only-a-release stands: what a release is, where its nu
 
 - **The person's decision is the merge of the pull request that raises `VERSION`.** The tag follows from it, and nobody types one.
   `make release` is gone.
-- **The job `release` of `checks.yml` tags**, after the job `checks` passed, on a push to `main` only. It alone may write to the repository. It
+- **The job `release` of `checks.yml` tags**, after the job `checks` passed, on a push to `main` only. It alone may write to the repository
+  (with `publish`, since adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch). It
   calls `reel-build tag`, which decides and is tested, and which refuses to run outside GitHub Actions.
 - **The tag stands on the merge that raised `VERSION` to its number**, found on `main`'s first-parent line, not on the tip: the notes do not tell what was
   merged later. Jig tags the tip. The tag carries the notes of that number.

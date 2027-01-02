@@ -37,6 +37,8 @@ same change.
 - The account of `gh` that `make stable` clones and asks GitHub as is a setting of the clone, `git config reel.account <login>`, kept in its git settings and shared by its
   worktrees. Without it the only account `gh` holds is taken; with several `make stable` refuses before it builds, and `make next` leaves the check of GitHub unknown.
   The active account is never taken. It is not in Reel's database: opening that brings stable's records up to date, and before the first stable build there is none.
+- Whether the program of a release is published is the variable `REEL_TRIAL_RELEASES` of Reel's repository on GitHub, which only the owner sets; `least` in
+  `scripts/install.sh` is the oldest macOS of that program (adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch).
 - Whether a Mac follows Reel's own `main` is a person's press on "This Mac", kept in `main.json` of the data folder: not in the database, which may be put
   back as it was, and not in `builds.json`, from which an older parent drops what it does not know (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.

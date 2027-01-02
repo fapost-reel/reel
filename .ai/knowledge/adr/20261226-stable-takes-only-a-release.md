@@ -87,6 +87,8 @@ The page and Reverb of next, asked for as a check starts, are closed to stable's
   at once cannot); next on a copy of stable's records (it would inherit autopilots and trees); migrations that go down; a build made by Reel
   itself (it runs no project's code outside the sandbox); switching by itself when Reel is free.
 - Builds made by CI and downloaded — rejected until a release is signed.
+  *A trial program for a narrow circle is built before that; stable does not take it:
+  adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch.*
 
 ## Consequences
 

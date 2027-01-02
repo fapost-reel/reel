@@ -41,6 +41,7 @@ type origin struct {
 	forge                     *github.Forge
 	gh                        func() string
 	ran                       []string
+	outputs                   string
 	said                      bytes.Buffer
 	when                      int
 }
@@ -52,6 +53,12 @@ func newOrigin(t *testing.T) *origin {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GITHUB_ACTIONS", "true")
 	o := &origin{t: t, bare: filepath.Join(dir, "origin.git"), repo: filepath.Join(dir, "repo"), github: "success", checks: map[string]string{}}
+	// The file GitHub gives a step for its outputs.
+	o.outputs = filepath.Join(dir, "outputs")
+	if err := os.WriteFile(o.outputs, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GITHUB_OUTPUT", o.outputs)
 	o.gitIn(dir, "init", "--quiet", "--bare", "--initial-branch", "main", o.bare)
 	o.gitIn(dir, "clone", "--quiet", o.bare, o.repo)
 	o.git("symbolic-ref", "HEAD", "refs/heads/main")
@@ -537,6 +544,67 @@ func TestTagStandsOnTheMergeThatRaised(t *testing.T) {
 	}
 }
 
+func (o *origin) output() string {
+	o.t.Helper()
+	said, err := os.ReadFile(o.outputs)
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	return string(said)
+}
+
+// The job that builds the program is told of a tag by the run that sent it, and of no tag of an earlier commit.
+func TestTagSaysWhatItTagged(t *testing.T) {
+	o := newOrigin(t)
+	raised := o.commit("raise", numbered("0.1.0"))
+	o.commit("past it", map[string]string{"new": "x"})
+	if err := o.tagging(o.tip()); err != nil {
+		t.Fatal(err)
+	}
+	want := "version=0.1.0\ncommit=" + raised + "\n"
+	if got := o.output(); got != want {
+		t.Errorf("%q, not %q", got, want)
+	}
+	if err := o.tagging(o.tip()); err != nil || o.output() != want {
+		t.Errorf("a second run said more: %v %q", err, o.output())
+	}
+}
+
+// The run of the released commit itself says the tag each time: it may be run again after the program could
+// not be built, and a tag sent by hand, or whose sending was answered by nobody, has no other run.
+func TestTagIsSaidByTheRunOfItsOwnCommit(t *testing.T) {
+	o := newOrigin(t)
+	raised := o.commit("raise", numbered("0.1.0"))
+	said := "version=0.1.0\ncommit=" + raised + "\n"
+	for _, want := range []string{said, said + said} {
+		if err := o.tagging(raised); err != nil || o.output() != want {
+			t.Errorf("%v %q, not %q", err, o.output(), want)
+		}
+	}
+}
+
+// A tag that nobody hears of would have no program, so none is made.
+func TestTagWantsAPlaceForItsOutputs(t *testing.T) {
+	for name, file := range map[string]func(t *testing.T) string{
+		"not set":        func(*testing.T) string { return "" },
+		"no such file":   func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") },
+		"it is a folder": func(t *testing.T) string { return t.TempDir() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := newOrigin(t)
+			o.commit("raise", numbered("0.1.0"))
+			t.Setenv("GITHUB_OUTPUT", file(t))
+			err := o.tagging(o.tip())
+			if err == nil || !strings.Contains(err.Error(), "GITHUB_OUTPUT") {
+				t.Error(err)
+			}
+			if o.tags() != "" || o.git("tag") != "" || strings.Contains(strings.Join(o.ran, "\n"), " push ") {
+				t.Error("tagged all the same:", o.tags(), o.ran)
+			}
+		})
+	}
+}
+
 // The commit of this run passed its checks, or the job would not have begun: GitHub is not asked.
 func TestTagOfTheCommitOfThisRunAsksNobody(t *testing.T) {
 	o := newOrigin(t)
@@ -699,12 +767,17 @@ func TestTagPutMeanwhile(t *testing.T) {
 				o.gitIn(o.bare, "-c", "user.name=Rival", "-c", "user.email=rival@example.invalid", "tag", "-a", "-m", "the other run", "v0.1.0", on)
 				rival, _ = o.at("v0.1.0")
 			}
-			err := o.tagging(o.tip())
+			// Of a later push too: no other run may hear of the tag.
+			err := o.tagging(o.commit("past it", map[string]string{"new": "x"}))
 			if same && err != nil || !same && (err == nil || !strings.Contains(err.Error(), "rejected")) {
 				t.Error(err)
 			}
 			if object, _ := o.at("v0.1.0"); rival == "" || object != rival {
 				t.Error("moved:", object, rival)
+			}
+			// It may have been this very run, whose push nobody answered: better built twice than never.
+			if said := o.output(); (said != "") != same {
+				t.Errorf("said %q", said)
 			}
 			reads := 0
 			for _, ran := range o.ran {
