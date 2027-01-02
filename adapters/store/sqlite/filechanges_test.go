@@ -1,10 +1,14 @@
 package sqlite
 
 import (
+	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
+
+	"go.laravel.com/db"
 
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -107,4 +111,34 @@ func TestASetAndASettingsChangeStandBesideEachOther(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+// The new text of an edit is kept once, in the file it made.
+func TestTheTextOfAnEditIsKeptOnce(t *testing.T) {
+	f := newFixture(t)
+	path := ".ai/knowledge/RULES.md"
+	edit := nodes.FileChange{ID: "edit", Kind: nodes.KnowledgeDecisions, Project: f.project.ID, Level: reach.Merge, State: nodes.ChangeSending,
+		At:        time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC),
+		Files:     []nodes.WrittenFile{{Path: path, Before: []byte("old\n"), After: []byte("new\n")}},
+		Decisions: []knowledge.Decision{{Verdict: knowledge.Edited, Path: path, Shown: "f00", Text: "new\n"}}}
+	f.must(f.engine.RecordFileChange(f.ctx, edit, nodes.Anew{}))
+	f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+		got, err := tx.FileChange("edit")
+		want := edit.Decisions[0]
+		want.Text = ""
+		if err == nil && (!reflect.DeepEqual(got.Files, edit.Files) || !reflect.DeepEqual(got.Decisions, []knowledge.Decision{want})) {
+			t.Errorf("%+v", got)
+		}
+		return err
+	}))
+}
+
+// A build that knows no edit would build another commit for the same set.
+func TestABuildFromBeforeTheEditOfKnowledgeRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0046_knowledge_edit" })
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
 }

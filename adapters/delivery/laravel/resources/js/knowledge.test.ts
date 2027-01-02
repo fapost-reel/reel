@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
 import answered from './knowledge.fixture.json?raw'
-import type { Doc, Kept, Read, SentSet } from './knowledge'
+import type { Doc, Held, Kept, Read, SentSet } from './knowledge'
 import Knowledge from './pages/Knowledge.vue'
 
 const server = vi.hoisted(() => ({ ask: vi.fn(), connection: undefined as unknown as Ref<string>, request: undefined as undefined | (() => { only: string[] }) }))
@@ -139,15 +139,17 @@ describe('a document on the knowledge page', () => {
     })
 })
 
+const kept = (path: string, title: string, more: Partial<Kept> = {}): Kept => ({
+    path: '.ai/knowledge/' + path, id: path, type: '', title, domains: [], text: '---\nid: ' + path + '\n---\n# ' + title + '\n', source: '', state: '', linked: '', binds: [], total: 0,
+    shown: 's-' + path, head: '---\nid: ' + path + '\n---\n', fixed: '', held: null, ...more,
+})
+const names = (page: Page) => page.findAll('.know-tree .arts-item').map((i) => i.text())
+const inForce = async (set: SentSet | null = null) => {
+    localStorage.setItem('reel.knowledge.deciding', 'no')
+    return show(set)
+}
+
 describe('the knowledge in force', () => {
-    const kept = (path: string, title: string, more: Partial<Kept> = {}): Kept => ({
-        path: '.ai/knowledge/' + path, id: path, type: '', title, domains: [], text: '---\nid: ' + path + '\n---\n# ' + title + '\n', source: '', state: '', linked: '', binds: [], total: 0, ...more,
-    })
-    const names = (page: Page) => page.findAll('.know-tree .arts-item').map((i) => i.text())
-    const inForce = async () => {
-        localStorage.setItem('reel.knowledge.deciding', 'no')
-        return show()
-    }
     beforeEach(() => {
         answer = { ...answer, kept: [
             kept('GLOSSARY.md', 'Glossary'), kept('adr/1-old.md', 'First'), kept('adr/2-new.md', 'Second', { text: '# Second\n\nSee [the first](1-old.md#why), [a page](https://x.test) and [the code](../../main.go).\n' }),
@@ -214,6 +216,237 @@ describe('the knowledge in force', () => {
     it('says that there is none', async () => {
         answer.kept = []
         expect((await inForce()).text()).toContain('No knowledge in force')
+    })
+})
+
+describe('an edit of a document in force', () => {
+    const PAY = '.ai/knowledge/features/pay.md'
+    const HEAD = '---\nid: feature-pay\nsummary: "Оплата: як є"\n---\n'
+    const WAS = '# Payments\n\nThree tries.\n'
+    const NEW = '# Payments\n\nFour tries.\n'
+    const pay = (more: Partial<Kept> = {}) => kept('features/pay.md', 'Payments', { id: 'feature-pay', type: 'feature', head: HEAD, text: HEAD + WAS, ...more })
+    const has = (...docs: Kept[]) => (answer = { ...answer, holding: [], kept: docs })
+    const by = (set: string, more: Partial<Held> = {}): Held => ({ set, verdict: 'edit', state: 'opened', underWay: false, reason: '', url: 'https://github.com/o/r/pull/9', number: 9, branch: 'task/k', ...more })
+    const sent = (id: string, more: Partial<SentSet> = {}): SentSet => ({
+        ...fixture().set, id, state: 'opened', reason: '', decisions: [{ id: 'feature-pay', path: PAY, verdict: 'edit', shown: 's-features/pay.md' }], ...more,
+    })
+    const click = async (page: Page, name: string) => {
+        await button(page, name)!.trigger('click')
+        await flushPromises()
+    }
+    const field = (page: Page) => page.find<HTMLTextAreaElement>('.know-edit textarea')
+    /** A reading made anew, as after the connection came back. */
+    const again = async () => {
+        server.connection.value = 'reconnecting'
+        await nextTick()
+        server.connection.value = 'live'
+        await flushPromises()
+    }
+    const write = async (page: Page, text = NEW) => {
+        await click(page, 'Edit')
+        await field(page).setValue(text)
+    }
+    const drafts = () => JSON.parse(sessionStorage.getItem('reel.knowledge.edits.p') ?? '{}') as Record<string, { text: string; shown: string; again: string }>
+    beforeEach(() => has(pay()))
+
+    it('begins with the text under the front matter, is shown as a difference and goes out as it was written', async () => {
+        const page = await inForce()
+        await click(page, 'Edit')
+        expect(field(page).element.value).toBe(WAS)
+        expect(document.activeElement).toBe(field(page).element)
+        expect(page.find('.know-edit').text()).toContain('Reel keeps the front matter as it is')
+        expect(button(page, 'See the difference')!.attributes('disabled')).toBeDefined()
+        await field(page).setValue(NEW)
+        // Only what was seen as a difference can be sent.
+        expect(button(page, 'Send the edit')).toBeUndefined()
+        await click(page, 'See the difference')
+        expect(page.findAll('.know-edit .diff :is(.add, .del) code').map((c) => c.text())).toEqual(['Three tries.', 'Four tries.'])
+        expect(page.find('.know-edit').text()).toContain('One pull request, merged once checks pass.')
+        expect(posted()).toEqual([])
+        await click(page, 'Send the edit')
+        expect(posted()).toEqual([['/projects/p/knowledge/decisions', { decisions: [{ id: 'feature-pay', path: PAY, verdict: 'edit', shown: 's-features/pay.md', again: false, text: NEW }] }]])
+    })
+
+    it('is kept until the main branch has it, whatever became of its sending', async () => {
+        const page = await inForce()
+        await write(page)
+        expect(names(page)[0]).toContain('Edited, not sent')
+        await click(page, 'See the difference')
+        await click(page, 'Send the edit')
+        const set = sent('e1', { state: 'sending', underWay: true })
+        await page.setProps({ set })
+        await answers()
+        expect(page.find('.set-change').text()).toContain('Sending your edit of feature-pay')
+        expect(field(page).exists()).toBe(false)
+        expect(page.find('.know-edit').text()).toContain('Your edit is not merged yet.')
+        expect(button(page, 'Edit again')).toBeUndefined()
+        expect(page.find('.prose').text()).toContain('Three tries.')
+        expect(names(page)[0]).toContain('Edited, not merged')
+        // The push was refused: the text is there, also after the page was loaded anew.
+        await page.setProps({ set: sent('e1', { state: 'failed', reason: 'The push was refused.' }) })
+        await flushPromises()
+        expect(page.find('.set-change').text()).toContain('Your edit of feature-pay was not sent through')
+        page.unmount()
+        const later = await inForce()
+        await click(later, 'Edit')
+        expect(field(later).element.value).toBe(NEW)
+        // Merged: there is nothing left to send.
+        has(pay({ text: HEAD + NEW, shown: 's2' }))
+        await again()
+        expect(drafts()).toEqual({})
+        expect(names(later)[0]).toBe('Payments')
+    })
+
+    it('says why it was refused beside the button, and keeps the text', async () => {
+        const page = await inForce()
+        await write(page)
+        for (const [errors, says] of [
+            [{ decisions: 'The edit adds what looks like a secret: GitHub token; take it out.' }, 'The edit adds what looks like a secret'],
+            [{ held: 'feature-pay' }, 'An earlier edit of it is not merged yet.'],
+        ] as const) {
+            await click(page, 'See the difference')
+            await click(page, 'Send the edit')
+            await answers(errors)
+            expect(page.find('.know-edit [role="alert"]').text()).toContain(says)
+            expect(page.find('.know-top [role="alert"]').exists()).toBe(false)
+            await click(page, 'Back to the text')
+            expect(field(page).element.value).toBe(NEW)
+        }
+        await field(page).setValue(NEW + 'More.\n')
+        expect(page.find('.know-edit [role="alert"]').exists()).toBe(false)
+    })
+
+    it('is not sent over a text that was changed since, until it was compared with that one', async () => {
+        const page = await inForce()
+        await write(page)
+        await click(page, 'See the difference')
+        has(pay({ text: HEAD + WAS + 'Theirs.\n', shown: 's2' }))
+        await again()
+        expect(page.find('.know-edit').text()).toContain('This document was changed on the main branch since you began.')
+        expect(button(page, 'Send the edit')).toBeUndefined()
+        expect(page.find('.know-edit .diff').exists()).toBe(false)
+        expect(field(page).element.value).toBe(NEW)
+        await click(page, 'Compare with the text of now')
+        expect(page.findAll('.know-edit .diff .del code').map((c) => c.text())).toContain('Theirs.')
+        await click(page, 'Send the edit')
+        expect(posted()[0]![1]).toMatchObject({ decisions: [{ shown: 's2', text: NEW }] })
+    })
+
+    it('passes over the one set it was pressed on, and no newer one', async () => {
+        has(pay({ held: by('e1', { reason: 'The checks failed.' }) }))
+        const page = await inForce()
+        expect(page.find('.know-edit').text()).toContain('The checks failed.')
+        expect(page.find('.know-edit a').text()).toBe('Pull request #9')
+        expect(button(page, 'Edit')).toBeUndefined()
+        await click(page, 'Edit again')
+        expect(field(page).element.value).toBe(WAS)
+        await field(page).setValue(NEW)
+        expect(drafts()[PAY]!.again).toBe('e1')
+        await click(page, 'See the difference')
+        await click(page, 'Send the edit')
+        expect(posted()[0]![1]).toMatchObject({ decisions: [{ again: true }] })
+        await answers()
+        has(pay({ held: by('e2') }))
+        await again()
+        expect(field(page).exists()).toBe(false)
+        await click(page, 'Edit again')
+        expect(field(page).element.value).toBe(NEW)
+        expect(drafts()[PAY]!.again).toBe('e2')
+    })
+
+    it('goes when it is discarded or is the text there is, and stays when it is closed', async () => {
+        const page = await inForce()
+        await write(page)
+        await click(page, 'Close')
+        expect(field(page).exists()).toBe(false)
+        expect(document.activeElement).toBe(button(page, 'Edit')!.element)
+        await click(page, 'Edit')
+        expect(field(page).element.value).toBe(NEW)
+        await field(page).setValue(WAS)
+        expect(drafts()).toEqual({})
+        await field(page).setValue(NEW)
+        await click(page, 'Discard the edit')
+        expect(drafts()).toEqual({})
+        await click(page, 'Edit')
+        expect(field(page).element.value).toBe(WAS)
+    })
+
+    it('is given back when its document is in force no more', async () => {
+        const page = await inForce()
+        await write(page, '<b>mine</b>')
+        for (const docs of [[kept('RULES.md', 'Rules', { id: '', head: '' })], [pay({ fixed: 'Its text is in the file it links.' })]]) {
+            has(...docs)
+            await again()
+            expect(page.find('.know-top pre').element.textContent).toBe('<b>mine</b>')
+            expect(page.find('.know-top').text()).toContain('Payments can no longer be edited here')
+        }
+        await click(page, 'Discard the edit')
+        expect(page.find('.know-top pre').exists()).toBe(false)
+        expect(drafts()).toEqual({})
+    })
+
+    it('can be written and not sent while the forge is silent, which says nothing of a change', async () => {
+        const page = await inForce()
+        await write(page)
+        page.unmount()
+        answer = { ...answer, stale: true, why: '', kept: [pay({ text: HEAD + 'older\n', shown: 's0' })] }
+        const silent = await inForce()
+        await click(silent, 'Edit')
+        expect(silent.find('.know-edit').text()).not.toContain('was changed on the main branch')
+        await field(silent).setValue(NEW + 'More.\n')
+        await click(silent, 'See the difference')
+        expect(button(silent, 'Send the edit')!.attributes('disabled')).toBeDefined()
+        expect(silent.find('.know-edit').text()).toContain('GitHub did not answer.')
+        answer = { ...answer, stale: false, kept: [] }
+        answer.stale = true
+        await again()
+        expect(silent.find('.know-top pre').exists()).toBe(false)
+        expect(drafts()[PAY]!.text).toBe(NEW + 'More.\n')
+    })
+
+    it('is not offered where the text or the rules take none, with the reason', async () => {
+        has(pay({ fixed: 'Its text is in the file it links, docs/pay.md: edit that one in your project.' }))
+        const fixed = await inForce()
+        expect(button(fixed, 'Edit')).toBeUndefined()
+        expect(fixed.find('.know-edit').text()).toContain('docs/pay.md')
+        fixed.unmount()
+        has(pay())
+        answer.why = 'Git.flow is staging.'
+        const ruled = await inForce()
+        expect(button(ruled, 'Edit')).toBeUndefined()
+        expect(ruled.find('.know-edit').text()).toContain('Git.flow is staging.')
+    })
+
+    it('says of a decision that another one is a new document', async () => {
+        has(kept('RULES.md', 'Rules', { id: '', head: '', text: WAS }), kept('adr/1-old.md', 'First', { type: 'adr' }))
+        const page = await inForce()
+        await click(page, 'Edit')
+        expect(page.find('.know-doc h2').text()).toBe('Rules')
+        expect(page.find('.know-edit').text()).not.toContain('front matter')
+        expect(page.find('.know-edit').text()).not.toContain('is a new document')
+        await page.findAll('.know-tree .arts-item')[1]!.trigger('click')
+        await click(page, 'Edit')
+        expect(page.find('.know-edit').text()).toContain('A decision that changes is a new document. Mend only its words here.')
+    })
+
+    it('that was left open because the text was changed says so until it is compared again', async () => {
+        const page = await inForce()
+        await write(page)
+        await page.setProps({ set: sent('e1', { reason: 'Changed on the default branch since you saw it, so it was not merged: feature-pay.' }) })
+        has(pay({ text: HEAD + 'theirs\n', shown: 's2' }))
+        await again()
+        expect(page.find('.set-change').text()).toContain('so it was not merged')
+        await click(page, 'Compare with the text of now')
+        expect(page.find('.set-change').exists()).toBe(false)
+    })
+
+    it('has the whole text in the place of a difference that would hold the page up', async () => {
+        has(pay({ text: HEAD + 'a\n'.repeat(3000) }))
+        const page = await inForce()
+        await write(page, 'b\n'.repeat(3000))
+        await click(page, 'See the difference')
+        expect(page.find('.know-edit .diff').exists()).toBe(false)
+        expect(page.find('.know-edit pre').element.textContent).toBe('b\n'.repeat(3000))
     })
 })
 

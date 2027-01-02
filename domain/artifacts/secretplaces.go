@@ -76,21 +76,38 @@ func shownName(name string) string {
 // found is a kind of key and where one stands.
 type found struct{ kind, place string }
 
-// keyAt is a kind of key and the byte one begins at.
+// keyAt is a kind of key and the bytes one begins and ends at.
 type keyAt struct {
-	kind string
-	at   int
+	kind    string
+	at, end int
 }
 
 // keysAt are the keys of a content in the order they stand. A key is masked byte for byte with a
 // character no shape takes, so what is found after it stands where it did.
 func keysAt(content []byte) (keys []keyAt) {
 	redact(content, func(kind string, from, to int) []byte {
-		keys = append(keys, keyAt{kind, from})
+		keys = append(keys, keyAt{kind, from, to})
 		return bytes.Repeat([]byte("]"), to-from)
 	})
 	slices.SortFunc(keys, func(a, b keyAt) int { return cmp.Compare(a.at, b.at) })
 	return keys
+}
+
+// AddedSecrets names the kinds of keys of next that stand, whole or in part, in a line old has not. The
+// whole of next is searched: a private key is known by its header, which may have stood there before.
+func AddedSecrets(old, next []byte) (kinds []string) {
+	had := strings.Split(string(old), "\n")
+	for _, k := range keysAt(next) {
+		from, to := bytes.LastIndexByte(next[:k.at], '\n')+1, len(next)
+		if i := bytes.IndexByte(next[k.end:], '\n'); i >= 0 {
+			to = k.end + i
+		}
+		added := slices.ContainsFunc(strings.Split(string(next[from:to]), "\n"), func(line string) bool { return !slices.Contains(had, line) })
+		if added && !slices.Contains(kinds, k.kind) {
+			kinds = append(kinds, k.kind)
+		}
+	}
+	return kinds
 }
 
 // lineSecrets gives each key the number of its line, between before and after. A file's name may

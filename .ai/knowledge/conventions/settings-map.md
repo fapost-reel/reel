@@ -173,7 +173,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/runs/start.go` | `within` 2 min for a look at what holds the starts by hand, of at most `mostAsked` 500 tasks |
 | `resources/js/starts.ts` | `freshFor` 30 s before the window's focus asks again what holds a start |
 | `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
-| `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
+| `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more" |
+| `resources/js/diff.ts` | `tooLong` 4 million, lines of the one text times lines of the other, above which no difference of a proposal or an edit is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `domain/lead/specedit.go` | A draft of a specification takes at most `specEditLimit` 50 edits and leaves each file at most `specFileLimit` 256 KB; the forge is asked within `forgeWithin` |

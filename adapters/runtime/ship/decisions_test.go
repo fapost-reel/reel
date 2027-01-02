@@ -5,10 +5,15 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	projectgit "github.com/fapost-reel/reel/adapters/project/git"
+	"github.com/fapost-reel/reel/domain/jigformat/jigtest"
+	know "github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -172,5 +177,66 @@ func TestTheApprovedTextOrNothing(t *testing.T) {
 		if got, had, err := w.ship.Approved(ctx, w.person, tip, hash); err != nil || had || got != nil {
 			t.Errorf("%s: %q %t %v", name, got, had, err)
 		}
+	}
+}
+
+// A document a person edited is still Jig's: in force for the same files, whole, and with the day of
+// the look.
+func TestJigReadsAnEditedDocument(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal(err)
+		}
+		t.Skip("node is not found")
+	}
+	script := jigtest.Module(t)
+	ctx := context.Background()
+	w, _ := copying(t)
+	const doc = ".ai/knowledge/features/pay.md"
+	for path, content := range map[string]string{
+		settings.TeamFile: "profiles: [generic]\n", "pay/a.go": "package pay\n",
+		".ai/knowledge/GLOSSARY.md": "# G\n", ".ai/knowledge/ARCHITECTURE.md": "# A\n", ".ai/knowledge/RULES.md": "# R\n",
+		doc: "---\nid: feature-pay\ntype: feature\nstatus: active\nsummary: \"Оплата: як є\"\npaths:\n  - \"pay/**\"\n---\n# Pay\n",
+	} {
+		write(t, w.person, path, content)
+	}
+	// Of the world's documents one is no document of Jig.
+	git(t, w.person, "rm", "-q", "--ignore-unmatch", ".ai/knowledge/gone.md")
+	git(t, w.person, "add", "-A")
+	git(t, w.person, "commit", "-qm", "knowledge")
+	git(t, w.person, "push", "-q", w.origin, "main")
+	c := nodes.Commit{Parent: fetched(t, w), Message: "Edit knowledge: feature-pay\n", At: time.Unix(1_800_000_000, 0)}
+	base, err := projectgit.Source{}.Knowledge(ctx, w.person, c.Parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits, err := know.Decide(base, "2027-01-02", know.Decision{Verdict: know.Edited, ID: "feature-pay", Path: doc, Text: "# Pay\n\nThree tries.\n\n---\n\nSee [the rules](../RULES.md).\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Files = []nodes.FileEdit{{Path: doc, Had: true, Before: base.Docs[doc], After: edits[doc]}}
+	if err := w.ship.Push(ctx, w.person, "ada", setBranch, c, built(t, w, c), free); err != nil {
+		t.Fatal(err)
+	}
+	there := filepath.Join(t.TempDir(), "there")
+	git(t, w.person, "clone", "-q", "-b", setBranch, w.origin, there)
+	jig := func(args ...string) string {
+		cmd := exec.Command(node, append([]string{script}, args...)...)
+		cmd.Dir = there
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + there, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Errorf("jig %v: %v: %s", args, err, out)
+		}
+		return string(out)
+	}
+	if got := jig("context", "resolve", "--no-task", "--files", "pay/a.go"); !strings.Contains(got, "required:  "+doc+"  (paths: pay/**)") {
+		t.Errorf("%s", got)
+	}
+	jig("knowledge", "check")
+	if got, err := tryGit(there, "", "show", "HEAD:"+doc); err != nil || !strings.Contains(got, "\nreviewed_at: 2027-01-02\n---\n# Pay\n\nThree tries.\n") {
+		t.Errorf("%q, %v", got, err)
 	}
 }

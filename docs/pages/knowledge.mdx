@@ -1,9 +1,10 @@
 ---
 title: Knowledge
-description: Read what your agents are given as rules, and approve or reject what is proposed.
+description: Read and edit what your agents are given as rules, and approve or reject what is proposed.
 covers:
   - adapters/delivery/laravel/resources/js/pages/Knowledge.vue
   - adapters/delivery/laravel/resources/js/components/KnowledgeDocument.vue
+  - adapters/delivery/laravel/resources/js/components/KnowledgeEdit.vue
   - adapters/delivery/laravel/resources/js/components/KnowledgeInForce.vue
   - adapters/delivery/laravel/resources/js/components/SentDecisions.vue
   - adapters/delivery/laravel/resources/js/knowledge.ts
@@ -26,7 +27,9 @@ Two tabs at the top. The browser remembers which one you used.
 - a tree: documents of the whole project, then **Decisions**, **Conventions**, **Features** and **Domains**;
 - the chosen document, drawn for reading. Open the line **A stage that works on** … to see which files it covers: each
   pattern with its first files and how many more there are. A file can stand under several patterns.
-  A link inside leads to another document in force or to the web.
+  A link inside leads to another document in force or to the web. **Edit** above it opens its text.
+
+A document you edited is marked in the tree: **Edited, not sent**, or **Edited, not merged** once it is on its way.
 
 **To approve**, with a count, is what waits for you: proposed documents by domain (a part of your project) or
 under **Whole project**, and **Linked files that changed**. A linked file is a file that a document hands to the
@@ -37,6 +40,32 @@ linked file **What changed in** it since it was approved. **The whole file as it
 **more** unfolds a long list of covered files. Runs that start now already get the new text of such a file.
 
 ## What you can do
+
+### Edit a document in force
+
+1. In **In force**, open the document and press **Edit**. You get its text in Markdown.
+2. Change the text, then press **See the difference**. You see each line you removed and added.
+3. Press **Send the edit**, or **Back to the text** to go on writing.
+4. Merge the pull request if the level leaves that to you. The new text counts for every run that starts after that.
+
+- One press sends one document. Reel does not ask again, and the page cannot undo it: to take an edit back, close its
+  pull request, or edit the document again once it is merged.
+- **Close** puts the text away and keeps what you wrote. **Discard the edit** deletes what you wrote at once and
+  cannot be undone.
+- What you wrote stays in this browser tab until the main branch has it, also when Reel restarts or a sending fails.
+- **Edit again** appears while your last edit is not merged and Reel is no longer sending it. It sends another edit
+  beside that one.
+
+The lines at the top of the file between two `---` are its front matter: they say which files the document covers.
+Reel keeps them as they are and only marks the document as reviewed today. To change them, edit the file in your
+project.
+
+<Note>
+A decision that changes is a new document, so that the old one can still be read. Mend only the words of a decision
+here.
+</Note>
+
+### Decide on what is proposed
 
 Mark a verdict on each document you have read, then send all of them at once. The buttons stand in the row of the
 open document. In a narrow window they stand in the bar at the bottom, with **Back to the list** above the
@@ -92,7 +121,10 @@ A notice at the top of the page tells where your last decisions are, for example
 **1 decision is waiting to be merged**. Where Reel kept the branch on your Mac, **Copy** copies the command that
 merges it.
 
-Some documents offer fewer buttons, and a note in the document says why.
+For an edit it names the document, for example **Your edit of RULES.md is waiting to be merged**.
+
+Some documents offer fewer buttons, or no **Edit**, and a note in the document says why. A document that only links a
+file has no text of its own here: edit that file in your project.
 
 ## If something does not work
 
@@ -103,6 +135,10 @@ Some documents offer fewer buttons, and a note in the document says why.
 | **was changed by somebody else** | **Open it**, read the new text and decide again |
 | **decided in an earlier set** | Press **Decide again** to pass that set over |
 | **Your decisions were not written.** | Read the reason, then send again |
+| **Your edit was not sent.** | Read the reason beside the button. Your text is kept: change it or send it again |
+| **was not sent through** | Read the reason in the notice at the top. Your text is kept: press **Edit** and send it again |
+| **This document was changed on the main branch since you began.** | Press **Compare with the text of now**. A line of somebody else's that your text does not have is shown as removed: put it into your text if it should stay, then send |
+| **can no longer be edited here** | The document is gone, not in force any more, or links a file now. Copy your text from the message, then press **Discard the edit** |
 | **Your choice on** a file **was taken off** | The document changed or is gone. Decide again |
 | **The text was changed while it stood open.** | Press **Read it again** |
 | **This is another document.** | The one you had open needs no decision now. Press **Read it** |

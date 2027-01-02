@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -89,6 +90,32 @@ func TestNameSecretsNamesEveryKind(t *testing.T) {
 	} {
 		if got, want := NameSecrets([]byte(key)), kind+" in line 1"; got != want {
 			t.Errorf("%s: %q", kind, Redact([]byte(got)))
+		}
+	}
+}
+
+// Only what an edit brings is named, and a private key also where its header stood there before.
+func TestAddedSecrets(t *testing.T) {
+	t.Parallel()
+	token, other := "gh"+"p_"+strings.Repeat("aB3d", 10), "gh"+"p_"+strings.Repeat("cD4e", 10)
+	head, foot := "-----BEGIN "+"PRIVATE KEY-----\n", "-----END "+"PRIVATE KEY-----\n"
+	body := strings.Repeat("MIIEvQIBADANBgkqhkiG9w0BAQ", 2) + "\n"
+	for name, c := range map[string]struct {
+		old, next string
+		want      []string
+	}{
+		"nothing":                          {"a\n", "a\nb\n", nil},
+		"an old key beside a new line":     {token + "\n", token + "\nb\n", nil},
+		"a new key":                        {"a\n", "a\nit is " + token, []string{"GitHub token"}},
+		"a second key":                     {token + "\n", token + "\n" + other + "\n", []string{"GitHub token"}},
+		"an old key in a line that is new": {token + "\n", "it is " + token + "\n", []string{"GitHub token"}},
+		"a body under an old header":       {head + "...\n" + foot, head + body + foot, []string{"private key"}},
+		"a part of a body that is new":     {head + body + foot, head + body + strings.ToLower(body) + foot, []string{"private key"}},
+		"an old private key":               {head + body + foot + "a\n", head + body + foot + "b\n", nil},
+		"an old header":                    {head + "...\n" + foot, "a\n" + head + "...\n" + foot, nil},
+	} {
+		if got := AddedSecrets([]byte(c.old), []byte(c.next)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
 }

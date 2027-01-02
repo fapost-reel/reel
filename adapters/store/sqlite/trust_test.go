@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"go.laravel.com/db"
@@ -23,8 +24,11 @@ func TestConnectedProjectsAreTrustedAfterTheUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := migrations()
-	if _, err := (db.Migrator{DB: d, Migrations: all[:len(all)-1]}).Migrate(d.Context(ctx)); err != nil {
+	before := slices.IndexFunc(migrations(), func(m db.Migration) bool { return m.Name == "0045_trust" })
+	if before < 0 {
+		t.Fatal("there is no migration 0045_trust")
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:before]}).Migrate(d.Context(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{

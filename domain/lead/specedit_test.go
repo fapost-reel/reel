@@ -151,6 +151,9 @@ func TestAnEditThatDoesNotFitIsRefused(t *testing.T) {
 		"too long":     {[]nodes.SpecEdit{{File: "spec.md", Old: "Talk", New: strings.Repeat("x", 256*1024)}}, "256 KB"},
 		"too many":     {slices.Repeat([]nodes.SpecEdit{wording}, 51), "50"},
 		"not text":     {[]nodes.SpecEdit{{File: "spec.md", Old: "Talk", New: "\xff"}}, "text"},
+		"a secret":     {[]nodes.SpecEdit{{File: "spec.md", Old: "Talk first.", New: key}}, "edit 1 holds what looks like a secret (GitHub token)"},
+		"a secret made of two edits": {[]nodes.SpecEdit{{File: "spec.md", Old: "Talk first.", New: keyForm}, {File: "spec.md", Old: "...\n", New: keyLines}},
+			"looks like a secret (private key)"},
 	} {
 		_, err := w.draft(c.edits...)
 		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.says) {

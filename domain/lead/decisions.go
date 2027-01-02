@@ -85,7 +85,11 @@ func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, 
 		case s.State.UnderWay():
 			out.Waiting = append(out.Waiting, s)
 			if out.Why == "" {
-				out.Why = "the last set of decisions is still under way"
+				what := "set of decisions"
+				if _, edit := knowledge.EditOf(s.Decisions); edit {
+					what = "edit of a document"
+				}
+				out.Why = "the last " + what + " is still under way"
 			}
 		// One whose documents are all another text by now holds none of them.
 		case slices.ContainsFunc(s.Decisions, func(d knowledge.Decision) bool {
@@ -168,6 +172,10 @@ func (l *Leader) SendDecisions(ctx context.Context, project string, decisions []
 	if l.Publisher == nil {
 		return none, errNoDecisions
 	}
+	_, edit := knowledge.EditOf(decisions)
+	if edit && len(decisions) > 1 {
+		return none, knowledge.Refusal("an edit of a document is sent alone")
+	}
 	// Before the default branch is read: a set merged from here on is not in what is read.
 	since := l.Engine.Now()
 	c, err := l.teamBase(ctx, project)
@@ -185,7 +193,7 @@ func (l *Leader) SendDecisions(ctx context.Context, project string, decisions []
 	var moved []string
 	for _, d := range decisions {
 		if now := knowledge.Shown(base, d.Path); now == "" || now != d.Shown {
-			moved = append(moved, d.ID)
+			moved = append(moved, d.Name())
 		}
 	}
 	if len(moved) > 0 {
@@ -196,7 +204,15 @@ func (l *Leader) SendDecisions(ctx context.Context, project string, decisions []
 		return none, err
 	}
 	if broken := knowledge.Broken(base, base.With(edits), !c.team.FrontmatterOptional); len(broken) > 0 {
-		return none, knowledge.Refusal("the decisions would break the knowledge: " + strings.Join(broken, "; "))
+		return none, knowledge.Refusal(whatBreaks(decisions) + " would break the knowledge: " + strings.Join(broken, "; "))
+	}
+	if edit {
+		// What it adds alone: a document may tell of a key already.
+		for path, after := range edits {
+			if found := artifacts.AddedSecrets(base.Docs[path], after); len(found) > 0 {
+				return none, knowledge.Refusal("the edit adds what looks like a secret: " + strings.Join(found, ", ") + "; take it out")
+			}
+		}
 	}
 	sets, err := l.sets(ctx, project)
 	if err != nil {
@@ -216,7 +232,12 @@ func (l *Leader) SendDecisions(ctx context.Context, project string, decisions []
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	out := nodes.FileChange{ID: id, Project: project, Kind: nodes.KnowledgeDecisions, Branch: branch, Base: c.base,
-		BaseBranch: c.baseBranch, Level: c.to, Decisions: decisions, At: since.UTC().Truncate(time.Second), State: nodes.ChangeSending}
+		BaseBranch: c.baseBranch, Level: c.to, At: since.UTC().Truncate(time.Second), State: nodes.ChangeSending}
+	// The text of an edit is in its file already.
+	out.Decisions = slices.Clone(decisions)
+	for i := range out.Decisions {
+		out.Decisions[i].Text = ""
+	}
 	for _, path := range slices.Sorted(maps.Keys(edits)) {
 		out.Files = append(out.Files, nodes.WrittenFile{Path: path, Before: base.Docs[path], After: edits[path]})
 	}
@@ -258,7 +279,7 @@ func (l *Leader) unseenSet(ctx context.Context, p nodes.Project, c nodes.FileCha
 	var moved []string
 	for _, d := range c.Decisions {
 		if knowledge.Shown(base, d.Path) != d.Shown {
-			moved = append(moved, d.ID)
+			moved = append(moved, d.Name())
 		}
 	}
 	if len(moved) > 0 {
@@ -279,9 +300,16 @@ func (l *Leader) unseenSet(ctx context.Context, p nodes.Project, c nodes.FileCha
 		return "the team's rules on the default branch forbid the merge: " + string(artifacts.Redact([]byte(err.Error()))), false
 	}
 	if broken := knowledge.Broken(base, base.With(edits), !team.FrontmatterOptional); len(broken) > 0 {
-		return "on the default branch as it is now the decisions would break the knowledge" + left + ": " + strings.Join(broken, "; "), false
+		return "on the default branch as it is now " + whatBreaks(c.Decisions) + " would break the knowledge" + left + ": " + strings.Join(broken, "; "), false
 	}
 	return "", false
+}
+
+func whatBreaks(decisions []knowledge.Decision) string {
+	if _, edit := knowledge.EditOf(decisions); edit {
+		return "the edit"
+	}
+	return "the decisions"
 }
 
 // ApprovedSource is the file a document of the commit links, as it was when it was approved; had is
@@ -312,22 +340,25 @@ func (l *Leader) ApprovedSource(ctx context.Context, project, commit, path strin
 var verdicts = []struct {
 	verdict knowledge.Verdict
 	title   string
-}{{knowledge.Accepted, "Accept knowledge"}, {knowledge.Rejected, "Reject knowledge"}, {knowledge.Looked, "Mark knowledge reviewed"}}
+}{{knowledge.Accepted, "Accept knowledge"}, {knowledge.Rejected, "Reject knowledge"}, {knowledge.Looked, "Mark knowledge reviewed"}, {knowledge.Edited, "Edit knowledge"}}
 
 // plainID is an id that can stand in a title: it names nobody and closes no issue.
 var plainID = regexp.MustCompile(`^[a-z0-9-]+$`)
 
+// plainFile is the same of a document without an id, which is called by its file.
+var plainFile = regexp.MustCompile(`^[A-Za-z]+\.md$`)
+
 // titleWidth is how long a title may be that names the documents.
 const titleWidth = 72
 
-// decisionsMessage is the message of Jig's commit of the same decisions. An id that is not plain is
+// decisionsMessage is the message of Jig's commit of the same decisions. A name that is not plain is
 // left to the pull request, and the documents are counted.
 func decisionsMessage(decisions []knowledge.Decision) string {
 	ids := map[knowledge.Verdict][]string{}
 	plain := true
 	for _, d := range decisions {
-		ids[d.Verdict] = append(ids[d.Verdict], d.ID)
-		plain = plain && plainID.MatchString(d.ID)
+		ids[d.Verdict] = append(ids[d.Verdict], d.Name())
+		plain = plain && (plainID.MatchString(d.Name()) || plainFile.MatchString(d.Name()))
 	}
 	for _, v := range verdicts {
 		if len(ids[v.verdict]) == len(decisions) {
@@ -373,7 +404,7 @@ func decisionsText(c nodes.FileChange) (title, body string) {
 	}
 	body = "This changes documents under .ai/knowledge/ and no other file.\n\n"
 	for _, d := range c.Decisions {
-		body += fmt.Sprintf("- %s: %s in %s\n", d.Verdict, inCode(d.ID), inCode(d.Path))
+		body += fmt.Sprintf("- %s: %s in %s\n", d.Verdict, inCode(d.Name()), inCode(d.Path))
 	}
 	return title, string(artifacts.Redact([]byte(body)))
 }

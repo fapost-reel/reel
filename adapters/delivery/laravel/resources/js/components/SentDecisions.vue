@@ -2,14 +2,28 @@
 import { computed } from 'vue'
 import { useClock } from '../clock'
 import { useForge } from '../forge'
-import { decisions, link, type SentSet } from '../knowledge'
+import { called, decisions, link, type SentSet } from '../knowledge'
 import Command from './Command.vue'
 
 /** Where the last set of decisions got. now is the server's time. */
 const props = defineProps<{ set: SentSet; now: string }>()
 
 const forge = useForge()
+/** An edit goes alone, so its set is named by the one document. */
+const edit = computed(() => props.set.decisions.find((d) => d.verdict === 'edit'))
 const titles = computed(() => {
+    if (edit.value) {
+        const mine = 'our edit of ' + called(edit.value)
+        return {
+            sending: 'Sending y' + mine,
+            waiting: 'Y' + mine + ' is waiting to be merged',
+            merged: 'Y' + mine + ' is merged',
+            opened: 'Y' + mine + ' is waiting to be merged',
+            pushed: 'Y' + mine + ' is on a branch of its own',
+            kept: 'Y' + mine + ' stayed in your repository',
+            failed: 'Y' + mine + ' was not sent through',
+        }
+    }
     const n = props.set.decisions.length
     const many = decisions(n)
     return {
@@ -26,11 +40,11 @@ const titles = computed(() => {
 const said = computed(() => {
     switch (props.set.state) {
         case 'sending':
-            return 'Reel is taking the decisions out of this Mac, as far as the level of the project says.'
+            return `Reel is taking ${edit.value ? 'it' : 'the decisions'} out of this Mac, as far as the level of the project says.`
         case 'waiting':
             return `Reel waits for the checks of the ${forge.value.request}, then merges it.`
         case 'merged':
-            return 'They are in force for every run that starts from now.'
+            return (edit.value ? 'It is' : 'They are') + ' in force for every run that starts from now.'
         case 'opened':
             return props.set.reason || 'At this level you merge it yourself.'
         case 'pushed':

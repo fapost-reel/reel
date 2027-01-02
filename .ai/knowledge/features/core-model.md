@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -63,7 +63,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - The next attempt of any stage is told why its last answer was refused, with the request and not in the instruction: a run is pinned to
   the instruction it began with, so only this reaches a run that already stopped. An attempt that was cut short, or that asked a
   question, takes no refusal back.
-- A refusal for a secret names the kind, the file and the line, or for a release the commit, never the string. Only `FindSecrets` over the whole content decides; the places are
+- A refusal for a secret names the kind, the file and the line, or for a release the commit, never the string. Only `FindSecrets` over the whole content decides, or for an edit of a text that is there `AddedSecrets`: over the whole new text too, and for a key that touches a line the edit brings; the places are
   searched for afterwards and may be missing. There is no exception for tests: a sample key is put together from parts.
 - A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its
   stage is for: who looks for what ship sent asks for the kind `pull_request`.

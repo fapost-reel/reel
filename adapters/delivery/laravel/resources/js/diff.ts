@@ -55,6 +55,9 @@ export function ready(patch: string): Line[] {
     return out
 }
 
+/** Whether two texts are too long to compare: the table of their lines would hold the page up. */
+export const tooLong = (old: string, next: string) => old.split('\n').length * next.split('\n').length > 4_000_000
+
 /** The changed lines with some unchanged ones around them; "gap" stands for what is left out. */
 export function diff(old: string, next: string, around = 3): Line[] {
     const full = all(old, next)

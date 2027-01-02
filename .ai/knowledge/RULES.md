@@ -172,19 +172,21 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
   Beside that, and beside the branch that connects a project (above), it sends five things, each seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, a set of
-  decisions on proposed or linked knowledge, which changes documents under `.ai/knowledge/` only, and a set of roadmap edits, which changes one
+  decisions on proposed or linked knowledge, or in its place the edit of one document in force, which changes documents under `.ai/knowledge/` only, and a set of roadmap edits, which changes one
   `.ai/specs/<id>/roadmap.md` only, and the section `board` at the end of `.reel/process.yaml`, all four made by the person; and a set of an agent's edits of a specification, shown to the person word for word
   before their press, which changes `spec.md` and `roadmap.md` of one specification only and keeps every task id, check mark and item a roadmap set holds.
   Before it merges any, what the person saw has to be what the default branch holds: for a roadmap, the items chosen,
-  each as it was shown, while the rest of the file may have changed; for a specification, each file whole, and so for the process file. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
+  each as it was shown, while the rest of the file may have changed; for a specification, each file whole, and so for the process file.
+  An edit leaves the front matter of its document as it is but for `reviewed_at`, and adds nothing that looks like a secret. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
   `TestATeamChangeKeepsToTheLevel`, `TestDecisionsKeepToTheLevel`, `TestWhatMovedIsNotMerged`, `TestARoadmapCommitHoldsOneRoadmap`,
   `TestOnlyTheItemThatWasShownIsFiled`, `TestAMovedItemIsNotMerged`, `TestARoadmapKeepsToTheRulesAndTheLevel`, `TestARoadmapIsSentPastTheWorkingFolder`,
   `TestASpecCommitHoldsOneSpecification`, `TestAnEditOfASpecificationKeepsFormatAndProgress`, `TestASpecSetIsMergedOnlyAsItWasSeen`, `TestASpecSetKeepsToItsGuards`,
   `TestAHeldItemIsNotRewritten`, `TestASpecEditIsSentPastTheWorkingFolder`, `TestJigReadsASentSpecEdit`, `TestACommitOfTheBoardHoldsTheProcessFileAlone`,
+  `TestAnEditKeepsTheFrontMatter`, `TestAnEditGoesAlone`, `TestAnEditOverAnotherTextIsNotMade`, `TestAnEditSendsNoKey`,
   `TestOnlyTheProcessFileThatWasSeenIsSentAndMerged`, `TestABoardKeepsToTheRulesAndTheLevel` and `TestASectionIsNotAddedWhereItWouldChangeTheRest`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does,
   adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press,
-  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text)
+  adr-20261229-a-board-is-set-up-on-the-page-with-the-token-before-the-text, adr-20270102-a-person-edits-knowledge-in-force-on-its-page)
 - A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
