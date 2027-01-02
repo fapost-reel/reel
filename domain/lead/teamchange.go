@@ -73,6 +73,8 @@ type TeamPreview struct {
 	// CI is what is known of the CI the full set of the checks would be left to, nil for a change that
 	// leaves it to none.
 	CI *CI
+	// Holds is what will not go on at this level once the change is in the file, in sentences, "" for nothing.
+	Holds string
 }
 
 // CI is whether checks run on a project's pull requests, as far as Reel can tell.
@@ -222,11 +224,14 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	if slices.Contains(c.keys, "git.branch_template") {
 		name, err := (settings.Team{BranchTemplate: want.BranchTemplate}).Branch("task")
 		if err == nil {
-			_, err = l.Engine.Source.BranchTaken(ctx, root, name)
+			err = l.named(ctx, root, settings.FieldTemplate, name)
 		}
-		if errors.Is(err, settings.ErrInvalid) {
-			return c, &settings.FieldError{Field: settings.FieldTemplate, Reason: "Git takes " + name + " for no branch name."}
-		} else if err != nil {
+		if err != nil {
+			return c, err
+		}
+	}
+	if given := want.Keys["git.base_branch"]; len(given) == 1 && slices.Contains(c.keys, "git.base_branch") {
+		if err := l.named(ctx, root, "git.base_branch", given[0]); err != nil {
 			return c, err
 		}
 	}
@@ -248,6 +253,32 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	return c, nil
 }
 
+// named refuses at the field a name that git takes for no branch's.
+func (l *Leader) named(ctx context.Context, root, field, name string) error {
+	_, err := l.Engine.Source.BranchTaken(ctx, root, name)
+	if errors.Is(err, settings.ErrInvalid) {
+		return &settings.FieldError{Field: field, Reason: "Git takes " + name + " for no branch name."}
+	}
+	return err
+}
+
+// holds is what will not go on at the level of c once the change is in the file. Nothing is held before it: prepare
+// refuses a change where the file as it is holds one.
+func (l *Leader) holds(ctx context.Context, c changing) (string, error) {
+	team, err := settings.ParseTeam(c.after)
+	if err != nil {
+		return "", err
+	}
+	if held := team.Permits(c.to, c.baseBranch, l.service(ctx, team, c.baseBranch, c.project.Path)); held != nil {
+		return fmt.Sprintf("Once this is in the file, Reel starts no run that sends its work and sends no change made on its pages, because %s.", held), nil
+	}
+	if team.Ungated(c.to) != nil {
+		return fmt.Sprintf("Once this is in the file, Reel opens no %s for a change made on its pages, such as one of these settings: the scripts of hooks.ready, "+
+			"hooks.consolidate and hooks.ship run only over the work of a run. To send one, choose the level Commit or Branch. Runs go on while each script is there and passes.", l.Outbox.Words(ctx, c.project.Path).Request), nil
+	}
+	return "", nil
+}
+
 func opensPull(level reach.Level) bool { return level == reach.PullRequest || level == reach.Merge }
 
 // PreviewTeam works out what the wanted values would make of the team's file. It changes nothing.
@@ -264,6 +295,9 @@ func (l *Leader) PreviewTeam(ctx context.Context, project string, want settings.
 		Level: c.to, Keys: c.keys, Paths: c.paths}
 	if want.FullRun == "ci" && slices.Contains(c.keys, "verify.full_run") {
 		out.CI = l.ci(ctx, c)
+	}
+	if out.Holds, err = l.holds(ctx, c); err != nil {
+		return none, err
 	}
 	return out, nil
 }

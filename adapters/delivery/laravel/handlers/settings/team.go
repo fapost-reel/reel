@@ -46,6 +46,11 @@ type row struct {
 	Means string `json:"means"`
 	// Set says that the file names the value; else it is the default.
 	Set bool `json:"set"`
+	// Kind is how the page changes it, "" for a key with a field of its own or none; Now is what the field starts
+	// with and Choices what it offers.
+	Kind    rules.Kind `json:"kind"`
+	Now     []string   `json:"now"`
+	Choices []string   `json:"choices"`
 }
 
 // sentence is an error as the page writes it. A name of a key keeps its small letter.
@@ -149,8 +154,8 @@ func rows(t rules.Team, request string) []row {
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run, beside what the profiles name."},
 		"full_run":        {t.FullRun, "", fullRun(t.Profiles)},
 		"base_branch":     {t.BaseBranch, "the default branch of origin", "Where a " + request + " goes."},
-		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
-		"forge":           {t.Forge, "", "With none Reel opens no " + request + "."},
+		"flow":            {t.Flow, "", "With staging Reel starts no run here yet. It is not changed here: Jig needs git.staging_branch beside it, so edit the file and commit it."},
+		"forge":           {t.Forge, "", "With none Reel opens no " + request + ". Else Reel goes by the address of origin, whatever is named here; Jig reads the name."},
 		"hooks_ready": {strings.Join(t.HooksReady, ", "), "none", scripts(t.HooksReady,
 			"Scripts Reel runs after the project's checks. One that refuses is repaired or waits for you.")},
 		"hooks_consolidate": {strings.Join(t.HooksConsolidate, ", "), "none", scripts(t.HooksConsolidate,
@@ -166,7 +171,9 @@ func rows(t rules.Team, request string) []row {
 		if !ok || s.Owner != rules.OfTeam {
 			continue
 		}
-		r := row{Key: s.Keys[0], Value: v.value, Means: v.means, Set: v.value != ""}
+		field, _ := t.Field(s.Keys[0])
+		r := row{Key: s.Keys[0], Value: v.value, Means: v.means, Set: v.value != "", Kind: field.Kind,
+			Now: append([]string{}, field.Now...), Choices: append([]string{}, field.Choices...)}
 		if !r.Set {
 			r.Value = v.unset
 			if s.Default != "" {
@@ -229,6 +236,7 @@ func (h *Handler) service(ctx context.Context, root string) string {
 // scripts is what a list of scripts means, with those named that no script can be run by. That a
 // script is there takes the tree, which the gate has.
 func scripts(paths []string, means string) string {
+	means += " Each path counts from the root of the project."
 	for _, path := range paths {
 		if problem := rules.HookProblem(path); problem != "" {
 			means += " " + path + " " + problem + ", so it refuses."

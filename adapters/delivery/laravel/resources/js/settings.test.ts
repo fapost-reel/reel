@@ -43,8 +43,8 @@ const frame = {
 const team = (more: Partial<Team> = {}): Team => ({
     state: 'read', reason: '', commit: '0123456789abcdef', holds: '', askBase: false,
     rows: [
-        { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
-        { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
+        { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true, kind: '', now: [], choices: [] },
+        { key: 'git.flow', value: 'direct', means: 'Flow.', set: false, kind: '', now: [], choices: [] },
     ],
     template: 'task/{id}', carry: ['node_modules'], fullRun: 'local', found: [], editable: false, why: '',
     ...more,

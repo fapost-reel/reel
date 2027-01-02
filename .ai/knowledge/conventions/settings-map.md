@@ -48,7 +48,8 @@ same change.
 
 A decision is one of:
 
-- **Changes**: Reel reads the key from `.ai/config.yaml` and changes it from the page.
+- **Changes**: Reel reads the key from `.ai/config.yaml` and changes it from the page, a key at a time: one the person left alone is not
+  sent. Where the change would hold runs or pull requests back at the project's level, the page says so before the yes.
 - **Reads**: Reel only reads it there.
 - **Own**: Reel keeps its own value in its database.
 - **Later**: the function itself is not there yet.
@@ -60,12 +61,12 @@ A decision is one of:
 |---|---|---|---|
 | `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
 | `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree, before those the profiles name in `carry`; a path git does not ignore stops the start |
-| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch, and for the board which pull request leads past staging |
-| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow. The queue's board shows its two places |
-| `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
-| `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
-| `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the section `board` a person set up, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
+| `git.base_branch` | Changes | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch, and for the board which pull request leads past staging |
+| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow. Shown on the page and not changed there: Jig ships nothing by `staging` without `git.staging_branch`, so one key alone would stop the whole team. The queue's board shows its two places |
+| `forge` | Changes | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
+| `hooks.ready` | Changes | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
+| `hooks.consolidate` | Changes | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
+| `hooks.ship` | Changes | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the section `board` a person set up, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow. Until then only the queue's board reads it, from the commit of the forge's default branch, to say which of the flow's places a task stands in |
 | `git.staging_land` | Later | — | With the staging flow |
@@ -80,7 +81,7 @@ A decision is one of:
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
-| `hooks.timeout` | Reads | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
+| `hooks.timeout` | Changes | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
 | `agent.git` | Own | `level` | The project's level |
 | `autopilot.git` | Own | `level` | The same level: Reel has one |
 | `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
@@ -103,7 +104,7 @@ A decision is one of:
 | `notify.telegram.chat_id` | Own | `telegram_chat` | The chat the messages go to, chosen on "This Mac" from those that wrote to the bot, or typed |
 | `notify.autopilot` | Own | `notify_autopilot` | Telegram tells of the runs of the autopilot; on unless turned off, for every project of the machine |
 | `notify.interactive` | Own | `notify_manual` | Telegram tells of the runs a person started; off unless turned on |
-| `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
+| `knowledge.require_frontmatter` | Changes | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
 | `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, `swift` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |

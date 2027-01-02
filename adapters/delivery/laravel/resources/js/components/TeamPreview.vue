@@ -36,6 +36,7 @@ const tracked = computed(() => paths.value.filter((p) => p.ignored === false && 
     <TeamDiff :old="preview.old" :new="preview.new" />
     <p v-for="p in absent" :key="p.path" class="c2"><code>{{ p.path }}</code>: Not in this folder, nothing is copied.</p>
     <p v-for="p in tracked" :key="p.path" class="tone-fail"><code>{{ p.path }}</code>: {{ p.why }}</p>
+    <p v-if="preview.holds" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ preview.holds }}</span></p>
     <p v-if="warning" class="banner" :class="ci?.seen === 'none' ? 'fails' : 'unsure'" role="alert">
         <Icon :name="ci?.seen === 'none' ? 'failed' : 'unknown'" :class="ci?.seen === 'none' ? 'tone-fail' : 'tone-unknown'" /><span class="banner-text">{{ warning }}</span>
     </p>
