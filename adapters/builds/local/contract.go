@@ -16,15 +16,21 @@ import (
 // The parent runs the build's program with Args, sets ParentVar, and hands it two pipes: the build
 // reads from descriptor 3 and writes to descriptor 4, one JSON object a line. The end of what it
 // reads says that the parent is gone.
+//
+// From version 2 the first line the parent writes is the key of the page, so that an open tab stays
+// signed in through a switch; it is empty for a trial. The v of "ready" tells the parent the build's
+// version.
 const (
 	// ParentVar holds the version of the contract where the process was started by a parent.
 	ParentVar = "REEL_PARENT"
 	// SwitchVar is "1" where the start is a switch that is not confirmed: the copy made before a
 	// migration is kept for the parent to put back.
 	SwitchVar = "REEL_SWITCH"
-	contract  = 1
-	fromFD    = 3
-	toFD      = 4
+	contract  = 2
+	// KeyContract is the first version with the key of the page.
+	KeyContract = 2
+	fromFD      = 3
+	toFD        = 4
 )
 
 // What is said.
@@ -44,6 +50,9 @@ const (
 	SayStop = "stop"
 	// SayNo, from the parent: what was asked is not done, with Why.
 	SayNo = "no"
+	// SayKey, from the parent, its first line from KeyContract: Key is that of the page, empty for a
+	// trial.
+	SayKey = "key"
 )
 
 // Message is one line of either side.
@@ -55,6 +64,8 @@ type Message struct {
 	Why    string `json:"why,omitempty"`
 	Event  int64  `json:"event,omitempty"`
 	Unfit  string `json:"unfit,omitempty"`
+	// Key lets a browser in: a message that has it is never printed.
+	Key string `json:"key,omitempty"`
 }
 
 // Args are those a parent runs a build's program with.
@@ -111,6 +122,8 @@ type Parent struct {
 	Said <-chan Message
 	// Switching says that the start is a switch that is not confirmed.
 	Switching bool
+	// Key is that of the page, the same for each build of this parent; empty, the build makes one.
+	Key string
 }
 
 // Send says something to the parent.
@@ -123,11 +136,17 @@ func FromParent() (p *Parent, ok bool) {
 		return nil, false
 	}
 	switching := os.Getenv(SwitchVar) == "1"
+	// A version that cannot be read is zero: no line is waited for.
+	version, _ := strconv.Atoi(os.Getenv(ParentVar))
 	_ = os.Unsetenv(ParentVar)
 	_ = os.Unsetenv(SwitchVar)
 	syscall.CloseOnExec(fromFD)
 	syscall.CloseOnExec(toFD)
 	p = &Parent{Switching: switching, Said: receive(os.NewFile(fromFD, "from the parent"))}
 	p.to = os.NewFile(toFD, "to the parent")
+	if version >= KeyContract {
+		first := <-p.Said
+		p.Key = first.Key
+	}
 	return p, true
 }

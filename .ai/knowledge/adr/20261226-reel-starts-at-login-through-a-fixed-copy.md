@@ -11,6 +11,7 @@ paths:
   - adapters/delivery/laravel/handlers/settings/login.go
   - adapters/delivery/laravel/resources/js/components/StartAtLogin.vue
 summary: "Off by default: a launchd agent of the person runs a fixed copy of Reel, which starts the current build, with a PATH of its own; it gives up after repeated failures, never stops a Reel that works, and the command reel login works without a page."
+reviewed_at: 2027-01-02
 ---
 # launchd starts a fixed copy of Reel, which runs the current build
 
@@ -31,7 +32,8 @@ macOS ties what it lets an unsigned program do to its exact file. Written by an 
 - **It gives up.** After 5 failed starts in 15 minutes, or 20 in 24 hours, it ends with 0, which launchd does not start again, until the next login. The reason is in the log, in
   `reel login` and on This Mac. A start that cannot be written down, on a full disk, is not made again either. No message is sent: a message belongs to an event of the journal.
 - **A start at login makes no data folder and opens no database but through a build.** A folder that is not there is waited for and then named.
-- **It opens no page.** `reel serve` does, as before; only after a switch that a person pressed does the parent open it again.
+- **It opens no page.** `reel serve` does, as before; only after a switch that signed the open tabs out does the parent open it again,
+  which is where one of the two builds does not take the parent's token of the page, or the port is chosen by the system (convention-daemon-and-page).
 - **`reel login` stands beside `reel serve`**: on, off, stop, and alone how it stands. It has to work when Reel does not come up and there is no page.
 
 It changes one consequence of adr-20261225-stable-and-next-are-two-lines-and-a-parent-switches-the-builds: a confirmed build that ends still stops Reel, and nothing falls back to an

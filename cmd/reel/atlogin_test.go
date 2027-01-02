@@ -107,7 +107,7 @@ func (m loginMac) start(l line) *served {
 		m.t.Fatal(err)
 	}
 	p := &served{out: &output{}, done: make(chan struct{})}
-	p.cmd = exec.Command(self, "serve", "--at-login", "now", "--no-open", "--data", l.data, "--port", "0", "--assets", l.assets)
+	p.cmd = exec.Command(self, "serve", "--at-login", "now", "--no-open", "--data", l.data, "--port", strconv.Itoa(l.port), "--assets", l.assets)
 	p.cmd.Env = append(os.Environ(), playVar+"=parent", pidsVar+"="+l.pids, dataVar+"="+l.data, touchedVar+"="+l.touched,
 		loginHomeVar+"="+m.home, launchctlVar+"="+m.fake, openedVar+"="+m.seen)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
@@ -460,6 +460,87 @@ func TestReelLoginTurnsItOnAndOff(t *testing.T) {
 	for _, args := range [][]string{{"login", "sideways"}, {"login", "off", "--port", "1"}} {
 		if code, _, _ := reel(args...); code != 2 {
 			t.Error(args, code)
+		}
+	}
+}
+
+// stays looks for a while at what must not change: a page is opened within a moment of the build
+// serving.
+func stays(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if !ok() {
+			t.Fatal(what)
+		}
+	}
+}
+
+// Where the open tab stays signed in, a switch opens no second one.
+func TestAfterASwitchNoPageIsOpenedWhereTheTabStays(t *testing.T) {
+	m := newLoginMac(t)
+	l := newLine(t, "good")
+	l.port = freePort(t)
+	m.turnedOn(l.data)
+	p := m.start(l)
+	m.serves(p, 1)
+	if why := l.ask("/reel/switch", map[string]any{"commit": later}); why != "" {
+		t.Fatal(why)
+	}
+	m.serves(p, 2)
+	stays(t, "a page was opened: "+m.log(), func() bool { return len(lines(t, m.seen)) == 0 })
+}
+
+// A serve by hand opens its page at its first start alone. The played builds have no browser, so
+// each page a build opens is a link it prints, and one the parent opens is a failure it tells.
+func TestAServeOpensOnePageWhereTheTabStays(t *testing.T) {
+	const own, parents = "Open this link yourself", "reel: the page could not be opened"
+	for name, fixed := range map[string]bool{"a port of its own": true, "a port the system chose": false} {
+		t.Run(name, func(t *testing.T) {
+			l := newLine(t, "good")
+			l.opens = true
+			if fixed {
+				l.port = freePort(t)
+			}
+			p := l.serve("")
+			p.serving(t, 1)
+			count := func(words string) int { return strings.Count(p.out.String(), words) }
+			eventually(t, "opened: "+p.out.String(), func() bool { return count(own) == 1 })
+			l.press(later)
+			p.serving(t, 2)
+			if fixed {
+				stays(t, "another page was opened", func() bool { return count(own) == 1 && count(parents) == 0 })
+				return
+			}
+			// The address is another one, so the tab is lost.
+			eventually(t, "opened again: "+p.out.String(), func() bool { return count(parents) == 1 })
+			if count(own) != 1 {
+				t.Error("the build opened a page too")
+			}
+		})
+	}
+}
+
+// A build of before the key signs the tab out, also where the address stays, so a page is opened.
+func TestASwitchToABuildOfBeforeTheKeyOpensAPage(t *testing.T) {
+	l := newLine(t, "first-contract")
+	l.opens, l.port = true, freePort(t)
+	p := l.serve("")
+	p.serving(t, 1)
+	l.press(later)
+	p.serving(t, 2)
+	eventually(t, "opened again: "+p.out.String(), func() bool {
+		return strings.Contains(p.out.String(), "reel: the page could not be opened")
+	})
+}
+
+// A tab stays only where both builds take the parent's key and the address stays.
+func TestWhereTabsAreKept(t *testing.T) {
+	for _, c := range []struct {
+		before, now, port int
+		kept              bool
+	}{{2, 2, 4747, true}, {3, 2, 4747, true}, {1, 2, 4747, false}, {2, 1, 4747, false}, {1, 1, 4747, false}, {2, 2, 0, false}} {
+		if got := tabsKept(c.before, c.now, c.port); got != c.kept {
+			t.Error(c, got)
 		}
 	}
 }
