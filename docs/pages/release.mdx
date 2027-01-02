@@ -1,0 +1,112 @@
+---
+title: Release
+description: Choose what goes into the next release, get its number and notes, and send it.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Release.vue
+  - adapters/delivery/laravel/resources/js/components/ReleaseChoices.vue
+  - adapters/delivery/laravel/resources/js/components/ReleaseSteps.vue
+  - adapters/delivery/laravel/resources/js/components/ReleaseWay.vue
+  - adapters/delivery/laravel/resources/js/release.ts
+  - adapters/delivery/laravel/handlers/release/release.go
+  - adapters/delivery/laravel/handlers/release/run.go
+---
+
+## What this page is for
+
+A release is the next version of your project: a number, and notes that say what changed. Here you see what is
+merged since the last one, choose what to wait for, and let agents write the notes. Nothing is sent before your
+yes.
+
+## What you see
+
+Until the main branch is read, most of this is missing.
+
+- The heading: **The first release**, **The next release**, **The release after** a number, or **Release** and its
+  number. If your tags have several prefixes, Reel asks **Which tags are this project’s releases?** Press one, or
+  **No prefix**.
+- Four steps: **What goes in**, **Number**, **Notes**, **Release**.
+- A box with the text and the buttons of the step you are at.
+- Before a run: **Waits for** (tasks the release waits for) and **Already in, since** (what is merged).
+- Before a run: **Add a task from the queue**, folded. The [queue](/pages/queue) is the list of tasks that wait to
+  be done.
+- **Details**, folded: the last release and, during a run, where the number and notes are kept and the changed
+  files.
+
+While a run (the agents' work) prepares the release, you also see **What people will read** or
+**In this release**, **Left out of the notes**, **Merged after the notes** and **How this project releases**, as
+they apply.
+
+The copy button beside a task id copies it. The queue list is named **In the queue** when the plan can no longer
+be changed.
+
+## Make a release
+
+1. To wait for unfinished work, open **Add a task from the queue** and press **Add** on a task. To skip this, go
+   on.
+2. Press **Plan the release** if you chose tasks. The button is also there when nothing can be prepared yet. It
+   files a release task in the queue. Come back when the tasks are merged.
+3. Press **Go to the number**. With no plan and nothing chosen, this one press files the task and starts the run.
+4. Choose a number, or type yours in **Or your own number**, and press **Write the notes for** it.
+5. Read the notes. Press **Release** and the number.
+
+At the level **Merge** Reel opens the pull request and merges it once its checks pass. If anything else is merged
+before that, it asks you again. At the other levels you merge it. The level is how far Reel takes work on its own;
+you set it in [Settings](/pages/settings). At the level **Commit** a release cannot start: choose **Branch** or
+higher. Nothing starts in a project you have not trusted yet. The page does not ask a second time before it sends,
+and cannot take the release back.
+
+## What you can do
+
+| Button | What happens |
+| --- | --- |
+| **Add**, **Take out** | Puts a task into what the release waits for, or out. No question. The opposite button undoes it |
+| **Plan the release** | Files the release task. **Drop the plan** undoes it |
+| **Go to the number** | Starts the run. **Cancel the run** stops it |
+| **Write the notes for** | Answers which number. Agents write the notes, and a second agent checks them |
+| **Release** | Sends the release. No question, no undo |
+| **Discuss the notes** | Opens the run, where you can talk about them |
+| **Add them to the notes** | Writes the notes again with what was merged since. The page then asks for your yes anew |
+| **Cancel the run** | Asks: **Cancel the run** or **Keep it**. The plan stays |
+| **Drop the plan** | Asks: **Drop the plan** or **Keep it**. The task leaves the queue and is given up. To undo, plan again |
+| **Prepare it anew** | Starts a new run after one that ended without a merge. No question |
+| **Open the run** | Opens the run, when it stopped for something else or the last one failed |
+| **Check again**, **Try again** | Reads the branch and the checks again |
+| **Show … more** | Unfolds a long list |
+
+Your chosen tasks are forgotten if you leave the page before **Plan the release**. For a first release,
+**Details** has a field to count from a commit (full hash). Empty means the whole branch.
+
+Reel may ask you to pick between two ways your project's files show, for example for the number. Press one.
+
+## States
+
+| The page says | What to do |
+| --- | --- |
+| **Reading the main branch** | Wait |
+| **Nothing is merged yet.** | Nothing to release. You can still file a plan |
+| A count of tasks **not merged yet.** | Wait for them, or press **Take out** |
+| **Agents are writing the notes.** | **Nothing to press.** You can cancel |
+| A count of pull requests **merged after these notes** | Press **Add them to the notes** |
+| **Sent:** with a link | **Nothing to press.** It is merged once its checks pass |
+| **is merged. It is out once it is tagged.** | Tag it as the page says, unless the project's rule gives that to somebody else. Use **The text for the tag** |
+| **is open, and its merge is yours.** | Merge the request yourself. Reel prepares nothing anew while it is open |
+| **The notes were sent as the branch** | Merge the branch yourself, or **Drop the plan** |
+| **The pull request was not merged** | **Prepare it anew** or **Drop the plan** |
+| **Reel does not know whether it was merged** | Look at the request. **Drop the plan** is offered, with a warning |
+
+Reel holds back its own merges in the project while a release is under way, and says so under the box.
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **The release cannot start yet.** | Read the reason, mend it, press **Check again**. A **Settings** link may help |
+| **The main branch was not read** or **as it was last seen** | Mend the reason after it, then press **Try again**. Until then nothing is prepared or sent. You can still file a plan |
+| **origin is no repository of the forge** | The git remote `origin` of the project does not point at GitHub or GitLab. A release needs that |
+| **The last run of this release failed.** | Press **Open the run** |
+| **More than one release task is queued** | Keep one: remove the others in the [queue](/pages/queue) |
+| **Close the request of the notes written before** | Close it yourself. Reel closes no request |
+| **The queue cannot be read.** | Mend the named cause, then reload |
+| **was started in Jig: finish it there** | Jig is the tool that keeps your tasks. Finish the task in it |
+
+A project whose number is only in the tag, and that keeps no notes file, cannot be released from here yet.

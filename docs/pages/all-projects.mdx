@@ -1,0 +1,93 @@
+---
+title: All projects
+description: Every project on this Mac, with what waits for you in each one.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Projects.vue
+  - adapters/delivery/laravel/resources/js/pages/Empty.vue
+  - adapters/delivery/laravel/resources/js/components/ProjectList.vue
+  - adapters/delivery/laravel/resources/js/components/BeingConnected.vue
+  - adapters/delivery/laravel/handlers/projects/overview.go
+  - adapters/delivery/laravel/handlers/projects/projects.go
+---
+
+## What this page is for
+
+This is the start page of Reel. It shows how much work each project has, so you know where to go. It does not
+say what the work is: open the project for that.
+
+## What you see
+
+At the top is **Connect project**. Folders that are not projects yet stand under **Being connected**. Then each
+project has a card:
+
+- The name and the folder.
+- **Autopilot is suspended**, when the autopilot (Reel taking tasks from the queue by itself) takes no new task.
+- A message when Reel cannot read the project's runs or its queue.
+- Runs whose script after a merge wants you: **script waits for you**, **script failed** or
+  **script outcome unknown**, with the task and a button that copies its id.
+- Three numbers. Each is a link. **no data** stands where Reel cannot read the number.
+
+| Number | What it counts | Where it leads |
+| --- | --- | --- |
+| **waits for you** or **wait for you** | Things that need your decision or answer | The project |
+| **under way** | Runs that are not finished and do not wait for you, and tasks started in Jig, outside Reel | The project |
+| **in the queue** | Tasks of the queue that have not started | Its [Queue](/pages/queue) |
+
+The page updates by itself. A change that Jig makes in a queue shows when you come back to the window.
+
+## What you can do
+
+### Open a project
+
+Press **Open** on its card. The other pages of the project are the icons on the left: point at one to see its
+name.
+
+### Add a project
+
+**Connect project** leads to the page where you connect or add the folder of a git repository.
+
+### Disconnect a project
+
+Press the button with the plug on the card (**Disconnect**). Reel asks **Disconnect …?** in a window.
+**Disconnect** takes the project out, **Cancel** or **Close** does nothing.
+
+Reel then starts no run in it and watches none of its pull requests. Nothing is deleted, and the folder and its
+files stay as they are.
+
+To bring it back, connect the same folder again. Its tasks and runs are back. Three things are not:
+
+- The autopilot is off.
+- Reel asks again whether you trust the project.
+- A board you allowed needs your yes again.
+
+### Folders being connected
+
+A card under **Being connected** says where the folder stands, for example **Documents wait for you**,
+**Waits for the merge**, **Merged, ready to add** or **Cannot be read**. A folder without your trust says
+**Not trusted** or **Waits for your answer**.
+
+- **Open** goes on with the connection.
+- **Forget it** takes the card away. Reel does not ask. It drops what it remembers of this connection, also the
+  documents an agent wrote for it. The page cannot bring that back. The folder is not touched.
+
+## States
+
+A card with something that waits for you stands out. With no project at all the page says **No projects yet**
+and has one button, **Connect project**.
+
+## If something does not work
+
+Reel refuses to disconnect a project while something of it goes on; the window says what. The last three rows
+of the table are messages on the page itself.
+
+| Reel says | What to do |
+| --- | --- |
+| **The run of … is not finished** | Cancel the run or let it end |
+| **A conversation is open** | End it where you opened it: a project, a step of a run or a new task |
+| **The pull request of … waits to be merged** | Let it be merged, or leave it open |
+| **A script of the project is due or runs** | Let it end |
+| **A change of the project's files is on its way** | Let it be merged or end |
+| **A pull request is being merged**, **An issue is being read** and the like | Wait for that work to end |
+| **The folder … does not answer** | Connect the disk or server it is on, then reload the page |
+| **Its runs cannot be read** | Read the rest of the message. The other projects still show |
+| **Reel does not answer, so the folders being connected could not be read.** | Press **Try again** |

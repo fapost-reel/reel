@@ -1,0 +1,119 @@
+---
+title: Settings
+description: Your settings for one project, and the settings its team shares.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Settings.vue
+  - adapters/delivery/laravel/resources/js/components/TrustSettings.vue
+  - adapters/delivery/laravel/resources/js/components/CheckPlace.vue
+  - adapters/delivery/laravel/resources/js/components/HomeTools.vue
+  - adapters/delivery/laravel/resources/js/components/TeamSettings.vue
+  - adapters/delivery/laravel/resources/js/components/TeamPreview.vue
+  - adapters/delivery/laravel/resources/js/components/TeamChangeState.vue
+  - adapters/delivery/laravel/resources/js/components/ProjectScripts.vue
+  - adapters/delivery/laravel/resources/js/components/BoardSettings.vue
+  - adapters/delivery/laravel/resources/js/components/BoardToken.vue
+  - adapters/delivery/laravel/resources/js/teamForm.ts
+  - adapters/delivery/laravel/resources/js/place.ts
+  - adapters/delivery/laravel/handlers/settings/own.go
+  - adapters/delivery/laravel/handlers/settings/team.go
+  - adapters/delivery/laravel/handlers/settings/change.go
+  - adapters/delivery/laravel/handlers/settings/place.go
+  - adapters/delivery/laravel/handlers/settings/hometools.go
+  - adapters/delivery/laravel/handlers/settings/hooks.go
+  - adapters/delivery/laravel/handlers/settings/board.go
+---
+
+## What this page is for
+
+The tab **Yours** holds your choices for this project, on this Mac. The tab **Team** holds what everybody in the
+project shares. What each setting means and allows: [Settings reference](/reference/settings).
+
+No button here asks a second time. A fail icon on **Team** means that something there holds the work back.
+
+## Yours
+
+Each value is saved as soon as you change it; a typed one when you leave the field. A refused value goes back,
+with the reason under it.
+
+| Control | What happens |
+| --- | --- |
+| **Yes, I trust it**, **No** | Your answer to **Do you trust this project?** Without a yes nothing starts |
+| **Stop trusting** | Autopilot off, runs pause after their stage, conversations close, nothing is merged or sent |
+| **Connect this folder** | Only where Jig runs the project: leads to connecting it to Reel |
+| **Level** | How far Reel takes the work: **Show me first**, **Commit**, **Branch**, **Pull request**, **Merge** |
+| **Access of checks** | **Closed** or **Open**: whether checks of a task reach the ports of this Mac |
+| **Tasks at a time**, **Wait for checks** | Runs of the autopilot at once; minutes to wait for checks before a merge |
+| **GitHub account**, **GitLab account** or **Account** | The account the work is sent as |
+
+A later yes after **Stop trusting** resumes nothing: switch the autopilot on and resume the runs yourself. A
+merge that was held stays held. A run that has started goes no further than the **Level** it had, and no further
+than a new, lower one. On GitLab the level **Pull request** is **Merge request**. With no account, the page
+shows the command that signs one in.
+
+### Where the checks run
+
+Checks are the project's tests and other commands. When the project lives in a Devilbox container, Reel shows
+the container, its folders (**All … folders of this Mac the container has**) and what code there can do.
+
+- **Allow the checks in this container** lets them run there. If the container changes, Reel asks again.
+- **Run them on this Mac** chooses this Mac.
+- **Turn off** takes your choice back, from the next check. In a project that lives in a container the choice
+  is then **Not chosen**: Reel runs none of its checks and starts no task until you choose.
+- **I have looked** appears when files that git runs or Reel reads changed during a check. Look at the listed
+  files first: Reel starts no git in the project until you press it.
+
+### Tools in your home folder
+
+Runs cannot read your home folder. Here you open one version of **Node**, **Python** or **PHP** for reading, or
+set **Not allowed**. A change holds from the next step of a run and the next conversation.
+
+## Team
+
+### Team settings
+
+The values come from `.ai/config.yaml` of the project. You can change three here: `git.branch_template`,
+`worktree.carry` and `verify.full_run` (**On this Mac** or **In CI**). For the others, or where Reel cannot
+send a change, edit the file and commit it.
+
+1. Edit. For carried paths use **Add** and **Remove**; **Add …** offers folders Reel found.
+2. Press **Show the change** (**Show the file** if there is none yet). Nothing is sent yet.
+3. Press **Send to the team**, or **Back**. How far it goes depends on your **Level**: at **Merge** Reel merges
+   it after its checks, with no further question.
+
+The page then shows where the change is, for example **Waiting to be merged** or **Merged**. The fields are
+closed while it is under way. The pull request is linked by its number. To undo a sent change, send another
+one.
+
+### Project scripts
+
+Scripts of `.reel/hooks.yaml` that run after a merge or when a pull request is opened. **Show the text** and
+**Hide the text** open each one. **Allow these scripts** gives your yes to exactly these texts: they run with
+your rights. If they change, Reel asks again. **Turn off** takes the yes back.
+
+### Board
+
+Your team's board can follow the runs. **Allow these moves** lets Reel move its cards as shown; the team sees
+it. **Turn off** stops that. For a tracker that needs your token: **Save**, **Replace**, **Keep the old one**,
+and **Look again** when the tracker did not answer. A saved token is taken out on **This Mac**.
+
+Where there is no board, **Set up a board** may be offered:
+
+1. Choose the tracker and your account or token.
+2. Choose the project or board, or, where the tracker allows it, **Create a project** there. Reel never removes it.
+3. Choose the columns, which event moves a card to which column, and the **Policy**.
+4. Press **Show what is sent**. **Try it on an issue** reads one card and moves nothing.
+5. **Send and allow** sends the section and gives your yes. **Leave the setup** closes it.
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **The number of tasks at a time is 1 to 64** | Type a number in that range |
+| **Reel does not answer; nothing is known to have changed.** | Check that Reel runs, then try again |
+| **Docker does not answer.** | Start Docker and reload the page |
+| **Reel starts no run until you choose another version, or none.** | A version you opened is gone: choose again |
+| **It is not known yet whether … was made** | **Look again** or **It is not there**; or say whose it is |
+| **The file has changed since.** | Read the change shown again, then send it |
+| **The change was not sent through** | Read the reason, then **Try again** |
+| **origin is no repository of the forge** | The git remote `origin` of the project does not point at GitHub or GitLab. No change can be shown or sent |
+| **Nothing was done.** | Read the rest of the message: it names the cause |

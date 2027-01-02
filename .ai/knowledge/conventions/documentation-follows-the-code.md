@@ -33,6 +33,9 @@ paths:
   - domain/nodes/trust.go
   - domain/nodes/findings.go
   - domain/nodes/conflict.go
+  - "adapters/delivery/laravel/resources/js/components/**"
+  - "adapters/delivery/laravel/resources/js/*.ts"
+  - "adapters/delivery/laravel/handlers/**"
 summary: "docs/ changes with the code: the three checks, how to rebuild the reference and give a reason, what review still has to see."
 reviewed_at: 2027-01-02
 ---
