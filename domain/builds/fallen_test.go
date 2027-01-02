@@ -1,6 +1,7 @@
 package builds_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func TestFallsAreCountedUntilABuildLivesLong(t *testing.T) {
 	}
 }
 
-// The way back by itself is only from a build of main, to one that is there and not unfit, where the records did not change.
+// The way back by itself is only from a build of main, to one that is there and not unfit.
 func TestWhereAFallenBuildGoesBack(t *testing.T) {
 	now := builds.State{Current: "bbb", Previous: "aaa"}
 	current, previous := ofMain("bbb", 3, "aaa"), ofMain("aaa", 2, "000")
@@ -39,17 +40,20 @@ func TestWhereAFallenBuildGoesBack(t *testing.T) {
 	unfit.Unfit = "it broke"
 	migrated, switching := now, now
 	migrated.Back.Copy, switching.Trying = "reel-copy.db", &builds.Trying{Commit: "ccc"}
+	// A migration is no reason against it: ReturnsByItself is asked besides.
+	if commit, ok := builds.FallBack(migrated, current, list); !ok || commit != "aaa" {
+		t.Error("after migration", commit, ok)
+	}
 	for name, c := range map[string]struct {
 		s       builds.State
 		current builds.Build
 		list    []builds.Build
 	}{
-		"a release":       {now, released("bbb", 3, "0.2.0"), list},
-		"previous unfit":  {now, current, []builds.Build{unfit, current}},
-		"previous gone":   {now, current, []builds.Build{current}},
-		"after migration": {migrated, current, list},
-		"a switch":        {switching, current, list},
-		"nothing before":  {builds.State{Current: "bbb"}, current, list},
+		"a release":      {now, released("bbb", 3, "0.2.0"), list},
+		"previous unfit": {now, current, []builds.Build{unfit, current}},
+		"previous gone":  {now, current, []builds.Build{current}},
+		"a switch":       {switching, current, list},
+		"nothing before": {builds.State{Current: "bbb"}, current, list},
 	} {
 		if commit, ok := builds.FallBack(c.s, c.current, c.list); ok {
 			t.Errorf("%s: goes back to %s", name, commit)
@@ -70,5 +74,31 @@ func TestAnUnfitBuildIsOfferedLast(t *testing.T) {
 	}
 	if _, err := builds.MayMoveToMain(state, list, "ddd"); err != nil {
 		t.Error(err)
+	}
+}
+
+// A copy is put back with nobody asked only where nothing was done since, and that is known.
+func TestWhenACopyIsPutBackByItself(t *testing.T) {
+	migrated := builds.State{Back: builds.Back{Copy: "reel-1.db", Event: 7, Settled: "f1"}}
+	unknown := migrated
+	unknown.Back.Settled = ""
+	for name, c := range map[string]struct {
+		s       builds.State
+		last    int64
+		settled string
+		says    string
+	}{
+		"nothing done":   {migrated, 7, "f1", ""},
+		"no copy":        {builds.State{}, 100, "anything", ""},
+		"an event":       {migrated, 8, "f1", "has worked since"},
+		"changed":        {migrated, 7, "f2", "changed since"},
+		"not known then": {unknown, 7, "f1", "not known"},
+		"not known now":  {unknown, 7, "", "not known"},
+		"not read now":   {migrated, 7, "", "changed since"},
+	} {
+		err := c.s.ReturnsByItself(c.last, c.settled)
+		if c.says == "" && err != nil || c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -229,6 +230,13 @@ func playFallen(as string) {
 		newMachine = func(string) (*machine, string) {
 			return &machine{sandbox: killingSandbox{}, trees: loggedTrees{}, desktop: loggedDesktop{}, runtimes: map[string]executors.Runtime{"claude-code": holding{}},
 				forge: mergingStandIn{fakeForge: &fakeForge{}, dies: name == "dies-merging"}, poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond}, ""
+		}
+	case "falls-merging":
+		// As dies-merging, and each start after the merge falls before its leader looks at the forge.
+		newMachine = func(string) (*machine, string) {
+			merged := func() bool { _, err := os.Stat(mergedFile()); return err == nil }
+			return &machine{sandbox: killingSandbox{}, trees: fallingTrees{when: merged}, desktop: loggedDesktop{}, runtimes: map[string]executors.Runtime{"claude-code": holding{}},
+				forge: mergingStandIn{fakeForge: &fakeForge{}, dies: true}, poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond}, ""
 		}
 	case "falls", "falls-quietly":
 		machineWith(fallingTrees{noted: name == "falls"}, holding{}, nil)
@@ -570,6 +578,8 @@ func TestReelBack(t *testing.T) {
 			p := l.serve("")
 			p.serving(t, 1)
 			happened(l.data, "before.main", "person")
+			// So that only the command goes back.
+			must(t, l.folder().Mark(builds.Unfit{Commit: older, Why: "it broke"}))
 			if why := l.move(later); why != "" {
 				t.Fatal(why)
 			}
@@ -599,10 +609,10 @@ func TestReelBack(t *testing.T) {
 // startedRun is a run of the autopilot with stops, with ship before its stage that sends: the stages before it are finished here.
 func (l line) startedRun(ship bool) (nodes.Run, repository) { return l.startedAs(nodes.Stops, ship) }
 
-func (l line) startedAs(mode nodes.Switch, ship bool) (nodes.Run, repository) {
+func (l line) startedAs(mode nodes.Switch, ship bool, open ...sqlite.Option) (nodes.Run, repository) {
 	l.t.Helper()
 	t, ctx := l.t, context.Background()
-	store, err := sqlite.Open(ctx, l.data)
+	store, err := sqlite.Open(ctx, l.data, open...)
 	must(t, err)
 	defer store.Close()
 	source := processtest.New()
@@ -1039,5 +1049,241 @@ func TestAStartAtLoginBesideAPauseWaitsOn(t *testing.T) {
 	p := &parent{o: options{data: l.data, atLogin: "1"}, folder: l.folder(), stdout: io.Discard, stderr: io.Discard}
 	if _, err := p.beside(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("it did not wait on: %v", err)
+	}
+}
+
+// movedAndFalls is a line that went over a migration to a build of main which worked, and whose current build plays then from the next
+// start on.
+func movedAndFalls(t *testing.T, then string) line {
+	t.Helper()
+	l := mainLineOf(t, "newer-good")
+	p := l.serve("")
+	p.serving(t, 1)
+	happened(l.data, "before.main", "person")
+	if why := l.move(later); why != "" {
+		t.Fatal(why)
+	}
+	p.serving(t, 2)
+	p.stop()
+	p.ended(t)
+	eventually(t, "the build ended", func() bool { return daemon.Free(l.data) == nil })
+	l.install(later, then, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	l.ofMain(later, older, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	return l
+}
+
+// returnedWhole checks that the build before works on the records as they were, with what was written before the move there once.
+func (l line) returnedWhole(p *served, serves int) {
+	t := l.t
+	t.Helper()
+	s := l.back(p)
+	p.serving(t, serves)
+	if s.Previous != "" || l.migrated() || worked(t, l.data, "before.main") != 1 {
+		t.Errorf("%+v %v: %s", s, l.migrated(), p.out.String())
+	}
+}
+
+func TestAFallAfterAMigrationGoesBackWhereNothingWasDone(t *testing.T) {
+	t.Parallel()
+	gone := func(t *testing.T, l line, p *served, serves int, how string) {
+		l.returnedWhole(p, serves)
+		s := l.state()
+		if s.Failed == nil || !s.Failed.Fell || s.Failed.Commit != later || !strings.Contains(s.Failed.Why, how) ||
+			!strings.Contains(s.Failed.Why, "records are as they were before") || !slices.Equal(l.unfit(), []string{later}) {
+			t.Errorf("%+v %v: %s", s.Failed, l.unfit(), p.out.String())
+		}
+		if got := l.shows(); got.Failed == nil || !got.Failed.Fell || got.Main == nil || got.Main.Unfit == "" {
+			t.Errorf("%+v", got)
+		}
+	}
+	t.Run("fell over", func(t *testing.T) {
+		t.Parallel()
+		l := mainLineOf(t, "newer-falls-quietly")
+		p := l.serve("")
+		p.serving(t, 1)
+		happened(l.data, "before.main", "person")
+		if why := l.move(later); why != "" {
+			t.Fatal(why)
+		}
+		// The build before, the new one twice, and the build before again.
+		gone(t, l, p, 4, "fell over")
+	})
+	t.Run("did not start", func(t *testing.T) {
+		t.Parallel()
+		l := movedAndFalls(t, "fails-its-trial")
+		gone(t, l, l.serve(""), 1, "did not start")
+	})
+}
+
+// Where something was done, or that cannot be told, the parent pauses and touches neither the records nor builds.json.
+func TestAfterAMigrationNothingGoesBackInDoubt(t *testing.T) {
+	t.Parallel()
+	written := func(l line, statement string) {
+		d, err := sql.Open("sqlite", filepath.Join(l.data, sqlite.File)+"?_pragma=busy_timeout(5000)")
+		must(l.t, err)
+		_, err = d.Exec(statement)
+		must(l.t, errors.Join(err, d.Close()))
+	}
+	for name, c := range map[string]struct {
+		change func(l line)
+		says   string
+	}{
+		"no copy": {func(l line) {
+			must(l.t, os.Remove(filepath.Join(sqlite.BackupsDir(l.data), l.state().Back.Copy)))
+		}, "the copy to put back"},
+		"no program before": {func(l line) {
+			program, err := l.folder().Program(older)
+			must(l.t, err)
+			must(l.t, os.Remove(program))
+		}, ""},
+		"unfit before": {func(l line) { must(l.t, l.folder().Mark(builds.Unfit{Commit: older, Why: "it broke"})) }, ""},
+		"no fingerprint": {func(l line) {
+			s := l.state()
+			s.Back.Settled = ""
+			must(l.t, l.folder().Save(s))
+		}, "not known whether something was done"},
+		"a folder connected": {func(l line) {
+			written(l, `insert into connections (path, account, at) values ('/p', 'me', '2026-12-25T00:00:00Z')`)
+		}, "changed since"},
+		"a message claimed": {func(l line) {
+			written(l, `insert into notices (event_seq, channel, project_id, task_id, run_id, kind, state, note, at, updated_at)
+				values (1, 'telegram', '', '', '', 'k', 'sending', '', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`)
+		}, "changed since"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := movedAndFalls(t, "newer-falls-quietly")
+			c.change(l)
+			was := l.state()
+			p := l.serve("")
+			p.said(t, "starts "+later+" again in", 2)
+			s := l.state()
+			if s.Current != later || s.Previous != older || s.Trying != nil || s.Failed != nil || s.Back != was.Back || !l.migrated() || worked(t, l.data, "before.main") != 1 {
+				t.Errorf("%+v %v: %s", s, l.migrated(), p.out.String())
+			}
+			out := p.out.String()
+			if strings.Contains(out, "reel: going back to") || !strings.Contains(out, c.says) || slices.Contains(l.unfit(), later) {
+				t.Errorf("no %q, or it went back: %s", c.says, out)
+			}
+		})
+	}
+}
+
+// An answer that arrives as the way back is written down is asked about once more, and ends it.
+func TestAnAnswerOnTheWayBackEndsIt(t *testing.T) {
+	t.Parallel()
+	l := movedAndFalls(t, "newer-falls-quietly")
+	p := l.serve(lateEvent)
+	p.said(t, "starts "+later+" again in", 2)
+	s := l.state()
+	if s.Current != later || s.Trying != nil || s.Failed != nil || !l.migrated() || worked(t, l.data, "answered.late") != 1 ||
+		!strings.Contains(p.out.String(), "does not go back by itself") || strings.Contains(p.out.String(), "reel: going back to") {
+		t.Errorf("%+v: %s", s, p.out.String())
+	}
+}
+
+func TestKilledAtEachStepOfGoingBackOverAMigration(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"trying", "kept", "rewound", "started", "ready", "confirmed", "returned"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			l := movedAndFalls(t, "newer-falls-quietly")
+			before := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+			// Only a build before that does not start has its switch given up.
+			if step == "returned" {
+				l.install(older, "fails-its-trial", before)
+			}
+			p := l.serve(step)
+			p.ended(t)
+			eventually(t, "the build ended", func() bool { return daemon.Free(l.data) == nil })
+			if step == "returned" {
+				l.install(older, "good", before)
+			}
+			l.returnedWhole(l.serve(""), 1)
+		})
+	}
+}
+
+// Where the build before does not start on its records, those of the new build are back, and it is not tried so again.
+func TestABuildBeforeThatDoesNotStartIsNotReturnedToTwice(t *testing.T) {
+	t.Parallel()
+	l := movedAndFalls(t, "newer-falls-quietly")
+	l.install(older, "fails-its-trial", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	p := l.serve("")
+	p.said(t, "starts "+later+" again in", 3)
+	out := p.out.String()
+	if s := l.state(); s.Current != later || s.Trying != nil || !l.migrated() || worked(t, l.data, "before.main") != 1 {
+		t.Errorf("%+v %v: %s", s, l.migrated(), out)
+	}
+	if strings.Count(out, "reel: going back to") != 1 || !strings.Contains(out, "did not start on the copy") || !strings.Contains(out, "with no folder connected since") || strings.Contains(out, "records are as they were") {
+		t.Error(out)
+	}
+}
+
+// What kept the build before from starting may be gone once the newer one has lived long enough for its falls to be counted anew.
+func TestACopyThatWasTriedIsTriedAgainAfterALongLife(t *testing.T) {
+	t.Parallel()
+	for lived, left := range map[time.Duration]string{builds.Steady - time.Second: "a copy", builds.Steady: ""} {
+		p := &parent{stderr: io.Discard, tried: "a copy"}
+		if err := p.fell(context.Background(), later, "fell over", "it broke", lived); err != nil || p.tried != left {
+			t.Errorf("after %s: %q %v", lived, p.tried, err)
+		}
+	}
+}
+
+// As TestAFullDiskOnTheWayBackEndsNothing, over a migration.
+func TestAFullDiskOnTheWayBackOverAMigrationEndsNothing(t *testing.T) {
+	t.Parallel()
+	l := movedAndFalls(t, "newer-falls-quietly")
+	t.Cleanup(func() { _ = os.Chmod(l.data, 0o700) })
+	p := l.serve(noRoom)
+	p.said(t, "cannot be recorded", 1)
+	l.returnedWhole(p, 1)
+}
+
+// A merge that went out as the build fell, twice before it was written down, leaves nothing that says so: the build before is back on
+// its records, sees on the forge that it is merged, writes that down once and merges nothing.
+func TestAFallWhileMergingAfterAMigrationMergesNothingTwice(t *testing.T) {
+	t.Parallel()
+	l := mainLineOf(t, "newer-falls-merging")
+	r, _ := l.startedAs(nodes.Free, true)
+	l.shipped(r)
+	happened(l.data, nodes.PullsWatched, "reel")
+	// What an earlier look wrote already: that nothing was checked here is said once for a commit, before its merge.
+	store, err := sqlite.Open(context.Background(), l.data)
+	must(t, err)
+	must(t, (&nodes.Engine{Version: "reel-test", Store: store, Now: time.Now}).RecordUnchecked(context.Background(), r.ID, theCommit))
+	must(t, store.Close())
+	p := l.serve("")
+	p.serving(t, 1)
+	happened(l.data, "before.main", "person")
+	// The one that runs has no forge; the next start of it has.
+	l.install(older, "merges", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if why := l.move(later); why != "" {
+		t.Fatal(why)
+	}
+	l.returnedWhole(p, 4)
+	eventually(t, "written down: "+p.out.String(), func() bool { return worked(t, l.data, nodes.PullMerged) == 1 })
+	time.Sleep(time.Second)
+	if got := lines(t, l.touched+".merged"); len(got) != 1 || worked(t, l.data, nodes.PullMerged) != 1 {
+		t.Errorf("merged %d times: %s", len(got), p.out.String())
+	}
+}
+
+// A send that went out before the fall, which the journal says, keeps the records, and nothing is sent again.
+func TestAFallWhileSendingAfterAMigrationSendsNothingTwice(t *testing.T) {
+	t.Parallel()
+	l := movedAndFalls(t, "newer-dies-sending")
+	l.startedAs(nodes.Free, true, added(func() error { return nil }))
+	p := l.serve("")
+	p.said(t, "starts "+later+" again in", 1)
+	// The start after the pause, which lives: long enough for its leader to look many times.
+	p.serving(t, 3)
+	time.Sleep(time.Second)
+	if sent := lines(t, l.touched+".sent"); len(sent) != 1 {
+		t.Fatalf("sent %d times: %s", len(sent), p.out.String())
+	}
+	if s := l.state(); s.Current != later || s.Trying != nil || !l.migrated() || strings.Contains(p.out.String(), "reel: going back to") {
+		t.Errorf("%+v: %s", s, p.out.String())
 	}
 }

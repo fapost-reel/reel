@@ -61,7 +61,7 @@ type Switching struct {
 	GoBack string `json:"goBack"`
 	// Back is the command that goes back to the build before where there is no page to press on.
 	Back string `json:"back"`
-	// OldParent says that the parent is too old to go back by itself.
+	// OldParent says that the parent is too old to go back by itself in every case where a newer one does.
 	OldParent bool `json:"oldParent"`
 }
 

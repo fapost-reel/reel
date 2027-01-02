@@ -57,6 +57,10 @@ type parent struct {
 	falls  builds.Falls
 	marks  []builds.Unfit
 	fallen *builds.Failure
+	// fellWhy is why it fell, without what fallen says of the records, which a failed way back undoes. tried is a copy that the build
+	// before did not start on: it is not put back by itself again until this build has lived an hour, since each try makes a copy of the records, and the one that is
+	// needed would be pushed out of those kept.
+	fellWhy, tried string
 	// quiet opens no page for the next build that starts: it follows a fall.
 	quiet bool
 }
@@ -314,7 +318,9 @@ func (p *parent) run(ctx context.Context) error {
 				}
 				// Neither works, so it may be the disk or the port: none is named unfit.
 				failed, p.marks = nil, nil
-				p.fell(ctx, commit, "did not start", why, time.Since(begun))
+				if err := p.fell(ctx, commit, "did not start", why, time.Since(begun)); err != nil {
+					return err
+				}
 				continue
 			}
 			failed = err
@@ -328,7 +334,8 @@ func (p *parent) run(ctx context.Context) error {
 			// The way back by itself failed too: going on at once would go round.
 			if p.fallen != nil {
 				// Said of the current build is why it fell, not why the one before did not start.
-				p.pause(ctx, p.state.Current, p.fallen.Why)
+				p.tried = p.state.Back.Copy
+				p.pause(ctx, p.state.Current, p.fellWhy)
 				p.fallen, failed = nil, nil
 			}
 			continue
@@ -350,7 +357,7 @@ func (p *parent) run(ctx context.Context) error {
 				child.Stop(stopGrace)
 				return err
 			}
-			confirmed := p.state.Confirm(copied, ready.Event)
+			confirmed := p.state.Confirm(copied, ready.Event, ready.Settled)
 			if p.fallen != nil {
 				confirmed.Failed = p.fallen
 			}
@@ -376,7 +383,9 @@ func (p *parent) run(ctx context.Context) error {
 			if !p.onMain() {
 				return err
 			}
-			p.fell(ctx, commit, "fell over", "it could not be told to work: "+err.Error(), time.Since(begun))
+			if err := p.fell(ctx, commit, "fell over", "it could not be told to work: "+err.Error(), time.Since(begun)); err != nil {
+				return err
+			}
 			continue
 		}
 		child.Settled()
@@ -393,7 +402,9 @@ func (p *parent) run(ctx context.Context) error {
 		if errors.As(err, &end) && p.onMain() {
 			// Ends the pipes of the build that is gone.
 			child.Stop(stopGrace)
-			p.fell(ctx, commit, "fell over", end.why, time.Since(begun))
+			if err := p.fell(ctx, commit, "fell over", end.why, time.Since(begun)); err != nil {
+				return err
+			}
 			continue
 		}
 		if !again {

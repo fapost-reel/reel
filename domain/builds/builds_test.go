@@ -120,7 +120,7 @@ func TestPastABuildWithNoNumber(t *testing.T) {
 	if _, err := builds.GoBack(gone, 0); err != nil {
 		t.Error("there is no way back to a build with no number", err)
 	}
-	if b, ok := builds.Offer(back.Confirm("", 0), list); !ok || b.Commit != "two" {
+	if b, ok := builds.Offer(back.Confirm("", 0, ""), list); !ok || b.Commit != "two" {
 		t.Error("not offered again", b.Commit, ok)
 	}
 }
@@ -214,8 +214,8 @@ func TestTheStateOfASwitch(t *testing.T) {
 	if _, err := s.Try("ddd", false); err == nil {
 		t.Error("two switches at once")
 	}
-	done := s.Confirm("reel-1.db", 7)
-	if done.Current != "ccc" || done.Previous != "bbb" || done.Trying != nil || done.Back != (builds.Back{Copy: "reel-1.db", Event: 7}) || done.Failed != nil {
+	done := s.Confirm("reel-1.db", 7, "f1")
+	if done.Current != "ccc" || done.Previous != "bbb" || done.Trying != nil || done.Back != (builds.Back{Copy: "reel-1.db", Event: 7, Settled: "f1"}) || done.Failed != nil {
 		t.Errorf("%+v", done)
 	}
 	gave := s.GiveUp("it did not answer", at(5))
@@ -228,7 +228,7 @@ func TestTheStateOfASwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Gone back, there is nothing further back: the newer build is offered again instead.
-	if got := back.Confirm("", 3); got.Current != "aaa" || got.Previous != "" {
+	if got := back.Confirm("", 3, "f1"); got.Current != "aaa" || got.Previous != "" {
 		t.Errorf("%+v", got)
 	}
 }

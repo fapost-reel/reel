@@ -33,7 +33,7 @@ export interface Switching {
     goBack: string
     /** What a person types to go back to the build before, where no page opens. */
     back: string
-    /** What starts the builds is too old to go back by itself. */
+    /** What starts the builds is too old to go back by itself in every case where a newer one does. */
     oldParent: boolean
 }
 

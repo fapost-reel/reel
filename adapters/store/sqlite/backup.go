@@ -258,7 +258,12 @@ func applied(ctx context.Context, path string) (names []string, err error) {
 	return texts(ctx, d, "select migration from migrations")
 }
 
-func texts(ctx context.Context, d *sql.DB, query string) (out []string, err error) {
+// querier is a database or a transaction of one.
+type querier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func texts(ctx context.Context, d querier, query string) (out []string, err error) {
 	rows, err := d.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
@@ -372,7 +377,8 @@ func fingerprint(ctx context.Context, path string) (sum string, err error) {
 	return string(h.Sum(nil)), nil
 }
 
-func rowsInto(ctx context.Context, h hash.Hash, d *sql.DB, query string) error {
+// rowsInto writes the rows of the query into h, without the columns that skip names.
+func rowsInto(ctx context.Context, h hash.Hash, d querier, query string, skip ...string) error {
 	rows, err := d.QueryContext(ctx, query)
 	if err != nil {
 		return err
@@ -391,7 +397,10 @@ func rowsInto(ctx context.Context, h hash.Hash, d *sql.DB, query string) error {
 		if err := rows.Scan(into...); err != nil {
 			return err
 		}
-		for _, v := range values {
+		for i, v := range values {
+			if slices.Contains(skip, columns[i]) {
+				continue
+			}
 			fmt.Fprintf(h, "%T %q,", v, fmt.Sprint(v))
 		}
 		fmt.Fprintln(h)

@@ -9,7 +9,7 @@ paths:
   - cmd/reel/fallen.go
   - "domain/builds/**"
   - "adapters/builds/**"
-summary: On a Mac that follows main the parent starts a build that fell once more, then goes back to the one before by itself, names it unfit, and pauses where no build works; over a migration only a person goes back, with reel back or go-back.sh.
+summary: On a Mac that follows main the parent starts a build that fell once more, then goes back to the one before by itself, names it unfit, and pauses where no build works; over a migration only where nothing was done since, else a person goes back, with reel back or go-back.sh.
 ---
 # On a Mac that follows main a build that falls over gives way to the one before, by itself
 
@@ -25,7 +25,8 @@ as after any crash: it waits for a person, or without stops is repeated within t
 
 - **Where the Mac follows main, the parent does not leave over a build.** One that ends with a failure, or does not get ready, is started again at once; the second
   time the build before takes over, on the same records. A build that lived an hour is counted anew. Nothing changes on a Mac that keeps to releases.
-- **Over a migration nothing goes back by itself.** The same build is tried again after 1, 5 and 15 minutes and then every hour, as where there is no build before, or it
+- **Over a migration it goes back by itself only where nothing was done since**
+  (adr-20270102-a-build-that-changed-the-records-gives-way-where-nothing-was-done; the first version of this left every such case to a person). Else the same build is tried again after 1, 5 and 15 minutes and then every hour, as where there is no build before, or it
   fails too. Before each pause the log says both ways a person has: `reel back`, which refuses where work would be lost, and `go-back.sh`, and what the second loses.
 - **A bad build is named unfit**, in `main-parent.json`, which the parent alone writes: not in `builds.json`, from which an older parent drops what it does not
   know. Only once another build got ready, since a full disk, a taken port or a sandbox that does not work fails every build. An unfit build is not gone back to and is offered
@@ -45,14 +46,14 @@ adr-20261222-everything-is-done-on-the-page it adds `reel back`, a command becau
 ## Alternatives
 
 - launchd brings the build before back — rejected: it knows no builds, and gives up after five starts.
-- The copy of the records put back by itself — rejected: what was written since would be lost with nobody asked.
+- The copy of the records put back by itself over work — rejected: what was written since would be lost with nobody asked.
 - A build named unfit as it falls — rejected: with a full disk both builds would be.
 - The parent stops where no build works — rejected by the owner's design: nobody may be at the Mac to start it.
 - `reel back` of its own way, without the parent's loop — rejected: a second switch, with a return of the records of its own.
 
 ## Consequences
 
-- Until a newer build is looked for by itself, a build that migrated and falls is mended by a person alone: the page on which one is taken may not open.
+- Until a newer build is looked for by itself, a build that migrated, did some work and falls is mended by a person alone: the page on which one is taken may not open.
 - A run that was at a stage when its build fell takes each fall as it does any crash: without stops it is repeated within its limits, else it waits for the person.
-- A parent of before version 3 of the contract does none of this. Where Reel starts at login it stays until `reel login on` is run again; the page asks for it.
+- A parent of before version 3 of the contract does none of this, and one of version 3 nothing over a migration. Where Reel starts at login it stays until `reel login on` is run again; the page asks for it.
 - A page of an older build that was gone back to says "did not start" of one that fell over: it does not know the difference.
