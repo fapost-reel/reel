@@ -131,7 +131,7 @@ const fields = { depth: depth.value, memory: memory.value }
                             <template #means>For every stage with no choice of its own. It holds even over a model the project names for one stage.</template>
                         </SettingRow>
                         <SettingRow name="Conversations model">
-                            <ModelChoice id="talk" :providers="flow.providers" :current="flow.conversations" :placeholder="'As classify: ' + flow.classify.model" :disabled="busy" @choose="save('conversations', '', $event)" />
+                            <ModelChoice id="talk" :providers="flow.providers" :current="flow.conversations" :placeholder="flow.classify.model ? 'As classify: ' + flow.classify.model : undefined" :disabled="busy" @choose="save('conversations', '', $event)" />
                             <button v-if="flow.conversations" type="button" class="btn" :disabled="busy" @click="save('conversations', '', template)">Use the template</button>
                             <template #means>For talks about the project and about a new task. A talk about a step stays on that step’s model.</template>
                         </SettingRow>

@@ -95,7 +95,9 @@ const (
 type changing struct {
 	project nodes.Project
 	// to is how far the change would go: never Ask, and Commit where there is no origin.
-	to            reach.Level
+	to reach.Level
+	// noForge says of a stale base that origin is of no forge Reel knows.
+	noForge       bool
 	base          string
 	team          settings.Team
 	before, after []byte

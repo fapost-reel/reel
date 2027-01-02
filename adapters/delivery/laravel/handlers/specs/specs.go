@@ -135,10 +135,12 @@ type spec struct {
 
 type answer struct {
 	// Error says why nothing could be read.
-	Error  string `json:"error"`
-	Stale  bool   `json:"stale"`
-	Why    string `json:"why"`
-	Commit string `json:"commit"`
+	Error string `json:"error"`
+	Stale bool   `json:"stale"`
+	Why   string `json:"why"`
+	// NoForge says that origin is of no forge Reel knows, which leaves the branch stale.
+	NoForge bool   `json:"noForge"`
+	Commit  string `json:"commit"`
 	// Level is how far a set of roadmap edits would go, and Unsendable why none can be sent now.
 	Level      reach.Level `json:"level"`
 	Unsendable string      `json:"unsendable"`
@@ -241,6 +243,7 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		return web.JSON(out)
 	}
 	out.Stale, out.Commit, out.Level = read.Stale, read.Commit, read.Level
+	out.NoForge = read.NoForge
 	if read.Why != "" {
 		out.Why = plain(errors.New(read.Why))
 	}
@@ -322,12 +325,13 @@ func (h *Handler) read(ctx context.Context, project string, live bool) (lead.Spe
 }
 
 // keep keeps a reading for the live messages and returns what the page is given: a silent forge
-// leaves what it gave last, which is newer than what the checkout knows.
+// leaves what it gave last, which is newer than what the checkout knows. An origin of no forge is not
+// silent: the checkout's branch is shown.
 func (h *Handler) keep(project string, got lead.Specs) lead.Specs {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	fetched := !got.Stale
-	if last := h.last[project]; got.Stale && last.fetched {
+	if last := h.last[project]; got.Stale && !got.NoForge && last.fetched {
 		got.Commit, got.Files, fetched = last.read.Commit, last.read.Files, true
 	}
 	if h.last == nil {

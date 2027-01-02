@@ -115,6 +115,7 @@ type answer struct {
 	// Stale says that the forge did not answer and this is the main branch as it was last seen.
 	Stale    bool        `json:"stale"`
 	Why      string      `json:"why"`
+	NoForge  bool        `json:"noForge"`
 	UnderWay bool        `json:"underWay"`
 	Level    reach.Level `json:"level"`
 	// Holding are the earlier sets that are under way or still hold a document.
@@ -216,7 +217,7 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		out.Error = plain(err)
 		return web.JSON(out)
 	}
-	out.Stale, out.Level = read.Stale, read.Level
+	out.Stale, out.Level, out.NoForge = read.Stale, read.Level, read.NoForge
 	if read.Why != "" {
 		out.Why = plain(errors.New(read.Why))
 	}

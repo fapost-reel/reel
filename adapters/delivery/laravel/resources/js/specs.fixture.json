@@ -2,6 +2,7 @@
   "error": "",
   "stale": false,
   "why": "",
+  "noForge": false,
   "commit": "abababababababababababababababababababab",
   "level": "merge",
   "unsendable": "",

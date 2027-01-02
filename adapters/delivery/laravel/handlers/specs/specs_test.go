@@ -168,6 +168,21 @@ func TestASilentForgeAfterAReading(t *testing.T) {
 	}
 }
 
+// An origin of no forge is said to be that, not a forge that did not answer: what is shown is the
+// branch as this Mac has it, never what was fetched before.
+func TestAnOriginOfNoForge(t *testing.T) {
+	l := &leader{read: given()}
+	e, at := served(t, l)
+	read(e, at)
+	l.read = lead.Specs{Commit: "a", Stale: true, NoForge: true}
+	for _, path := range []string{at, at + "?live=1"} {
+		got := read(e, path)
+		if got["noForge"] != true || got["stale"] != true || got["commit"] != "a" || len(got["specs"].([]any)) != 0 {
+			e.Errorf("%s: %v %v %v", path, got["noForge"], got["stale"], got["commit"])
+		}
+	}
+}
+
 // Where the forge never answered, the checkout's branch is read anew each time.
 func TestAForgeThatNeverAnswered(t *testing.T) {
 	l := &leader{read: lead.Specs{Commit: "a", Stale: true}}

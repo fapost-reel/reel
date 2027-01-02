@@ -31,6 +31,8 @@ type Knowledge struct {
 	Stale bool
 	// Why says why no set can be sent now, "" when one can.
 	Why string
+	// NoForge says of a stale branch that origin is of no forge Reel knows.
+	NoForge bool
 	// Waiting are the earlier sets that are under way or still hold a document of this commit.
 	Waiting []nodes.FileChange
 }
@@ -62,7 +64,7 @@ func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, 
 	if err != nil {
 		return out, err
 	}
-	out.Stale, out.Why = stale, why
+	out.Stale, out.Why, out.NoForge = stale, why, c.noForge
 	root := c.project.Path
 	out.Commit, out.Level = c.base, c.to
 	if out.Base, err = l.Engine.Source.Knowledge(ctx, root, c.base); err != nil {
