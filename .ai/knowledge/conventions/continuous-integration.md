@@ -35,8 +35,10 @@ reviewed_at: 2027-01-02
 - The interface's profile has its own `lib.sh` beside `verify.sh`, so it works without Jig. It keeps to the
   protocol by which `jig verify` and Reel call a profile: the `JIG_VERIFY_*` variables, a line per check and the
   exit status.
-- The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It alone may write to
+- The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It and `publish` alone may write to
   the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
+- After it, for the release whose tag it sent or whose commit it ran on, `program` builds and tries the program on a Mac, and `publish` puts it on GitHub only where the
+  variable `REEL_TRIAL_RELEASES` of the repository is `on` (adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch).
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
 - **A change that needs tests of a Mac is shipped only after `make mac` passed on it, on a Mac**, or passed before an edit of
@@ -48,7 +50,8 @@ reviewed_at: 2027-01-02
   nobody is asked: the record of the merge names the tests built for macOS alone, and whoever reads it runs them. A change that
   reaches them through other packages is not named: `make stable` runs `make mac ALL=1` on the build before it
   may be switched to, and `make next` does not.
-- `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
+- `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only, and rehearses `program`, keeping nothing. Run it on the
+  branch of a change to `scripts/pack-program` or to what a build needs: otherwise the next release is the first to try it.
 - **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the
   tests of the changed package, and of nothing that depends on it. A file whose own rule names a package runs that one,
   as those of `.github/workflows/**` and the `Makefile` name `cmd/reel-build`. `go vet` still reads everything

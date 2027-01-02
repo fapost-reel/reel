@@ -29,7 +29,7 @@ reviewed_at: 2027-01-02
 - Building from `main` — rejected: it tells of what people do not have.
 - Versions in Mintlify — rejected: every page is copied for each one.
 - A repository of its own for the documentation — rejected: a page could no longer change with its code.
-- The job `release` moving the branch — not taken: it alone may write to the repository, and the token of a job may not
+- The job `release` moving the branch — not taken: it and `publish` alone may write to the repository, and the token of a job may not
   push commits that change workflows.
 
 ## Consequences

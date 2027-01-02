@@ -197,7 +197,8 @@ var tagger = []string{"-c", "user.name=github-actions[bot]", "-c", "user.email=4
 
 // tag is what CI does after the checks of a push to main passed on checked: where VERSION holds a
 // number that origin has no tag for, it tags the merge that raised it. It works in the checkout
-// itself, whose git config holds the job's token. A tag that is there is never moved.
+// itself, whose git config holds the job's token. A tag that is there is never moved. Of a tag it sent or
+// found as it sent its own, and of one that stands on checked, it says the number and the commit in GITHUB_OUTPUT, for the job that builds the program.
 func (m maker) tag(ctx context.Context, checked string) error {
 	if os.Getenv("GITHUB_ACTIONS") != "true" {
 		return errors.New("only CI tags a release, in GitHub Actions: merge the pull request that raises VERSION, and the tag follows from it")
@@ -226,7 +227,23 @@ func (m maker) tag(ctx context.Context, checked string) error {
 		return err
 	}
 	name := "v" + version
+	// Opened before a tag is made: one the next job does not hear of has no program, and no run says so.
+	output, err := os.OpenFile(os.Getenv("GITHUB_OUTPUT"), os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return fmt.Errorf("GITHUB_OUTPUT cannot be written, so nothing is tagged: nobody would build the program: %w", err)
+	}
+	defer output.Close()
+	tell := func(commit string) error {
+		if _, err := fmt.Fprintf(output, "version=%s\ncommit=%s\n", version, commit); err != nil {
+			return fmt.Errorf("%s is tagged, but GITHUB_OUTPUT did not take it, so its program is not built: %w", name, err)
+		}
+		return nil
+	}
 	if at, ok := sent[version]; ok {
+		if at == checked {
+			fmt.Fprintf(m.out, "%s is tagged already, on this commit: its program is built.\n", name)
+			return tell(at)
+		}
 		fmt.Fprintf(m.out, "%s is tagged already, on %s: there is nothing to do.\n", name, at)
 		return nil
 	}
@@ -278,12 +295,15 @@ func (m maker) tag(ctx context.Context, checked string) error {
 		return fmt.Errorf("%s cannot be tagged: %w", name, err)
 	}
 	if _, err := m.git(ctx, m.repo, "push", "--no-follow-tags", "origin", "refs/tags/"+name); err != nil {
-		// Another run may have been first.
+		// Another run may have been first, or this push went through and its answer was lost.
 		if now, failed := m.sent(ctx); failed == nil && now[version] == r.commit {
 			fmt.Fprintf(m.out, "Another run has tagged %s on %s meanwhile.\n", name, r.commit)
-			return nil
+			return tell(r.commit)
 		}
 		return fmt.Errorf("origin did not take %s of %s: %w. A person who may change workflows can send this tag, or raise the number", name, r.commit, err)
+	}
+	if err := tell(r.commit); err != nil {
+		return err
 	}
 	fmt.Fprintf(m.out, "%s is released, on %s. `make stable` builds it on a Mac.\n", name, r.commit)
 	return nil
