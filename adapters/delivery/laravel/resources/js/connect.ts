@@ -36,11 +36,16 @@ export interface Reading {
     usd: number; priced: boolean; seconds: number; at: string
 }
 
+/** One thing that will not work in a folder, or, where unknown, that could not be learned. */
+export interface Limit { what: string; why: string; way: string; unknown: boolean }
+
 export interface Look {
     /** The person's answer about the folder; while state is "trust" nothing else is shown. */
     trust?: Trust
     address?: string | null
     forge?: Forge | null
+    /** What its git shows; what the forge does not allow comes by itself. */
+    limits?: Limit[] | null
     state: State
     error: string
     moved: boolean

@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/project/git"
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -248,6 +249,11 @@ func (s *starter) TakeBackConnection(ctx context.Context, path, account string, 
 func (s *starter) ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error) {
 	sent, err := s.leader.ConnectionRequest(ctx, path, account)
 	return sent, choosing(err)
+}
+
+// ConnectionLimits are the leader's too: it says itself that an account has to be chosen.
+func (s *starter) ConnectionLimits(ctx context.Context, path, account string) ([]attach.Limit, error) {
+	return s.leader.ConnectionLimits(ctx, path, account)
 }
 
 // HoldFolder is the leader's one place of a folder, against the agent that reads it.

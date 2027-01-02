@@ -81,6 +81,9 @@ func (f Forges) Number(r forge.Repository, address string) (int, bool) {
 func (f Forges) ChecksRun(ctx context.Context, r forge.Repository, a, b string) (forge.ChecksRun, error) {
 	return f.of(r).ChecksRun(ctx, r, a, b)
 }
+func (f Forges) Signed(ctx context.Context, r forge.Repository, a, b string) (bool, error) {
+	return f.of(r).Signed(ctx, r, a, b)
+}
 func (f Forges) CheckNames(ctx context.Context, r forge.Repository, a, b string) ([]string, error) {
 	return f.of(r).CheckNames(ctx, r, a, b)
 }

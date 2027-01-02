@@ -54,6 +54,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/connect/rows", h.Connect.Rows).Timeout(0)
 	r.Get("/connect/look", h.Connect.Look).Timeout(0)
 	r.Post("/connect/look", h.Connect.LookWith).Timeout(0)
+	r.Get("/connect/limits", h.Connect.Limits).Timeout(0)
 	r.Get("/connect/request", h.Connect.Request).Timeout(0)
 	r.Post("/connect", h.Connect.Connect).Timeout(0)
 	r.Post("/connect/send", h.Connect.Send).Timeout(0)

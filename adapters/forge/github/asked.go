@@ -92,7 +92,7 @@ func (f *Forge) askedPage(ctx context.Context, r forge.Repository, account strin
 	absent := func(path []any) bool {
 		return len(path) == 2 && path[0] == "repository" && slices.ContainsFunc(numbers, func(n int) bool { return path[1] == "p"+strconv.Itoa(n) })
 	}
-	if err := f.graph(ctx, r, account, head+"){"+body+"}", variables, absent, &got); err != nil {
+	if err := f.graph(ctx, r, account, theReviews, head+"){"+body+"}", variables, absent, &got); err != nil {
 		return nil, err
 	}
 	unread := failed(executors.Network, "GitHub's answer about who is asked for a review cannot be read")
@@ -103,7 +103,7 @@ func (f *Forge) askedPage(ctx context.Context, r forge.Repository, account strin
 	}
 	switch {
 	case repository == nil:
-		return nil, unseen(r, account)
+		return nil, unseen(r, account, theReviews)
 	case !strings.EqualFold(name, r.Owner+"/"+r.Name):
 		// The searches and the addresses go by the name it has now.
 		return nil, failed(executors.Configuration, "the repository is called "+name+" now: point origin at it")

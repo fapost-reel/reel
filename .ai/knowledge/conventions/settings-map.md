@@ -177,7 +177,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `domain/lead/specedit.go` | A draft of a specification takes at most `specEditLimit` 50 edits and leaves each file at most `specFileLimit` 256 KB; the forge is asked within `forgeWithin` |
-| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
+| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change; the same for all the forge is asked of what will not work in a folder being connected |
 | `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
 | `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
 | `handlers/settings/programs.go` | `programsWithin` 15 s for all the versions and accounts "This Mac" asks of the programs Reel uses; the page keeps the answers for a minute |
@@ -327,8 +327,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding and for the remark on an accepted criterion; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `domain/attach/reading.go` | of what an agent proposes for a folder: `answerLimit` 256 KiB in all, `documentLimit` 64 KiB for a document, `noteLimit` 1 KiB for each of at most `notesLimit` 100 notes; `listLimit` 500 lines in each list it is given |
-| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it or take it back |
-| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone |
+| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch or what it does not allow, `sendWithin` 10 min to send it or take it back |
+| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone; `factsWithin` 20 s to read from the git of a folder what will not work in it, past which that is said to be not known |
+| `adapters/project/git/limits.go` | `longHistory` 2 GiB, from which on a person is told what the history of a project takes before it is connected; `countWithin` 8 s to count it, past which the size of the whole repository is told as the most it can be |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
 | `resources/js/pages/Reviews.vue` | `pause` 1 s between two refreshes of the page of the reviews and the board |
