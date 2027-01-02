@@ -112,7 +112,7 @@ type FailedBuild struct {
 	Commit string    `json:"commit"`
 	Why    string    `json:"why"`
 	At     time.Time `json:"at"`
-	// Fell says that it had started, and that Reel went back from it after it fell over.
+	// Fell says that Reel went back from it by itself, after it fell over or did not start twice.
 	Fell bool `json:"fell"`
 }
 

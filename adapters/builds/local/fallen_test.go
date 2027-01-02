@@ -1,10 +1,12 @@
 package local
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +75,33 @@ func TestWhyABuildEndedHasNoLink(t *testing.T) {
 		}
 		if got := o.reason(); got != want {
 			t.Errorf("%s: %q", strconv.Quote(said), got)
+		}
+	}
+}
+
+// What a build wrote to stdout is no reason it ended: the terminal and start.log get it all, and why is told from stderr alone.
+func TestWhyABuildEndedComesFromStderr(t *testing.T) {
+	const served, again = "Reel serves http://reel.localhost:4747", "Run `reel serve` again to open it."
+	for stderr, want := range map[string]string{
+		"":         "it ended with exit status 1",
+		"it broke": "it ended with exit status 1: it broke",
+	} {
+		log := filepath.Join(t.TempDir(), "start.log")
+		var out, errs bytes.Buffer
+		script := `[ -z "$1" ] || echo "$1" >&2; echo "$2"; echo "$3"; exit 1`
+		c, err := Run(Start{Program: "/bin/sh", Args: []string{"-c", script, "build", stderr, served, again}, Stdout: &out, Stderr: &errs, Log: log})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(c.Kill)
+		<-c.Done
+		if got := c.Why(); got != want {
+			t.Errorf("%q: %q", stderr, got)
+		}
+		written, err := os.ReadFile(log)
+		if err != nil || !strings.Contains(string(written), again) || !strings.Contains(string(written), stderr) ||
+			!strings.Contains(out.String(), again) || !strings.Contains(errs.String(), stderr) {
+			t.Errorf("%q: %v, log %q, stdout %q, stderr %q", stderr, err, written, out.String(), errs.String())
 		}
 	}
 }

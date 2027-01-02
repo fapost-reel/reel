@@ -69,7 +69,7 @@ func Run(s Start) (*Child, error) {
 	}
 	cmd.ExtraFiles = []*os.File{downR, upW}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stdout, cmd.Stderr = out.tee(s.Stdout), out.tee(s.Stderr)
+	cmd.Stdout, cmd.Stderr = out.pass(s.Stdout), out.tee(s.Stderr)
 	// A process the build left holds its output open: the end is not waited for long.
 	cmd.WaitDelay = time.Second
 	err = cmd.Start()
@@ -181,10 +181,11 @@ func Try(ctx context.Context, program, data, assets, log string, within, grace t
 	return err
 }
 
-// tail is how much of a build's output is kept to say why it ended.
+// tail is how much of what tee is given is kept to say why it ended: a build's stderr, and both streams of a follower.
 const tail = 8 << 10
 
-// output hands on what a build writes, to the terminal and to start.log, and keeps its end.
+// output hands on what a build or a follower writes, to the terminal and to start.log, and keeps the
+// end of what goes through tee.
 type output struct {
 	mu   sync.Mutex
 	log  *os.File
@@ -192,11 +193,16 @@ type output struct {
 }
 
 type teed struct {
-	o  *output
-	to io.Writer
+	o    *output
+	to   io.Writer
+	kept bool
 }
 
-func (o *output) tee(to io.Writer) io.Writer { return teed{o, to} }
+// tee keeps what may say why it ended: a build's stderr, and both streams of a follower (followed.go).
+func (o *output) tee(to io.Writer) io.Writer { return teed{o, to, true} }
+
+// pass is for a build's stdout, whose lines are no reason of an end.
+func (o *output) pass(to io.Writer) io.Writer { return teed{o, to, false} }
 
 func (t teed) Write(p []byte) (int, error) {
 	t.o.mu.Lock()
@@ -207,6 +213,9 @@ func (t teed) Write(p []byte) (int, error) {
 	}
 	if t.o.log != nil {
 		_, _ = t.o.log.Write(p)
+	}
+	if !t.kept {
+		return len(p), nil
 	}
 	t.o.last = append(t.o.last, p...)
 	if len(t.o.last) > tail {
@@ -224,7 +233,7 @@ func (o *output) settle() {
 	}
 }
 
-// reason is the line that says why: of a panic, else the last word of Reel itself, else the last line.
+// reason is the line of what was kept that says why: of a panic, else the last word of Reel itself, else the last line.
 func (o *output) reason() string {
 	o.mu.Lock()
 	defer o.mu.Unlock()

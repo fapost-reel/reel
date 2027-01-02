@@ -77,7 +77,8 @@ type Trying struct {
 	Stopped bool `json:"stopped,omitempty"`
 }
 
-// Failure is a build that did not start, or with Fell one that worked, fell over and was gone back from.
+// Failure is a build that did not start, or with Fell one that Reel went back from by itself, after it fell over or did not
+// start twice.
 type Failure struct {
 	Commit    string    `json:"commit"`
 	Why       string    `json:"why"`

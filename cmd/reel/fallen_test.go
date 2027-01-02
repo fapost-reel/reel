@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -951,5 +952,92 @@ func TestReelBackSaysWhyItCannot(t *testing.T) {
 	out := back.out.String()
 	if s := l.state(); s.Current != later || s.Trying != nil || strings.Contains(out, "goes back to") || !strings.Contains(out, "the copy to put back") || !strings.Contains(out, goBackCommand(l.data)) {
 		t.Errorf("%+v: %s", s, out)
+	}
+}
+
+// pausing is a serve beside another parent that says the other one may be pausing: it ends in seconds, not after waitSwitch.
+func pausing(t *testing.T, p *served) {
+	t.Helper()
+	select {
+	case <-p.done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("it says nothing: " + p.out.String())
+	}
+	out := p.out.String()
+	if p.cmd.ProcessState.ExitCode() != 1 || !strings.Contains(out, "run `reel serve` again in a moment") || !strings.Contains(out, "may wait") || !strings.Contains(out, "a build that does not work") ||
+		!strings.Contains(out, "reel login stop") || !strings.Contains(out, " back --data ") {
+		t.Fatalf("%d: %s", p.cmd.ProcessState.ExitCode(), out)
+	}
+}
+
+// A serve beside a parent that pauses says so. It waits pausedAfter.
+func TestAServeBesideAPauseSaysSo(t *testing.T) {
+	t.Parallel()
+	l := fellLine(t, "good", "fails-its-trial")
+	must(t, l.folder().Mark(builds.Unfit{Commit: older, Why: "it broke"}))
+	l.serve(longPause).said(t, "again in 1h0m0s", 1)
+	pausing(t, l.serve(""))
+}
+
+// A build that is slow to answer holds the data directory, and that is no pause. The test stands for the parent and for its
+// build: it waits twice pausedAfter for the serve to say nothing, and then pausedAfter for it to speak.
+func TestAServeBesideASlowBuildSaysNoPause(t *testing.T) {
+	t.Parallel()
+	l := fellLine(t, "good", "good")
+	unlock, err := l.folder().LockParent()
+	must(t, err)
+	defer unlock()
+	build, err := os.OpenFile(filepath.Join(l.data, "reel.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	must(t, err)
+	defer build.Close()
+	must(t, syscall.Flock(int(build.Fd()), syscall.LOCK_EX|syscall.LOCK_NB))
+	p := l.serve("")
+	select {
+	case <-p.done:
+		t.Fatal("it ended beside a build that holds the directory: " + p.out.String())
+	case <-time.After(6 * time.Second):
+	}
+	must(t, build.Close())
+	pausing(t, p)
+}
+
+// A build that took the data directory after the last look at it is no pause either: the words go by a look of that moment.
+func TestAServeBesideABuildThatJustStartedSaysNoPause(t *testing.T) {
+	t.Parallel()
+	l := fellLine(t, "good", "good")
+	unlock, err := l.folder().LockParent()
+	must(t, err)
+	defer unlock()
+	build, err := os.OpenFile(filepath.Join(l.data, "reel.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	must(t, err)
+	defer build.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*pausedAfter)
+	defer cancel()
+	said := make(chan error, 1)
+	go func() {
+		p := &parent{o: options{data: l.data}, folder: l.folder(), stdout: io.Discard, stderr: io.Discard}
+		_, err := p.beside(ctx)
+		said <- err
+	}()
+	// Between the looks of the third second and of the fourth.
+	time.Sleep(pausedAfter - 500*time.Millisecond)
+	must(t, syscall.Flock(int(build.Fd()), syscall.LOCK_EX))
+	if err := <-said; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("it took a build that starts for a pause: %v", err)
+	}
+}
+
+// A start at login has nobody to tell: an end in seconds would use up what launchd starts again, so it waits on.
+func TestAStartAtLoginBesideAPauseWaitsOn(t *testing.T) {
+	t.Parallel()
+	l := fellLine(t, "good", "good")
+	unlock, err := l.folder().LockParent()
+	must(t, err)
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*pausedAfter)
+	defer cancel()
+	p := &parent{o: options{data: l.data, atLogin: "1"}, folder: l.folder(), stdout: io.Discard, stderr: io.Discard}
+	if _, err := p.beside(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("it did not wait on: %v", err)
 	}
 }

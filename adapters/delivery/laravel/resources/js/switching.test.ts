@@ -222,13 +222,23 @@ describe('The bar over every page', () => {
         expect(posted[0]?.[0]).toBe('/reel/dismiss')
     })
 
-    it('says that Reel went back from a build that fell over, and that nothing is lost', async () => {
+    it('says that Reel went back from a build that did not work, and that nothing is lost', async () => {
         answer = { ...state, failed: { commit: main.commit, why: 'it fell over', at: '2026-12-25T16:02:00Z', fell: true } }
         const page = mount(SwitchBar, link)
         await flushPromises()
-        expect(said(page)).toContain('abc1234 fell over, so Reel went back to 930049d.')
+        expect(said(page)).toContain('abc1234 did not work, so Reel went back to 930049d.')
         expect(said(page)).toContain('the work done since are kept')
         expect(said(page)).not.toContain('did not start')
+    })
+
+    it('does not say "fell over" of a build that did not start and was gone back from', async () => {
+        const why = 'it did not start, and it was started twice: it ended with exit status 1'
+        answer = { ...state, failed: { commit: main.commit, why, at: '2026-12-25T16:02:00Z', fell: true } }
+        const page = mount(SwitchBar, link)
+        await flushPromises()
+        expect(said(page)).toContain('abc1234 did not work, so Reel went back to 930049d.')
+        expect(said(page)).toContain(why)
+        expect(said(page)).not.toContain('fell over')
     })
 
     it('says why a press came to nothing until it is closed', async () => {
