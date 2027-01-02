@@ -71,7 +71,7 @@ function leave(how: 'close' | 'discard') {
             <template v-else-if="held">
                 <p class="know-note">
                     Your edit is not merged yet. {{ doc.held!.reason }}
-                    <a v-if="link(doc.held!.url)" :href="link(doc.held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ doc.held!.number }}</a>
+                    <a v-if="link(doc.held!.url)" :href="link(doc.held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ doc.held!.number }}</a>
                     <code v-else>{{ doc.held!.branch }}</code>
                 </p>
                 <button v-if="again" type="button" class="btn know-begin" @click="begin(true)">Edit again</button>
@@ -85,7 +85,7 @@ function leave(how: 'close' | 'discard') {
             <div v-show="!comparing" class="know-text">
                 <p v-if="doc.type === 'adr'" class="c2 know-note">A decision that changes is a new document. Mend only its words here.</p>
                 <textarea
-                    class="field mono" name="text" :aria-label="'The text of ' + doc.title + ', in Markdown'" :value="text" :readonly="busy"
+                    class="field" name="text" :aria-label="'The text of ' + doc.title + ', in Markdown'" :value="text" :readonly="busy"
                     @input="emit('write', ($event.target as HTMLTextAreaElement).value)"
                 ></textarea>
                 <p v-if="doc.head" class="c2 know-note">Reel keeps the front matter as it is and marks the document as reviewed today.</p>
@@ -93,7 +93,7 @@ function leave(how: 'close' | 'discard') {
             <section v-if="comparing" class="know-text">
                 <h3 tabindex="-1">What you changed</h3>
                 <template v-if="long">
-                    <p class="c2 know-note">Too long to compare line by line, so here is your whole text.</p>
+                    <p class="c2 know-note">Too long to compare line by line, so here is your whole text. What it takes away is not shown.</p>
                     <pre class="artifact-text whole">{{ text }}</pre>
                 </template>
                 <TeamDiff v-else :old="was" :new="text" />

@@ -315,7 +315,11 @@ function sendEdit(d: Kept) {
         onError: (errors) => {
             // Said beside the button, and not as one general refusal.
             refusal.value = ''
-            const words = errors.changed ? 'The document was changed on the main branch.' : errors.held ? 'An earlier edit of it is not merged yet.' : (errors.decisions ?? 'Nothing was done.')
+            const words = errors.changed
+                ? 'The document was changed on the main branch. Compare your text with it, then send again.'
+                : errors.held
+                  ? 'An earlier edit of it is not merged yet. Wait until it is, or press "Edit again" to send yours beside it.'
+                  : (errors.decisions ?? 'Nothing was done. Try again.')
             unsent.value = { path: d.path, words: 'Your edit was not sent. ' + words + ' Your text is kept.' }
         },
         onFinish: () => void load(),
