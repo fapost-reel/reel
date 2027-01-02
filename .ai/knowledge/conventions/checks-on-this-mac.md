@@ -54,6 +54,10 @@ reviewed_at: 2027-01-02
 - `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that. Run it once before a release is
   shipped too, on the code being released, since neither CI nor the ordinary `make mac` runs the tests the way
   `make stable` does.
+- **MUST run `make rehearse-release` on the release's branch before it is merged,** after `git fetch --tags`. On temporary
+  records it starts the last release, switches it to this tree as a person does, goes back and switches again, and says
+  what it did not try. Those who develop Reel live on main, so nobody else tries release → release.
+  The file `demo` in its data folder keeps it off the owner's Keychain and start at login.
 - Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
   in place of it: it runs the changed tests and records the code they passed on. Of a package outside `MAC` it runs the
   whole package of each Go file, of one in `MAC` the tests of the changed files and its tests for the Mac.
