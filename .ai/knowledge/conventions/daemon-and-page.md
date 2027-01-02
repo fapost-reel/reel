@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-demo/**"
   - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-30
+reviewed_at: 2027-01-02
 ---
 # What the daemon, the live messages and a page promise
 
@@ -29,6 +29,7 @@ reviewed_at: 2026-12-30
   the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
   next then takes no project, and stable adds one as with no next. The checks of stable run closed while a next that runs does not
   say its ports.
+- `/back` is "reel back", the press "Go back": a Reel with a parent MUST know it, refuse while it starts or something is under way, and say why.
 - `/stop` is no question of the other line but the follower's: only a next that runs under `make follow` MUST know it, and it MUST end only with
   nothing under way, the gate shut before the look (adr-20261230-a-follower-keeps-next-on-main).
 - MUST NOT write anything into the other line's folder, or make it: it only dials the socket and reads its builds.
@@ -38,8 +39,12 @@ reviewed_at: 2026-12-30
 - MUST answer every request with "Reel is starting" until its parent says "work".
 - How the builds stand is asked for on every page (`GET /reel`), since a switch writes no event; a Reel that was started by itself
   is asked nothing. A press that is refused answers with the reason and changes nothing.
-- A parent that launchd started MUST open the page itself after a switch, for each build but the first, since nothing else does;
-  on a failure it writes only that it failed, never the link. It opens none at a start at login or after a crash.
+- The token of the page (the contract calls it `key`) is the parent's: made once as the parent starts, kept in its memory, and given to each build over the pipe alone, so an open tab
+  stays signed in through a switch and through a build that did not start. A trial MUST NOT get it. A new parent signs every tab out.
+- Only the first build opens the page itself. After a switch the parent MUST open it where the tabs were lost, which is where the build before or this one is
+  older than version 2 of the contract or the port is chosen by the system, and MUST NOT where they stay or the person gave `--no-open`. On a failure it writes only that it
+  failed, never the link. It opens none at a start at login or after a crash.
+- While a build waits for "work" a page that is signed in gets 503: it MUST take that for a Reel that does not answer, and load nothing anew.
 
 **The live messages** (`adapters/delivery/laravel/live`)
 
@@ -95,8 +100,9 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - MUST show the text of artifacts and events only by interpolation, never as markup.
 - MUST name the forge and its pull request with the words of `resources/js/forge.ts`, never with a word of its own or a condition on the
   service. They are the prop `forge`, read from `origin` on a full visit only, for 2 s at most: a live refresh starts neither git nor
-  `glab`. For an `origin` that cannot be read the page says "origin". The list of programs on "This Mac" alone names GitHub and GitLab
-  itself: it is of the whole Mac, where a project of each may stand.
+  `glab`. For an `origin` that cannot be read the page says "origin". The list of programs on "This Mac" and the banner of the knowledge and
+  specs pages for an `origin` of no forge Reel knows alone name GitHub and GitLab themselves: the list is of the whole Mac, where a
+  project of each may stand, and the banner says which two Reel works with.
 - MUST ask what takes a sandbox or the network after the page is shown, with `inertia.Defer` or a request of its own. The list of programs
   on "This Mac" says whether an account is signed in, never which one or on what server.
 - MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment

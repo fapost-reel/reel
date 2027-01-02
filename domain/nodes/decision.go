@@ -49,12 +49,16 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
 	switch s.Need {
 	case NeedAttempts:
-		refused, err := c.ungrounded(n)
+		ungrounded, refused, err := c.ungrounded(n)
 		if err != nil {
 			return "", err
 		}
-		s.Ungrounded = refused != ""
-		p.stuck = cmp.Or(p.stuck, refused)
+		s.Ungrounded = ungrounded
+		foreign, err := c.foreign(r, n)
+		if err != nil {
+			return "", err
+		}
+		p.stuck = cmp.Or(foreign, p.stuck, refused)
 	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
@@ -200,18 +204,38 @@ func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) erro
 // planUnchecked says that a plan went on without its reader.
 const planUnchecked = "plan.unchecked"
 
-// ungrounded is why the last attempt of a node was refused for a result that nothing bears out, "" when it
-// was not.
-func (c *change) ungrounded(n *Node) (string, error) {
+// ungrounded says whether an attempt of a node was refused for a result that nothing bears out, however
+// the later ones ended: none of them showed a fault. why is the refusal of the last attempt, "" for another end.
+func (c *change) ungrounded(n *Node) (any bool, why string, err error) {
 	attempts, err := c.Attempts(n.ID)
 	if err != nil || len(attempts) == 0 {
+		return false, "", err
+	}
+	refused := func(a Attempt) bool {
+		return a.Status == AttemptFailed && a.Failure.Kind == executors.Validation && strings.Contains(a.Failure.Message, artifacts.NoGrounds)
+	}
+	if last := attempts[len(attempts)-1]; refused(last) {
+		why = cutTo(last.Failure.Message, ignoredLimit)
+	}
+	return slices.ContainsFunc(attempts, refused), why, nil
+}
+
+// foreign says why a resolution was not sent, and what a person can do, where somebody else pushed
+// to the branch of its pull request: the same stage would be refused again. "" for any other reason.
+func (c *change) foreign(r *Run, n *Node) (string, error) {
+	attempts, err := c.Attempts(n.ID)
+	if err != nil || len(attempts) == 0 || !strings.Contains(attempts[len(attempts)-1].Failure.Message, artifacts.ForeignCommit) {
 		return "", err
 	}
-	if last := attempts[len(attempts)-1]; last.Status == AttemptFailed && last.Failure.Kind == executors.Validation &&
-		strings.Contains(last.Failure.Message, artifacts.NoGrounds) {
-		return cutTo(last.Failure.Message, ignoredLimit), nil
+	refused := attempts[len(attempts)-1].Failure.Message
+	conflict, err := c.conflictGiven(*r)
+	if err != nil || conflict == nil {
+		return "", err
 	}
-	return "", nil
+	_, commit, _ := strings.Cut(refused, artifacts.ForeignCommit+", ")
+	commit, _, _ = strings.Cut(commit, ":")
+	return fmt.Sprintf("%s: %s is in the branch of pull request %d, so the resolution was not sent over it. Settle the conflict in the pull request by hand and merge it: Reel sees the merge and ends this run. "+
+		"Or take the commit out of the branch, cancel this run and press Check again on the run before it", ForeignStop, commit, conflict.Number), nil
 }
 
 // wait stops the run for a person; why stands for the need as its reason when there is more to say.
@@ -369,8 +393,8 @@ func (c *change) enter(r *Run, next process.Stage, before string) error {
 		}
 		inputs = append(inputs, a.ID)
 	}
-	// The reader of a resolution is shown both sides, and what is sent names what it joins.
-	if next.Name == process.ReReview || next.Name == process.Ship {
+	// Who reads or checks a resolution is shown both sides, and what is sent names what it joins.
+	if next.Name == process.ReReview || next.Name == process.Ship || next.Output == artifacts.Verification {
 		conflict, err := c.conflictOf(*r)
 		if err != nil {
 			return err
@@ -809,6 +833,14 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		if err := c.decide(Decision{Scope: runScope(&r), Kind: "mode", Question: "Who decides for this run?", Options: []string{string(AutopilotStop), string(AutopilotFree)}, Choice: string(mode)}); err != nil {
 			return err
 		}
+		// Nobody was told of it while it was Reel's to send again.
+		_, unsent, err := unsentOf(c, r)
+		if err == nil && unsent && r.Need != NeedAccess {
+			err = c.event(runScope(&r), sendingLeft, "")
+		}
+		if err != nil {
+			return err
+		}
 		r.Mode = mode
 		if err := c.UpdateRun(r); err != nil {
 			return err
@@ -840,7 +872,8 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 
 // ReturnToAutopilot is a person giving a task back: the autopilot may take it once more. The
 // decision is kept on the task's last run, so the next run uses it up. A task that never had a run,
-// or is given back already, is left as it is.
+// or is given back already, is left as it is. While Reel leads the pull request of an earlier run none is
+// given back.
 func (e *Engine) ReturnToAutopilot(ctx context.Context, project, task, reason string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		if _, err := c.Task(project, task); err != nil {
@@ -855,6 +888,9 @@ func (e *Engine) ReturnToAutopilot(ctx context.Context, project, task, reason st
 			return fmt.Errorf("%w: %s has an unfinished run", ErrRefused, task)
 		}
 		if given, err := c.returned(runs); err != nil || given {
+			return err
+		}
+		if err := noPullLed(c, project, task); err != nil {
 			return err
 		}
 		return c.decide(Decision{Scope: runScope(&last), Kind: returnDecision, Question: "Give the task back to the autopilot?", Options: []string{returnDecision, "keep"}, Choice: returnDecision, Reason: reason})

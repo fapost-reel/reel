@@ -159,7 +159,8 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 			if err != nil {
 				return err
 			}
-			if moved {
+			// What the writer of a resolution names as lost is judged, be the change the one that was read.
+			if moved || resolves && slices.ContainsFunc(list, func(f Finding) bool { return f.FoundBy == foundByCount && f.Status == FindingFixed }) {
 				return c.enter(r, r.Route.ReReview, last)
 			}
 		}
@@ -526,7 +527,12 @@ func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) e
 			if err != nil {
 				return err
 			}
-			if len(given) == 0 {
+			// In a run that resolves a conflict nobody writes there, so the change goes back at once.
+			resolves, err := Resolves(c, *r)
+			if err != nil {
+				return err
+			}
+			if len(given) == 0 && !resolves {
 				if err := c.newNode(r, stage, append(slices.Clone(n.Inputs), refusal.ID), n.ID); err != nil {
 					return err
 				}
@@ -576,9 +582,11 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 		if err != nil {
 			return err
 		}
-		if reading, err = c.passed(a); err != nil {
+		if reading, err = c.passed(r, a); err != nil {
 			return err
 		}
+		// A run turned free while it waits for what was not proven is sent back for that all the same.
+		reading = reading && !StoppedUnproven(*r)
 	}
 	if reading {
 		if c.unreadKnowledge, err = c.notGiven(from); err != nil {
@@ -596,7 +604,7 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 			return err
 		}
 		if reading {
-			passed, err := c.passed(a)
+			passed, err := c.passed(r, a)
 			if err != nil {
 				return err
 			}
@@ -659,7 +667,10 @@ func (c *change) record(r *Run, n *Node, kind artifacts.Kind) error {
 	case artifacts.Review:
 		return c.recordReview(r, n)
 	case artifacts.Change:
-		return c.recordChange(r, n)
+		if err := c.recordChange(r, n); err != nil {
+			return err
+		}
+		return c.countLosses(r, n)
 	}
 	return nil
 }
@@ -675,6 +686,9 @@ func (c *change) recordReview(r *Run, n *Node) error {
 	}
 	report, err := artifacts.ParseReview(content)
 	if err != nil {
+		return err
+	}
+	if err := c.keepAsked(r, n, content); err != nil {
 		return err
 	}
 	steps, err := c.history(r)
@@ -707,7 +721,11 @@ func (c *change) recordReview(r *Run, n *Node) error {
 			continue
 		}
 		f.Reason = v.Evidence
-		if list[i], err = c.keep(scope, journal.Reel, f); err != nil {
+		list[i], err = c.keep(scope, journal.Reel, f)
+		if err == nil && f.FoundBy == foundByCount {
+			err = c.event(scope, "conflict.judged", cutTo(fmt.Sprintf("%s: repaired: %t: %s", f.ID, v.Repaired, f.Reason), 2*ignoredLimit))
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -733,7 +751,7 @@ func (c *change) recordReview(r *Run, n *Node) error {
 		}
 		found := Finding{Severity: said.Severity, Where: said.Where, Summary: said.Summary, Status: FindingOpen, FoundBy: "review", Round: len(reads)}
 		same := func(f Finding) bool {
-			return f.Where == said.Where && (said.Where != "-" || f.Summary == said.Summary)
+			return f.FoundBy != foundByCount && f.Where == said.Where && (said.Where != "-" || f.Summary == said.Summary)
 		}
 		at := slices.IndexFunc(list, func(f Finding) bool {
 			return same(f) && (f.Status == FindingOpen || f.Status == FindingFixed)

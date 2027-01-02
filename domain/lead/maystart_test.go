@@ -36,7 +36,7 @@ func TestJigsRefusalComesFirst(t *testing.T) {
 		// A checkout that would refuse too, had it been asked.
 		w.trees.main = workspace.ErrBusy
 		err := start(w)
-		if !errors.Is(err, nodes.ErrRefused) || errors.Is(err, workspace.ErrBusy) || errors.Is(err, nodes.ErrCheckoutTaken) || errors.Is(err, nodes.ErrTaskSaved) {
+		if !errors.Is(err, nodes.ErrRefused) || errors.Is(err, workspace.ErrBusy) || errors.As(err, new(*nodes.CheckoutBusy)) || errors.Is(err, nodes.ErrTaskSaved) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if len(w.runs()) != 0 || len(w.outbox.asked) != 0 {

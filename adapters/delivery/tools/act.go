@@ -166,7 +166,7 @@ func (c call) startTask() (any, error) {
 		}
 		in.Task = advice.Next.ID
 	}
-	run, err := c.h.Acts.Start(c.ctx, c.own.ID, in.Task)
+	run, err := c.h.Acts.Start(c.ctx, c.own.ID, in.Task, acts.Way{})
 	if err != nil {
 		return nil, err
 	}

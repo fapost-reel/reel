@@ -75,7 +75,8 @@ func TestCIRunsWhatANarrowedCheckLeaves(t *testing.T) {
 		}
 
 		want := []any{
-			map[string]any{"uses": "actions/checkout"},
+			// The check of the documentation compares a pull request's merge with its first parent.
+			map[string]any{"uses": "actions/checkout", "with": map[string]any{"fetch-depth": 2}},
 			map[string]any{"uses": "actions/setup-node", "with": map[string]any{"node-version": 24}},
 			map[string]any{"uses": "actions/setup-go", "with": map[string]any{"go-version-file": "go.mod"}},
 			map[string]any{"run": "npm ci", "working-directory": laravel},

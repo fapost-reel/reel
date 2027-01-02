@@ -54,6 +54,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/connect/rows", h.Connect.Rows).Timeout(0)
 	r.Get("/connect/look", h.Connect.Look).Timeout(0)
 	r.Post("/connect/look", h.Connect.LookWith).Timeout(0)
+	r.Get("/connect/limits", h.Connect.Limits).Timeout(0)
 	r.Get("/connect/request", h.Connect.Request).Timeout(0)
 	r.Post("/connect", h.Connect.Connect).Timeout(0)
 	r.Post("/connect/send", h.Connect.Send).Timeout(0)
@@ -125,7 +126,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	// The reading has a limit of its own, and the framework's 30 s would cut it.
 	r.Post("/projects/{project}/tasks/issue", h.Runs.ReadIssue).Timeout(0)
 	r.Post("/projects/{project}/tasks/{task}/issue", h.Runs.IssueNow).Timeout(0)
-	r.Post("/projects/{project}/runs", h.Runs.Start)
+	r.Post("/projects/{project}/runs", h.Runs.Start).Timeout(0)
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)
 	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
 	// Git and the forge are asked; the look has a limit of its own, over the framework's 30 s.
@@ -204,6 +205,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)
 	r.Post("/reel/switch", h.Settings.SwitchBuild)
+	r.Post("/reel/releases", h.Settings.FollowReleases)
 	r.Post("/reel/back", h.Settings.BackBuild)
 	r.Post("/reel/cancel", h.Settings.CancelSwitch)
 	r.Post("/reel/dismiss", h.Settings.DismissFailed)

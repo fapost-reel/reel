@@ -147,9 +147,9 @@ func awaitOrphan(ctx context.Context, o options) error {
 	}
 }
 
-// reopen opens the page of the build that was just told to work, after a switch that a person
-// pressed on a page that is signed out now. On a failure only that it failed is written: the link
-// lets whoever has it in, and what is written here is the log.
+// reopen opens the page of the build that was just told to work, after a switch that signed the open
+// tabs out. On a failure only that it failed is written: the link lets whoever has it in, and what is
+// written here is the log.
 func (p *parent) reopen(ctx context.Context) {
 	awaitWorking(ctx, p.o.data)
 	link, err := daemon.Connect(p.o.data).Open(ctx)

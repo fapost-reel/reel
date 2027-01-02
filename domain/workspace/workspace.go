@@ -19,6 +19,17 @@ var (
 	ErrAlive = errors.New("a process of the attempt may still run")
 )
 
+// Changed is ErrBusy of a checkout that stands at the commit, with the files that are changed in it.
+type Changed struct {
+	Files []string
+	// Hint is what the person may not know of these files, "" for nothing.
+	Hint string
+	Err  error
+}
+
+func (c *Changed) Error() string { return c.Err.Error() }
+func (c *Changed) Unwrap() error { return c.Err }
+
 // Limits is what the processes of one attempt may touch. Paths are absolute and real.
 type Limits struct {
 	// Attempt marks every process, so that they are found after a restart of Reel too.
@@ -34,6 +45,11 @@ type Limits struct {
 	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
 	// not written.
 	Hidden, Frozen []string
+	// Sealed are names of files that no process creates, writes, removes or renames to, wherever it may
+	// write otherwise; they are still read. One that ends in a dot has any one extension. By name: a
+	// folder that holds such a file could be built elsewhere and moved or linked into place. Where
+	// packages are installed (node_modules, vendor) such a file may be removed, no more.
+	Sealed []string
 	// Hosts are the names reached on port 443, through the sandbox's own proxy, by every process of
 	// the attempt. With none here and none in Own there is no network.
 	Hosts []string
@@ -161,7 +177,7 @@ type Trees interface {
 	// holds a person's own settings of Jig. It never writes to the main checkout.
 	Put(ctx context.Context, tree Tree, was string, patch []byte) (hash string, err error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy. Where files
-	// are in the way it names some of them and counts the rest.
+	// are in the way the error is Changed: it gives them all, names some in its text and counts the rest.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)
 	// Restore takes a patch back out of the main checkout's files, with git in the sandbox and .git

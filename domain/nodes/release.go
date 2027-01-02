@@ -44,7 +44,7 @@ func (e *Engine) StartRelease(ctx context.Context, project, task string, chosen 
 	if err := e.Drivable(ctx, p.Path); err != nil {
 		return Run{}, err
 	}
-	chosen.release = content
+	chosen.release, chosen.kind = content, kindRelease
 	return e.start(ctx, project, task, chosen.base, tree, []Begun{begun}, &chosen, func(c *change, p Project) (Mode, error) {
 		switch {
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:

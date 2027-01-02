@@ -55,6 +55,17 @@ func TestARunningRunIsInTheWay(t *testing.T) {
 	}
 }
 
+// While Reel waits to switch no stage begins, so a run between its stages is in the way of nothing.
+func TestARunBetweenStagesIsNotInTheWayWhileReelWaits(t *testing.T) {
+	w := newWorld(t)
+	w.auto("a", nodes.Free)
+	e := w.engine(w.store)
+	e.Drain(switching)
+	if got := w.inTheWay(e); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestAScriptAfterAMergeIsInTheWay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newAfter(t)

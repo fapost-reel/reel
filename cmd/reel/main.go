@@ -55,9 +55,9 @@ const stoppingGate = "Reel is restarting with a newer build. Try again in a mome
 // Run by a follower, it takes the follower's token, stops when asked and nothing is under way, and
 // ends with the follower.
 //
-// Started by a parent, it says "ready" once it has migrated, serves and was checked, and until the
-// parent answers "work" it touches nothing but the database: the page answers that Reel is starting,
-// the gate is closed and no leader runs.
+// Started by a parent, it takes the parent's key as the token of the page, says "ready" once it has
+// migrated, serves and was checked, and until the parent answers "work" it touches nothing but the
+// database: the page answers that Reel is starting, the gate is closed and no leader runs.
 func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	// work is closed once this build may begin, which without a parent is at once.
@@ -107,8 +107,22 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		token = o.follower.Token
 		stopping = func(ctx context.Context) ([]string, error) { return stopIfIdle(ctx) }
 	}
+	// What "reel back" does, where a parent started this build: a press of "Go back".
+	var goBack func(context.Context) error
+	// Empty for a trial and under an older parent, and then the daemon makes its own.
+	if o.parent != nil {
+		token = o.parent.Key
+		goBack = func(ctx context.Context) error {
+			select {
+			case <-work:
+				return switching.Back(ctx, false)
+			default:
+				return errors.New("Reel is starting: try again in a moment")
+			}
+		}
+	}
 	return daemon.Serve(ctx, daemon.Options{
-		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping,
+		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping, Back: goBack,
 		Tools: func() http.Handler { return forTools },
 		About: func(ctx context.Context) (daemon.About, error) { return about(ctx) },
 		// The database is opened here, where the daemon holds its lock.
@@ -195,7 +209,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			if o.parent != nil {
 				made.Way = &nodes.WorkGate{}
 				made.Shut(startingGate)
-				switching = newSwitcher(ctx, o.data, o.assets, made, o.parent, log)
+				switching = newSwitcher(ctx, o.data, o.assets, o.port, made, o.parent, log)
 				deps.Builds = switching
 			}
 			var leading *starter
@@ -423,6 +437,13 @@ func underParent(ctx context.Context, o options, said <-chan local.Message, swit
 	if carry != nil {
 		if err := carry.sandbox.Check(ctx); err != nil {
 			ready.Unfit = "the sandbox does not work: " + err.Error()
+		}
+	}
+	// Taken before "work", so nothing of the person's is in it. Without it the parent only does not go back by itself.
+	if o.parent.Switching {
+		var err error
+		if ready.Settled, err = sqlite.Settled(ctx, o.data); err != nil {
+			fmt.Fprintf(stderr, "reel: the records cannot be compared later, so Reel does not put them back by itself: %v\n", err)
 		}
 	}
 	if err := o.parent.Send(ready); err != nil {

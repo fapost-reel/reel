@@ -351,7 +351,7 @@ func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) er
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, "autopilot.switched", string(to))
+		return c.event(journal.Scope{Project: p.ID}, autopilotSwitched, string(to))
 	})
 }
 
@@ -411,7 +411,7 @@ func (e *Engine) SetReach(ctx context.Context, project string, level reach.Level
 		if err := c.UpdateProject(p); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, "project.reach", string(level))
+		return c.event(journal.Scope{Project: p.ID}, reachChanged, string(level))
 	})
 }
 
@@ -600,6 +600,8 @@ type Begun struct {
 	// Level, when set, is the level of the project the base was chosen for: under another one the start
 	// is refused.
 	Level reach.Level
+	// Seen is how the autopilot went when it was shown to whoever pressed "Run now" (Project.Goes).
+	Seen string
 	// Programs says which version of a program the project asks for and the sandbox does not find, ""
 	// for none. The journal has it from the run's first event on.
 	Programs string
@@ -699,8 +701,8 @@ func runnable(route process.Route) error {
 }
 
 // start writes a run and its first node. own, when given, is what was chosen for a run in a tree of
-// Reel's own before anything was made, a small fix or a release: the run is marked as one, and
-// nothing of the forge is asked here.
+// Reel's own before anything was made: the run is marked as what its kind says, and nothing of the
+// forge is asked here.
 func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, begun []Begun, own *Prepared, admit func(*change, Project) (Mode, error)) (Run, error) {
 	files, brief, err := e.SyncTask(ctx, project, task)
 	if err != nil {
@@ -769,7 +771,8 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		if err != nil {
 			return err
 		}
-		if mode.Autopilot() {
+		// Who pressed "Run now" started the run.
+		if mode.Autopilot() && (own == nil || own.kind != kindNow) {
 			c.by = journal.Autopilot
 		}
 		branch, err := c.branch(branches, project, task)
@@ -779,7 +782,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		run = Run{
 			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: class,
-			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil && !own.breakage, OwnTree: own != nil && own.breakage, Release: told != nil, Previous: previous, CreatedAt: c.now,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && own.kind == kindFix, OwnTree: own != nil && (own.kind == kindBreakage || own.kind == kindCopy), Release: told != nil, Previous: previous, CreatedAt: c.now,
 		}
 		if previous != "" {
 			// A run is not replaced under a conversation or a draft that waits.

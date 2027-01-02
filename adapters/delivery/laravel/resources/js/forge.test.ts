@@ -197,7 +197,9 @@ describe('a project on GitLab', () => {
         const doc = reading.docs[0]
         const held = { set: 's', verdict: 'accept', state: 'opened', underWay: true, reason: '', url, number: 7, branch: 'b' }
         const page = await knowledge({ underWay: true, docs: [{ ...doc, held }] })
-        speaks(page.text(), 'in force once the merge request is merged', 'Merge this merge request to send more.')
+        speaks(page.text(), 'in force once the merge request is merged', 'You can send more once Reel has sent the last decisions.')
+        const waiting = { ...JSON.parse(answered).set, state: 'waiting', underWay: true }
+        speaks((await knowledge({ underWay: true }, waiting)).find('.know-send').text(), 'You can send more once Reel has merged this merge request.')
         server.ask.mockResolvedValue({ ...reading, docs: [{ ...doc, held: { ...held, underWay: false } }] })
         speaks((await knowledge({ docs: [{ ...doc, held: { ...held, underWay: false } }] })).text(), 'Merge request #7')
     })

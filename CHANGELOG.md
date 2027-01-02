@@ -4,6 +4,235 @@ What each release of Reel brings, for the people who use it. A release is a sect
 of `VERSION`, then lines that begin with `- `, as plain text: no markup and no names of tasks. A plain line may
 stand before them, to say what they are about.
 
+## 0.6.0
+
+Reel now looks after a run you started yourself as it does after one of the autopilot: it has a conflict of the pull request resolved, and closes the task after the merge. An update no longer waits for a whole run, only for its stage under way, and open tabs stay signed in through it. On the Mac that Reel is developed on, you can move to the newest main by a press, and back.
+
+Before you upgrade
+
+- The records are kept as in 0.5.0. So you can go back to 0.5.0 on the page This Mac and keep the work done since, as
+  long as you have not switched to yet another build. That way was tried with both programs, but not with projects and
+  runs in the records. Coming from 0.4.1 or older, go straight to 0.6.0 and read what 0.5.0 lists under this heading:
+  from there the way back is as narrow as it says.
+- This one switch is still carried out by 0.5.0. It waits for whole runs, unless you pause them, and signs your open
+  tabs out.
+- After the switch, renew the part that starts Reel, which a switch leaves as it was. Bring your copy of Reel's
+  sources to 0.6.0 and run make build there. Then wait until nothing is under way. If you start Reel yourself, stop it
+  with Ctrl+C and start it with bin/reel serve. If it starts at login, run bin/reel login on, then log out and in.
+  This signs the tabs out once more. Until you have done it, each switch signs them out, and Reel does not go back by
+  itself from a build of main.
+- If a run you started yourself waits for its merge, a conflict of its pull request is now resolved too, which spends
+  your subscription. You are asked before the merge, also where you had said yes to it.
+- If 0.5.0 saw a run of your own merged, close its task yourself, in Jig: Reel leaves it alone. Where 0.6.0 is the
+  first to see the merge, it closes the task, however old the run is.
+- A pull request that was left open before the upgrade stays so until you press "Check again".
+
+What you can do now
+
+- If you develop Reel on this Mac, you can run its newest code there, called main, with the same projects and records.
+  Others can pass over this and the next item. Run make main in Reel's sources: it builds the newest commit whose
+  checks passed on GitHub. Then This Mac offers "Move to main". There is nothing to build until something was merged
+  after this release. Reel tries the build on a copy of your records, and copies your release and the records before
+  the switch. "Back to releases" switches nothing at once: main goes on, and the next release is offered once it is
+  built. Where you do not press, Reel takes only releases, as before.
+- Go back from a build of main. One that falls over is started once more, and if it falls again within an hour, Reel
+  returns to the build before, with the work done since. You can do the same on This Mac, or with the command reel
+  back where no page opens. This Mac shows the whole line to type, and a second one for where that does not help. The
+  second brings back the release you left with its records as they were: what was done since is lost to it. Keep both
+  outside Reel.
+- Read how Reel works, in the folder docs of the sources: what it is, where you decide, what the sandbox does not
+  protect, nine of its pages, and every command and setting. Connecting a project, a new task, the page of a run and
+  This Mac are not described yet.
+
+What behaves differently
+
+In a run you start yourself:
+
+- When its pull request conflicts with the default branch, Reel has an agent resolve it and another one read the
+  result, and sends that into the same pull request without asking again, at most twice in a row. This holds where the
+  project is set to merge, also while the autopilot is off. Before the merge it always asks, and shows what is left of
+  each side in each file. Releases and changes to shared files stay with you as before.
+- After the merge, yours or Reel's, the task is closed and leaves the queue. If Reel leaves it open, the page of the
+  run says why. Where it cannot be told that the merge holds the work of the run, as after a rebase, the task stays
+  open and the page only says that it may have been merged.
+
+On the autopilot without stops:
+
+- A pull request that was left open for a reason that may pass is looked at again after 30 minutes, then 1 and 2
+  hours, and merged by the same rules. Such a reason is that the time for the checks ran out, that GitHub or GitLab
+  did not answer, or that the branch kept falling behind. After a failed check, a conflict that was not resolved, or a
+  commit of somebody else it still waits for you. So it does once you changed the autopilot, the level or the trust
+  meanwhile. "Do not merge" ends the looks. The page says when Reel looks again. A message comes only once it is
+  merged or waits for you.
+
+Everywhere:
+
+- From the next switch on, an update no longer waits for a whole run, only for its stage under way. The run goes on
+  with its next stage by itself afterwards, and you need not pause it. An open conversation still holds the update
+  until you end it.
+- Once you have renewed the part that starts Reel, open tabs load the new build of a switch by themselves and stay
+  signed in. One in which you have typed something waits for your press.
+- In a project you do not trust, no task is closed after a merge until you do, also not one of the autopilot.
+- Reel keeps the last 20 copies of the records from before a change in how they are kept, not 5.
+
+What was fixed
+
+- A second task filed for the same red check could take the place of the first without a word. Reel now refuses it
+  while the first is under way, or where the first was filed or merged after you opened the form, and says so.
+- In a project that is neither on GitHub nor on GitLab, the pages Knowledge and Specs said that origin did not answer
+  and offered to try again. They now say what is the matter, and that the level Commit works there.
+- The window for disconnecting a project now says what does not come back with it: the autopilot is off, and you are
+  asked again about trust and the board.
+- The page Knowledge told you to merge a pull request that Reel merges itself. It now says to wait for it.
+
+What it does not do yet
+
+- What the earlier releases list under this heading still holds, but for two things of 0.5.0: without stops, some pull
+  requests that were left open are looked at again, and a switch no longer waits for a run that a limit holds.
+- A build of main is one from before a release. The tests for your Mac are not run on it, and This Mac says so.
+  Nothing newer is taken by itself: run make main and press again.
+- Where a build of main has changed how the records are kept, Reel does not go back by itself. It starts that build
+  again and again, in the end once an hour. The command reel back then helps only if nothing was done since, and
+  otherwise only the second line on This Mac.
+- Those commands are typed on the Mac itself.
+- There is still no program to download. CI builds an unsigned trial of one with each release; it is for a narrow
+  circle and is not offered to everybody yet.
+
+Tried only against stand-ins or in tests so far, so watch the first time you use them:
+
+- a conflict of a run of your own, and the closing of its task, on a real GitHub or GitLab;
+- a pull request looked at again on a real GitHub or GitLab;
+- an update that waits for the stage of a real agent;
+- the renewed part that starts Reel at a real login, and a build of main that falls over there, in a power cut or on a
+  full disk. The move to main, the return by itself and both commands were tried with real programs on new records;
+- what the earlier releases list here: take it as still untried.
+
+## 0.5.0
+
+On the autopilot without stops, Reel now brings a task to the merge by itself in many more cases. It waits out a limit of your subscription or a lost network, sends again what did not get through, and merges what it could not check here, with a record of it. In both modes of the autopilot it now has a conflict with the default branch resolved. You are asked once for each project whether you trust it. And before a pull request is sent, you can look at every changed line.
+
+Before you upgrade
+
+- If you use the autopilot without stops, know that it now merges more. Until now it asked you before it merged work
+  that Reel could not check all of on your Mac, or a project whose checks it does not run. Now it merges such work
+  once the checks of the pull request have passed. So what guards your default branch there is the CI of the project:
+  look whether it is good enough, or choose the autopilot with stops for the runs to come. A raise of the version is
+  still asked about.
+- This also holds for work from before the upgrade. In such a project Reel takes back, soon after it starts, a
+  question about a merge that it would not ask now, and merges once the checks have passed. If you do not want one of
+  them merged, answer it before you upgrade, or set the level of the project lower than a merge. To switch the
+  autopilot off is not enough for these. An autopilot that was suspended is tried again by itself, and a sending that
+  failed for the network may be made again. Both stay with you if the autopilot is off.
+- The records are kept in a new way, and 0.4.1 refuses them afterwards. Reel copies them first, and the only way back
+  is that copy. On the page This Mac you can go back only as long as nothing new was recorded since the switch. What
+  the autopilot does by itself counts, so the way may close within minutes. Later a fault is mended by a newer
+  release.
+- Bring your copy of Reel's sources to 0.5.0 before you run make stable. Coming from 0.3.0, go straight to 0.5.0, and
+  read what 0.4.0 lists under this heading too.
+- Projects that are connected now count as trusted, and nothing changes for them. If there is one you do not trust,
+  press "Stop trusting" in its settings after the upgrade. A folder that was still being connected is asked about
+  first, and so is a project you disconnected and connect again.
+
+What you can do now
+
+- Say once whether you trust a project, when you connect its folder and before any agent reads it. Without your yes
+  nothing of it begins: no run, conversation, check or script, and nothing is sent or merged. With a yes Reel does not
+  ask about changes to the files of the project, whoever makes them. What you allow one by one stays as it was:
+  scripts after a merge, the container for the checks, the board and the tools of a tracker still wait for you when
+  they change. You can change the answer in the project's settings. A no there switches the autopilot off, pauses runs
+  after their stage, closes conversations and holds merges that wait. A later yes starts none of it by itself.
+- See the changed lines of every file before you send the work, where Reel stops to show it to you. Known kinds of
+  keys are hidden, and a file too large to show says so.
+- Leave a document out at that stop, if only the stage that writes knowledge has changed it. Reel marks those that
+  seem not to belong to the change. You are shown what is left before anything is sent. In a project with a script of
+  its own that judges the knowledge, nothing can be left out.
+- Send the work back from there in your own words, to have the code changed or the knowledge written again.
+
+What behaves differently
+
+- When the pull request of an autopilot's run conflicts with the default branch, Reel starts another run that resolves
+  it, in both modes and only where the project is set to merge. One agent joins the two sides, another reads the
+  result, the checks run again, and the result goes into the same pull request, with nothing forced. That spends your
+  subscription as any run does. While the autopilot is off or suspended no such run starts, and once the time for the
+  checks is over the pull request waits for you. After two resolutions the next conflict waits for you, until you
+  press "Check again". Pull requests of runs you started yourself, of releases and of changes to shared files such as
+  the settings or a roadmap stay with you as before.
+- Such a resolution is held where Reel finds that an edit of either side is gone. The agent may mend it twice, then
+  you are asked, with some of the lines named. Where Reel is in doubt, another agent has to judge it first. This does
+  not see everything, as told below.
+
+On the autopilot without stops alone; with stops, and in a run you start yourself, all of this stays as it was:
+
+- Reel merges by itself what it could not check here, once at least one check of the pull request has passed on that
+  very commit and none has failed. Before that it writes down what did not run, and the page of the run names it. Reel
+  does not know whether CI ran it. Tests that the project itself leaves to CI by its setting for the full set are not
+  named there. An open finding that blocks, a commit of somebody else or a review that the repository asks for still
+  stops the merge.
+- A criterion of the task that could not be proven here goes on too, but only where the program of the check that
+  would prove it is missing on your Mac. That this check would prove it is the agent's word, and the record shows the
+  two side by side. Where the sandbox refused the check and no check of the pull request is named that proves the
+  criterion, or where no check can prove it at all, the run still waits for you.
+- A limit of your subscription or a lost network no longer uses up the attempts of a task. The run waits for the time
+  Claude Code names, or else tries again after 30 seconds and then ever more seldom, up to every half hour. Work that
+  is cut off again and again after the service had answered is forgiven five times for a stage.
+- A suspended autopilot tries again by itself after 30 minutes, then 1, 2 and every 4 hours, and goes on once that
+  works. The page says why it waits and when it tries again, with a button to end the wait. Where a check in a
+  container changed files that git runs, it still waits for you. So it does where Reel may repeat none of the runs
+  that were refused access, such as when you paused the only one.
+- When a sending did not get through, Reel looks at GitHub or GitLab for what arrived, and sends again only where
+  nothing stands in the way, three times at most. It looks for up to some 17 hours, and then tells you. A sending that
+  was cut off by a crash of Reel itself still waits for you: look for the branch and the pull request, then press
+  "Repeat".
+- A stage that Reel broke off keeps its attempt the first time, and is repeated as long as attempts are left and its
+  files could be put back. If Reel crashed and no attempt is left, the run now ends as failed where the stage has
+  changed no file; until now it waited for you. In the other cases it still does.
+- A run that waits for your answer about a merge no longer keeps the next task from starting. That task may then begin
+  without the waiting work, and conflict with it later.
+
+In every run:
+
+- An agent and the checks can no longer write some files that git usually ignores and that start programs of yours:
+  settings.local.json of Claude Code, lefthook-local, mise.local.toml, .envrc.local, .envrc.private and the hooks that
+  husky makes. Where a task needs one changed, the agent tells you. A test of a project that writes a file of such a
+  name fails under Reel, and so may the install of a package that brings one.
+- When you start a run yourself and the folder is not clean, Reel names up to five files that stand in the way. Where
+  your own git settings alone hide a file, it says what to do.
+
+What was fixed
+
+- "Leave it open", pressed while Reel was looking at the pull request, could come too late. Now it stops that merge.
+- A second task for a breakage of the same check was refused, since its suggested id was taken. Reel now suggests a
+  free one.
+- After the task for an earlier breakage was merged, the page advised to continue on fresh main though another check
+  was red.
+
+What it does not do yet
+
+- What the earlier releases list under this heading still holds, but for one thing: Reel now asks for your yes to a
+  project.
+- In a resolved conflict Reel may miss that an edit was lost: where only the order of words changed, where the same
+  words stand elsewhere in the file, where two lines differ only in signs or indent, or where a file that the default
+  branch deleted came back. Another agent reads every resolution, but that proves nothing either. When two tasks
+  changed the same lines, look at the merged result yourself.
+- A yes trusts everybody who can change that project, later too. A change that weakens its checks is not noticed by
+  Reel.
+- After a no, what was already on its way may still go out, and a script that runs comes to its end.
+- A run that resolves a conflict does not bring the knowledge up to date, and its sending is not made again by itself.
+- A pull request that Reel left open, such as after a red check or the time limit, still waits for you, also without
+  stops. Press "Check again" once the reason is gone.
+- Without stops a weekly limit can hold a run, and its place, for days. A switch to another release waits for that run
+  too, unless you pause it.
+- Settings of editors and of other agents are not closed to the agent, even where git ignores them, and a check in a
+  container can still write the closed files.
+
+Tried only against stand-ins or in tests so far, so watch the first time you use them:
+
+- a conflict resolved on GitLab. On GitHub it was tried with real agents in a trial repository;
+- a real limit of a subscription: what Claude Code prints then was not seen;
+- a sending made again on a real GitHub or GitLab;
+- the way back from 0.5.0 to 0.4.1;
+- what 0.4.0 and 0.4.1 list as untried: take it as still untried.
+
 ## 0.4.1
 
 Reel itself is as in 0.4.0. This release is there because 0.4.0 could not be made stable from its own sources.

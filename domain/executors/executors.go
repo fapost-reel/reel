@@ -227,6 +227,9 @@ type Result struct {
 	// Framed says that Reel was asked for checks, so the artifact of a verification begins with what Reel wrote.
 	// Whoever asked sets it, and no runtime does.
 	Framed bool
+	// Returned says that a sending of unknown outcome came back by itself, so no git of it goes on. Of other processes it says nothing.
+	// Whoever asked sets it, and no runtime does.
+	Returned bool
 	// Lost counts the events of the attempt that nobody recorded, nil when nobody counted them.
 	Lost *int
 }

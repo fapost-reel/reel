@@ -315,6 +315,10 @@ func pages[T any](ctx context.Context, s *session, path string, query url.Values
 		if err != nil {
 			return nil, err
 		}
+		// null is no list, and it must not read as an empty one.
+		if found == nil {
+			return nil, failed(executors.Network, "the "+what+" cannot be read")
+		}
 		all = append(all, found...)
 		// GitLab names the next page, or a full page without the header may not be the last.
 		_, told := header["X-Next-Page"]

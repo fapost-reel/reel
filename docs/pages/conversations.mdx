@@ -1,0 +1,100 @@
+---
+title: Conversations
+description: Talk with an agent about a project, and go back to earlier talks.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Conversations.vue
+  - adapters/delivery/laravel/handlers/conversations/conversations.go
+---
+
+## What this page is for
+
+Here you talk with an agent about the project. It files tasks and starts runs (the work on one task) through
+Reel. It changes no file.
+
+A conversation is not tied to the page. You can leave, choose another one or close the tab, and it goes on:
+for up to an hour with no page open on it, and for 4 hours in all.
+
+## What you see
+
+On the left is the list of conversations, on the right the one you chose. In a narrow window they stand one under
+the other.
+
+Open conversations stand first. A row is named by the tasks the agent acted on. Before that, an open one shows
+the beginning of what you first said, or **New conversation**. A closed one shows its date.
+
+Under the list, **Last 30 days** is what conversations cost. It is an estimate and is not part of the cost of
+runs.
+
+Above the chosen conversation, Reel shows when it ends at the latest, or how it ended, its estimated cost, and
+the date of the conversation it **goes on from**.
+
+## What you can do
+
+| Control | What happens |
+| --- | --- |
+| **New conversation** | Reel makes a copy of the project and starts an agent |
+| A row of an open conversation | It opens at once. The one you leave goes on |
+| A row of a closed conversation | Shows it. No agent starts |
+| **Continue** | Starts an agent that goes on from the chosen closed conversation |
+| **Open here** | Takes the conversation over from another tab |
+| **Open again** | Comes back after the connection broke |
+| **Cancel** | Gives up a conversation that has not started yet |
+| **Detailed**, **Short** | **Short** hides what the agent writes between its answers |
+| **Show the closed ones** | In the menu of the list. **Hide the closed ones** puts them away |
+
+Your browser remembers **Detailed** or **Short**. A change acts from the next conversation.
+
+### The menu of a row
+
+The three dots of a row lead to what the agent acted on: **Run of …**, **Task …** or **A proposal** (a step
+that waits for your yes). The same links stand under a closed conversation.
+
+**End the conversation** ends an open one. Reel does not ask, and you cannot take it back. You may be able to
+**Continue** it later.
+
+### The terminal
+
+You type into the terminal of the agent. Tab and Escape go to the agent. **Control+Shift+M** leaves the
+terminal. You can paste or drop an image: png, jpeg, gif or webp, at most 10 MB.
+
+## States
+
+| Row | What it means |
+| --- | --- |
+| Waiting icon | The agent waits for your answer |
+| Running icon | The agent works |
+| Check mark only, and **closed** above the conversation | It ended |
+| **did not start** | The agent never started |
+| **not cleaned up** | It ended, but its copy was not cleaned up |
+| **cut off** | Reel stopped before it could record how it ended |
+| **reached its limit of hours** | It ran for 4 hours |
+| **no page for an hour** | It ran for an hour with no page open on it |
+| **Reel stopped** | Reel stopped and ended it |
+
+The tooltip of an open row also says **Open here**, **Open in another tab** or **Goes on by itself until** a
+time. With nothing to show the page says **No conversations yet**, **No open conversation** or
+**Choose a conversation**.
+
+## If something does not work
+
+**New conversation** and **Continue** cannot be pressed when the project is not trusted, or when this Reel
+starts no agents. In the second case the reason stands under the button.
+
+| Reel says | What to do |
+| --- | --- |
+| **Reel holds 3 conversations about projects at once.** | End one, then try again |
+| **Reel holds 4 terminals at once.** | Close a terminal or end a conversation |
+| **This conversation is over.** | Start a new one, or **Continue** it if Reel offers that |
+| **The connection broke.** | Press **Open again** |
+| **Another tab opened this conversation.** | Press **Open here** to take it back |
+| **Only png, jpeg, gif and webp images can be pasted.** | Save the image in one of these formats |
+
+A closed conversation without **Continue** says why, for example:
+
+| Reel says | Reason |
+| --- | --- |
+| **It was continued in a later conversation.** | Continue the later one |
+| **This project keeps no conversations** | Change **Conversations** on [Flow](/pages/flow), tab **Process** |
+| **It held what looks like a secret** | Nothing of it was kept |
+| **What was said is kept for 30 days** | That time is over |
+| **Nothing was said in it** | There is nothing to go on with |

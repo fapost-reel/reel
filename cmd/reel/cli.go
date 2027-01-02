@@ -28,6 +28,9 @@ const usage = `Usage:
       already, only open its page. --no-open leaves the browser alone.
       --next runs the line "next" beside your stable Reel, for trying Reel itself: records of
       its own, the port 4749 unless --port says another, no messages.
+  reel back [--data DIR] [--port 4747] [--assets DIR] [--no-open]
+      go back to the build before, where the one that runs is broken and there is no page: asks
+      a Reel that runs, and else runs Reel on that build.
   reel login [on [--data DIR] [--port 4747] | off | stop]
       start Reel when you log in to this Mac and after a crash; alone it says how that stands.
       stop ends the Reel that was started this way.
@@ -141,13 +144,22 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return plainError(m.run(ctx))
 	case "login":
 		return loginCommand(ctx, args, stdout)
-	case "serve":
+	case "serve", "back":
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
 	}
 	o, err := parseServe(flags, args)
 	if err != nil {
 		return err
+	}
+	if o.back = name == "back"; o.back {
+		if o.line == daemon.Next || o.atLogin != "" {
+			return wrongUsage{"back takes neither --next nor --at-login"}
+		}
+		if _, err := os.Stat((local.Folder{Data: o.data}).State()); err != nil {
+			return fmt.Errorf("there is no build to go back to: %w", err)
+		}
+		return serveParent(ctx, o, stdout, stderr)
 	}
 	if o.atLogin != "" {
 		return serveAtLogin(ctx, o, stderr)
@@ -267,6 +279,8 @@ type options struct {
 	data, assets string
 	port         int
 	noOpen       bool
+	// back says that this is "reel back".
+	back bool
 	// atLogin is not empty where launchd started this serve: it tells which turning on it goes by.
 	atLogin string
 	// line is which of the two Reels of this Mac this one is.

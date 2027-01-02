@@ -31,6 +31,10 @@ type Build struct {
 	Mac    Check `json:"mac"`
 	// Release is what the file beside build.json says, nil for a build that is no release.
 	Release *Release `json:"-"`
+	// Main is what the other file there says, nil for a build that was not made to follow main.
+	Main *Main `json:"-"`
+	// Unfit is why Reel takes this build no longer by itself, "" where it does.
+	Unfit string `json:"-"`
 }
 
 // Release is the release a build was made of.
@@ -62,6 +66,8 @@ type State struct {
 type Back struct {
 	Copy  string `json:"copy,omitempty"`
 	Event int64  `json:"event,omitempty"`
+	// Settled is the fingerprint of the records as the new build found them, before it did any work.
+	Settled string `json:"settled,omitempty"`
 }
 
 // Trying is a switch that is not confirmed.
@@ -69,14 +75,18 @@ type Trying struct {
 	Commit string `json:"commit"`
 	Back   bool   `json:"back,omitempty"`
 	Return string `json:"return,omitempty"`
+	// Stopped says that the parent left while it tried, as it was asked to, and was not cut off.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
-// Failure is a build that did not start.
+// Failure is a build that did not start, or with Fell one that Reel went back from by itself, after it fell over or did not
+// start twice.
 type Failure struct {
 	Commit    string    `json:"commit"`
 	Why       string    `json:"why"`
 	At        time.Time `json:"at"`
 	Dismissed bool      `json:"dismissed,omitempty"`
+	Fell      bool      `json:"fell,omitempty"`
 }
 
 // kept is how many of the newest builds stay beside the current and the previous one.
@@ -148,7 +158,7 @@ func Unreleased(s State, list []Build) (Build, bool) {
 		return Build{}, false
 	}
 	newest := newestFirst(list)[0]
-	if newest.Release != nil || !newest.At.After(current.At) {
+	if newest.Release != nil || newest.Main != nil || !newest.At.After(current.At) {
 		return Build{}, false
 	}
 	return newest, true
@@ -173,7 +183,10 @@ func News(current, offered Build) []release.Section {
 	return out
 }
 
-var errUnderWay = errors.New("A switch is already under way.")
+var (
+	errUnderWay = errors.New("A switch is already under way.")
+	errNoBuild  = errors.New("There is no such build.")
+)
 
 // MaySwitch is the build of the commit where the current one may be switched to it.
 func MaySwitch(s State, list []Build, commit string) (Build, error) {
@@ -182,7 +195,7 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 	case s.Trying != nil:
 		return b, errUnderWay
 	case !ok:
-		return b, errors.New("There is no such build.")
+		return b, errNoBuild
 	case b.Release == nil:
 		return b, errors.New("That build is not a release, and stable takes only a release: its commit carries no release tag.")
 	case !newer(s, list, b):
@@ -195,7 +208,7 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 }
 
 // Kept are the commits whose builds stay: the current one, the previous one, the one being tried, the
-// release that is offered and the newest few.
+// release and the build of main that are offered, and the newest few.
 func Kept(s State, list []Build) []string {
 	out := []string{}
 	add := func(commit string) {
@@ -209,6 +222,9 @@ func Kept(s State, list []Build) []string {
 		add(s.Trying.Commit)
 	}
 	if b, ok := Offer(s, list); ok {
+		add(b.Commit)
+	}
+	if b, ok := OfferMain(s, list); ok {
 		add(b.Commit)
 	}
 	for i, b := range newestFirst(list) {
@@ -251,13 +267,14 @@ func (s State) Try(commit string, back bool) (State, error) {
 }
 
 // Confirm makes the build that was tried the current one. copied is the copy made before its
-// migrations, "" for none, and event the last one of its journal. After going back there is nothing
+// migrations, "" for none, event the last one of its journal, and settled the fingerprint of the
+// records, "" where it is not known. After going back there is nothing
 // further to go back to: the newer build is offered again.
-func (s State) Confirm(copied string, event int64) State {
+func (s State) Confirm(copied string, event int64, settled string) State {
 	if s.Trying == nil {
 		return s
 	}
-	previous, back := s.Current, Back{Copy: copied, Event: event}
+	previous, back := s.Current, Back{Copy: copied, Event: event, Settled: settled}
 	if s.Trying.Back {
 		previous, back = "", Back{}
 	}

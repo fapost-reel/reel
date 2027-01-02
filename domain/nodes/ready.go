@@ -153,7 +153,13 @@ func asksEvidence(r process.Route) bool {
 // binds was not given, or sends the change back to read it. It records that the work is proven only
 // with neither.
 func (e *Engine) notReady(c *change, r *Run, n *Node, stage process.Stage, out output) (bool, error) {
-	if !stage.Evidence && !stage.Knowledge || out.kind != artifacts.Verification {
+	if out.kind != artifacts.Verification {
+		return false, nil
+	}
+	if waits, err := e.waitsUnproven(c, r, n, out); waits || err != nil {
+		return waits, err
+	}
+	if !stage.Evidence && !stage.Knowledge {
 		return false, nil
 	}
 	proven := false
@@ -332,7 +338,7 @@ func (c *change) evidenceNotes(r *Run) ([]string, error) {
 }
 
 // signReady writes "ready" into the file of a proven run's task, once and with no second try: the
-// close after the merge writes all of it later. Only a task Reel will close itself is marked, so that
+// close after the merge writes all of it later. Only an autopilot run marks its task, so that
 // none is left ready for good: the autopilot merges it, and no later run has the task.
 func (e *Engine) signReady(ctx context.Context, run string) error {
 	var r Run

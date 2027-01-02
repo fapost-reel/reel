@@ -125,6 +125,8 @@ type Tasks struct {
 	queueErr error
 	refused  map[string]error
 	// unstartable is what a start of a task is refused with.
+	// session is the task a session of Jig works on in the checkout.
+	session     string
 	unstartable map[string]error
 	uncreatable map[string]error
 	revision    int64
@@ -434,9 +436,33 @@ func (t *Tasks) RefuseAbandon(err error) {
 	t.unabandonable = err
 }
 
-// MayStart refuses, as the adapter does, a task that is not there or not active, and what
+// MayStart refuses what MayStartAside does, and a checkout that TakeCheckout gave away.
+func (t *Tasks) MayStart(root, id string) error {
+	if err := t.MayStartAside(root, id); err != nil {
+		return err
+	}
+	return t.checkoutFree()
+}
+
+// TakeCheckout lets a session of Jig work in the checkout on the task, "" for none.
+func (t *Tasks) TakeCheckout(task string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.session = task
+}
+
+func (t *Tasks) checkoutFree() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.session == "" {
+		return nil
+	}
+	return &nodes.CheckoutBusy{Kind: nodes.BusySession, Task: t.session}
+}
+
+// MayStartAside refuses, as the adapter does, a task that is not there or not active, and what
 // RefuseStart says.
-func (t *Tasks) MayStart(_, id string) error {
+func (t *Tasks) MayStartAside(_, id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if err := t.unstartable[id]; err != nil {
@@ -452,15 +478,20 @@ func (t *Tasks) MayStart(_, id string) error {
 	return nil
 }
 
-// MayStartNew refuses what RefuseStart says of the new task's id.
-func (t *Tasks) MayStartNew(_ string, n nodes.NewTask) error {
+// MayStartNew refuses what RefuseStart says of the new task's id, and a checkout that is given away.
+func (t *Tasks) MayStartNew(root string, n nodes.NewTask) error {
+	if err := t.MayFix(root, n); err != nil {
+		return err
+	}
+	return t.checkoutFree()
+}
+
+// MayFix refuses, as the adapter does, what RefuseStart says of the task's id.
+func (t *Tasks) MayFix(_ string, n nodes.NewTask) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.unstartable[n.ID]
 }
-
-// MayFix refuses, as the adapter does, what RefuseStart says of the task's id.
-func (t *Tasks) MayFix(_ string, n nodes.NewTask) error { return t.MayStartNew("", n) }
 
 // RefuseStart makes a start of the task fail with err, until it is nil again.
 func (t *Tasks) RefuseStart(id string, err error) {

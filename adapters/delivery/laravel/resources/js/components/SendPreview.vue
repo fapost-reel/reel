@@ -128,6 +128,8 @@ async function save(words: Record<string, unknown>) {
             <template v-else>
                 <dt>{{ forge.Request }}</dt>
                 <dd v-if="shown.to === 'commit'">Nothing is sent. The branch is added to this repository.</dd>
+                <dd v-else-if="shown.resolving && shown.to === 'branch'">Nothing is sent: a resolution goes only into the {{ forge.request }} that is open.</dd>
+                <dd v-else-if="shown.resolving">The commit goes into the {{ forge.request }} that is open already.</dd>
                 <dd v-else>None will be opened. The branch is sent to {{ forge.service }}.</dd>
             </template>
             <template v-for="group in groups" :key="group.name">
@@ -177,6 +179,7 @@ async function save(words: Record<string, unknown>) {
         </div>
     </div>
     <p v-if="shown?.merges" class="c2">Reel merges it once its checks pass. If the commit changes, or the version is raised, you are asked again.</p>
+    <p v-if="shown?.resolves" class="c2">If the {{ forge.request }} conflicts with the default branch, Reel has an agent resolve it and sends the result into the same {{ forge.request }}, at most twice in a row. It asks you before the merge of it.</p>
     <div v-if="back" class="send-back">
         <Dropdown v-model="back.kind" :options="kinds" label="What is done again" :disabled="busy" />
         <textarea ref="wanted" v-model="back.words" class="field" rows="4" maxlength="4000" aria-label="What is to be changed" placeholder="What is to be changed" :disabled="busy"></textarea>

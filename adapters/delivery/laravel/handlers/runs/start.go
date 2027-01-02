@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
@@ -23,14 +24,18 @@ import (
 type Machine interface {
 	// StartManual starts a run of a task in the project's main checkout, or says why not.
 	StartManual(ctx context.Context, project, task string) (nodes.Run, error)
-	// TaskStarts says what StartManual would refuse for each task, and starts nothing.
+	// TaskStarts says what the starts of each task would be refused with, "" for a new one, and starts nothing.
 	TaskStarts(ctx context.Context, project string, tasks []string) ([]lead.TaskStart, error)
 	// StartNew creates a task and starts a manual run of it. An error after the task was made is
 	// nodes.ErrTaskSaved.
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
 	// StartBreakage creates the task of a breakage and starts a run of it in a tree of its own, taking
-	// hold around making the task and the run. An error after the task was made is nodes.ErrTaskSaved.
-	StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error)
+	// hold around making the task and the run. Under it the form is held to at before anything is made,
+	// and the run that waits is told of the task before a run of it starts, so that a task left without a
+	// run is named too: the caller writes no link. An error after the task was made is nodes.ErrTaskSaved.
+	StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() func()) (nodes.Run, error)
+	// StartAside starts a run of a task in a tree of Reel's own, by hand or by the autopilot.
+	StartAside(ctx context.Context, project string, a lead.Aside) (nodes.Run, error)
 	// StartFix is of the agent's small_fix (acts.Machine).
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
 	// ContinueOnFresh continues a run on the newest commit of the default branch (acts.Machine).
@@ -257,15 +262,61 @@ const (
 	mostAsked = 500
 )
 
-// hindrance is what a press that starts a task by hand would meet. Why is "" when nothing holds it,
-// Run the run that does.
+// hindrance is what the presses that start a task would meet. Task is "" for a new one. Why is "" when
+// nothing holds a start by hand, Run the run that does.
 type hindrance struct {
 	Task string `json:"task"`
 	Why  string `json:"why"`
 	Run  string `json:"run"`
+	// Now is of "Run now", as far as it is known before the press. Checkout is of "In checkout": why says
+	// what stands there without what to do, and copy that a run in a copy would start.
+	Now struct {
+		Why string `json:"why"`
+	} `json:"now"`
+	Checkout struct {
+		Why  string `json:"why"`
+		Run  string `json:"run"`
+		Copy bool   `json:"copy"`
+	} `json:"checkout"`
 }
 
-// Starts answers with what holds the start by hand of each task asked of. The page asks before the
+// hindranceOf puts a look at a task into the words of the page.
+func hindranceOf(s lead.TaskStart) hindrance {
+	held := hindrance{Task: s.Task, Run: s.Run}
+	// An account to choose holds nothing: the press itself asks for it.
+	var choose *ChooseAccount
+	if s.Err != nil && !errors.As(s.Err, &choose) {
+		held.Why = said(s.Err)
+	}
+	held.Checkout.Why, held.Checkout.Run = held.Why, s.Run
+	var busy *nodes.CheckoutBusy
+	if errors.As(s.Err, &busy) {
+		held.Checkout.Why, held.Checkout.Copy = said(errors.New(busy.Why())), busy.Copy
+	}
+	if s.Now != nil {
+		held.Now.Why = said(s.Now)
+	}
+	return held
+}
+
+// asideHint is what a copy in place of a busy checkout means.
+const asideHint = "Reel changes nothing there. A copy starts from the newest main, without what is only in your checkout."
+
+// refusedStart is what a form shows of a start that was refused. Where the checkout was chosen and is busy, "copy"
+// is there when a copy would start.
+func refusedStart(how acts.How, err error) validation.Errors {
+	var busy *nodes.CheckoutBusy
+	if how != acts.Checkout || !errors.As(err, &busy) {
+		return validation.Errors{{Field: "start", Messages: []string{said(err)}}}
+	}
+	out := validation.Errors{{Field: "start", Messages: []string{said(errors.New(busy.Why()))}}}
+	if busy.Copy {
+		out = append(out, validation.FieldError{Field: "copy", Messages: []string{asideHint}})
+	}
+	return out
+}
+
+// Starts answers with what holds the starts of each task asked of and, with new, of one not made yet. The page asks before the
 // press; a press asks anew. An answer that is an error says nothing of any task.
 func (h *Handler) Starts(r *web.Request) *web.Response {
 	id := r.PathValue("project")
@@ -282,6 +333,9 @@ func (h *Handler) Starts(r *web.Request) *web.Response {
 			seen[task], tasks = true, append(tasks, task)
 		}
 	}
+	if r.URL.Query().Get("new") != "" {
+		tasks = append(tasks, "")
+	}
 	if len(tasks) > mostAsked {
 		return web.Abort(422)
 	}
@@ -291,8 +345,9 @@ func (h *Handler) Starts(r *web.Request) *web.Response {
 	switch {
 	case len(tasks) == 0:
 	case h.Machine == nil:
+		none := errors.New(h.noMachine())
 		for _, task := range tasks {
-			out.Tasks = append(out.Tasks, hindrance{Task: task, Why: h.noMachine()})
+			out.Tasks = append(out.Tasks, hindranceOf(lead.TaskStart{Task: task, Err: none, Now: none}))
 		}
 	default:
 		ctx, cancel := context.WithTimeout(r, within)
@@ -303,13 +358,7 @@ func (h *Handler) Starts(r *web.Request) *web.Response {
 			return frame.Fail(err)
 		}
 		for _, s := range starts {
-			held := hindrance{Task: s.Task, Run: s.Run}
-			// An account to choose holds nothing: the press itself asks for it.
-			var choose *ChooseAccount
-			if s.Err != nil && !errors.As(s.Err, &choose) {
-				held.Why = said(s.Err)
-			}
-			out.Tasks = append(out.Tasks, held)
+			out.Tasks = append(out.Tasks, hindranceOf(s))
 		}
 	}
 	return web.JSON(out)
@@ -319,31 +368,41 @@ type startForm struct {
 	Task string `json:"task"`
 	// Stay leaves the person on the page they started it from, as the board of the queue.
 	Stay bool `json:"stay"`
+	// How is the way that was chosen, "" on a page of before there was one: the checkout. Seen is what a
+	// page that offers "now" showed of the autopilot.
+	How  acts.How `json:"how"`
+	Seen string   `json:"seen"`
 }
 
-// Start starts a manual run of a task and leads to it.
+// Start starts a run of a task and leads to it, or queues the task again and leads to the queue.
 func (h *Handler) Start(r *web.Request) *web.Response {
 	form, err := r.Bind[startForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	if h.Machine == nil {
-		return web.Invalid("start", h.noMachine())
-	}
 	id := r.PathValue("project")
-	run, err := h.Acts.Start(r, id, form.Task)
+	to := "/projects/" + id + "/queue"
+	if form.How == acts.Queue {
+		err = h.Acts.QueueAgain(r, id, form.Task)
+	} else if h.Machine == nil {
+		return web.Invalid("start", h.noMachine())
+	} else {
+		var run nodes.Run
+		run, err = h.Acts.Start(r, id, form.Task, acts.Way{How: form.How, Seen: form.Seen})
+		to = "/projects/" + id + "/runs/" + run.ID
+	}
 	var choose *ChooseAccount
 	switch {
 	case errors.As(err, &choose):
 		return web.InvalidErrors(chooseAccount(choose))
 	case err != nil:
 		h.Log.Info("a run was not started", "project", id, "task", form.Task, "error", err)
-		return web.Invalid("start", said(err))
+		return web.InvalidErrors(refusedStart(form.How, err))
 	}
 	if form.Stay {
 		return web.Back()
 	}
-	return web.Redirect("/projects/" + id + "/runs/" + run.ID)
+	return web.Redirect(to)
 }
 
 // chooseAccount is what a form shows when a start needs an account to be chosen.

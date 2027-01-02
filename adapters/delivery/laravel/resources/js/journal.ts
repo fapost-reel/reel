@@ -109,6 +109,18 @@ const namedInCI = (reason: string): Part[] => {
     return rows.flatMap((r, i): Part[] => [(i ? '; ' : 'Waits for CI: ') + r.what + ', check ', code(r.check)])
 }
 
+// The criteria a verification could not prove, as Reel keeps them.
+const unprovenHere = (reason: string): Part[] => {
+    if (!reason) return ['No criterion goes on unproven']
+    let rows: { what: string; left: string }[]
+    try {
+        rows = JSON.parse(reason)
+    } catch {
+        return ['Some criteria are not proven here']
+    }
+    return rows.flatMap((r, i): Part[] => [(i ? '; ' : 'Not proven here: ') + r.what + ', which by the agent’s word rests on ', code(r.left)])
+}
+
 const leftToCI = (reason: string): Part[] => {
     const [check, ...rest] = reason.split(', packages ')
     return rest.length ? ['Left to CI: ' + check + ', ', code(short(rest.join(' ').split(' ')).join(', '))] : told('Left to CI', reason)
@@ -166,6 +178,9 @@ const kinds: Record<string, Row> = {
     'attempt.cancelled': plain('line', 'The attempt was stopped', 'cancelled'),
     'attempt.unknown': line('Nobody knows how the attempt ended', 'unknown', 'unknown'),
     'attempt.gone': plain('line', 'The process of the attempt is gone'),
+    'attempt.returned': plain('line', 'The sending came back without saying how it ended'),
+    'sending.seen': plain('line', 'Reel saw the branch of the run'),
+    'sending.left': plain('own', 'Reel does not send again by itself: it waits for you', 'waiting', 'wait'),
     'change.kept': plain('line', 'Reel kept the unfinished change'),
     'artifact.published': head(),
     'decision.repair': head(),
@@ -208,6 +223,7 @@ const kinds: Record<string, Row> = {
     'checks.left': row('line', (e) => ({ parts: leftToCI(e.reason) })),
     'checks.mac_only': row('line', (e) => ({ parts: e.reason ? told('Built for macOS only, not run here', e.reason.split('\n').join('; ')) : ['No test for macOS alone is left unrun'] })),
     'checks.named': row('line', (e) => ({ parts: namedInCI(e.reason) })),
+    'checks.unproven': row('line', (e) => ({ parts: unprovenHere(e.reason) })),
     'checks.ran': row('line', (e) => {
         const [much, ...profiles] = e.reason.split(' ')
         return { parts: [much === 'all' ? 'Reel ran all the checks itself' : much === 'none' ? 'Reel ran no check itself' : told('Reel ran a part of the checks itself, not those of', profiles.join(', ')).join('')] }
@@ -230,8 +246,12 @@ const kinds: Record<string, Row> = {
     'task.ready': plain('line', 'The task is ready', 'ready'),
     'task.not_ready': own('The task is not ready', 'failed', 'fail'),
     'task.reopened': own('The task was opened again'),
+    'task.to_close': plain('line', 'Reel is to close the task'),
     'task.closed': plain('own', 'The task is closed', 'completed'),
     'task.left_open': own('The task stays open'),
+    'conflict.edit_lost': own('An edit does not stand in the resolved conflict', 'failed', 'fail'),
+    'conflict.judged': own('The reader judged an edit in doubt'),
+    'conflict.asked': own('The reader of the resolution asks a question'),
     'finding.left_out': line('Findings left out'),
     'finding.line_ignored': line('A line of the report was not read as a finding'),
     'notice.ended': row('line', (e) => {
@@ -268,7 +288,8 @@ const kinds: Record<string, Row> = {
     'pull.left': row('own', (e, a) => ({ parts: told('The ' + a.forge.request + ' was left open', e.reason), icon: 'pending' })),
     'pull.merged': row('own', (_, a) => ({ parts: ['The ' + a.forge.request + ' is merged'], icon: 'completed' })),
     'pull.unwatched': row('own', (e, a) => ({ parts: told('Reel stopped watching the ' + a.forge.request, e.reason), icon: 'pending' })),
-    'pull.again': row('own', (_, a) => ({ parts: ['Reel was asked to check the ' + a.forge.request + ' again'], icon: 'pending' })),
+    'pull.again': row('own', (e, a) => ({ parts: [e.actor === 'autopilot' ? 'Reel looks at the ' + a.forge.request + ' again by itself' : 'Reel was asked to check the ' + a.forge.request + ' again'], icon: 'pending' })),
+    'pull.looks': own('Reel is to look at it again by itself'),
     'pull.update': row('own', (_, a) => ({ parts: ['Reel brought the branch of the ' + a.forge.request + ' up to date'], icon: 'ready' })),
     'script.planned': own('A script is to run after the merge'),
     'script.asked': own('A script was asked for'),

@@ -22,8 +22,9 @@ const forge = useForge()
 /** The stop this node can be given: that of the attempt at work on it. */
 const stoppable = computed(() => (props.run?.stoppable && props.run.stoppable.node === props.node?.id ? props.run.stoppable : null))
 
-// A merge can be held while it is waited for, and not while the person is asked about it.
-const holdable = computed(() => merge.value !== '' && props.run?.status === 'completed' && !props.run.merge && !props.run.held && !props.run.asked && !!props.run.mergeSince)
+// A merge can be held while it is waited for or Reel is to look again, and not while the person is asked about it.
+const looks = computed(() => !!props.run?.merge?.left && !!props.run.pullLeft?.looks)
+const holdable = computed(() => looks.value || merge.value !== '' && props.run?.status === 'completed' && !props.run.merge && !props.run.held && !props.run.asked && !!props.run.mergeSince)
 
 // What did not run here of a merge nobody is asked about, on the node the merge is told at.
 const unchecked = computed(() => (merge.value ? (props.run?.unchecked ?? []) : []))
@@ -37,6 +38,8 @@ const merge = computed(() => {
     if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     // How that one ended is on the page of the next run.
     if (run.merge?.next) return `The next run goes on with this ${forge.value.request}`
+    if (run.merge?.task === 'waits') return 'Merged. Reel closes its task once no session of Jig works on it and you trust the project.'
+    if (run.merge?.task === 'open') return `Merged. Reel left its task open: ${run.merge.why}. If that is settled and the task is still open, close it in Jig.`
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
     if (run.reach !== 'merge') return ''
     if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`
@@ -111,7 +114,7 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
             </div>
             <HoldMerge v-if="holdable" :key="run!.id" :busy="!!busy" @hold="emit('hold', $event)" />
             <template v-if="merge && run?.merge?.left">
-                <p class="c2">Reel can look at it again and merge it by the same rules, as long as the branch holds the commit Reel sent or made.</p>
+                <p class="c2">{{ looks ? run.pullLeft!.do : 'Reel can look at it again and merge it by the same rules, as long as the branch holds the commit Reel sent or made.' }}</p>
                 <div class="actions">
                     <button type="button" class="btn" :disabled="busy" @click="emit('again', run.merge.left)">Check again</button>
                 </div>

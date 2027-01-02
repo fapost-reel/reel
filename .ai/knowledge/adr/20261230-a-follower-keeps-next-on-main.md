@@ -10,7 +10,7 @@ paths:
   - "adapters/delivery/daemon/**"
   - "adapters/builds/**"
 summary: make next runs no tests; make follow builds origin's main, asks next whether it may stop, never cuts work off, and hands each build the same page token over a pipe.
-reviewed_at: 2026-12-30
+reviewed_at: 2027-01-02
 ---
 # A follower outside Reel keeps next on main, holds the page's token and restarts next only when nothing is under way
 
@@ -42,7 +42,8 @@ the page is made anew at each start (adr-20261222-one-door-in-front-of-the-daemo
 
 It refines two decisions, for a followed next alone: "the token is made at each start" of
 adr-20261222-one-door-in-front-of-the-daemon, and "next runs the newest build of the folder" of
-adr-20261226-stable-takes-only-a-release. A Reel started any other way does as before.
+adr-20261226-stable-takes-only-a-release. A Reel started any other way does as before;
+since 2027-01-01 a parent keeps the token of its builds the same way.
 
 ## Alternatives
 

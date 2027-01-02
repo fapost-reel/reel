@@ -4,6 +4,7 @@ package main
 // which plays the build that builds/<commit>/reel asks it to be.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,7 +12,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -138,6 +142,23 @@ func (s idleSandbox) Check(context.Context) error {
 	return nil
 }
 
+// ofTheFirstContract is a build of before the key of the page: it says version 1 and passes over what
+// it does not know. It serves nothing, so a page its parent opens is a failure the parent tells.
+func ofTheFirstContract() int {
+	signal.Ignore(syscall.SIGTERM)
+	fmt.Fprintln(os.NewFile(4, "to the parent"), `{"v":1,"say":"ready"}`)
+	d := json.NewDecoder(os.NewFile(3, "from the parent"))
+	for {
+		var m struct{ Say string }
+		switch err := d.Decode(&m); {
+		case err != nil, m.Say == "stop":
+			return 0
+		case m.Say == "work":
+			fmt.Println("Reel serves nothing")
+		}
+	}
+}
+
 func touched(what string) {
 	f, err := os.OpenFile(os.Getenv(touchedVar), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
@@ -181,6 +202,7 @@ func play(as string) int {
 		}
 	}
 	nothing := func() error { return nil }
+	playFallen(as)
 	switch {
 	case as == "parent":
 		if file := os.Getenv(openedVar); file != "" {
@@ -197,6 +219,10 @@ func play(as string) int {
 		parentAt = func(at string) {
 			if at == "trying" && step == lateEvent {
 				lateAnswer()
+				return
+			}
+			if step == noRoom && at == "ready" {
+				runOut()
 				return
 			}
 			if at == step {
@@ -230,6 +256,8 @@ func play(as string) int {
 			return &machine{sandbox: idleSandbox{unfit: unfit}, trees: loggedTrees{}, runtimes: map[string]executors.Runtime{}}, ""
 		}
 		newer(nothing)
+	case as == "first-contract":
+		return ofTheFirstContract()
 	case as == "fails-its-trial":
 		fmt.Fprintln(os.Stderr, "reel: it cannot read the records")
 		return 1
@@ -277,6 +305,10 @@ type line struct {
 	t             *testing.T
 	data, assets  string
 	pids, touched string
+	// port is the one every start gets; 0 lets the system choose, and each build has another address.
+	port int
+	// opens leaves out --no-open.
+	opens bool
 }
 
 const (
@@ -387,8 +419,18 @@ func (l line) serve(kill string) *served {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	return l.start(kill, self, "serve", "--data", l.data)
+}
+
+// start starts a parent by the command, with what every test hands it after.
+func (l line) start(kill string, command ...string) *served {
+	l.t.Helper()
 	p := &served{out: &output{}, done: make(chan struct{})}
-	p.cmd = exec.Command(self, "serve", "--data", l.data, "--port", "0", "--assets", l.assets, "--no-open")
+	args := append(command[1:], "--port", strconv.Itoa(l.port), "--assets", l.assets)
+	if !l.opens {
+		args = append(args, "--no-open")
+	}
+	p.cmd = exec.Command(command[0], args...)
 	p.cmd.Env = append(os.Environ(), playVar+"=parent", killVar+"="+kill, pidsVar+"="+l.pids, dataVar+"="+l.data, touchedVar+"="+l.touched)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	p.cmd.WaitDelay = time.Second
@@ -1087,4 +1129,138 @@ type asking struct{ *fakeAgent }
 func (a asking) Start(context.Context, executors.Request) (executors.Execution, error) {
 	return done{executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Model: "fake", RuntimeVersion: "test", Artifact: []byte(
 		`{"questions":[{"id":"q1","text":"Which?","options":["a","b"],"recommended":"a","reason":"r"}]}`)}}, nil
+}
+
+// freePort is a port nobody holds, below those the system hands out by itself, so that it is still
+// free between two builds.
+func freePort(t *testing.T) int {
+	t.Helper()
+	for range 100 {
+		port := 20000 + rand.IntN(10000)
+		four, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			continue
+		}
+		six, err := net.Listen("tcp6", "[::1]:"+strconv.Itoa(port))
+		_ = four.Close()
+		if err != nil {
+			continue
+		}
+		_ = six.Close()
+		return port
+	}
+	t.Fatal("no free port")
+	return 0
+}
+
+// answers is the status a browser gets for the page.
+func answers(t *testing.T, client *http.Client, origin string) int {
+	t.Helper()
+	res, err := client.Get(origin + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, res.Body)
+	_ = res.Body.Close()
+	return res.StatusCode
+}
+
+// cookieOf is what the browser of an open tab holds.
+func cookieOf(t *testing.T, v *visitor) string {
+	t.Helper()
+	u, err := url.Parse(v.origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.client.Jar.Cookies(u)
+	if len(got) != 1 || got[0].Value == "" {
+		t.Fatal("no cookie", len(got))
+	}
+	return got[0].Value
+}
+
+// writtenDown reports the files of the data folder that hold the word.
+func (l line) writtenDown(word string) (in []string) {
+	l.t.Helper()
+	err := filepath.WalkDir(l.data, func(path string, d fs.DirEntry, err error) error {
+		// The daemon runs: a file may go between the listing and the reading.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if bytes.Contains(b, []byte(word)) {
+			in = append(in, path)
+		}
+		return err
+	})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return in
+}
+
+// An open tab stays signed in through every build its parent starts, and through that parent alone.
+func TestAnOpenTabStaysSignedInThroughASwitch(t *testing.T) {
+	l := newLine(t, "newer")
+	l.port = freePort(t)
+	p := l.serve("")
+	p.serving(t, 1)
+	tab := visit(t, l.data)
+	key := cookieOf(t, tab)
+	l.press(later)
+	p.serving(t, 2)
+	if s := l.state(); s.Current != later {
+		t.Fatalf("%+v", s)
+	}
+	if got := answers(t, tab.client, tab.origin); got != http.StatusOK {
+		t.Fatal("after a switch the tab gets", got)
+	}
+	if why := l.ask("/reel/back", map[string]any{}); why != "" {
+		t.Fatal(why)
+	}
+	p.serving(t, 3)
+	if got := answers(t, tab.client, tab.origin); got != http.StatusOK {
+		t.Fatal("after going back the tab gets", got)
+	}
+	nobody := &http.Client{Transport: tab.client.Transport, Timeout: patience}
+	if got := answers(t, nobody, tab.origin); got != http.StatusUnauthorized {
+		t.Error("without a cookie", got)
+	}
+	if in := l.writtenDown(key); len(in) != 0 {
+		t.Error("the key is written into", in)
+	}
+	p.stop()
+	p.ended(t)
+	if strings.Contains(p.out.String(), key) {
+		t.Error("the key is in the output")
+	}
+
+	again := l.serve("")
+	again.serving(t, 1)
+	if got := answers(t, tab.client, tab.origin); got != http.StatusUnauthorized {
+		t.Error("the tab of the parent before gets", got)
+	}
+}
+
+// The build that a failed switch returns to has the same key.
+func TestAnOpenTabStaysSignedInWhereABuildDoesNotStart(t *testing.T) {
+	l := newLine(t, "exits")
+	l.port = freePort(t)
+	p := l.serve("")
+	p.serving(t, 1)
+	tab := visit(t, l.data)
+	l.press(later)
+	p.serving(t, 2)
+	if s := l.state(); s.Current != older || s.Failed == nil {
+		t.Fatalf("%+v", s)
+	}
+	if got := answers(t, tab.client, tab.origin); got != http.StatusOK {
+		t.Fatal("the tab gets", got)
+	}
 }

@@ -73,6 +73,8 @@ type TeamPreview struct {
 	// CI is what is known of the CI the full set of the checks would be left to, nil for a change that
 	// leaves it to none.
 	CI *CI
+	// Holds is what will not go on at this level once the change is in the file, in sentences, "" for nothing.
+	Holds string
 }
 
 // CI is whether checks run on a project's pull requests, as far as Reel can tell.
@@ -95,7 +97,9 @@ const (
 type changing struct {
 	project nodes.Project
 	// to is how far the change would go: never Ask, and Commit where there is no origin.
-	to            reach.Level
+	to reach.Level
+	// noForge says of a stale base that origin is of no forge Reel knows.
+	noForge       bool
 	base          string
 	team          settings.Team
 	before, after []byte
@@ -220,11 +224,14 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	if slices.Contains(c.keys, "git.branch_template") {
 		name, err := (settings.Team{BranchTemplate: want.BranchTemplate}).Branch("task")
 		if err == nil {
-			_, err = l.Engine.Source.BranchTaken(ctx, root, name)
+			err = l.named(ctx, root, settings.FieldTemplate, name)
 		}
-		if errors.Is(err, settings.ErrInvalid) {
-			return c, &settings.FieldError{Field: settings.FieldTemplate, Reason: "Git takes " + name + " for no branch name."}
-		} else if err != nil {
+		if err != nil {
+			return c, err
+		}
+	}
+	if given := want.Keys["git.base_branch"]; len(given) == 1 && slices.Contains(c.keys, "git.base_branch") {
+		if err := l.named(ctx, root, "git.base_branch", given[0]); err != nil {
 			return c, err
 		}
 	}
@@ -246,6 +253,32 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 	return c, nil
 }
 
+// named refuses at the field a name that git takes for no branch's.
+func (l *Leader) named(ctx context.Context, root, field, name string) error {
+	_, err := l.Engine.Source.BranchTaken(ctx, root, name)
+	if errors.Is(err, settings.ErrInvalid) {
+		return &settings.FieldError{Field: field, Reason: "Git takes " + name + " for no branch name."}
+	}
+	return err
+}
+
+// holds is what will not go on at the level of c once the change is in the file. Nothing is held before it: prepare
+// refuses a change where the file as it is holds one.
+func (l *Leader) holds(ctx context.Context, c changing) (string, error) {
+	team, err := settings.ParseTeam(c.after)
+	if err != nil {
+		return "", err
+	}
+	if held := team.Permits(c.to, c.baseBranch, l.service(ctx, team, c.baseBranch, c.project.Path)); held != nil {
+		return fmt.Sprintf("Once this is in the file, Reel starts no run that sends its work and sends no change made on its pages, because %s.", held), nil
+	}
+	if team.Ungated(c.to) != nil {
+		return fmt.Sprintf("Once this is in the file, Reel opens no %s for a change made on its pages, such as one of these settings: the scripts of hooks.ready, "+
+			"hooks.consolidate and hooks.ship run only over the work of a run. To send one, choose the level Commit or Branch. Runs go on while each script is there and passes.", l.Outbox.Words(ctx, c.project.Path).Request), nil
+	}
+	return "", nil
+}
+
 func opensPull(level reach.Level) bool { return level == reach.PullRequest || level == reach.Merge }
 
 // PreviewTeam works out what the wanted values would make of the team's file. It changes nothing.
@@ -263,6 +296,9 @@ func (l *Leader) PreviewTeam(ctx context.Context, project string, want settings.
 	if want.FullRun == "ci" && slices.Contains(c.keys, "verify.full_run") {
 		out.CI = l.ci(ctx, c)
 	}
+	if out.Holds, err = l.holds(ctx, c); err != nil {
+		return none, err
+	}
 	return out, nil
 }
 
@@ -271,22 +307,24 @@ const ciWithin = 20 * time.Second
 
 // ci is whether checks run on the project's pull requests. It only advises, so a failure is "not known".
 func (l *Leader) ci(ctx context.Context, c changing) *CI {
-	unknown := func(why string) *CI { return &CI{Seen: CIUnknown, Why: strings.TrimSuffix(why, ".")} }
 	if c.to == reach.Commit {
-		return unknown("the change stays on this Mac, so nobody was asked")
+		return &CI{Seen: CIUnknown, Why: "the change stays on this Mac, so nobody was asked"}
 	}
 	asking, cancel := context.WithTimeout(ctx, ciWithin)
 	defer cancel()
-	found, err := l.Outbox.ChecksRun(asking, c.project.Path, c.project.Account)
+	return l.checksSeen(ctx, asking, c.project.Path, c.project.Account)
+}
+
+// checksSeen looks for checks on the newest pull requests of the checkout's repository until asking ends.
+func (l *Leader) checksSeen(ctx, asking context.Context, root, account string) *CI {
+	found, err := l.Outbox.ChecksRun(asking, root, account)
 	switch {
-	case err != nil && asking.Err() != nil:
-		return unknown(l.Outbox.Words(ctx, c.project.Path).Service + " did not answer in time")
 	case err != nil:
-		return unknown(string(artifacts.Redact([]byte(strings.ReplaceAll(err.Error(), "ship: ", "")))))
+		return &CI{Seen: CIUnknown, Why: l.unheard(ctx, asking, root, err)}
 	case found.Seen:
 		return &CI{Seen: CIRuns, Looked: found.Looked}
 	case found.Looked == 0:
-		return unknown("it found no recent " + l.Outbox.Words(ctx, c.project.Path).Request + " from the repository's own branches into the default branch")
+		return &CI{Seen: CIUnknown, Why: "it found no recent " + l.Outbox.Words(ctx, root).Request + " from the repository's own branches into the default branch"}
 	}
 	return &CI{Seen: CINone, Looked: found.Looked}
 }

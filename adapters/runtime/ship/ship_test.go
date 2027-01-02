@@ -39,6 +39,8 @@ type fakeForge struct {
 	asked             []string
 	// What was asked about a pull request that is there, and what it answers.
 	outbox []string
+	// signed are the branches that take only signed commits.
+	signed []string
 	stands forge.State
 	// over are the pull requests that are merged or closed, by their number.
 	over map[int]forge.State
@@ -178,6 +180,14 @@ func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, ba
 	defer f.mu.Unlock()
 	f.outbox = append(f.outbox, fmt.Sprintf("checks %s/%s %s %s", r.Owner, r.Name, account, base))
 	return forge.ChecksRun{Seen: true, Looked: 1}, nil
+}
+
+// Signed says so of the branches in signed.
+func (f *fakeForge) Signed(_ context.Context, r forge.Repository, account, branch string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("signed %s/%s %s %s", r.Owner, r.Name, account, branch))
+	return slices.Contains(f.signed, branch), nil
 }
 
 func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string) ([]string, error) {
@@ -1104,6 +1114,10 @@ func TestReadyRefuses(t *testing.T) {
 			}
 			if err != nil && (!strings.Contains(err.Error(), c.say) || strings.Contains(err.Error(), password)) {
 				t.Errorf("says %q", err)
+			}
+			// Commits of the checkout alone are told from a forge without the branch, and both keep their kind.
+			if c.is == ErrNotOnForge && (errors.Is(err, forge.ErrUnpushed) != (c.commit != nil) || executors.FailureOf(err).Kind != executors.Configuration) {
+				t.Errorf("unpushed: %v", err)
 			}
 			var choose *ChooseAccount
 			if c.is == ErrChooseAccount && (!errors.As(err, &choose) || !slices.Equal(choose.Logins, []string{"a", "b"})) {

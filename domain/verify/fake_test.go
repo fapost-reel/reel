@@ -23,7 +23,9 @@ type project struct {
 	// missing are tools that are not installed, there what the sandbox finds beside the files of
 	// the tree: "x" an executable file, "f" a file, "d" a directory.
 	missing []string
-	there   map[string]string
+	// looked is how the search for a tool ends where that is neither found nor missing.
+	looked map[string]verify.Done
+	there  map[string]string
 	// saw is what a command that is looked at line by line wrote, where that is more than is kept.
 	saw map[string]string
 	// absent are the packages vendor lacks, installed what the records say of where the packages of an
@@ -38,6 +40,9 @@ func (p *project) probe(c verify.Command) verify.Done {
 		return verify.Done{}
 	}
 	if strings.HasPrefix(c.Args[2], "command -v") {
+		if done, ok := p.looked[c.Args[4]]; ok {
+			return done
+		}
 		if slices.Contains(p.missing, c.Args[4]) {
 			return verify.Done{Code: 1}
 		}

@@ -43,6 +43,7 @@ func (stubTasks) Prune(string, bool, *int64, []string) (nodes.Pruned, error) {
 	return nodes.Pruned{}, nil
 }
 func (stubTasks) MayStart(string, string) error                                { return nil }
+func (stubTasks) MayStartAside(string, string) error                           { return nil }
 func (stubTasks) Close(string, string) error                                   { return nil }
 func (stubTasks) Ready(string, string) error                                   { return nil }
 func (stubTasks) Reopen(string, string) error                                  { return nil }

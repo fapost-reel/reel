@@ -38,20 +38,24 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 			return none, err
 		}
 	}
-	return l.startAside(ctx, p, task, l.Engine.PrepareFix, hold, func(ctx context.Context) error {
+	return l.startAside(ctx, p, task, l.Engine.PrepareFix, asideFile{hold: hold, file: func(ctx context.Context) error {
 		if existing {
 			// Asked again with the lock held: it may have been started or queued since.
 			return l.Engine.Unqueued(ctx, p.ID, task.ID)
 		}
 		return l.Engine.CreateFix(ctx, p.ID, task)
-	})
+	}})
 }
 
 // StartBreakage files a task that mends what holds another run and starts it at once, never queued, as
 // StartFix does and for the same reason: that run may hold the checkout. The run is a manual one in a
 // tree of Reel's own from the default branch, and no small fix: the task has no class, which the run
 // judges, and it is sent and merged as any run by hand is.
-func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() (release func())) (nodes.Run, error) {
+//
+// at is what the form of the task was filled in for. It is asked again with hold taken, before the
+// task is made, and the run that waits is told of the task before a run of it starts: a task left
+// without a run is waited for too.
+func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() (release func())) (nodes.Run, error) {
 	p, err := l.mayStartAside(ctx, project)
 	if err != nil {
 		return nodes.Run{}, err
@@ -60,9 +64,20 @@ func (l *Leader) StartBreakage(ctx context.Context, project string, task nodes.N
 	if err := l.Engine.CheckTask(ctx, project, task); err != nil {
 		return nodes.Run{}, err
 	}
-	return l.startAside(ctx, p, task, l.Engine.PrepareBreakage, hold, func(ctx context.Context) error {
-		return l.Engine.CreateTask(ctx, p.ID, task)
-	})
+	return l.startAside(ctx, p, task, l.Engine.PrepareBreakage, asideFile{hold: hold, file: func(ctx context.Context) error {
+		// Another press may have named a task since the form was sent.
+		if err := l.Engine.MayFileBreakage(ctx, p.ID, at); err != nil {
+			return err
+		}
+		err := l.Engine.CreateTask(ctx, p.ID, task)
+		if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+			// The task stands whether or not the run can be told of it.
+			if named := l.Engine.NameBreakage(ctx, at, task.ID); named != nil {
+				l.log().Warn("a run was not told which task mends what holds it", "run", at.Run, "task", task.ID, "error", named)
+			}
+		}
+		return err
+	}})
 }
 
 // mayStartAside asks what stops a run in a tree of Reel's own before anything of its task is read,
@@ -90,10 +105,10 @@ func (l *Leader) mayStartAside(ctx context.Context, project string) (nodes.Proje
 }
 
 // startAside starts a run of the task in a tree of Reel's own from the default branch. prepare
-// chooses its names, and file makes the task.
+// chooses its names, and how makes the task.
 func (l *Leader) startAside(ctx context.Context, p nodes.Project, task nodes.NewTask,
 	prepare func(ctx context.Context, project, task, base string) (nodes.Prepared, error),
-	hold func() (release func()), file func(context.Context) error) (nodes.Run, error) {
+	how asideFile) (nodes.Run, error) {
 	var none nodes.Run
 	if err := l.Engine.Tasks.MayFix(p.Path, task); err != nil {
 		return none, err
@@ -154,7 +169,7 @@ func (l *Leader) startAside(ctx context.Context, p nodes.Project, task nodes.New
 	if err != nil {
 		return none, err
 	}
-	run, err := l.fileFix(ctx, p, task.ID, chosen, tree, nodes.Begun{Level: p.Reach, Programs: programs}, hold, file)
+	run, err := l.fileFix(ctx, p, task.ID, chosen, tree, nodes.Begun{Level: p.Reach, Programs: programs, Seen: how.seen}, how)
 	if err != nil {
 		l.removeTree(ctx, tree)
 		return none, err
@@ -246,20 +261,20 @@ func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Tea
 	return tree, without, nil
 }
 
-// fileFix makes the task, unless it is there, and the run of it in the tree, with hold taken.
-func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task string, chosen nodes.Prepared, tree workspace.Tree, begun nodes.Begun, hold func() func(), file func(context.Context) error) (nodes.Run, error) {
+// fileFix makes the task, unless it is there, and the run of it in the tree, with the hold taken.
+func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task string, chosen nodes.Prepared, tree workspace.Tree, begun nodes.Begun, how asideFile) (nodes.Run, error) {
 	var none nodes.Run
-	if hold != nil {
-		defer hold()()
+	if how.hold != nil {
+		defer how.hold()()
 	}
 	// What was begun is finished, also when whoever asked has gone.
 	ctx = context.WithoutCancel(ctx)
-	if err := file(ctx); err != nil {
+	if err := how.file(ctx); err != nil {
 		return none, err
 	}
 	run, err := l.Engine.StartFix(ctx, p.ID, task, chosen, tree.Path, begun)
-	if err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
+	if err != nil && !how.there {
+		err = fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
 	}
-	return run, nil
+	return run, err
 }

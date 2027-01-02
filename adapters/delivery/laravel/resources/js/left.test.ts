@@ -26,7 +26,7 @@ afterEach(() => {
 const now = '2026-01-01T12:00:00Z'
 const url = 'https://github.com/o/n/pull/7'
 const left = (more: Partial<PullLeft> = {}): PullLeft => ({
-    reason: 'the branch conflicts with main', url, do: 'Merge it yourself, or close it.', waits: true, again: true, end: 42, ...more,
+    reason: 'the branch conflicts with main', url, do: 'Merge it yourself, or close it.', here: 'Merge it yourself here, or close it.', waits: true, again: true, looks: false, end: 42, ...more,
 })
 const why = 'Reel stopped waiting for its merge: the branch conflicts with main'
 const item = (more: Partial<QueueItem> = {}): QueueItem => ({
@@ -45,6 +45,13 @@ describe('a pull request Reel left, in the queue', () => {
         expect(standing(own, queue).label).toBe('Held')
         expect(columnOf(item({ hold: 'paused' }))).toBe('paused')
         expect(standing(item({ hold: 'paused' }), queue).label).toBe('Paused')
+    })
+
+    it('waits for nobody while Reel is to look again, and says when', () => {
+        const looks = item({ pullLeft: left({ waits: false, looks: true, do: 'Reel looks at it again by itself after 12:30.' }) })
+        expect(columnOf(looks)).toBe('progress')
+        expect(standing(looks, queue).label).toBe('Waits')
+        expect(words(looks, queue, autopilot)).toBe(why + '. Reel looks at it again by itself after 12:30.')
     })
 
     it('says why and what can be done, also where the task is parked', () => {
@@ -115,7 +122,8 @@ describe('the run page of a left pull request', () => {
         const dock = page.find('.dock')
         expect(dock.text()).toContain('Waiting for you')
         expect(dock.text()).toContain('Reel stopped waiting for its merge: the branch conflicts with main')
-        expect(dock.text()).toContain('Merge it yourself, or close it.')
+        expect(dock.text()).toContain('Merge it yourself here, or close it.')
+        expect(dock.text()).not.toContain('Merge it yourself, or close it.')
         expect(dock.find('a[href="' + url + '"]').text()).toBe('#7 on GitHub')
         await dock.findAll('button').find((b) => b.text() === 'Check again')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/runs/r1/check-again', { left: 42 }]])
@@ -137,15 +145,28 @@ describe('the run page of a left pull request', () => {
         expect(panel(0).text()).toContain('Not merged: x')
         expect(presses(0)).not.toContain('Check again')
         expect(presses(42)).toContain('Check again')
+        expect(presses(42)).not.toContain('Do not merge')
+        const looks = mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left({ waits: false, looks: true, do: 'Reel looks at it again.' })), merge: { merged: false, reason: 'x', left: 42 } } } as never })
+        expect(looks.text()).toContain('Reel looks at it again.')
+        expect(looks.findAll('button').map((b) => b.text())).toEqual(expect.arrayContaining(['Do not merge', 'Check again']))
         const next = mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left()), merge: { merged: false, reason: 'x', left: 0, next: true } } } as never }).text()
         expect(next).toContain('The next run goes on with this pull request')
         expect(next).not.toContain('Not merged')
     })
 
+    it('says what became of the task of a merged run', () => {
+        const node = { id: 'n', stage: 'ship', status: 'completed', inputs: [], attempts: [], executor: { runtime: 'reel', provider: '', model: '' }, instructionVersion: 'v', output: { id: 'o', kind: 'pull_request', digest: 'd'.repeat(64), size: 1, text: '', error: '', truncated: false, binary: false, gone: false, pull: { url, number: 7, branch: 'b', commit: 'c'.repeat(40), local: false, leftOut: [], version: { known: true, file: '', old: '', new: '' } } } }
+        const text = (task: string, why = '') => mount(NodePanel, { props: { node, baseCommit: 'c', run: { ...run(left()), merge: { merged: true, reason: '', left: 0, task, why } } } as never }).text()
+        expect(text('')).toContain('Merged')
+        expect(text('')).not.toContain('task')
+        expect(text('waits')).toContain('Merged. Reel closes its task once no session of Jig works on it and you trust the project.')
+        expect(text('open', 'the task has a later run')).toContain('Merged. Reel left its task open: the task has a later run. If that is settled and the task is still open, close it in Jig.')
+    })
+
     it('offers no press that Reel would refuse, and asks nothing of what the person chose', async () => {
         const refused = show(left({ again: false }))
         await tab(refused, 'Your decision')!.trigger('click')
-        expect(refused.find('.dock').text()).toContain('Merge it yourself, or close it.')
+        expect(refused.find('.dock').text()).toContain('Merge it yourself here, or close it.')
         expect(refused.find('.dock').findAll('button').map((b) => b.text())).not.toContain('Check again')
         expect(tab(show(left({ waits: false })), 'Your decision')).toBeUndefined()
     })

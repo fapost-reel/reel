@@ -17,13 +17,24 @@ export interface Switching {
     /** The release with the highest number past the current build. */
     offer: { commit: string; at: string; missing: string[]; version: string; news: Section[] } | null
     previous: { commit: string; why: string } | null
-    failed: { commit: string; why: string; at: string } | null
+    /** With fell Reel went back from it by itself, after it fell over or did not start twice. */
+    failed: { commit: string; why: string; at: string; fell: boolean } | null
     /** The release number of each build that is one, by its commit. */
     versions: Record<string, string> | null
     /** What the release that runs says of itself. */
     news: Section[] | null
     /** The newest build of main where stable does not take it. */
     unreleased: { commit: string; at: string } | null
+    /** This Mac follows main and a build of it runs, so no release is offered. */
+    onMain: boolean
+    /** The newest build of main made to follow the one that runs. */
+    main: { commit: string; at: string; missing: string[]; untested: boolean; unfit: string } | null
+    /** What a person types on the Mac to go back to the release left for main, also when Reel does not come up. */
+    goBack: string
+    /** What a person types to go back to the build before, where no page opens. */
+    back: string
+    /** What starts the builds is too old to go back by itself in every case where a newer one does. */
+    oldParent: boolean
 }
 
 /** What the change log says of one release. */

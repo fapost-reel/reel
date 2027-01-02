@@ -180,7 +180,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 	var since int64
 	switch e.Type {
 	case "run." + string(RunWaiting), "run." + string(RunFailed), "run." + string(RunCancelled), "run." + string(RunCompleted),
-		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded:
+		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded, sendingLeft:
 	case "decision.answer", "decision." + gateDecision, "decision." + classDecision, "decision.retry":
 		if e.Actor != journal.Autopilot {
 			return out, false, nil
@@ -209,7 +209,19 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			return out, false, nil
 		}
 	}
+	// While Reel sends again by itself nobody is told: once it leaves that, sendingLeft speaks for the stop.
+	if quiet, err := resendingNow(tx, r, e); err != nil || quiet {
+		return out, false, err
+	}
 	switch e.Type {
+	case sendingLeft:
+		last, err := stoppedAt(tx, r.ID)
+		if err != nil {
+			return out, false, err
+		}
+		if r.Status == RunWaiting && last.Seq < e.Seq {
+			kind, since = noticeStop, last.Seq
+		}
 	case "run." + string(RunWaiting):
 		// A pause and a stopped stage are the person's own doing.
 		if r.Status != RunWaiting || r.Need == NeedPaused || r.Need == NeedStopped {
@@ -268,8 +280,8 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		if r.Reach != reach.Merge {
 			break
 		}
-		// One that was left open was said then, and a merge by somebody else is no news to them.
-		before, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft, PullAgain}, Before: e.Seq, Limit: 1})
+		// One that was left open was said then, unless Reel was to look again, and a merge by somebody else is no news to them.
+		before, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft, PullAgain, pullLooks}, Before: e.Seq, Limit: 1})
 		if err != nil {
 			return out, false, err
 		}
@@ -277,7 +289,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		if err != nil {
 			return out, false, err
 		}
-		if opened != "" && (len(before) == 0 || before[0].Type == PullAgain) {
+		if opened != "" && (len(before) == 0 || before[0].Type != PullLeft) {
 			kind = noticeMerged
 		}
 	case ScriptPlanned, ScriptHeldBack, ScriptEnded:
@@ -395,6 +407,10 @@ func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	if err != nil || own || talk.Seq > e.Seq || strings.HasSuffix(e.Reason, leftClosed) {
 		return "", err
 	}
+	// Reel looks again by itself before anybody is told.
+	if left, _, err := LeftPullOf(tx, r, p); err != nil || !left.Looks.IsZero() {
+		return "", err
+	}
 	if MayBeMerged(e.Reason) {
 		return noticeMaybeMerged, nil
 	}
@@ -443,13 +459,21 @@ func brokenOver(tx Tx, r Run, e journal.Event) (kind string, since int64, err er
 	if err != nil || len(began) == 0 || began[0].Seq > e.Seq {
 		return "", 0, err
 	}
-	if kind == noticeLeft {
+	if r.Status == RunCompleted {
 		p, err := PullOf(tx, r.ID)
 		if err != nil || !p.Ended || p.End != began[0].Seq {
 			return "", 0, err
 		}
-		if ours, err := heldLeft(tx, r, began[0]); err != nil || !ours {
+		ours, err := heldLeft(tx, r, began[0])
+		if err != nil {
 			return "", 0, err
+		}
+		// Nor was anybody told where Reel was to look again, which the break ends.
+		if means, err := looksSince(tx, r.ID, p.End); err != nil || !ours && !means {
+			return "", 0, err
+		}
+		if MayBeMerged(began[0].Reason) {
+			kind = noticeMaybeMerged
 		}
 		if opened, err := pullOpened(tx, r.ID); err != nil || opened == "" {
 			return "", 0, err
@@ -939,9 +963,17 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			if err != nil {
 				return err
 			}
-			m.Body = "The checks passed. Merge?"
+			resolved, err := Resolves(tx, r)
+			if err != nil {
+				return err
+			}
+			after := ""
+			if resolved {
+				after = " after a conflict with the default branch was resolved"
+			}
+			m.Body = "The checks passed" + after + ". Merge?"
 			if lack := own.Lack(); lack != "" {
-				m.Body = "The checks of the pull request passed, but " + lack + ". Merge?"
+				m.Body = "The checks of the pull request passed" + after + ", but " + lack + ". Merge?"
 			}
 		case noticeLeft:
 			m.Body = "The pull request was left open"

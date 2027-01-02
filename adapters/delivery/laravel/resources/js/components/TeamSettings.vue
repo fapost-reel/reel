@@ -2,12 +2,13 @@
 import { choicesOf } from '../choice'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useForge } from '../forge'
-import { fullRunNames, type FullRun, type Team, type TeamChange } from '../settings'
+import { fullRunNames, valueNames, type Team, type TeamChange, type TeamSetting } from '../settings'
 import { reload } from '../socket'
 import { useTeamForm } from '../teamForm'
 import type { Level } from '../types'
 import Dropdown from './Dropdown.vue'
 import Icon from './Icon.vue'
+import PathList from './PathList.vue'
 import TeamChangeState from './TeamChangeState.vue'
 import TeamPreview from './TeamPreview.vue'
 
@@ -26,7 +27,7 @@ const form = useTeamForm(
     () => props.address,
     () => props.team,
 )
-const { template, carry, fullRun, typed, errors, shown, loading, failed, open, dirty, busy, refusal } = form
+const { template, carry, fullRun, keys, typed, errors, shown, loading, failed, open, dirty, busy, refusal } = form
 
 const forge = useForge()
 const absent = computed(() => props.team.state === 'absent')
@@ -35,6 +36,15 @@ const editable = computed(() => props.team.state !== 'unreadable' && props.team.
 const suggested = computed(() => (props.team.found ?? []).filter((path) => !carry.value.includes(path)))
 /** There is something to show: an edit, or a file that is not made yet. */
 const ready = computed(() => !closed.value && (absent.value || dirty.value))
+
+const own: Record<string, string> = { 'git.branch_template': 'team-template', 'worktree.carry': 'team-path', 'verify.full_run': 'team-full-run' }
+/** The id of the field that changes the key, or "" where none does. */
+const fieldOf = (row: TeamSetting) => (editable.value ? (own[row.key] ?? (row.kind && 'team-' + row.key.replace(/\W/g, '-'))) : '')
+const word = (key: string, value: string) => valueNames[key]?.[value] ?? value
+function set(key: string, values: string[]) {
+    keys.value[key] = values
+    errors.value[key] = ''
+}
 
 // The file is another once a change is merged.
 watch(
@@ -98,9 +108,7 @@ async function back() {
                 <tbody>
                     <tr v-for="row in team.rows" :key="row.key">
                         <th scope="row">
-                            <label v-if="editable && row.key === 'git.branch_template'" for="team-template"><code>{{ row.key }}</code></label>
-                            <label v-else-if="editable && row.key === 'worktree.carry'" for="team-path"><code>{{ row.key }}</code></label>
-                            <label v-else-if="editable && row.key === 'verify.full_run'" for="team-full-run"><code>{{ row.key }}</code></label>
+                            <label v-if="fieldOf(row)" :for="fieldOf(row)"><code>{{ row.key }}</code></label>
                             <code v-else>{{ row.key }}</code>
                         </th>
                         <td v-if="editable && row.key === 'git.branch_template'" class="set-value">
@@ -120,42 +128,63 @@ async function back() {
                             <p v-if="errors.branch_template" id="team-template-error" class="tone-fail" role="alert">{{ errors.branch_template }}</p>
                         </td>
                         <td v-else-if="editable && row.key === 'worktree.carry'" class="set-value">
-                            <ul v-if="carry.length" class="set-paths">
-                                <li v-for="path in carry" :key="path">
-                                    <code>{{ path }}</code>
-                                    <button type="button" class="btn ghost small" :aria-label="'Remove ' + path" :disabled="closed" @click="form.remove(path)">Remove</button>
-                                </li>
-                            </ul>
-                            <p v-else class="c3">nothing</p>
-                            <span class="set-add">
-                                <input
-                                    id="team-path"
-                                    v-model="typed"
-                                    type="text"
-                                    class="field mono"
-                                    placeholder="node_modules"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    :disabled="closed"
-                                    :aria-invalid="!!errors.carry"
-                                    :aria-describedby="errors.carry ? 'team-path-error' : undefined"
-                                    @input="errors.carry = ''"
-                                    @keydown.enter.prevent="form.addTyped()"
-                                />
-                                <button type="button" class="btn" :disabled="closed || !typed.trim()" @click="form.addTyped()">Add</button>
-                            </span>
-                            <span v-if="suggested.length" class="set-found">
-                                <button v-for="path in suggested" :key="path" type="button" class="btn small" :disabled="closed" @click="form.add(path)">
-                                    Add {{ path }}
-                                </button>
-                            </span>
+                            <PathList
+                                id="team-path"
+                                v-model="carry"
+                                v-model:typed="typed[row.key]"
+                                placeholder="node_modules"
+                                :found="suggested"
+                                :disabled="closed"
+                                :invalid="!!errors.carry"
+                                :describedby="errors.carry ? 'team-path-error' : undefined"
+                                @update:model-value="errors.carry = ''"
+                                @update:typed="errors.carry = ''"
+                            />
                             <p v-if="errors.carry" id="team-path-error" class="tone-fail" role="alert">{{ errors.carry }}</p>
                         </td>
                         <td v-else-if="editable && row.key === 'verify.full_run'" class="set-value">
                             <Dropdown id="team-full-run" v-model="fullRun" :options="choicesOf(fullRunNames)" :disabled="closed" />
                             <span v-if="!row.set && fullRun === team.fullRun" class="tag">default</span>
                         </td>
-                        <td v-else class="set-value">{{ row.key === 'verify.full_run' ? fullRunNames[row.value as FullRun] : row.value }} <span v-if="!row.set" class="tag">default</span></td>
+                        <td v-else-if="fieldOf(row)" class="set-value">
+                            <PathList
+                                v-if="row.kind === 'list'"
+                                :id="fieldOf(row)"
+                                v-model:typed="typed[row.key]"
+                                :model-value="keys[row.key] ?? []"
+                                placeholder="scripts/check.sh"
+                                :disabled="closed"
+                                :invalid="!!errors[row.key]"
+                                :describedby="errors[row.key] ? fieldOf(row) + '-error' : undefined"
+                                @update:model-value="set(row.key, $event)"
+                                @update:typed="errors[row.key] = ''"
+                            />
+                            <Dropdown
+                                v-else-if="row.kind === 'choice'"
+                                :id="fieldOf(row)"
+                                :model-value="keys[row.key]?.[0] ?? ''"
+                                :options="row.choices.map((value) => ({ value, name: word(row.key, value) }))"
+                                :disabled="closed"
+                                @update:model-value="set(row.key, [$event])"
+                            />
+                            <input
+                                v-else
+                                :id="fieldOf(row)"
+                                :value="keys[row.key]?.[0]"
+                                type="text"
+                                class="field mono"
+                                :placeholder="row.set ? '' : row.value"
+                                autocomplete="off"
+                                spellcheck="false"
+                                :disabled="closed"
+                                :aria-invalid="!!errors[row.key]"
+                                :aria-describedby="errors[row.key] ? fieldOf(row) + '-error' : undefined"
+                                @input="set(row.key, [($event.target as HTMLInputElement).value])"
+                            />
+                            <span v-if="row.kind === 'choice' && !row.set && keys[row.key]?.[0] === row.now[0]" class="tag">default</span>
+                            <p v-if="errors[row.key]" :id="fieldOf(row) + '-error'" class="tone-fail" role="alert">{{ errors[row.key] }}</p>
+                        </td>
+                        <td v-else class="set-value">{{ word(row.key, row.value) }} <span v-if="!row.set" class="tag">default</span></td>
                         <td class="set-means c2">{{ row.means }}</td>
                     </tr>
                 </tbody>
@@ -171,7 +200,7 @@ async function back() {
         <p v-if="team.why && team.state !== 'unreadable'" class="set-note c2">{{ team.why }}</p>
         <p v-if="team.commit" class="set-note c3">
             The same for everybody who works on the project, read from <code>.ai/config.yaml</code> at commit <code>{{ team.commit.slice(0, 10) }}</code>.
-            <template v-if="editable">The branch template, the carried paths and <code>verify.full_run</code> are changed here; for another key, edit the file and commit it.</template>
+            <template v-if="editable">To change a key that has no field here, edit the file and commit it.</template>
             <template v-else>To change one, edit the file and commit it.</template>
         </p>
     </section>

@@ -62,6 +62,7 @@ func TestContract(t *testing.T) {
 			Merges:   func() (n int) { do(func() { n = s.MergeCalls }); return },
 			Lose:     func() { do(func() { s.Lose = true }) },
 			Redirect: func(to string) { do(func() { s.Away = to }) },
+			Sign:     func(string) { do(func() { s.Signed = true }) },
 			Merging: &forgetest.Merging{Head: head,
 				ByHand: func(commits []string, base string) {
 					do(func() {

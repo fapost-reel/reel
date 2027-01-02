@@ -34,8 +34,10 @@ paths:
   - domain/lead/channel.go
   - domain/lead/incoming.go
   - domain/lead/boardtoken.go
+  - domain/attach/connect.go
+  - domain/lead/connect.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board, Tracker, Connector, BoardSource and Channel, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # What the core's ports promise
 
@@ -93,18 +95,30 @@ An implementation of a port keeps these promises, and its tests show it.
 **A parent and its build** (`adapters/builds/local`, pinned by `contract_test.go`). The two may come from different commits, so the
 contract only grows and each side ignores what it does not know.
 
-- The parent runs `serve` with the data folder, the port, the assets and `--no-open`, sets `REEL_PARENT`, and `REEL_SWITCH` for a
-  start that is not confirmed; descriptor 3 is read by the build and 4 written, one JSON object a line.
+- The parent runs `serve` with the data folder, the port, the assets and `--no-open`, sets `REEL_PARENT` to the version of the contract it
+  speaks, and `REEL_SWITCH` for a start that is not confirmed; descriptor 3 is read by the build and 4 written, one JSON object a line. The `v` of "ready" is the
+  version of the build.
+- From version 2 the first line the parent writes, before the start, is the token of the page (`key`), empty for a trial. A build MUST wait for it only where `REEL_PARENT`
+  says 2 or more, and makes a key of its own where it got none; a build of version 1 passes the line over. No message with a key is ever printed.
+- From version 3 the parent goes back by itself, from version 4 over a migration too. A build under one older than 4 MUST say so on the page and not promise it. In "ready" of a switch a
+  build MUST give `settled`, the fingerprint of the records beside the journal (`sqlite.Settled`), taken before "work"; without it nothing goes back over its migration by itself.
 - A build MUST say "ready" only after the migration, the page and the check of the sandbox, and until the parent says "work" touch
   nothing but the database: no recovery, no leader, no message, nothing written that is sent or kept in a project. It MUST stop
   when the parent is gone.
 - The parent MUST record a build as current before it says "work", open no database while a build lives, and switch nothing by
-  itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
-  `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
+  itself, but for the way back from a build of main that fell over (adr-20270102-a-bad-build-of-main-gives-way). It alone, holding `parent.lock`, writes `builds.json` and `main-parent.json`, returns a copy, and reads `trying` as a switch that failed. A
+  `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named; where the Mac follows main, a missing
+  program is a build that does not start.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of the checks of a pull request, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
   the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
-- After the confirmation there is no automatic way back.
+- After the confirmation there is no automatic way back on a Mac that keeps to releases, nor where the records were changed and something was done since or that is not known: the parent MUST ask
+  `LastWork` and `Settled` first (adr-20270102-a-build-that-changed-the-records-gives-way-where-nothing-was-done). What Reel notes with no event and nobody acting, and makes again, MUST be left out of `Settled`, and of the rest only what is written beside an event. On one that follows main the parent MUST go back
+  by itself from a build of main that fell twice within an hour of life, and MUST NOT leave over a build or over what it cannot write.
+- The parent MUST name a build unfit only once another got ready, its start was cut off twice, or a person went back from it, and MUST NOT let that keep the current build from being started.
+- A build of `main` (`from-main.json` beside it) MUST be switched to only by the press that says so, but for a way back to it, and only after the build it names as the one it holds. Where a
+  release runs, its program and the records MUST be copied to `before-main/` first, which nothing removes; without the copy nothing is switched
+  (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 
 **A follower and its next** (`adapters/builds/local/followed.go`, pinned by `followed_test.go`; adr-20261230-a-follower-keeps-next-on-main). It
 only grows too.
@@ -175,7 +189,7 @@ only grows too.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
-- MUST NOT set `Result.Checked` or `Result.Framed`: the leader does, from what it asked the attempt for.
+- MUST NOT set `Result.Checked`, `Result.Framed` or `Result.Returned`: the leader does, from what it asked the attempt for and that it came back.
 
 **Reader** (`domain/tracker`), of an issue
 
@@ -342,7 +356,7 @@ attempt alone.
 - MAY give the token of its program to a board of its own host, and of no other, for the caller to clear (`BoardToken` of `adapters/forge/github` and `adapters/forge/gitlab`). It says for which server, never whose the
   token is where the program knows but one for each server.
 - MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or
-  not.
+  not. Both MUST fail for an answer that is no list or only a part of one: "none" lets a sending be repeated.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST name in `State.Missing` each required name that no check of the last commit proves: where several have the name, every one has to be a success, and a skipped, neutral, cancelled or unfinished one is none.
@@ -369,6 +383,8 @@ attempt alone.
 - MUST NOT, in `Reviews`, change anything on the forge, give the text of a review, or take the time of a push from the date of a commit.
 - MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
   skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
+- MUST count in `Signed` every kind of rule the forge has by which a branch takes only signed commits, answer for a branch that is not there too, and fail for a rule it could not read, never say that there is none.
+- MAY miss in `Signed`, of a branch that is not there, a rule the forge shows only to those who administer the repository, as GitHub's older protection of a pattern of names.
 - MAY count in `ChecksRun` a check that names no branch, as GitHub's of another app and its commit statuses do: outside CI that runs on the
   base branch alone is then taken for one of pull requests, where these are fast-forwarded by hand.
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
@@ -451,7 +467,11 @@ attempt alone.
 **Folder** (`domain/attach`), a folder being connected, and **Connector** (`domain/lead`), the sending of its branch
 
 - MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
-- MUST write nothing in `Branch`, `Propose`, `Unpushed`, `Empty`, `Removable` and `Reachable`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST write nothing in `Branch`, `Propose`, `Facts`, `Unpushed`, `Empty`, `Removable`, `Reachable` and `Signed`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST give in `Facts` only what the commit it is asked for shows, with the profiles as the plan leaves them, tell a profile Reel does not run from one that ends a run at its checks, download nothing for it, and give beside an error of `Facts` or of `Signed` what was learned before it.
+- MUST know a file of Git LFS in `Facts` by the pointer the commit holds, and not by an attribute: a file committed whole before its attribute is whole in a run too.
+- MUST say `forge.ErrNoRepository` in `Reachable` where `origin` is no repository of a forge Reel knows.
+- MUST name in `Branch`, in the state `pull`, the commit of origin that has the record (`Origin`): what a person is told of the project is read there, and not at the local tip.
 - MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the
   answer takes the place of an empty form of that plan and of nothing else.
 - MUST add the section of a `Tracker` it is given at the end of the process file as the plan leaves it, and look for files git does not hold after that. Where the section has no
@@ -489,8 +509,8 @@ attempt alone.
 - MUST say in `MayStart` and `MayStartNew` what Jig's files hold against a manual run (`ErrRefused`), with what to do, and
   write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
   without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
-  a live session of Jig works on another task. `MayFix` says the same of a small fix, which works in a tree of Reel's own: the
-  epic of its specification, or a `Spec:` line that leads nowhere, alone.
+  a live session of Jig works on another task, which alone is `CheckoutBusy`. `MayStartAside` is `MayStart` without the checkout,
+  and `MayFix` `MayStartNew` without it, for a run in a tree of Reel's own.
 - MUST read `IssuePattern` from the checkout as `jig task new` does; write in `Create` the issue it finds in the id, none when the
   pattern cannot be read; and refuse in `Check` an id without the issue that the task's specification says its items share.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id

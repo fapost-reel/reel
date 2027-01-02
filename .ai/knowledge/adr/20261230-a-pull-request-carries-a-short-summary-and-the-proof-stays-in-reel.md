@@ -29,7 +29,8 @@ that "the pull request carries that proof" of each criterion, and with the repor
 - **What is open is always in the text Reel writes**, from its own records and whether or not the agent speaks of it: each criterion left to a check of the pull request, each one a person
   accepted, with their words, the findings of review that were deferred or dismissed, the refusals of the project's scripts a person set aside, what the route left out or Reel
   approved in a person's place, and the files not sent. What was fixed outside the scope is taken from
-  the change report, so it is there as far as that report names it. A work with a criterion that is broken, or unproven in any other way, is not sent at all.
+  the change report, so it is there as far as that report names it. A work with a criterion that is broken, or unproven in any other way, is not sent at all, but
+  since 2027-01-01 without stops, where the text names each criterion that what could not run here would have proven (adr-20270101-without-stops-reel-merges-what-it-could-not-check-and-writes-it-down).
 - **A person who edits the text at the stop before ship answers for all of it**, and may take out any of this but the last lines. Their words stand for the one text they were
   written over: when Reel has something else to say since, its own text is shown again.
 

@@ -3,6 +3,7 @@
         "error": "",
         "stale": false,
         "why": "",
+        "noForge": false,
         "underWay": false,
         "level": "merge",
         "holding": [

@@ -6,6 +6,7 @@ import BoardSetup from '../components/BoardSetup.vue'
 import Command from '../components/Command.vue'
 import ConnectBare from '../components/ConnectBare.vue'
 import ConnectKnowledge from '../components/ConnectKnowledge.vue'
+import ConnectLimits from '../components/ConnectLimits.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
 import ConnectRead from '../components/ConnectRead.vue'
@@ -16,7 +17,7 @@ import LineMark from '../components/LineMark.vue'
 import TrustAsk from '../components/TrustAsk.vue'
 import Rail from '../components/Rail.vue'
 import type { ChosenBoard } from '../boardSetup'
-import { connectAt, useFolderWindow, type Look } from '../connect'
+import { connectAt, useFolderWindow, type Limit, type Look } from '../connect'
 import { forgeWords, provideForge } from '../forge'
 import '../../css/queue.css'
 import '../../css/connect.css'
@@ -76,9 +77,38 @@ function bar(reason: string) {
     setting.value = opened.value = false
 }
 
+/** What the forge does not allow. It may be slow to say so, so the folder is shown without it, and nothing waits for it. */
+const barring = ref<Limit[]>([])
+const asking = ref(false)
+let asks = 0
+const limits = computed(() => [...(look.value?.limits ?? []), ...barring.value])
+async function askLimits(account = '') {
+    const mine = ++asks
+    const path = encodeURIComponent(look.value!.path)
+    barring.value = []
+    asking.value = true
+    let got: Limit[]
+    try {
+        got = (await ask<{ limits: Limit[] }>(`/connect/limits?path=${path}&account=${encodeURIComponent(account)}`)).limits
+    } catch {
+        got = [{ what: 'Sending the work', why: 'Reel does not answer, so the server was not asked.', way: '', unknown: true }]
+    }
+    if (mine !== asks) return
+    barring.value = got
+    asking.value = false
+}
+const askedOf = computed(() => (asking.value ? (look.value?.forge?.service ?? 'origin') : ''))
+
 function show(got: Look) {
     look.value = got
     shown.value++
+    // A folder that can neither be connected nor added has nothing to warn of, and one without a yes is asked nothing about.
+    if (got.state !== 'trust' && (got.state !== 'refused' || got.add)) void askLimits()
+    else {
+        asks++
+        barring.value = []
+        asking.value = false
+    }
     decided.value = new Map()
     bare.value = got.plan?.bare ?? got.branch?.bare ?? bare.value
 }
@@ -207,6 +237,7 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                         <button v-if="look?.add" type="button" class="btn" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add without changing it' }}</button>
                     </div>
                 </form>
+                <ConnectLimits v-if="look" :limits="limits" :asking="askedOf" />
             </div>
             <div v-else-if="look?.state === 'trust'" class="content">
                 <div class="cn-form">
@@ -226,6 +257,7 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                 v-else-if="view === 'jig'" :key="shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" @connect="connect" @add="addIt"
             >
+                <ConnectLimits :limits="limits" :asking="askedOf" />
                 <ConnectTracker v-if="asksTracker" :plan="look!.plan!" :place="look!.place" :barred="barred" @set="setUp" @leave="lookWith(null)" @again="lookWith(board)" />
             </ConnectPlan>
             <ConnectRead
@@ -241,9 +273,12 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" :unavailable="startable ?? ''" :proposed="!!proposed"
                 @connect="connect" @add="addIt" @read="met = look!.plan!.digest; agent = true" @documents="met = look!.plan!.digest"
             >
+                <ConnectLimits :limits="limits" :asking="askedOf" />
                 <ConnectTracker v-if="asksTracker" :plan="look!.plan!" :place="look!.place" :barred="barred" @set="setUp" @leave="lookWith(null)" @again="lookWith(board)" />
             </ConnectBare>
-            <ConnectMerge v-else-if="look && view !== 'board'" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" />
+            <ConnectMerge v-else-if="look && view !== 'board'" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" @chosen="askLimits">
+                <ConnectLimits :limits="limits" :asking="askedOf" />
+            </ConnectMerge>
             <div v-if="opened" v-show="view === 'board' && !reading" class="content">
                 <div class="cn-lead"><h2>A board for {{ look?.name }}</h2></div>
                 <section class="cn-board" aria-label="Tracker"><BoardSetup :folder="look?.path" @close="lookWith(board)" @put="lookWith" @barred="bar" /></section>

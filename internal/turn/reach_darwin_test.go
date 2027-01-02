@@ -259,6 +259,21 @@ func TestTheHookAsksOnlyForWhatIsReached(t *testing.T) {
 	if code := ship(); code != 0 || s.ran(t) != nil {
 		t.Error("nothing is reached, and the ship is refused or something ran:", code)
 	}
+	// The documents of the site are read by a test CI runs, so they ask nothing of a Mac. git quotes the
+	// name of the last one.
+	s.put(t, map[string]string{"docs/pages/a.mdx": "a\n", "docs/start/b.md": "b\n", "docs/docs.json": "{}\n",
+		"docs/undescribed.txt": "c\n", "docs/pages/é.mdx": "d\n"})
+	if code := ship(); code != 0 || s.ran(t) != nil {
+		t.Error("documents of docs/ alone, and the ship is refused or something ran:", code)
+	}
+	// Anything else of docs/ is code still: nothing says what these two reach.
+	for file, content := range map[string]string{"docs/tool.go": "//go:build ignore\n\npackage main\n", "docs/data.json": "{}\n"} {
+		s.put(t, map[string]string{file: content})
+		if code := ship(); code != 2 {
+			t.Errorf("%s changed, and the hook says %d", file, code)
+		}
+		s.put(t, map[string]string{file: "-"})
+	}
 	s.put(t, map[string]string{"dep/dep.go": "package dep\n"})
 	if code := ship(); code != 2 {
 		t.Error("reached and not passed, and the hook says", code)

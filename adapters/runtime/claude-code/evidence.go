@@ -232,6 +232,8 @@ func (r *checkRunner) cp(ctx context.Context, dir string, from ...string) error 
 		flag = "-cR"
 	}
 	limits := a.limits.Offline()
+	// The copy is Reel's own to fill, with the person's files too.
+	limits.Sealed = nil
 	_, err := a.runtime.Sandbox.Run(ctx, limits, workspace.Command{
 		Path: "/bin/cp", Args: append(append([]string{flag}, from...), filepath.Join(a.limits.State, copyDir, dir)),
 		Env: a.env(),

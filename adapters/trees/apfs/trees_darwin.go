@@ -458,7 +458,7 @@ func (t *Trees) Main(ctx context.Context, run, repo, commit string) (tree worksp
 		if len(fresh) > 0 {
 			hint = ignoredHint
 		}
-		return fmt.Errorf("apfs: %s: %w: %s%s", repo, workspace.ErrBusy, named(changes, mainNamedLimit), hint)
+		return &workspace.Changed{Files: changes, Hint: hint, Err: fmt.Errorf("apfs: %s: %w: %s%s", repo, workspace.ErrBusy, named(changes, mainNamedLimit), hint)}
 	})
 	if err != nil {
 		return workspace.Tree{}, err

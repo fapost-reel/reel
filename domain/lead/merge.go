@@ -46,8 +46,9 @@ const (
 func (l *Leader) merging(ctx context.Context) {
 	ticker := time.NewTicker(orElse(l.MergePoll, 30*time.Second))
 	defer ticker.Stop()
-	seen := map[string]look{}
+	seen, asked := map[string]look{}, map[nodes.Unsent]int{}
 	for ctx.Err() == nil {
+		asked = l.resending(ctx, asked)
 		due, err := l.due(ctx)
 		if err != nil && ctx.Err() == nil {
 			l.log().Error("what waits to be merged cannot be read", "error", err)
@@ -63,6 +64,7 @@ func (l *Leader) merging(ctx context.Context) {
 			key := d.run.ID + " " + d.pull.Answered.String()
 			seen[key] = l.merge(ctx, d, before[key])
 		}
+		l.lookAtLeft(ctx)
 		// A wait that a conversation held and that has just ended begins anew.
 		l.release(ctx)
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
@@ -139,6 +141,8 @@ type due struct {
 	left []string
 	// named are the criteria that only a check of the pull request proves.
 	named []artifacts.CIRow
+	// open are the criteria that could not be proven here.
+	open []nodes.OpenRow
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
 	// macOnly names the tests built for macOS alone that did not run here.
@@ -187,6 +191,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if d.named, err = nodes.NamedOf(tx, r.ID); err != nil {
 				return err
 			}
+			if d.open, err = nodes.OpenOf(tx, r.ID); err != nil {
+				return err
+			}
 			if d.own, err = nodes.OwnChecksOf(tx, r.ID); err != nil {
 				return err
 			}
@@ -233,13 +240,13 @@ func (d due) asks(pull artifacts.PullRequestContent, held bool) bool {
 		return false
 	}
 	// With stops, work that Reel did not all check itself is the person's.
-	return len(d.left) > 0 || !d.own.All()
+	return len(d.left) > 0 || !d.own.All() || len(d.open) > 0
 }
 
 // unrecorded reports whether something did not run here that the autopilot without stops records before
 // it merges.
 func (d due) unrecorded() bool {
-	return d.run.Mode == nodes.AutopilotFree && (len(d.left) > 0 || !d.own.All() || len(d.macOnly) > 0)
+	return d.run.Mode == nodes.AutopilotFree && (len(d.left) > 0 || !d.own.All() || len(d.macOnly) > 0 || len(d.open) > 0)
 }
 
 // unask takes back the question about a merge that would not be asked now, such as one of before the
@@ -269,9 +276,8 @@ func (d due) required() (out []string) {
 	return out
 }
 
-// resolves reports whether a conflict of the run's pull request is taken up by another run, which a
-// route with no reader for the resolution never is.
-func (d due) resolves() bool { return !d.manual && !d.run.Release && d.run.Route.HasReReview() }
+// resolves reports whether a conflict of the run's pull request is taken up by another run.
+func (d due) resolves() bool { return nodes.Resolvable(d.run) }
 
 // notProven is why a pull request is left open whose named check did not pass.
 func notProven(check string, named []artifacts.CIRow) string {
@@ -591,7 +597,7 @@ func behindAgain(updates int) string {
 const (
 	lowered   = nodes.LeftLowered
 	conflicts = "it conflicts with its base branch"
-	isBehind  = "it is behind its base branch"
+	isBehind  = nodes.LeftBehind
 	youHeld   = nodes.LeftHeld
 	// The page tells an end by these first words from one that is certain.
 	unasked  = nodes.LeftUnasked
@@ -670,7 +676,7 @@ func over(reason string) verdict { return verdict{act: end, reason: reason} }
 // request that is green: a daemon that was stopped or a machine that slept past it looks as at any
 // other time.
 func judge(w wait, state forge.State, err error, before look) verdict {
-	tooLate := "it could not be merged within " + span(w.within)
+	tooLate := nodes.LeftTooLate + span(w.within)
 	switch {
 	// Reel's own request may be what it carries out: neither the level nor the limit makes that undone.
 	case errors.Is(err, forge.ErrMerging):

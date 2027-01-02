@@ -126,6 +126,7 @@ type answer struct {
 	Error    string
 	Stale    bool
 	Why      string
+	NoForge  bool
 	UnderWay bool
 	Level    string
 	Holding  []string
@@ -323,6 +324,10 @@ func TestAReadingThatFails(t *testing.T) {
 	l := &leader{read: lead.Knowledge{Base: base(nil), Commit: commit, Stale: true, Why: "ship: the forge was not reached"}}
 	e, at := served(t, l)
 	if got := read(e, at); !got.Stale || got.Why != "The forge was not reached." || got.Docs == nil || got.Error != "" {
+		t.Errorf("%+v %s", got, got.raw)
+	}
+	l.read.NoForge = true
+	if got := read(e, at); !got.NoForge || !got.Stale {
 		t.Errorf("%+v %s", got, got.raw)
 	}
 	l.readErr = errors.New("the default branch cannot be had: git")

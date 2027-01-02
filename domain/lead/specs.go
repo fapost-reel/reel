@@ -2,8 +2,10 @@ package lead
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -15,7 +17,9 @@ type Specs struct {
 	// Stale says that the forge did not answer and Why says why: this is the branch as last seen.
 	Stale bool
 	Why   string
-	Files []jigformat.SpecFiles
+	// NoForge says of a stale branch that origin is of no forge Reel knows.
+	NoForge bool
+	Files   []jigformat.SpecFiles
 	// Level is how far a set of roadmap edits would go now.
 	Level reach.Level
 	// Unsendable says why no set of roadmap edits can be sent now, "" when one can.
@@ -39,6 +43,7 @@ func (l *Leader) ReadSpecs(ctx context.Context, project string) (Specs, error) {
 		return out, err
 	}
 	out.Commit, out.Stale, out.Why, out.Level = c.base, stale, why, c.to
+	out.NoForge = c.noForge
 	if out.Files, err = l.Engine.Source.Specs(ctx, c.project.Path, c.base); err != nil {
 		return out, err
 	}
@@ -75,18 +80,19 @@ func (l *Leader) ReadSpecs(ctx context.Context, project string) (Specs, error) {
 	return out, nil
 }
 
-// lastMain is the default branch for a person to read: as the forge has it now, or, when forge ends
+// lastMain is the default branch for a person to read: as the forge has it now, or, when asking ends
 // without an answer, as the checkout knows it, which is then stale for the reason why.
-func (l *Leader) lastMain(ctx, forge context.Context, project string) (c changing, stale bool, why string, err error) {
-	c, err = l.teamBase(forge, project)
+func (l *Leader) lastMain(ctx, asking context.Context, project string) (c changing, stale bool, why string, err error) {
+	c, err = l.teamBase(asking, project)
 	if err == nil || c.project.Path == "" {
 		return c, false, "", err
 	}
 	why = err.Error()
 	// What was under way when the time ran out says less than that.
-	if forge.Err() != nil {
+	if asking.Err() != nil {
 		why = "the default branch was not fetched within a minute"
 	}
+	c.noForge = errors.Is(err, forge.ErrNoRepository) && asking.Err() == nil
 	// The default branch as the checkout knows it, never whatever happens to be checked out.
 	if _, c.base, err = l.Publisher.LocalDefault(ctx, c.project.Path); err != nil {
 		return c, true, why, fmt.Errorf("the default branch cannot be had: %w", err)

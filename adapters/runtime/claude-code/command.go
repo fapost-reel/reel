@@ -132,6 +132,65 @@ func (r *Runtime) hosts() []string {
 	return r.Hosts
 }
 
+// sealed are files that git as a rule ignores and that start programs of the person's: Claude Code's
+// hooks, git hooks of lefthook, and what mise and direnv read.
+var sealed = []string{
+	"settings.local.json", "lefthook-local.", ".lefthook-local.", "mise.local.toml", ".mise.local.toml",
+	".envrc.local", ".envrc.private",
+}
+
+// notForNodes are the places that only Jig, a person and Reel itself write.
+var notForNodes = []string{".ai/workspace", ".reel"}
+
+// frozen is what of the tree is not written. The person's own places are closed where they lie too, so
+// that their folder is not moved away and a file they linked is not written by its other name.
+func frozen(tree string) []string {
+	paths := slices.Clone(notForNodes)
+	// One that is not there is closed by its name alone: named here, it would stop an attempt in which the
+	// agent makes a link of the folder.
+	if at := lies(tree, ".claude/settings.local.json"); at != "" {
+		if _, err := os.Lstat(filepath.Join(tree, at)); err == nil {
+			paths = append(paths, at)
+		}
+	}
+	// husky stands in the root or in a folder of a repository of several packages.
+	for _, pattern := range []string{".husky", "*/.husky", "*/*/.husky"} {
+		found, _ := fs.Glob(os.DirFS(tree), pattern)
+		for _, dir := range found {
+			if strings.HasPrefix(dir, "node_modules/") || strings.HasPrefix(dir, "vendor/") {
+				continue
+			}
+			if at := lies(tree, dir+"/_"); at != "" {
+				paths = append(paths, at)
+			}
+		}
+	}
+	return paths
+}
+
+// lies is where a file of the tree really lies, or would, with no link on its path: the sandbox refuses
+// an attempt that names one through a link. It is "" where the folder is not there, where it is outside
+// the tree, and for a link that leads nowhere.
+func lies(tree, name string) string {
+	path := filepath.Join(tree, name)
+	at, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(path); err == nil {
+			return ""
+		}
+		at, err = filepath.EvalSymlinks(filepath.Dir(path))
+		at = filepath.Join(at, filepath.Base(path))
+	}
+	if err != nil {
+		return ""
+	}
+	in, err := filepath.Rel(tree, at)
+	if info, serr := os.Stat(filepath.Dir(at)); err != nil || in == "." || !filepath.IsLocal(in) || serr != nil || !info.IsDir() {
+		return ""
+	}
+	return in
+}
+
 // limits are what the CLI and everything it starts may touch, but for the provider's hosts, which are
 // the CLI's alone.
 func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
@@ -145,7 +204,8 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	return workspace.Limits{
 		Attempt: attempt, Tree: tree, State: state, Own: r.hosts(),
 		Read:   read,
-		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
+		Hidden: []string{".ai/config.local.yaml"}, Frozen: frozen(tree),
+		Sealed: slices.Clone(sealed),
 	}
 }
 

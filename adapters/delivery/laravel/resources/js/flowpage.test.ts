@@ -143,6 +143,14 @@ describe('the page Flow', () => {
         expect(page.find('#general-model').exists()).toBe(true)
     })
 
+    it('asks for a Conversations model where there is none to name for classify', async () => {
+        const page = show({ routes: [], classify: on(''), problem: 'The process cannot be read: bad YAML.' })
+        await press(page, 'Process')
+        const row = page.find('#talk-model')
+        expect(row.text()).toContain('Choose a model')
+        expect(page.text()).not.toContain('As classify:')
+    })
+
     it('saves the choice for the class that is open apart from that for every class', async () => {
         const page = show()
         await press(page, 'T3')

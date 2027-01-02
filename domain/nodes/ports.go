@@ -36,9 +36,6 @@ var (
 	// that says nothing. Both are an invalid task.
 	ErrInvalidID = fmt.Errorf("%w: not an id for a new task", ErrInvalidTask)
 	ErrNoGoal    = fmt.Errorf("%w: the goal says nothing", ErrInvalidTask)
-	// ErrCheckoutTaken reports that a manual run works in the checkout: a new task can only wait.
-	// It reads as ErrRefused, which it is.
-	ErrCheckoutTaken = fmt.Errorf("%w", ErrRefused)
 	// ErrTaskSaved reports what went wrong after a task's folder was made: the task exists.
 	ErrTaskSaved = errors.New("the task is saved")
 	// ErrUnreadable reports a file of Jig that Reel may not read, which no retry mends.
@@ -441,6 +438,8 @@ type Tasks interface {
 	LinkSpec(root, id, spec, expected string) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
+	// MayStartAside is MayStart of a run in a tree of Reel's own, which nothing in the checkout holds.
+	MayStartAside(root, id string) error
 	MayFix(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error
 	Prune(root string, dry bool, revision *int64, working []string) (Pruned, error)

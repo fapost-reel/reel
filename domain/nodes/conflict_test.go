@@ -24,7 +24,9 @@ var sentCommit = strings.Repeat("0", 40)
 // collision is the conflict as it is collected for a pull request a run of these tests sent.
 func collision() artifacts.ConflictContent {
 	return artifacts.ConflictContent{Branch: "b", Into: "main", Commit: sentCommit, Main: newBase, Parted: thirdBase,
-		Number: 1, URL: "https://example.invalid/pull/1", Files: []artifacts.ConflictFile{{Path: "a.go", Kind: "content"}}}
+		Number: 1, URL: "https://example.invalid/pull/1", Files: []artifacts.ConflictFile{{Path: "a.go", Kind: "content"}},
+		// Edits that hold no word: what these tests are about is not what was lost.
+		Both: []artifacts.BothChanged{{Path: "a.go", Task: lineEdit("(", "(("), Main: lineEdit("(", "()")}}}
 }
 
 // resolution is a change of the tree that answers for the collision.
@@ -54,6 +56,13 @@ func (h *harness) finishes(tree int) {
 		case artifacts.Verification:
 			h.send(proved())
 		default:
+			if h.resolving(r) && stage.Output == artifacts.Knowledge {
+				// What this stage writes holds the change it was given.
+				res := resolution(tree)
+				res.Kind = artifacts.Knowledge
+				h.send(res)
+				continue
+			}
 			h.done("")
 		}
 	}
@@ -164,20 +173,24 @@ func TestAResolutionIsRefused(t *testing.T) {
 		begun nodes.Begun
 	}
 	for name, change := range map[string]func(*made){
-		"the level is lowered":         func(m *made) { m.h.must(m.h.engine.SetReach(m.h.ctx, m.h.project, reach.PullRequest)) },
-		"the level was another":        func(m *made) { m.begun.Level = reach.PullRequest },
-		"the autopilot is off":         func(m *made) { m.h.must(m.h.engine.SetAutopilot(m.h.ctx, m.h.project, nodes.Off)) },
-		"the autopilot is suspended":   func(m *made) { m.h.suspend() },
-		"the merge is held":            func(m *made) { m.h.must(m.h.engine.HoldMerge(m.h.ctx, m.run.ID, "wait")) },
-		"the merge is left open":       func(m *made) { m.h.must(m.h.engine.Pull(m.h.ctx, m.run.ID, false, "a check failed")) },
-		"the pull request is merged":   func(m *made) { m.h.must(m.h.engine.Landed(m.h.ctx, m.run.ID, m.h.engine.Now())) },
-		"the branch was brought up":    func(m *made) { m.h.updates(m.run.ID, "c1", "c2") },
-		"a conversation is open":       func(m *made) { m.h.talking(m.run.ID) },
-		"the task was given back":      func(m *made) { m.h.must(m.h.engine.ReturnToAutopilot(m.h.ctx, m.h.project, "a", "again")) },
+		"the level is lowered":       func(m *made) { m.h.must(m.h.engine.SetReach(m.h.ctx, m.h.project, reach.PullRequest)) },
+		"the level was another":      func(m *made) { m.begun.Level = reach.PullRequest },
+		"the autopilot is off":       func(m *made) { m.h.must(m.h.engine.SetAutopilot(m.h.ctx, m.h.project, nodes.Off)) },
+		"the autopilot is suspended": func(m *made) { m.h.suspend() },
+		"the merge is held":          func(m *made) { m.h.must(m.h.engine.HoldMerge(m.h.ctx, m.run.ID, "wait")) },
+		"the merge is left open":     func(m *made) { m.h.must(m.h.engine.Pull(m.h.ctx, m.run.ID, false, "a check failed")) },
+		"the pull request is merged": func(m *made) { m.h.must(m.h.engine.Landed(m.h.ctx, m.run.ID, m.h.engine.Now())) },
+		"the branch was brought up":  func(m *made) { m.h.updates(m.run.ID, "c1", "c2") },
+		"a conversation is open":     func(m *made) { m.h.talking(m.run.ID) },
+		// As an earlier Reel let it be while the pull request waits.
+		"the task was given back": func(m *made) {
+			m.h.must(m.h.store.Write(m.h.ctx, func(tx nodes.Tx) error {
+				return tx.AppendDecision(nodes.Decision{Scope: journal.Scope{Project: m.h.project, Task: "a", Run: m.run.ID}, Kind: "return", Choice: "again"})
+			}))
+		},
 		"the task has a later run":     func(m *made) { m.h.later(m.run) },
 		"the project is disconnected":  func(m *made) { m.h.disconnected() },
 		"the run has not completed":    func(m *made) { m.h.stands(m.run, func(r *nodes.Run) { r.Status = nodes.RunRunning }) },
-		"the run was started by hand":  func(m *made) { m.h.stands(m.run, func(r *nodes.Run) { r.Mode = nodes.Manual }) },
 		"the run is a release":         func(m *made) { m.h.stands(m.run, func(r *nodes.Run) { r.Release = true }) },
 		"the route reads no repairs":   func(m *made) { m.h.stands(m.run, func(r *nodes.Run) { r.Route.ReReview = process.Stage{} }) },
 		"the conflict is of no commit": func(m *made) { m.c.Commit = strings.Repeat("9", 40) },
@@ -197,6 +210,130 @@ func TestAResolutionIsRefused(t *testing.T) {
 				t.Errorf("something was written: %+v", h.events()[before-len(h.runsOf("a")):])
 			}
 		})
+	}
+}
+
+// byHand is a run started by hand whose pull request waits to be merged.
+func byHand(t *testing.T) (*harness, nodes.Run) {
+	t.Helper()
+	h, r := waitingMerge(t, nodes.Free, process.T1)
+	return h, h.stands(r, func(r *nodes.Run) { r.Mode = nodes.Manual })
+}
+
+// The conflict of a run started by hand is taken up whatever the autopilot does. The run that resolves
+// it is the person's too: it runs at once, in a tree of Reel's own, and takes no place of the autopilot,
+// also while all are taken.
+func TestAConflictOfAManualRunIsTakenUpWhateverTheAutopilotDoes(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(*harness){
+		"off":       func(h *harness) { h.must(h.engine.SetAutopilot(h.ctx, h.project, nodes.Off)) },
+		"suspended": func(h *harness) { h.suspend() },
+		"every place taken": func(h *harness) {
+			h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "b", Title: "Another", Goal: "It changes.", Class: process.T1}))
+			busy := h.runsOf("a")[0]
+			busy.ID, busy.Task, busy.Mode, busy.Status = "busy", "b", nodes.AutopilotFree, nodes.RunRunning
+			h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error { return tx.InsertRun(busy) }))
+		},
+	} {
+		h, r := byHand(t)
+		set(h)
+		places := func() (n int) {
+			h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { n, err = nodes.PlacesTaken(tx, h.project); return err }))
+			return n
+		}
+		before := places()
+		next, err := h.tryResolve(r.ID, collision())
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if next.Status != nodes.RunRunning || next.Mode != nodes.Manual || !next.OwnTree || next.InCheckout() || places() != before {
+			t.Errorf("%s: %+v, places %d then %d", name, next, before, places())
+		}
+	}
+}
+
+// The yes to sending covers the resolution at the level merge alone: a level lowered in the middle has
+// it shown first.
+func TestAManualResolutionIsShownOnlyUnderALoweredLevel(t *testing.T) {
+	t.Parallel()
+	for level, shown := range map[reach.Level]bool{reach.Merge: false, reach.PullRequest: true, reach.Ask: true} {
+		h, r := byHand(t)
+		next := h.resolveOf(r.ID)
+		h.send(resolution(2))
+		h.send(clean())
+		h.send(proved())
+		h.done("")
+		h.must(h.engine.SetReach(h.ctx, h.project, level))
+		_, _, held, err := h.engine.ClaimShip(h.ctx, h.node(next.ID).ID, nodes.Previewed{})
+		h.must(err)
+		got := h.run(next.ID)
+		if held != shown || shown && got.Need != nodes.NeedSend {
+			t.Errorf("%s: held %v, %s %s %q", level, held, got.Status, got.Need, got.Reason)
+		}
+	}
+}
+
+// A no to the project refuses the start and pauses a run that is under way.
+func TestANoHoldsAManualResolution(t *testing.T) {
+	t.Parallel()
+	h, r := byHand(t)
+	seen, err := h.engine.MayResolve(h.ctx, r.ID)
+	h.must(err)
+	h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+	if _, err := h.engine.Resolve(h.ctx, seen, collision(), "/work/trees/resolving", nodes.Begun{Level: reach.Merge}); err == nil || len(h.runsOf("a")) != 1 {
+		t.Errorf("it began after the no: %v", err)
+	}
+
+	h, r = byHand(t)
+	next := h.resolveOf(r.ID)
+	attempt := h.claim(next.ID)
+	h.must(h.engine.SetTrust(h.ctx, h.project, "", false))
+	h.must(h.engine.Finish(h.ctx, attempt.ID, resolution(2)))
+	_, _ = h.engine.Claim(h.ctx, h.node(next.ID).ID)
+	if got := h.run(next.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedPaused {
+		t.Errorf("%s %s", got.Status, got.Need)
+	}
+}
+
+// A cancelled resolution of a run by hand leaves the pull request to the run before it.
+func TestACancelledManualResolutionLeavesTheRunBefore(t *testing.T) {
+	t.Parallel()
+	h, r := byHand(t)
+	next := h.resolveOf(r.ID)
+	h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
+	var last nodes.Run
+	runs := h.runsOf("a")
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { last, err = nodes.LastCounted(tx, runs); return err }))
+	if got := h.leftOf(r.ID); h.run(next.ID).Status != nodes.RunCancelled || last.ID != r.ID || !got.Waits || h.pullOf(r.ID).Unwatched {
+		t.Errorf("%s, last %s, %+v", h.run(next.ID).Status, last.ID, got)
+	}
+}
+
+// The message about the merge of a resolution names the conflict.
+func TestTheQuestionAboutAResolutionNamesTheConflict(t *testing.T) {
+	t.Parallel()
+	h, r := byHand(t)
+	next := h.resolveOf(r.ID)
+	h.finishes(2)
+	h.must(h.engine.AskMerge(h.ctx, next.ID, "c1"))
+	got := h.heard(nodes.ChannelMac)
+	if len(got) == 0 || !strings.Contains(got[len(got)-1], "after a conflict with the default branch was resolved") {
+		t.Errorf("%q", got)
+	}
+}
+
+// The yes to sending a small fix that resolves a conflict names no merge: the question that tells of the
+// conflict follows.
+func TestAResolvingSmallFixNamesNoMergeWithItsYes(t *testing.T) {
+	t.Parallel()
+	h, r := waitingMerge(t, nodes.Free, process.T0)
+	r = h.stands(r, func(r *nodes.Run) { r.Mode, r.Fix = nodes.Manual, true })
+	next := h.resolveOf(r.ID)
+	h.finishes(2)
+	h.wrote(next, "checks.ran", "all")
+	if merges, err := h.engine.MergesOnYes(h.ctx, next.ID); err != nil || merges {
+		t.Errorf("merges %v, %v", merges, err)
 	}
 }
 
@@ -633,19 +770,21 @@ func TestTheTaskOfAResolvedConflictIsClosed(t *testing.T) {
 			h.merged(next.ID)
 		}, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			h, old, next := conflicted(t, nodes.Free, process.T1)
-			c.then(h, old, next)
-			h.closing()
-			want := next.ID
-			if c.old {
-				want = old.ID
-			}
-			closed := h.said(nodes.TaskClosed)
-			if h.files["a"].Status != "consolidated" || len(closed) != 1 || closed[0].Run != want {
-				t.Errorf("%s, %+v, left %+v", h.files["a"].Status, closed, h.said(nodes.TaskLeftOpen))
-			}
-		})
+		for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+			t.Run(name+" "+string(mode), func(t *testing.T) {
+				h, old, next := conflicted(t, mode, process.T1)
+				c.then(h, old, next)
+				h.closing()
+				want := next.ID
+				if c.old {
+					want = old.ID
+				}
+				closed := h.said(nodes.TaskClosed)
+				if h.files["a"].Status != "consolidated" || len(closed) != 1 || closed[0].Run != want {
+					t.Errorf("%s, %+v, left %+v", h.files["a"].Status, closed, h.said(nodes.TaskLeftOpen))
+				}
+			})
+		}
 	}
 }
 
@@ -653,40 +792,48 @@ func TestTheTaskOfAResolvedConflictIsClosed(t *testing.T) {
 // receipt of that run is not lost with the failure.
 func TestAReviewedTaskIsClosedAfterAFailedResolution(t *testing.T) {
 	t.Parallel()
-	h, f := mirrored(t, nodes.Free)
-	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
-	h.started(nodes.Free, process.T2, process.Lean)
-	h.finishes(1)
-	old := h.last()
-	next := h.resolveOf(old.ID)
-	h.onward()
-	h.send(resolution(2))
-	h.send(clean())
-	h.goTo("verify")
-	h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
-	h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
-	h.closing()
-	if closed := h.said(nodes.TaskClosed); len(closed) != 1 || closed[0].Run != old.ID {
-		t.Errorf("%+v, left %+v, receipt %q", closed, h.said(nodes.TaskLeftOpen), f.receipt())
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+		t.Run(string(mode), func(t *testing.T) {
+			h, f := mirrored(t, mode)
+			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+			h.started(mode, process.T2, process.Lean)
+			h.finishes(1)
+			old := h.last()
+			next := h.resolveOf(old.ID)
+			h.onward()
+			h.send(resolution(2))
+			h.send(clean())
+			h.goTo("verify")
+			h.must(h.engine.Cancel(h.ctx, next.ID, "no"))
+			h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
+			h.closing()
+			if closed := h.said(nodes.TaskClosed); len(closed) != 1 || closed[0].Run != old.ID {
+				t.Errorf("%+v, left %+v, receipt %q", closed, h.said(nodes.TaskLeftOpen), f.receipt())
+			}
+		})
 	}
 }
 
 // Rows 32 and 33: merged by hand while its resolution still runs, the task is left for a later turn.
 func TestATaskIsNotClosedWhileItsResolutionRuns(t *testing.T) {
 	t.Parallel()
-	h, old, next := conflicted(t, nodes.Free, process.T1)
-	h.onward()
-	a := h.claim(next.ID)
-	h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
-	before := h.records()
-	h.closing()
-	if h.records() != before || h.files["a"].Status == "consolidated" {
-		t.Fatalf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
-	}
-	h.must(h.engine.Finish(h.ctx, a.ID, failure(executors.Cancelled)))
-	h.closing()
-	if h.run(next.ID).Status != nodes.RunCancelled || h.files["a"].Status != "consolidated" {
-		t.Errorf("%s %s", h.run(next.ID).Status, h.files["a"].Status)
+	for _, mode := range []nodes.Switch{nodes.Free, nodes.Off} {
+		t.Run(string(mode), func(t *testing.T) {
+			h, old, next := conflicted(t, mode, process.T1)
+			h.onward()
+			a := h.claim(next.ID)
+			h.must(h.engine.Landed(h.ctx, old.ID, h.engine.Now()))
+			before := h.records()
+			h.closing()
+			if h.records() != before || h.files["a"].Status == "consolidated" {
+				t.Fatalf("%s, %+v", h.files["a"].Status, h.said(nodes.TaskLeftOpen))
+			}
+			h.must(h.engine.Finish(h.ctx, a.ID, failure(executors.Cancelled)))
+			h.closing()
+			if h.run(next.ID).Status != nodes.RunCancelled || h.files["a"].Status != "consolidated" {
+				t.Errorf("%s %s", h.run(next.ID).Status, h.files["a"].Status)
+			}
+		})
 	}
 }
 
@@ -887,4 +1034,29 @@ func (h *harness) disconnected() {
 		p.Disconnected = true
 		return tx.UpdateProject(p)
 	}))
+}
+
+// A look that Reel takes by itself begins no new count of resolutions: only a person's press does.
+func TestOnlyAPersonsCheckAgainCountsResolutionsAnew(t *testing.T) {
+	for actor, want := range map[journal.Actor]int{journal.Person: 0, journal.Autopilot: 1} {
+		h := newHarness(t, nodes.Free)
+		r := h.auto("a")
+		h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+			for _, e := range []journal.Event{{Type: "decision.conflict", Actor: journal.Reel}, {Type: nodes.PullAgain, Actor: actor}} {
+				e.Scope = journal.Scope{Project: h.project, Task: r.Task, Run: r.ID}
+				if err := tx.AppendEvent(e); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+		run := h.run(r.ID)
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+			got, err := nodes.Resolutions(tx, run)
+			if got != want {
+				t.Errorf("%s: %d, want %d", actor, got, want)
+			}
+			return err
+		}))
+	}
 }

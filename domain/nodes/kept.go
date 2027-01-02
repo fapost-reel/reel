@@ -47,11 +47,11 @@ func (e *Engine) KeepChange(ctx context.Context, attempt, digest, tree string) e
 		if err != nil {
 			return err
 		}
-		would, err := c.wouldRepeat(&r, &n, &a)
+		does, err := c.wouldDo(&r, &n, &a)
 		if err != nil {
 			return err
 		}
-		if !would {
+		if does != Retry {
 			return fmt.Errorf("%w: attempt %s is not one to repeat", ErrRefused, a.ID)
 		}
 		return c.keepChange(&r, &n, &a, digest, tree)

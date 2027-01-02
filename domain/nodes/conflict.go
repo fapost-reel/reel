@@ -27,6 +27,10 @@ const conflictDecision = "conflict"
 // at again.
 const MaxResolutions = 2
 
+// Resolvable reports whether a conflict of r's pull request is one Reel has resolved by a run: a
+// release has its notes written again, and a route with no reader for a resolution has none.
+func Resolvable(r Run) bool { return !r.Release && r.Route.HasReReview() }
+
 // ErrResolvedOften refuses one more: the wait ends, where every other refusal is looked at again.
 var ErrResolvedOften = fmt.Errorf("%w: the conflict was resolved as often as it may be", ErrRefused)
 
@@ -46,6 +50,12 @@ func LeftConflict(files []string) string { return ConflictIn(files) + conflictTa
 // LeftResolvedOften ends the wait of a run whose conflict Reel does not take up any more.
 func LeftResolvedOften(files []string) string {
 	return fmt.Sprintf("it conflicts with its base branch again%s, after %d resolutions", inFiles(files), MaxResolutions)
+}
+
+// LeftForConflict reports an end for the conflict alone, and not for what kept a run from being begun.
+func LeftForConflict(reason string) bool {
+	reason = strings.TrimSuffix(reason, conflictTaken)
+	return strings.HasPrefix(reason, ConflictIn(nil)) && !strings.Contains(reason, ": ")
 }
 
 func inFiles(files []string) string {
@@ -134,18 +144,20 @@ func resolutions(tx Tx, r Run) (n int, err error) {
 	}
 	slices.SortFunc(said, bySeq)
 	for _, e := range said {
-		if e.Type == PullAgain {
-			n = 0
-		} else {
+		switch {
+		case e.Type != PullAgain:
 			n++
+		// A look of Reel's own is no new word of a person's.
+		case e.Actor != journal.Autopilot:
+			n = 0
 		}
 	}
 	return n, nil
 }
 
-// MayResolve is a finished run whose pull request may be given a run that resolves its conflict: an
-// autopilot run that still waits to be merged, with nothing that holds the merge. ErrResolvedOften says
-// that nothing but the limit stands in the way.
+// MayResolve is a finished run whose pull request may be given a run that resolves its conflict: one
+// that still waits to be merged, with nothing that holds the merge. ErrResolvedOften says that nothing
+// but the limit stands in the way.
 func (e *Engine) MayResolve(ctx context.Context, run string) (r Run, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		r, err = e.mayResolve(&change{Tx: tx, ctx: ctx, content: e.Content}, run)
@@ -163,18 +175,17 @@ func (e *Engine) mayResolve(c *change, run string) (Run, error) {
 	switch {
 	case r.Status != RunCompleted:
 		return refuse("the run has not completed")
-	case !r.Mode.Autopilot():
-		return refuse("only the autopilot has a conflict resolved by itself")
 	case r.Release:
 		return refuse("the conflict of a release is not resolved by a run")
-	case !r.Route.HasReReview():
+	case !Resolvable(r):
 		return refuse("the route of the run has no reader for a resolution")
 	}
 	p, err := c.Project(r.Project)
 	if err != nil {
 		return r, err
 	}
-	if p.Autopilot == Off || p.Suspended != "" {
+	// A run started by hand goes on as the person's, whatever the autopilot does.
+	if r.Mode.Autopilot() && (p.Autopilot == Off || p.Suspended != "") {
 		return refuse("the autopilot of the project is off or suspended")
 	}
 	if to, _ := reach.Effective(r.Reach, p.Reach); to != reach.Merge {
@@ -346,7 +357,7 @@ func (e *Engine) Resolve(ctx context.Context, seen Run, conflict artifacts.Confl
 			return err
 		}
 		next = r
-		next.ID, next.Status, next.Reason, next.Previous = newID(), RunReady, "", r.ID
+		next.ID, next.Status, next.Reason, next.Previous = newID(), r.onward(), "", r.ID
 		next.BaseCommit, next.Tree, next.OwnTree, next.CreatedAt = conflict.Main, path, true, c.now
 		if err := c.InsertRun(next); err != nil {
 			return err

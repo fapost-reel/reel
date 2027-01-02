@@ -38,6 +38,7 @@ var errUnderWay = errors.New("A switch is already under way.")
 
 type switcher struct {
 	data, assets string
+	port         int
 	folder       local.Folder
 	engine       *nodes.Engine
 	parent       *local.Parent
@@ -57,8 +58,8 @@ type switcher struct {
 
 var _ settings.Builds = (*switcher)(nil)
 
-func newSwitcher(life context.Context, data, assets string, engine *nodes.Engine, parent *local.Parent, log *slog.Logger) *switcher {
-	return &switcher{life: life, data: data, assets: assets, folder: local.Folder{Data: data}, engine: engine, parent: parent, log: log}
+func newSwitcher(life context.Context, data, assets string, port int, engine *nodes.Engine, parent *local.Parent, log *slog.Logger) *switcher {
+	return &switcher{life: life, data: data, assets: assets, port: port, folder: local.Folder{Data: data}, engine: engine, parent: parent, log: log}
 }
 
 func (s *switcher) read() (builds.State, []builds.Build, error) {
@@ -92,6 +93,22 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		return out
 	}
 	out.Current = state.Current
+	chosen, err := s.folder.FollowsMain()
+	if err != nil {
+		out.Problem = err.Error()
+	}
+	out.OnMain = builds.OnMain(chosen, state, list)
+	if _, err := s.folder.Unfit(); err != nil {
+		out.Problem = err.Error()
+	}
+	if b, ok := builds.OfferMain(state, list); ok {
+		out.Main = &settings.MainBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.MissingOfMain(b)...), Untested: b.Mac != builds.Passed, Unfit: b.Unfit}
+	}
+	if out.Main != nil || out.OnMain {
+		out.GoBack = goBackCommand(s.data)
+		out.Back = backCommand(s.data, s.port)
+		out.OldParent = s.parent.Version < local.BackContract
+	}
 	var current builds.Build
 	for _, b := range list {
 		if b.Release == nil {
@@ -118,7 +135,7 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 			}
 		}
 	}
-	if b, ok := builds.Offer(state, list); ok {
+	if b, ok := builds.Offer(state, list); ok && !out.OnMain {
 		out.Offer = &settings.OfferedBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.Missing(b)...),
 			Version: builds.Number(b), News: sections(builds.News(current, b))}
 	}
@@ -133,7 +150,7 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		}
 	}
 	if f := state.Failed; f != nil && !f.Dismissed {
-		out.Failed = &settings.FailedBuild{Commit: f.Commit, Why: f.Why, At: f.At}
+		out.Failed = &settings.FailedBuild{Commit: f.Commit, Why: f.Why, At: f.At, Fell: f.Fell}
 	}
 	return out
 }
@@ -146,7 +163,43 @@ func (s *switcher) Switch(ctx context.Context, commit string, wait bool) error {
 	if _, err := builds.MaySwitch(state, list, commit); err != nil {
 		return err
 	}
-	return s.begin(ctx, commit, false, "", wait)
+	return s.begin(ctx, commit, false, "", wait, nil)
+}
+
+// MoveToMain switches to a build of main. The press is the person's word that this Mac follows main, written down right before the
+// switch; where no build of main runs yet, the one that does and the records are copied first, and without the copy nothing is switched.
+func (s *switcher) MoveToMain(ctx context.Context, commit string, wait bool) error {
+	state, list, err := s.read()
+	if err != nil {
+		return err
+	}
+	if _, err := builds.MayMoveToMain(state, list, commit); err != nil {
+		return err
+	}
+	return s.begin(ctx, commit, false, "", wait, func(ctx context.Context) error {
+		current, err := s.folder.Read(state.Current)
+		if err == nil && (current.Main == nil || current.Release != nil) {
+			_, err = keepBeforeMain(ctx, s.folder, current, time.Now(), s.engine)
+		}
+		if program, missing := s.folder.Program(state.Current); err == nil {
+			// For "reel back", which the page tells the person to keep.
+			err = errors.Join(missing, keepLastGood(s.data, program))
+		}
+		if err != nil {
+			return fmt.Errorf("the copy of Reel as it is cannot be made: %w", err)
+		}
+		return s.folder.FollowMain(true, time.Now().UTC())
+	})
+}
+
+// Releases takes this Mac off main: the build that runs goes on, and the next release that is past it is offered again.
+func (s *switcher) Releases() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.phase != "" {
+		return errUnderWay
+	}
+	return s.folder.FollowMain(false, time.Now().UTC())
 }
 
 func (s *switcher) Back(ctx context.Context, wait bool) error {
@@ -166,11 +219,12 @@ func (s *switcher) Back(ctx context.Context, wait bool) error {
 	if returns {
 		copied = state.Back.Copy
 	}
-	return s.begin(ctx, state.Previous, true, copied, wait)
+	return s.begin(ctx, state.Previous, true, copied, wait, nil)
 }
 
-// begin starts a switch, which goes on past the request that asked for it.
-func (s *switcher) begin(ctx context.Context, commit string, back bool, copied string, wait bool) error {
+// begin starts a switch, which goes on past the request that asked for it. first, where given, is done once nothing is under way, and
+// its failure leaves everything as it was.
+func (s *switcher) begin(ctx context.Context, commit string, back bool, copied string, wait bool, first func(context.Context) error) error {
 	program, err := s.folder.Program(commit)
 	if err != nil {
 		return err
@@ -195,7 +249,7 @@ func (s *switcher) begin(ctx context.Context, commit string, back bool, copied s
 	press := s.press
 	s.wg.Go(func() {
 		defer cancel()
-		s.carry(under, press, program, commit, back, copied, wait)
+		s.carry(under, press, program, commit, back, copied, wait, first)
 	})
 	return nil
 }
@@ -238,7 +292,7 @@ func (s *switcher) end(press int, why string) {
 	s.engine.Reopen()
 }
 
-func (s *switcher) carry(ctx context.Context, press int, program, commit string, back bool, copied string, wait bool) {
+func (s *switcher) carry(ctx context.Context, press int, program, commit string, back bool, copied string, wait bool, first func(context.Context) error) {
 	err := s.try(ctx, program, commit, copied)
 	switch {
 	case ctx.Err() != nil:
@@ -294,6 +348,16 @@ func (s *switcher) carry(ctx context.Context, press int, program, commit string,
 		}
 		if err != nil {
 			s.end(press, err.Error())
+			return
+		}
+	}
+	if first != nil {
+		if err := first(ctx); err != nil {
+			if ctx.Err() == nil {
+				s.end(press, "Nothing was switched: "+err.Error())
+			} else {
+				s.end(press, "")
+			}
 			return
 		}
 	}

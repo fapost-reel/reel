@@ -33,7 +33,7 @@ waits for the person at every gate.
   far as the nearer of the one it began with and the present one.
 - **The mode of the run says who is asked.** The autopilot goes to the level by itself: switching it on is the yes. A
   manual run waits for the person's yes before anything leaves the machine, having shown it, and at the level merge once
-  more when the checks have passed. A task the person starts is manual also while the autopilot is on.
+  more when the checks have passed. Since adr-20270102-a-conflict-of-a-manual-run-is-resolved-too that first yes covers the resolution of a later conflict. A task the person starts is manual also while the autopilot is on.
 - **The yes to a merge is for the commit that was seen.** The run has ended and holds no slot while it waits. After the
   yes the checks are looked at again. How a merge is done, after green checks and past no rule of the branch, stays.
 - **It takes the most urgent task that Jig would advise.** One that waits for a task that is not closed is left, and so
@@ -67,7 +67,8 @@ too, and asks only where the run needs a decision.
 
 - With the autopilot on, work reaches the main branch, and whatever deploys from it, without anybody reading it. The checks
   of the repository are what stands before it.
-- A run on an old base may end in a conflict; its pull request is then left open with the reason.
+- A run on an old base may end in a conflict; its pull request is then left open with the reason, or the conflict is resolved by another run
+  (adr-20270102-a-conflict-of-a-manual-run-is-resolved-too).
 - A task that waits for one Reel finished is taken only once that one is closed in Jig's files.
 - An autopilot switched on before this decision was switched off once by the update: that was no yes to a merge. A project that stood
   at the old default, a pull request, without a person having chosen it, stands at a merge since; its manual runs ask first.

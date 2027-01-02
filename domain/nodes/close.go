@@ -11,20 +11,33 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// The two ways the closing of a task whose run was merged ends.
+// The two ways the closing of a task whose run was merged ends, and before them, of a run a person
+// started, that Reel is to close it.
 const (
+	TaskToClose  = "task.to_close"
 	TaskClosed   = "task.closed"
 	TaskLeftOpen = "task.left_open"
 )
 
-// unclosed reports whether the task of a run may still be closed: an autopilot run whose
-// verification Reel ran, which was merged and has not said how its task ended.
+// unclosed reports whether the task of a run may still be closed: a run which was merged and has not
+// said how its task ended, of the autopilot when Reel ran its verification. A run a person started
+// counts only when its merge said that its task is to be closed: one merged before this version did
+// not, and is never touched, for the person may have closed its task in Jig.
 func unclosed(tx Tx, r Run) (bool, error) {
-	if !r.Mode.Autopilot() || !slices.ContainsFunc(r.Route.Stages, func(s process.Stage) bool { return s.Checks }) {
-		return false, nil
+	mark := TaskToClose
+	if r.Mode.Autopilot() {
+		if !checked(r) {
+			return false, nil
+		}
+		mark = PullMerged
 	}
-	said, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged, TaskClosed, TaskLeftOpen}})
-	return len(said) == 1 && said[0].Type == PullMerged, err
+	said, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{mark, TaskClosed, TaskLeftOpen}})
+	return len(said) == 1 && said[0].Type == mark, err
+}
+
+// checked reports whether the route of a run has a stage whose checks Reel runs.
+func checked(r Run) bool {
+	return slices.ContainsFunc(r.Route.Stages, func(s process.Stage) bool { return s.Checks })
 }
 
 // Unclosed are the runs whose task may still be closed.
@@ -72,6 +85,12 @@ func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err 
 		p, err := tx.Project(f.run.Project)
 		if err != nil {
 			return err
+		}
+		// A no to the project holds what waits, and so do its files changed by a check: nothing is
+		// written, and it is asked again at the next turn.
+		if p.Tampered != "" || p.Trust.Allows() != nil {
+			f.open = false
+			return nil
 		}
 		f.root = p.Path
 		runs, err := tx.Runs(RunFilter{Project: f.run.Project, Task: f.run.Task})
@@ -131,7 +150,9 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 		left = "the task has a later run"
 	case f.returned:
 		left = "the task was given back to the autopilot"
-	case f.report.ID == "":
+	case !checked(f.run):
+		left = "Reel did not run the checks of this run"
+	case f.report.ID == "" && !f.run.Route.NoKnowledge:
 		left = "the run wrote no knowledge report"
 	}
 	if left == "" {
@@ -141,8 +162,11 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 	}
 	decision := ""
 	if left == "" {
-		if decision, err = e.knowledgeDecision(ctx, f.report); err != nil {
-			return err
+		decision = "the notes of a release were written again, with no knowledge to decide on"
+		if f.report.ID != "" {
+			if decision, err = e.knowledgeDecision(ctx, f.report); err != nil {
+				return err
+			}
 		}
 		switch err := e.Tasks.Close(f.root, f.run.Task); {
 		// A task that is gone stays gone. The error names a path, which the journal does not keep.

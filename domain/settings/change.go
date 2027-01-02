@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
@@ -16,12 +18,15 @@ import (
 // A person changes the team's file on the page. What is changed is worked out here and nothing else
 // of the file is touched; sending it is not this package's.
 
-// Values are what the page lets a person change. An empty template stands for the default one. An empty
-// FullRun leaves verify.full_run as it is: a page that knows nothing of it must not change it.
+// Values are what a person changed on the page. What is not given keeps its line, since the checkout the page
+// shows may be behind the file: an empty BranchTemplate or FullRun, a nil Carry, a key that Keys does not name.
 type Values struct {
 	BranchTemplate string
-	Carry          []string
-	FullRun        string
+	// Carry is the whole list, and empty but not nil where it was emptied.
+	Carry   []string
+	FullRun string
+	// Keys are the other keys, by their name in the file: a list, or one value alone in one.
+	Keys map[string][]string
 }
 
 // The fields a change is refused at.
@@ -32,7 +37,89 @@ const (
 	FieldFile     = "file"
 )
 
-// FieldError is why a change is refused, at the field that has to be put right.
+// Kind is how the value of a key is given.
+type Kind string
+
+const (
+	OneOf Kind = "choice"
+	Text  Kind = "text"
+	Paths Kind = "list"
+)
+
+// Field is a key of Values.Keys: how its value is given, what it is now, the default where the file sets
+// none, and the values a choice has.
+type Field struct {
+	Kind    Kind
+	Now     []string
+	Choices []string
+}
+
+// choices are the values of the keys that take one of a few, the default first.
+var choices = map[string][]string{
+	"git.flow":                      {"direct", "staging"},
+	"forge":                         {"auto", "github", "gitlab", "none"},
+	"verify.full_run":               {"local", "ci"},
+	"knowledge.require_frontmatter": {"true", "false"},
+}
+
+// Field is false for a key that is not changed by its name in the file. git.flow is one: Reel works through no
+// staging branch, and Jig needs git.staging_branch beside it.
+func (t Team) Field(key string) (Field, bool) {
+	switch key {
+	case "git.base_branch":
+		return Field{Kind: Text, Now: []string{t.BaseBranch}}, true
+	case "forge":
+		return Field{Kind: OneOf, Now: []string{cmp.Or(t.Forge, "auto")}, Choices: choices[key]}, true
+	case "hooks.ready":
+		return Field{Kind: Paths, Now: t.HooksReady}, true
+	case "hooks.consolidate":
+		return Field{Kind: Paths, Now: t.HooksConsolidate}, true
+	case "hooks.ship":
+		return Field{Kind: Paths, Now: t.HooksShip}, true
+	case "hooks.timeout":
+		return Field{Kind: Text, Now: []string{cmp.Or(t.HooksTimeout, "5m")}}, true
+	case "knowledge.require_frontmatter":
+		return Field{Kind: OneOf, Now: []string{strconv.FormatBool(!t.FrontmatterOptional)}, Choices: choices[key]}, true
+	}
+	return Field{}, false
+}
+
+// value is what is written for a key, or why the given cannot be. Whether git takes the name of a branch is git's
+// to say.
+func (f Field) value(key string, given []string) (value, wrong string) {
+	if f.Kind == Paths {
+		for _, script := range given {
+			if problem := HookProblem(script); problem != "" {
+				return "", fmt.Sprintf("%q %s. Give a path from the root of the project, such as scripts/check.sh.", script, problem)
+			}
+		}
+		list, err := jigformat.ConfigList(given)
+		if err != nil {
+			return "", "A path of a script is not empty and holds no comma, quote, bracket or #."
+		}
+		return list, ""
+	}
+	if len(given) != 1 {
+		return "", key + " takes one value."
+	}
+	value = given[0]
+	switch {
+	case f.Kind == OneOf && !slices.Contains(f.Choices, value):
+		return "", fmt.Sprintf("%s is one of: %s.", key, strings.Join(f.Choices, ", "))
+	case key == "hooks.timeout":
+		if _, ok := jigformat.Duration(value); !ok {
+			return "", "Give a number with s, m, h or d, such as 5m, or 0 for no limit."
+		}
+	case key == "git.base_branch" && value == "":
+		return "", "Name the branch, such as main."
+	case key == "git.base_branch" && (strings.HasPrefix(value, "refs/") || strings.HasPrefix(value, "origin/")):
+		return "", "Give the branch's own name, such as main, without refs/heads/ or origin/."
+	}
+	return value, ""
+}
+
+// FieldError is why a change is refused, at the field that has to be put right: one of the above, or the key
+// of Values.Keys.
 type FieldError struct{ Field, Reason string }
 
 func (e *FieldError) Error() string { return e.Reason }
@@ -101,20 +188,14 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 	if err != nil {
 		return nil, nil, err
 	}
-	if !had && baseBranch != "" {
+	// A person's own word for it goes before the forge's.
+	if _, own := want.Keys["git.base_branch"]; !had && !own && baseBranch != "" {
 		if err := set(FieldFile, "git.base_branch", baseBranch); err != nil {
 			return nil, nil, err
 		}
 	}
 	// Compared by what they mean: a default is written only over a line that says otherwise.
-	template, now := want.BranchTemplate, team.BranchTemplate
-	if template == "" {
-		template = DefaultBranchTemplate
-	}
-	if now == "" {
-		now = DefaultBranchTemplate
-	}
-	if template != now {
+	if template := want.BranchTemplate; template != "" && template != cmp.Or(team.BranchTemplate, DefaultBranchTemplate) {
 		if _, err := (Team{BranchTemplate: template}).Branch("task"); err != nil {
 			return refuse(FieldTemplate, "The template has no {id}, so every task would have the same branch. Set one such as %s.", DefaultBranchTemplate)
 		}
@@ -123,7 +204,7 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 		}
 	}
 	listed, _ := CarryPaths(team.Carry)
-	if len(listed) != len(team.Carry) || !slices.Equal(carry, listed) {
+	if want.Carry != nil && (len(listed) != len(team.Carry) || !slices.Equal(carry, listed)) {
 		value, err := jigformat.ConfigList(carry)
 		if err != nil {
 			return refuse(FieldCarry, "A path to carry holds no comma, quote, bracket or #.")
@@ -137,6 +218,23 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 	}
 	if want.FullRun != "" && want.FullRun != cmp.Or(team.FullRun, "local") {
 		if err := set(FieldFullRun, "verify.full_run", want.FullRun); err != nil {
+			return nil, nil, err
+		}
+	}
+	// Sorted, so that the text at the yes is the one that was shown.
+	for _, key := range slices.Sorted(maps.Keys(want.Keys)) {
+		field, ok := team.Field(key)
+		if !ok {
+			return refuse(key, "%s is not changed here: edit the file and commit it.", key)
+		}
+		if slices.Equal(want.Keys[key], field.Now) {
+			continue
+		}
+		value, wrong := field.value(key, want.Keys[key])
+		if wrong != "" {
+			return refuse(key, "%s", wrong)
+		}
+		if err := set(key, key, value); err != nil {
 			return nil, nil, err
 		}
 	}

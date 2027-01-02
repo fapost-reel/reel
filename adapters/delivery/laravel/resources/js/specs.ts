@@ -79,6 +79,8 @@ export interface Spec {
 export interface Read {
     error: string
     stale: boolean
+    /** Origin is of no forge Reel knows: why the branch is stale. */
+    noForge: boolean
     why: string
     commit: string
     level: Level

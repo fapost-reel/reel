@@ -9,8 +9,10 @@
 # where it did not, and 2 where it cannot tell. Where only test files changed since a pass, check says so,
 # and tests runs those alone and keeps the code they passed on; CI runs the rest. A test file is a *_test.go
 # outside testdata/ or a *.test.ts of the interface; a helper of tests is code. The record is of this checkout.
-# Documents are the *.md at the top and those of the agents' folders: others are test data or are built into
-# the program. What cannot be told needs all of MAC but the packages CI tests whole.
+# Documents are the *.md at the top and those of the agents' folders, and of the site in docs/ its *.md,
+# *.mdx, docs.json and undescribed.txt, which internal/verifymap alone reads: it is outside MAC and runs in CI.
+# Others are test data or are built into the program. What cannot be told needs all of MAC but the packages CI
+# tests whole.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
 gitdir=$(git rev-parse --absolute-git-dir) || exit 2
@@ -119,7 +121,7 @@ pattern() {
 # listing prints the files in the scratch index, documents left out.
 listing() {
 	files=$(git ls-files -s) || return
-	printf '%s\n' "$files" | grep -vE $'\t''"?([^/]*|\.(ai|claude|codex)/.*)\.md"?$' || [ $? = 1 ]
+	printf '%s\n' "$files" | grep -vE $'\t''"?(([^/]*|\.(ai|claude|codex)/.*)\.md|docs/(.*\.mdx?|docs\.json|undescribed\.txt))"?$' || [ $? = 1 ]
 }
 
 # now is the code of the working tree, files in no commit included.

@@ -31,7 +31,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 )
 
-const usage = "Usage: reel-build next|stable [--data DIR]\n" +
+const usage = "Usage: reel-build next|stable|main [--data DIR]\n" +
 	"       reel-build follow [--data DIR] [--beside DIR] [--port N] [--work DIR] [--no-open]\n" +
 	"       reel-build tag --checked SHA\n"
 
@@ -110,7 +110,7 @@ func run(ctx context.Context, args []string, m maker) error {
 		}
 		return f.follow(ctx)
 	}
-	if len(args) == 0 || args[0] != "next" && args[0] != "stable" {
+	if len(args) == 0 || args[0] != "next" && args[0] != "stable" && args[0] != "main" {
 		return errors.New(usage)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -128,26 +128,43 @@ func run(ctx context.Context, args []string, m maker) error {
 	if err != nil {
 		return err
 	}
+	if args[0] == "main" {
+		return m.placeMain(ctx, local.Folder{Data: *data})
+	}
 	return m.place(ctx, local.Folder{Data: *data}, args[0] == "stable")
+}
+
+// inClone clones origin's main, with its history or only its tip, for as long as do takes.
+func (m maker) inClone(ctx context.Context, history bool, do func(clone string) error) error {
+	work, err := os.MkdirTemp("", "reel-build")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	clone, err := m.clone(ctx, work, history)
+	if err != nil {
+		return err
+	}
+	return do(clone)
 }
 
 // place builds origin's main, or for stable the newest release, where it is not built yet, runs the
 // checks it has not passed yet and puts it among the builds. The first stable build becomes the
 // current one. Next is quick: it runs no tests of this Mac, which "make stable" does.
 func (m maker) place(ctx context.Context, folder local.Folder, stable bool) error {
-	work, err := os.MkdirTemp("", "reel-build")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work)
-	clone, err := m.clone(ctx, work, stable)
-	if err != nil {
-		return err
-	}
-	var commit string
-	var at time.Time
-	var rel *builds.Release
-	if stable {
+	return m.inClone(ctx, stable, func(clone string) error {
+		if !stable {
+			said, err := m.git(ctx, clone, "show", "-s", "--format=%H %cI", "HEAD")
+			if err != nil {
+				return err
+			}
+			commit, when, _ := strings.Cut(said, " ")
+			at, err := readTime(commit, when)
+			if err != nil {
+				return err
+			}
+			return m.put(ctx, folder, clone, builds.Build{Commit: commit, At: at})
+		}
 		r, err := m.newest(ctx, clone)
 		if err != nil {
 			return err
@@ -158,18 +175,14 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 		if _, err := m.git(ctx, clone, "checkout", "--quiet", "--detach", r.commit); err != nil {
 			return err
 		}
-		commit, at, rel = r.commit, r.at, &builds.Release{Version: r.version, News: r.news}
-	} else {
-		said, err := m.git(ctx, clone, "show", "-s", "--format=%H %cI", "HEAD")
-		if err != nil {
-			return err
-		}
-		var when string
-		commit, when, _ = strings.Cut(said, " ")
-		if at, err = readTime(commit, when); err != nil {
-			return err
-		}
-	}
+		return m.put(ctx, folder, clone, builds.Build{Commit: r.commit, At: r.at, Release: &builds.Release{Version: r.version, News: r.news}})
+	})
+}
+
+// put builds what the clone holds and puts it among the builds: a release for stable, a commit of main that passed its check for a
+// Mac on main, else a build for next.
+func (m maker) put(ctx context.Context, folder local.Folder, clone string, want builds.Build) error {
+	commit, stable := want.Commit, want.Release != nil
 	if err := os.MkdirAll(folder.Builds(), 0o700); err != nil {
 		return err
 	}
@@ -179,7 +192,10 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	_, missing := folder.Program(commit)
 	there := err == nil && missing == nil
 	if !there {
-		b = builds.Build{Commit: commit, At: at}
+		b = builds.Build{Commit: commit, At: want.At}
+	}
+	if want.Main != nil {
+		b.Main, b.GitHub = want.Main, builds.Passed
 	}
 	var staged string
 	if !there && !stable {
@@ -216,13 +232,13 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	if b.GitHub != builds.Passed {
 		b.GitHub = m.github(ctx, commit)
 	}
-	if rel != nil {
-		b.Release = rel
+	if stable {
+		b.Release = want.Release
 	}
 
 	dir := folder.Dir(commit)
 	if !there {
-		if err := describe(staged, b, rel); err != nil {
+		if err := describe(staged, b); err != nil {
 			return err
 		}
 		if err := prune(folder, b); err != nil {
@@ -258,9 +274,19 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 				b.Mac = other.Mac
 			}
 		}
-		if err := describe(dir, b, rel); err != nil {
+		if err := describe(dir, b); err != nil {
 			return err
 		}
+	}
+	if want.Main != nil {
+		for _, what := range builds.MissingOfMain(b) {
+			fmt.Fprintf(m.out, "%s: %s\n", commit, what)
+		}
+		if b.Mac != builds.Passed && b.Mac != builds.Failed {
+			fmt.Fprintf(m.out, "%s: the tests on this Mac were not run\n", commit)
+		}
+		fmt.Fprintf(m.out, "%s is among the builds. Switch to it on This Mac.\n", commit)
+		return nil
 	}
 	missed := builds.Missing(b)
 	if !stable && b.Mac != builds.Passed && b.Mac != builds.Failed {
@@ -277,13 +303,17 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	return m.stand(folder, b)
 }
 
-// describe writes what the folder of a build says of it. Only "make stable" writes that it is a
-// release.
-func describe(dir string, b builds.Build, rel *builds.Release) error {
-	if err := local.Describe(dir, b); err != nil || rel == nil {
-		return err
+// describe writes what the folder of a build says of it. Only "make stable" writes that it is a release, and only "make main" that it
+// follows main; what the other wrote stays.
+func describe(dir string, b builds.Build) error {
+	err := local.Describe(dir, b)
+	if err == nil && b.Release != nil {
+		err = local.DescribeRelease(dir, *b.Release)
 	}
-	return local.DescribeRelease(dir, *rel)
+	if err == nil && b.Main != nil {
+		err = local.DescribeMain(dir, *b.Main)
+	}
+	return err
 }
 
 // stand says where a release that is among the builds stands, and makes the first one current.

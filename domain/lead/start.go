@@ -1,6 +1,7 @@
 package lead
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -21,41 +23,65 @@ import (
 // to do.
 func (l *Leader) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
 	var begun nodes.Begun
-	head, err := l.startable(ctx, l.startChecks(ctx, project), task, &begun)
+	at := l.startChecks(ctx, project)
+	head, err := l.startable(ctx, at, task, &begun)
 	if err != nil {
-		return nodes.Run{}, err
+		return nodes.Run{}, orCopy(at, err, func(root string) error { return l.Engine.Tasks.MayStartAside(root, task) })
 	}
 	return l.Engine.StartManual(ctx, project, task, head, begun)
 }
 
-// TaskStart is what a press that starts a task by hand would meet now.
+// TaskStart is what the presses that start a task would meet now.
 type TaskStart struct {
+	// Task is "" for one that is not made yet.
 	Task string
-	// Err is what the press would be refused with, nil where nothing is known to hold it.
+	// Err is what a start in the checkout would be refused with, nil where nothing is known to hold it: a
+	// nodes.CheckoutBusy where that is the checkout's.
 	Err error
+	// Now is what "Run now" would be refused with, as far as the records and Jig's files tell.
+	Now error
 	// Run is the run that holds it, "" where none does.
 	Run string
 }
 
-// TaskStarts asks what StartManual would refuse for each task, and starts and writes nothing of a
-// task. What is of the checkout is asked once for all of them. It fails as a whole where the asking
+// TaskStarts asks what StartManual and "Run now" would refuse for each task, "" for a new one, and starts and
+// writes nothing of a task. What is of the checkout is asked once for all of them. It fails as a whole where the asking
 // does: that is no reason of a task. A press asks anew.
 func (l *Leader) TaskStarts(ctx context.Context, project string, tasks []string) ([]TaskStart, error) {
 	at := l.startChecks(ctx, project)
-	if _, err := at.open(); err != nil {
+	p, err := at.open()
+	if err != nil {
 		return nil, err
 	}
+	now, unread := l.Engine.MayStartNow(ctx, project, p.project.Goes(), tasks...)
 	out := make([]TaskStart, 0, len(tasks))
-	for _, task := range tasks {
+	for i, task := range tasks {
+		s := TaskStart{Task: task, Now: cmp.Or(at.mayBegin(), unread)}
+		if s.Now == nil {
+			s.Now = now[i]
+		}
+		mayStart := func(root string) error { return l.Engine.Tasks.MayStartAside(root, task) }
 		var begun nodes.Begun
-		_, err := l.startable(ctx, at, task, &begun)
+		if task == "" {
+			// Jig has no file of it yet that could hold it.
+			mayStart = func(string) error { return nil }
+			_, s.Err = l.startableNew(ctx, at, nodes.NewTask{}, &begun)
+		} else {
+			_, s.Err = l.startable(ctx, at, task, &begun)
+		}
+		if s.Now == nil {
+			s.Now = mayStart(p.project.Path)
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		s := TaskStart{Task: task, Err: err}
+		s.Err = orCopy(at, s.Err, mayStart)
 		var held heldByRun
-		if errors.As(err, &held) {
+		var busy *nodes.CheckoutBusy
+		if errors.As(s.Err, &held) {
 			s.Run = held.run
+		} else if errors.As(s.Err, &busy) {
+			s.Run = busy.Run
 		}
 		out = append(out, s)
 	}
@@ -102,34 +128,19 @@ func (l *Leader) startable(ctx context.Context, at *startCheck, task string, beg
 }
 
 // StartNew creates a task and starts a manual run of it. The task's folder cannot be taken back, so
-// whatever can refuse the start is asked before it is made; a refusal leaves nothing behind. While
-// another manual run works in the checkout it is nodes.ErrCheckoutTaken. What fails once the task
-// is made is nodes.ErrTaskSaved. The task is not queued: Jig would advise it to its own sessions,
+// whatever can refuse the start is asked before it is made; a refusal leaves nothing behind. What stands in
+// the checkout is nodes.CheckoutBusy. What fails once the task is made is nodes.ErrTaskSaved. The task is not queued: Jig would advise it to its own sessions,
 // which do not see the run.
 func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error) {
 	var none nodes.Run
 	if err := l.Engine.CheckTask(ctx, project, task); err != nil {
 		return none, err
 	}
-	mayStart := func(root string) error { return l.Engine.Tasks.MayStartNew(root, task) }
 	var begun nodes.Begun
-	head, err := l.ready(ctx, l.startChecks(ctx, project), task.ID, &begun, mayStart, func(string) process.Class { return task.Class })
+	at := l.startChecks(ctx, project)
+	head, err := l.startableNew(ctx, at, task, &begun)
 	if err != nil {
-		return none, err
-	}
-	proc, err := l.Engine.Process(ctx, project, head)
-	if errors.Is(err, process.ErrInvalid) {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-	}
-	if err != nil {
-		return none, err
-	}
-	route, ok := proc.Route(task.Class, task.Depth)
-	if !ok {
-		return none, fmt.Errorf("%w: there is no route for the class %s at the checkout's commit: add the task to the queue, where it waits for one, or choose another class", nodes.ErrRefused, task.Class)
-	}
-	if err := route.Startable(); err != nil {
-		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+		return none, orCopy(at, err, func(root string) error { return l.Engine.Tasks.MayFix(root, task) })
 	}
 	if err := l.Engine.CreateTask(ctx, project, task); err != nil {
 		return none, err
@@ -139,6 +150,31 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 		return none, fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
 	}
 	return run, nil
+}
+
+// startableNew asks all that would stop a manual run of a task that is about to be made, whose id may be ""
+// while nobody has chosen one, and gives the commit it would start from.
+func (l *Leader) startableNew(ctx context.Context, at *startCheck, task nodes.NewTask, begun *nodes.Begun) (string, error) {
+	mayStart := func(root string) error { return l.Engine.Tasks.MayStartNew(root, task) }
+	head, err := l.ready(ctx, at, task.ID, begun, mayStart, func(string) process.Class { return task.Class })
+	if err != nil {
+		return "", err
+	}
+	proc, err := at.process()
+	if errors.Is(err, process.ErrInvalid) {
+		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	if err != nil {
+		return "", err
+	}
+	route, ok := proc.Route(task.Class, task.Depth)
+	if !ok {
+		return "", fmt.Errorf("%w: there is no route for the class %s at the checkout's commit: add the task to the queue, where it waits for one, or choose another class", nodes.ErrRefused, task.Class)
+	}
+	if err := route.Startable(); err != nil {
+		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	return head, nil
 }
 
 // Stands refuses to take a manual run further while its checkout stands on another commit.
@@ -185,6 +221,8 @@ type startCheck struct {
 type opened struct {
 	project    nodes.Project
 	unfinished []nodes.Run
+	// left is the task whose run left changes in the checkout, see leftThere.
+	left string
 }
 
 func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
@@ -197,6 +235,10 @@ func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
 				return err
 			}
 			out.unfinished, err = tx.Runs(nodes.RunFilter{Project: project})
+			if err != nil {
+				return err
+			}
+			out.left, err = leftThere(tx, out.unfinished)
 			out.unfinished = slices.DeleteFunc(out.unfinished, func(r nodes.Run) bool { return r.Status.Finished() })
 			return err
 		})
@@ -224,7 +266,17 @@ func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
 			return err
 		}
 		// The id names nothing here: the run has none yet and Main makes no tree.
-		if _, err := l.Trees.Main(ctx, "manual", p.project.Path, head); errors.Is(err, workspace.ErrBusy) {
+		_, err = l.Trees.Main(ctx, "manual", p.project.Path, head)
+		var changed *workspace.Changed
+		if errors.As(err, &changed) {
+			busy := &nodes.CheckoutBusy{Kind: nodes.BusyChanges, Files: changed.Files, Hint: changed.Hint, Err: err}
+			// Who wrote a file nobody can tell, but that the last run there left some is known.
+			if p.left != "" {
+				busy.Kind, busy.Task = nodes.BusyLeft, p.left
+			}
+			return busy
+		}
+		if errors.Is(err, workspace.ErrBusy) {
 			return fmt.Errorf("the checkout %s is not clean: %w: commit or stash the changes, then run again", p.project.Path, err)
 		} else if err != nil {
 			return fmt.Errorf("the checkout %s cannot be used: %w", p.project.Path, err)
@@ -285,7 +337,9 @@ func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
 		}
 		// The run would begin under the project's level, so that is what has to be possible.
 		to, _ := reach.Effective(p.Reach, p.Reach)
-		if err := l.Outbox.Ready(ctx, p.Path, p.Account, head, to); err != nil {
+		if err := l.Outbox.Ready(ctx, p.Path, p.Account, head, to); errors.Is(err, forge.ErrUnpushed) {
+			return &nodes.CheckoutBusy{Kind: nodes.BusyAhead, Err: err}
+		} else if err != nil {
 			return fmt.Errorf("%w: the work could not be sent: %w", nodes.ErrRefused, err)
 		}
 		if err := l.baseAllows(ctx, p, team, p.Reach); err != nil {
@@ -296,7 +350,7 @@ func (l *Leader) startChecks(ctx context.Context, project string) *startCheck {
 	return at
 }
 
-// heldByRun is a refusal because of a run that is not finished.
+// heldByRun is a refusal because of an unfinished run of the task itself.
 type heldByRun struct {
 	error
 	run string
@@ -324,9 +378,14 @@ func (l *Leader) ready(ctx context.Context, at *startCheck, task string, begun *
 		if r.Task == task {
 			return "", heldByRun{fmt.Errorf("%w: %s has a run that is not finished: answer it or cancel it first", nodes.ErrRefused, task), r.ID}
 		}
-		if r.InCheckout() {
-			return "", heldByRun{fmt.Errorf("%w: the manual run of %s works in the checkout: finish or cancel it, then run again", nodes.ErrCheckoutTaken, r.Task), r.ID}
+	}
+	if i := slices.IndexFunc(o.unfinished, nodes.Run.InCheckout); i >= 0 {
+		r := o.unfinished[i]
+		busy := &nodes.CheckoutBusy{Kind: nodes.BusyRun, Task: r.Task, Run: r.ID}
+		if r.Status == nodes.RunWaiting {
+			busy.Kind = nodes.BusyHeld
 		}
+		return "", busy
 	}
 	if err := may(p.Path); err != nil {
 		return "", err
@@ -346,7 +405,9 @@ func (l *Leader) ready(ctx context.Context, at *startCheck, task string, begun *
 		return "", err
 	}
 	// Asked here and not only at the start: a new task's folder is made in between, and stays.
-	if err := l.Engine.CheckBranch(ctx, p.ID, task, team); errors.Is(err, settings.ErrInvalid) {
+	if task == "" {
+		// A task that is not made has no name for a branch yet.
+	} else if err := l.Engine.CheckBranch(ctx, p.ID, task, team); errors.Is(err, settings.ErrInvalid) {
 		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	} else if err != nil {
 		return "", err

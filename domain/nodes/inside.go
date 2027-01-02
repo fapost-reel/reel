@@ -14,7 +14,7 @@ import (
 type WorkKind string
 
 const (
-	// WorkRun is a running run, between its stages too. The store holds these.
+	// WorkRun is a running run, between its stages too while the gate is open. The store holds these.
 	WorkRun WorkKind = "run"
 	// The rest are counted while they are under way, by whoever does them.
 	WorkScript WorkKind = "script" // a script after a merge
@@ -68,10 +68,10 @@ type GateState int
 const (
 	// GateOpen lets everything in.
 	GateOpen GateState = iota
-	// GateDraining lets in what finishes work under way: merges, updates of branches, scripts and
-	// sends. New runs, dialogs, readings of issues, looks at a board, messages to the team, places made
-	// in a tracker, connecting a folder and whatever would set a waiting manual run going are refused. A
-	// run that runs may always be replaced.
+	// GateDraining lets in what finishes work under way: merges, updates of branches and sends.
+	// Everything else is refused: new runs, the next stage of a run, scripts after a merge, dialogs,
+	// readings of issues, looks at a board, messages to the team, places made in a tracker, connecting a
+	// folder and whatever would set a waiting manual run going. A run that runs may always be replaced.
 	GateDraining
 	// GateClosed lets nothing in.
 	GateClosed
@@ -104,7 +104,7 @@ func (e *Engine) way() *WorkGate {
 func (g *WorkGate) refusal(kind WorkKind) error {
 	switch {
 	case g.state == GateOpen,
-		g.state == GateDraining && kind != WorkRun && kind != WorkDialog && kind != WorkIssue && kind != WorkConnect && kind != WorkBoard && kind != WorkMessage && kind != WorkPlace:
+		g.state == GateDraining && (kind == WorkMerge || kind == WorkUpdate || kind == WorkSend):
 		return nil
 	}
 	return fmt.Errorf("%w: %w", ErrRefused, shutBy(g.why))
@@ -169,8 +169,8 @@ func (e *Engine) MayBegin(ctx context.Context, kind WorkKind, project string) er
 	return e.Trusted(ctx, project, "")
 }
 
-// Drain shuts the gate to everything new, and leaves what finishes work under way. why is what a
-// refusal says.
+// Drain shuts the gate to everything new, the next stage of a running run among it, and leaves what
+// finishes work under way. why is what a refusal says.
 func (e *Engine) Drain(why string) { e.shut(GateDraining, why) }
 
 // Reopen lets everything in again.
@@ -203,7 +203,8 @@ func (e *Engine) GateState() GateState {
 func (e *Engine) CloseIfIdle(ctx context.Context, why string) (inTheWay []Work, err error) {
 	err = e.Store.Write(ctx, func(tx Tx) error {
 		before, said := e.shut(GateClosed, why)
-		inTheWay, err = e.InTheWay(tx)
+		// By how the gate stood before this look shut it.
+		inTheWay, err = e.inTheWay(tx, before != GateOpen)
 		if err != nil || len(inTheWay) > 0 {
 			e.shut(before, said)
 		}
@@ -224,8 +225,13 @@ func (e *Engine) entered() (out []Work) {
 
 // InTheWay is what a stop of the daemon would cut off now, over every project: the running runs and
 // what has entered, each kind oldest first. A run that waits, is paused or ready, a message on its
-// way and a wait for CI are not in the way.
+// way and a wait for CI are not in the way, and neither, once the gate is shut, is a running run
+// with no unfinished attempt: it begins no stage until the gate opens.
 func (e *Engine) InTheWay(tx Tx) ([]Work, error) {
+	return e.inTheWay(tx, e.GateState() != GateOpen)
+}
+
+func (e *Engine) inTheWay(tx Tx, shut bool) ([]Work, error) {
 	running, err := tx.Runs(RunFilter{Status: RunRunning})
 	if err != nil {
 		return nil, err
@@ -237,6 +243,7 @@ func (e *Engine) InTheWay(tx Tx) ([]Work, error) {
 		if err != nil {
 			return nil, err
 		}
+		busy := false
 		if len(made) > 0 {
 			node := made[len(made)-1]
 			w.Stage, w.Since = node.Stage, node.CreatedAt
@@ -246,10 +253,13 @@ func (e *Engine) InTheWay(tx Tx) ([]Work, error) {
 				return nil, err
 			}
 			if len(attempts) > 0 {
-				w.Since = attempts[len(attempts)-1].CreatedAt
+				last := attempts[len(attempts)-1]
+				w.Since, busy = last.CreatedAt, !last.Status.Finished()
 			}
 		}
-		out = append(out, w)
+		if busy || !shut {
+			out = append(out, w)
+		}
 	}
 	others := e.entered()
 	for i, w := range others {

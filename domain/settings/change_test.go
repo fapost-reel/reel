@@ -2,7 +2,9 @@ package settings
 
 import (
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,9 +16,15 @@ func TestOnlyWhatChangesIsEdited(t *testing.T) {
 		t.Errorf("%q %q %v", next, keys, err)
 	}
 	// Emptied, a list the file names says so, and a template goes back to the default.
-	next, _, err = Edit([]byte("git.branch_template: a/{id}\nworktree.carry: [a]\n"), true, Values{}, "main")
+	next, _, err = Edit([]byte("git.branch_template: a/{id}\nworktree.carry: [a]\n"), true, Values{BranchTemplate: DefaultBranchTemplate, Carry: []string{}}, "main")
 	if want := "git.branch_template: task/{id}\nworktree.carry: []\n"; err != nil || string(next) != want {
 		t.Errorf("%q %v", next, err)
+	}
+	// What is not given keeps its line, whatever the file says by now.
+	const newer = "git.branch_template: a/{id}\nworktree.carry: [a, b/]\nhooks.timeout: 5m\n"
+	next, keys, err = Edit([]byte(newer), true, Values{Keys: map[string][]string{"hooks.timeout": {"1m"}}}, "main")
+	if want := strings.Replace(newer, "5m", "1m", 1); err != nil || string(next) != want || !slices.Equal(keys, []string{"hooks.timeout"}) {
+		t.Errorf("%q %q %v", next, keys, err)
 	}
 	// A file that is made names the base branch and only what is not the default.
 	next, keys, err = Edit(nil, false, Values{BranchTemplate: "t/{id}"}, "trunk")
@@ -68,5 +76,74 @@ func TestWhereTheFullSetRunsIsEdited(t *testing.T) {
 	}
 	if next, _, err := Edit(nil, false, Values{FullRun: "ci"}, "trunk"); err != nil || string(next) != "git.base_branch: trunk\nverify.full_run: ci\n" {
 		t.Errorf("%q %v", next, err)
+	}
+}
+
+// The other keys of the tab go in one edit, in the same order each time. The rest of the file, and a key nobody named,
+// stay byte for byte.
+func TestTheOtherKeysAreEdited(t *testing.T) {
+	const file = "# ours\nforge: github # why\nhooks.ship: [a.sh]\nhooks.consolidate: [b.sh]\nprofiles: [go]\n"
+	want := Values{Keys: map[string][]string{
+		"forge": {"gitlab"}, "git.base_branch": {"trunk"}, "hooks.ready": {"scripts/a.sh", "b.sh"}, "hooks.ship": {},
+		"hooks.timeout": {"0"}, "knowledge.require_frontmatter": {"false"},
+	}}
+	const after = "# ours\nforge: gitlab # why\nhooks.ship: []\nhooks.consolidate: [b.sh]\nprofiles: [go]\n" +
+		"git.base_branch: trunk\nhooks.ready: [scripts/a.sh, b.sh]\nhooks.timeout: 0\nknowledge.require_frontmatter: false\n"
+	// A map has no order of its own: another text at the yes would be refused as another file.
+	for range 20 {
+		next, keys, err := Edit([]byte(file), true, want, "main")
+		if err != nil || string(next) != after || !slices.Equal(keys, slices.Sorted(maps.Keys(want.Keys))) {
+			t.Fatalf("%q %q %v", next, keys, err)
+		}
+	}
+	if team, err := ParseTeam([]byte(after)); err != nil || team.Forge != "gitlab" || len(team.HooksShip) != 0 || !team.FrontmatterOptional {
+		t.Errorf("%+v %v", team, err)
+	}
+	// Named with what it means already, a key gets no line.
+	var refused *FieldError
+	same := Values{Keys: map[string][]string{"forge": {"auto"}, "git.base_branch": {""}, "hooks.ready": {}, "hooks.timeout": {"5m"}, "knowledge.require_frontmatter": {"true"}}}
+	if next, _, err := Edit([]byte("knowledge.require_frontmatter: yes\n"), true, same, "main"); !errors.As(err, &refused) || refused.Field != FieldFile {
+		t.Errorf("no change: %q %v", next, err)
+	}
+	// In a file that is made, a person's branch stands in the place of the forge's.
+	if next, keys, err := Edit(nil, false, Values{Keys: map[string][]string{"git.base_branch": {"trunk"}}}, "main"); err != nil ||
+		string(next) != "git.base_branch: trunk\n" || !slices.Equal(keys, []string{"git.base_branch"}) {
+		t.Errorf("a new file: %q %q %v", next, keys, err)
+	}
+}
+
+// What would stop every run, or is not changed here, is refused at its own key.
+func TestAWrongValueOfAnotherKeyIsRefused(t *testing.T) {
+	const file = "git.base_branch: main\nprofiles: [go]\n"
+	for _, c := range []struct {
+		key   string
+		given []string
+		says  string
+	}{
+		{"forge", []string{"bitbucket"}, "auto, github, gitlab, none"},
+		{"forge", []string{""}, "auto, github"},
+		{"forge", []string{"github", "none"}, "one value"},
+		{"forge", nil, "one value"},
+		{"knowledge.require_frontmatter", []string{"maybe"}, "true, false"},
+		{"hooks.timeout", []string{"soon"}, "such as 5m"},
+		{"hooks.timeout", []string{""}, "such as 5m"},
+		{"git.base_branch", []string{""}, "such as main"},
+		{"git.base_branch", []string{"refs/heads/main"}, "own name"},
+		{"git.base_branch", []string{"origin/main"}, "own name"},
+		{"git.base_branch", []string{"a#b"}, "holds no #"},
+		{"hooks.ready", []string{"ok.sh", "/abs.sh"}, `"/abs.sh" is absolute`},
+		{"hooks.consolidate", []string{"../out.sh"}, `"../out.sh" leaves the project`},
+		{"hooks.ship", []string{"a,b.sh"}, "no comma"},
+		{"hooks.ship", []string{""}, "no comma"},
+		// With git.flow alone Jig would ship for nobody: it needs git.staging_branch too.
+		{"git.flow", []string{"staging"}, "edit the file"},
+		{"profiles", []string{"generic"}, "edit the file"},
+		{"x.unknown", []string{"1"}, "edit the file"},
+	} {
+		next, _, err := Edit([]byte(file), true, Values{Keys: map[string][]string{c.key: c.given}}, "main")
+		var refused *FieldError
+		if !errors.As(err, &refused) || refused.Field != c.key || !strings.Contains(refused.Reason, c.says) || next != nil {
+			t.Errorf("%s %q: %q %v", c.key, c.given, next, err)
+		}
 	}
 }

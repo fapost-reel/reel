@@ -136,23 +136,26 @@ func (f *Forge) question(ctx context.Context, r forge.Repository, account string
 			PullRequest *answered `json:"pullRequest"`
 		} `json:"repository"`
 	}
-	err := f.graph(ctx, r, account, reviewsQuery, map[string]any{"owner": r.Owner, "name": r.Name, "number": number}, nil, &got)
+	err := f.graph(ctx, r, account, theReviews, reviewsQuery, map[string]any{"owner": r.Owner, "name": r.Name, "number": number}, nil, &got)
 	switch {
 	case err != nil:
 		return answered{}, err
 	case got.Repository.PullRequest == nil:
-		return answered{}, unseen(r, account)
+		return answered{}, unseen(r, account, theReviews)
 	}
 	return *got.Repository.PullRequest, nil
 }
 
-func unseen(r forge.Repository, account string) error {
-	return noAccount(account + " may not read the reviews of " + r.Owner + "/" + r.Name)
+// theReviews are what a question is about, in an error.
+const theReviews = "the reviews"
+
+func unseen(r forge.Repository, account, what string) error {
+	return noAccount(account + " may not read " + what + " of " + r.Owner + "/" + r.Name)
 }
 
-// graph asks GraphQL and reads the answer into out. One with an error in it is none, whatever it holds, but for the
-// error that there is no such thing at a path which absent takes.
-func (f *Forge) graph(ctx context.Context, r forge.Repository, account, query string, variables map[string]any, absent func(path []any) bool, out any) error {
+// graph asks GraphQL about what, and reads the answer into out. One with an error in it is none, whatever it holds, but
+// for the error that there is no such thing at a path which absent takes.
+func (f *Forge) graph(ctx context.Context, r forge.Repository, account, what, query string, variables map[string]any, absent func(path []any) bool, out any) error {
 	res, err := f.send(ctx, r, account, http.MethodPost, "/graphql", true, map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return err
@@ -169,7 +172,7 @@ func (f *Forge) graph(ctx context.Context, r forge.Repository, account, query st
 		} `json:"errors"`
 	}{Data: out}
 	if err := json.Unmarshal(res.content, &got); err != nil {
-		return failed(executors.Network, "GitHub's answer about the reviews cannot be read")
+		return failed(executors.Network, "GitHub's answer about "+what+" cannot be read")
 	}
 	for _, e := range got.Errors {
 		switch e.Type {
@@ -177,13 +180,13 @@ func (f *Forge) graph(ctx context.Context, r forge.Repository, account, query st
 			if absent != nil && absent(e.Path) {
 				continue
 			}
-			return unseen(r, account)
+			return unseen(r, account, what)
 		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
-			return unseen(r, account)
+			return unseen(r, account, what)
 		case "RATE_LIMITED":
 			return failed(executors.Network, "GitHub asks to wait before the next request")
 		}
-		return failed(executors.Network, "GitHub could not answer about the reviews")
+		return failed(executors.Network, "GitHub could not answer about "+what)
 	}
 	return nil
 }

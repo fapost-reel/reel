@@ -15,7 +15,7 @@ paths:
   - "internal/verifymap/**"
   - ".ai/profiles/interface/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check goes into a profile and into the workflow.
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Continuous integration
 
@@ -25,14 +25,20 @@ reviewed_at: 2027-01-01
   `main`: `go vet ./...` and `go test ./...`, and for the interface `npm run types`, `npm run test` and
   `npm run build`, each a step of its own that runs though an earlier check failed. It calls neither Jig nor a
   profile.
+  Its `go test` also holds `docs/` to the code, against the first parent of the merge commit
+  (convention-documentation-follows-the-code).
+- `.github/workflows/docs.yml` builds the site and checks its links when `docs/` changed. It is no profile and no part of
+  `checks`: an outage of npm or Mintlify must not hold every pull request and the release.
 - **A new check goes into a profile of `.ai/profiles` and also as a step of the workflow**, so a developer and CI
   run the same checks; on a Mac they are narrowed to the change. `internal/verifymap/ci_test.go` refuses a check
   of a profile that has no step, and a step it does not name.
 - The interface's profile has its own `lib.sh` beside `verify.sh`, so it works without Jig. It keeps to the
   protocol by which `jig verify` and Reel call a profile: the `JIG_VERIFY_*` variables, a line per check and the
   exit status.
-- The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It alone may write to
+- The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It and `publish` alone may write to
   the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
+- After it, for the release whose tag it sent or whose commit it ran on, `program` builds and tries the program on a Mac, and `publish` puts it on GitHub only where the
+  variable `REEL_TRIAL_RELEASES` of the repository is `on` (adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch).
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
 - **A change that needs tests of a Mac is shipped only after `make mac` passed on it, on a Mac**, or passed before an edit of
@@ -44,7 +50,8 @@ reviewed_at: 2027-01-01
   nobody is asked: the record of the merge names the tests built for macOS alone, and whoever reads it runs them. A change that
   reaches them through other packages is not named: `make stable` runs `make mac ALL=1` on the build before it
   may be switched to, and `make next` does not.
-- `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
+- `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only, and rehearses `program`, keeping nothing. Run it on the
+  branch of a change to `scripts/pack-program` or to what a build needs: otherwise the next release is the first to try it.
 - **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the
   tests of the changed package, and of nothing that depends on it. A file whose own rule names a package runs that one,
   as those of `.github/workflows/**` and the `Makefile` name `cmd/reel-build`. `go vet` still reads everything

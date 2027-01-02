@@ -26,15 +26,15 @@ type Situation struct {
 	Need Need
 	// ProcessStopped, CleanTree and OwnTreeOnly are the conditions of repeating an attempt of
 	// unknown outcome. CleanTree says that the tree is as the attempt found it. OwnTreeOnly is false
-	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated or
-	// given up without a person. RetriedBefore says the node had such a repeat already.
+	// for a stage that acts outside: what it did cannot be taken back, so it is never repeated
+	// without a look at what is out there, or given up without a person.
 	ProcessStopped, CleanTree, OwnTreeOnly bool
-	RetriedBefore, AttemptsLeft            bool
+	AttemptsLeft                           bool
 	// Interrupted says that the last attempt was stopped with the daemon, not by a fault of its own.
 	Interrupted bool
 	// Reader says that the stage checks a plan: its work may be done without.
 	Reader bool
-	// Ungrounded says that the last attempt was refused for a result of a verification that nothing bears out.
+	// Ungrounded says that an attempt was refused for a result of a verification that nothing bears out.
 	Ungrounded bool
 	// Of a class that is asked for. Lower is one below the run's, Unfounded a lower one with no reason
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a
@@ -102,8 +102,15 @@ func Decide(mode Mode, s Situation) Action {
 			return Fail
 		}
 	case NeedUnknown:
-		if s.ProcessStopped && s.CleanTree && s.OwnTreeOnly && !s.RetriedBefore && s.AttemptsLeft {
+		// A tree that is not as the attempt found it holds work that closing the run would lose.
+		switch {
+		case !s.ProcessStopped || !s.CleanTree || !s.OwnTreeOnly:
+		case s.AttemptsLeft:
 			return Retry
+		case s.Reader:
+			return GoOn
+		default:
+			return Fail
 		}
 	}
 	return Wait
@@ -140,7 +147,8 @@ func PlacesTaken(tx Tx, project string) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			if p.Waits() {
+			// Nor does a look that Reel takes again by itself.
+			if p.Waits() || p.Again {
 				continue
 			}
 		}

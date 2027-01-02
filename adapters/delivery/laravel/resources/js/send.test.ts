@@ -50,6 +50,33 @@ describe('the stop before ship', () => {
         expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest, merge: true }]])
     })
 
+    it('says before the press that a conflict is resolved into the same request, and that the merge is asked', async () => {
+        const page = await dock({ ...preview, resolves: true })
+        await flushPromises()
+        expect(page.text()).toContain('If the pull request conflicts with the default branch, Reel has an agent resolve it and sends the result into the same pull request, at most twice in a row. It asks you before the merge of it.')
+        const both = await dock({ ...preview, merges: true, resolves: true })
+        await flushPromises()
+        expect(both.text()).toContain('Reel merges it once its checks pass.')
+        expect(both.text()).toContain('It asks you before the merge of it.')
+        const neither = await dock(preview)
+        await flushPromises()
+        expect(neither.text()).not.toContain('conflicts with the default branch')
+    })
+
+    it('says of a run that resolves a conflict that the commit goes into the request that is open', async () => {
+        const open = await dock({ ...preview, resolving: true, title: '', body: '' })
+        await flushPromises()
+        expect(open.text()).toContain('The commit goes into the pull request that is open already.')
+        expect(open.text()).not.toContain('None will be opened')
+        const branch = await dock({ ...preview, resolving: true, to: 'branch', title: '', body: '' })
+        await flushPromises()
+        expect(branch.text()).toContain('Nothing is sent: a resolution goes only into the pull request that is open.')
+        const local = await dock({ ...preview, resolving: true, to: 'commit', title: '', body: '' })
+        await flushPromises()
+        expect(local.text()).toContain('Nothing is sent')
+        expect(local.text()).not.toContain('open already')
+    })
+
     it('says why it cannot be shown, offers to try again and keeps Send inactive', async () => {
         const page = await dock({ ...preview, error: 'GitHub does not answer.', digest: '' }, { ...preview, title: '', body: '' })
         await flushPromises()
@@ -236,6 +263,19 @@ describe('the question about a merge', () => {
         await page.findAll('button')[0].trigger('click')
         expect(page.emitted('answer')).toEqual([[{ commit: asked.commit, merge: true }]])
         expect(mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false } } }).text()).not.toContain('fallen behind')
+    })
+
+    it('says that the request conflicted and what was kept of each file, as text', () => {
+        const kept = ['- a.go | its <img src=x> line | the task’s line']
+        const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false, conflict: true, kept } } })
+        expect(page.text()).toContain('This pull request conflicted with the default branch, and an agent resolved it. Another agent read the result.')
+        expect(page.text()).toContain('What is left in each file, first of the default branch, then of this task:')
+        expect(page.text()).toContain(kept[0].slice(2))
+        expect(page.find('img').exists()).toBe(false)
+        const unread = mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false, conflict: true, kept: [] } } })
+        expect(unread.text()).toContain('an agent resolved it')
+        expect(unread.text()).toContain('What is left in each file: no data')
+        expect(mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false } } }).text()).not.toContain('resolved')
     })
 
     it('says of what was left to CI that nobody checked the tests of macOS alone where CI has no macOS', () => {

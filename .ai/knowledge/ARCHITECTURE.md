@@ -16,7 +16,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). It reads Jig's manifest and refuses an unknown major version.
 - **attach** (`domain/attach`) — which files the next commit has when Reel takes Jig's place and when it leaves, and what a person
   is asked first; for a project without Jig, the files that begin its `.ai/` and what an agent may propose for them; and the section `board` of a tracker the person chose
-  (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit). It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
+  (adr-20261229-a-tracker-set-up-while-a-folder-is-connected-goes-with-its-commit); and the words for what of Reel's work a folder will not take (`Limit`). It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
   its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask. Its port `attach.Folder`, which `cmd/reel` makes, serves the page
   "Connect project" too: `adapters/delivery/acts` asks it, and `domain/lead` sends the branch and holds the conversation that reads the folder.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
@@ -60,13 +60,13 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes). And the requests for the person's own review: what a pull request asks of an account. `nodes`
     keeps them as events of the project, `lead` looks for them on the forge and in the channel on a loop of its own
     (adr-20261228-review-requests-are-looked-for-by-name-and-the-forge-goes-first);
-  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
+  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release, or by a press of its own one of Reel's `main`), which builds are kept and when
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
   - **report** (`domain/report`) — the fault report: closed fields, their form, the title, the link and the check of the person's edit
     (adr-20261226-a-fault-is-reported-by-the-persons-own-press);
-  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews and its merge.
+  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews, its merge and whether commits have to be signed there.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
@@ -82,10 +82,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
-    one back when a new one does not start; the build that runs carries out a switch a person asked for;
+    one back when a new one does not start, and on a Mac that follows main also when one falls over (`cmd/reel/fallen.go`), with growing pauses where none works; `reel back` does it
+    by a person's word, over the socket or as the parent; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock, the child processes and what a follower and its next say to
     each other; no framework;
-  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, for stable its
+  - `cmd/reel-build` — `make next`, `make main` and `make stable`: a build of origin's main, of its newest commit that passed the check, or of its newest release, in a clone of its own, for stable its
     checks, and the folder put in place last; `make follow`, the follower: it keeps a next of its own builds on origin's main
     (adr-20261230-a-follower-keeps-next-on-main); `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`.
     It asks GitHub through `adapters/forge/github`, as the account of the clone (convention-settings-map); `tag` asks with the token of its job;
@@ -131,7 +132,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
   the records of green runs of the checks. It runs
-  the project's checks and its scripts at the gates too, for ship through the port `Gates`
+  the project's checks and its scripts at the gates too, for ship and for the knowledge stage of a resolving run through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it, whether
@@ -172,7 +173,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the repository by its files and gives git a stand-in for its shared folder, so the folder's own settings are never read (RULES.md).
 - **The form of a patch** (`internal/gitpatch`) — one place for the adapter that writes down a run's change, the one that puts it into another
   tree and the one that tells a conflict of a pull request (`adapters/runtime/ship`), so that a patch can be compared byte for byte.
-- **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the packages by
+- **Which tests run when** — tests only, nothing of the program: `internal/verifymap` also holds `docs/` to the code (convention-documentation-follows-the-code); `.ai/verify/go.map`, held to the packages by
   `internal/verifymap`, for a short check; `make mac` for those of the heavy tests that a change reaches and CI cannot check, and whole a heavy package whose own file changed, chosen by `scripts/mac-passed`, which also keeps what they passed on;
   `scripts/in-turn`, which every check on a Mac goes through, one at a time in a checkout and on its share of the processor, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration);
   `domain/jigformat/jigtest` holds the one copy of Jig that tests run or install (feature-jigformat).
@@ -235,7 +236,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
   proposed documents until "Connect" (lost with the page), the choices of a board's setup until "Send and allow", or until "Connect" for a folder (lost with the
-  page), the rules and the first commit chosen for a release until its press (lost with the page), the roadmap edits chosen and not sent yet
+  page), the values of the team's settings that are changed and not sent yet (lost with the page), the rules and the first commit chosen for a release until its press (lost with the page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet, with the ticks of what it takes back (feature-stage-conversations) and the title and text of a pull request that are being written and not saved yet, with the documents ticked to be left out and the words of a "Send back" (`SendPreview.vue`), the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
   and how a person likes to look at a page: the theme, the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), the queue

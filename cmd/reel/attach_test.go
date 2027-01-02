@@ -286,11 +286,19 @@ func TestWithoutAPersonNothingIsMade(t *testing.T) {
 	if !errors.Is(err, errNoPerson) || !strings.Contains(out.String(), ".claude/skills/") {
 		t.Errorf("%v\n%s", err, out.String())
 	}
+	if strings.Contains(out.String(), "Will not work here") {
+		t.Errorf("a limit of a project that has none:\n%s", out.String())
+	}
 	put(t, filepath.Join(root, ".ai/scripts/jig-check-hook"), "ours\n")
 	commitIn(t, root, "an edit")
+	gitOut(t, root, nil, "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(gitOut(t, root, nil, "rev-parse", "HEAD"))+",lib\x1b[2J")
+	gitOut(t, root, nil, "-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "commit", "-qm", "a submodule")
 	code, said, errs := reel("attach", root, "--data", data)
 	if code != 1 || !strings.Contains(errs, "needs a person") || !strings.Contains(said, "+ours") {
 		t.Errorf("%d %s\n%s", code, errs, said)
+	}
+	if !strings.Contains(said, "Will not work here:\n  Submodules. ") || !strings.Contains(said, `"lib\x1b[2J"`) || strings.Contains(said, "\x1b") {
+		t.Errorf("the submodule is said as\n%s", said)
 	}
 	if got := branches(t, root); got != "" {
 		t.Error(got)

@@ -58,6 +58,11 @@ func (c *change) claimable(node string) (r Run, n Node, before []Attempt, err er
 }
 
 func (c *change) claim(r *Run, n *Node, before []Attempt) (Attempt, error) {
+	// No stage begins while Reel waits to switch. Asked here, in the write that inserts the attempt:
+	// either CloseIfIdle sees it, or it is refused and nothing is spent.
+	if err := c.way.may(WorkRun); err != nil {
+		return Attempt{}, err
+	}
 	if n.Status == NodePending {
 		if err := c.choose(r, n); err != nil {
 			return Attempt{}, err
@@ -440,6 +445,11 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			}
 			return e.worked(c, &r)
 		case AttemptUnknown:
+			if res.Returned {
+				if err := c.event(attemptScope(&r, &n, &a), attemptReturned, ""); err != nil {
+					return err
+				}
+			}
 			return e.lost(c, &r, &n, Situation{}, "")
 		}
 		return e.failed(c, &r, &n, failure)
@@ -569,7 +579,7 @@ func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answ
 }
 
 // failed handles an attempt that did not complete: the node may be tried again while it has
-// attempts left, unless it acts outside: what it did there is for a person to look at first. A
+// attempts left, unless it acts outside: what it did there is looked at first (resend.go). A
 // failure of access would only repeat itself, so the run waits at once and no attempt is left to burn
 // the task with. Without stops Reel tries that run again later, and a limit of the provider or a lost
 // network uses up no attempt.
@@ -792,7 +802,7 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		out.notPassed = out.notPassed && out.kind != artifacts.Review
 		if out.judged != nil {
-			if err := c.settleFindings(r, n, out.judged); err != nil {
+			if err := cmp.Or(c.keepUnsound(r, n, out.judged.unsound), c.settleFindings(r, n, out.judged)); err != nil {
 				return "", err
 			}
 		}

@@ -273,6 +273,8 @@ func TestWhyAPullRequestIsNotMerged(t *testing.T) {
 					}
 					events = slices.DeleteFunc(events, func(e journal.Event) bool { return e.Type == nodes.PullUnwatched })
 				}
+				// Without stops Reel says with some ends that it is to look again.
+				events = slices.DeleteFunc(events, func(e journal.Event) bool { return e.Type == "pull.looks" })
 				if len(events) != 1 || len(w.outbox.merged) != c.merges {
 					t.Fatalf("events %+v, asked to merge %d times, %s", events, len(w.outbox.merged), w.state(r.ID))
 				}

@@ -15,7 +15,7 @@ paths:
   - adapters/delivery/laravel/resources/js/prose.ts
   - "adapters/delivery/laravel/resources/js/components/Prose*.vue"
 summary: "What the knowledge page promises: the documents in force are read there, a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
-reviewed_at: 2026-12-27
+reviewed_at: 2027-01-02
 ---
 # The knowledge page
 
@@ -47,6 +47,8 @@ the page follows from that.
   text that is not read. In a narrow window they stand in the bar. The other rows say their mark in a word.
 - The marks are kept in the browser's tab, since the page reloads by itself when Reel restarts.
 - When GitHub is silent the page keeps the newer reading and the marks, and sends nothing. An older reading never takes a newer one's place.
+- An `origin` of no forge Reel knows is not a silent forge: the page says so, shows the branch as this Mac has it, points at the
+  level Commit and offers nothing to try again. Its reading takes the place of a fetched one, though it is older.
 - `Shown` covers the linked file, so a proposal that links one shows it whole too. What is no UTF-8 text cannot be shown word for word,
   and is offered no approval.
 - The verdicts on offer are those `Decide` takes for the document alone, so the page holds no second copy of the rules. `Decide` approves no link

@@ -3,6 +3,7 @@ package runs_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -110,6 +111,28 @@ func (m *machine) Changes(context.Context, string) (lead.Changes, error) {
 	defer m.mu.Unlock()
 	m.changesAsked++
 	return m.changes, m.noChanges
+}
+
+// StartAside does as the leader does, but for the network, the tree and what Jig's files say.
+func (m *machine) StartAside(ctx context.Context, project string, a lead.Aside) (nodes.Run, error) {
+	var none nodes.Run
+	chosen, err := m.e.Engine.PrepareAside(ctx, project, "abc", a.Task, a.Now)
+	if err != nil {
+		return none, err
+	}
+	defer a.Hold()()
+	if a.May != nil {
+		if err := a.May(ctx); err != nil {
+			return none, err
+		}
+	}
+	if !a.Existing {
+		if err := m.e.Engine.CreateTask(ctx, project, a.Task); err != nil {
+			return none, err
+		}
+		a.Made(ctx)
+	}
+	return m.e.Engine.StartFix(ctx, project, a.Task.ID, chosen, "/work/trees/"+a.Task.ID, nodes.Begun{Level: m.e.Project.Reach, Seen: a.Seen})
 }
 
 func (m *machine) StartFix(context.Context, string, nodes.NewTask, bool, func() func()) (nodes.Run, error) {
@@ -257,13 +280,22 @@ func fail(e *reeltest.Env, run string, kind executors.ErrorKind) {
 
 // StartBreakage does as the leader does, but for the network and the tree. It takes the lock it is
 // given, which its caller may not be holding.
-func (m *machine) StartBreakage(ctx context.Context, project string, task nodes.NewTask, hold func() func()) (nodes.Run, error) {
+func (m *machine) StartBreakage(ctx context.Context, project string, task nodes.NewTask, at nodes.BreakageAt, hold func() func()) (nodes.Run, error) {
+	// A start takes its time before the lock, so that two presses both come this far.
+	time.Sleep(m.takes)
 	chosen, err := m.e.Engine.PrepareBreakage(ctx, project, task.ID, "abc")
 	if err != nil {
 		return nodes.Run{}, err
 	}
 	defer hold()()
-	if err := m.e.Engine.CreateTask(ctx, project, task); err != nil {
+	if err := m.e.Engine.MayFileBreakage(ctx, project, at); err != nil {
+		return nodes.Run{}, err
+	}
+	err = m.e.Engine.CreateTask(ctx, project, task)
+	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+		_ = m.e.Engine.NameBreakage(ctx, at, task.ID)
+	}
+	if err != nil {
 		return nodes.Run{}, err
 	}
 	return m.e.Engine.StartFix(ctx, project, task.ID, chosen, "/work/trees/mend", nodes.Begun{Level: m.e.Project.Reach})

@@ -36,11 +36,13 @@ Approved by the owner at the gate, 2026-12-24.
 - **A held merge is a request too** (`pull.hold`), made by the button or by a pause that stands when the run ends. Reel stops merging, asks the
   forge how the pull request stands, and only then writes merged or left. It is read again right before a merge. "Check again" takes
   it back. A fault that does not go by itself, or a level that was lowered, ends the wait as left, and the reason says that it may have been merged.
+  One that Reel left and means to look at again is held too, and is left open at once, with no question to the forge (adr-20270101-without-stops-reel-looks-again-at-a-pull-request-it-left).
 - **The page tells a request from what was done.** A pause is quiet, a stopped stage waits for the person.
 - **A manual run goes on only while its folder stands on the run's base commit**, from a pause, a stop or an
   unknown outcome: other commits would be sent as its change.
 
-It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person asked to stop is outside its one repeat of an unknown outcome.
+It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person asked to stop is outside its repeat of an unknown outcome, and of a sending
+(adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived).
 
 Differences from Jig: a run that waits for a person takes that person's pause, which holds once they have answered, but no agent's, which would stand in
 the way of the answer (the owner, 2026-12-27; before that it took none); nothing is stashed; a pause in Jig's files or queue does not reach a run of

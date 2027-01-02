@@ -324,7 +324,8 @@ func (e *Engine) MayRun(ctx context.Context, run string) error {
 }
 
 // pullHeld is written when a merge is to be held: the forge is asked how the pull request stands
-// before anything is said of it, since a merge may have gone through.
+// before anything is said of it, since a merge may have gone through. Where Reel had left it and was to look
+// again, nothing is asked, and the end that is written keeps the doubt there was.
 const pullHeld = "pull.hold"
 
 // HoldMerge is a person's word that the pull request of a finished run is not to be merged.
@@ -346,7 +347,19 @@ func (e *Engine) HoldMerge(ctx context.Context, run, why string) error {
 		case r.Status != RunCompleted || r.Reach != reach.Merge || !sent:
 			return fmt.Errorf("%w: the run has no pull request that waits to be merged", ErrRefused)
 		case p.Ended:
-			return fmt.Errorf("%w: the wait for the merge has ended", ErrRefused)
+			// Reel would look at it again by itself: that is over, by the person's own word.
+			left, _, err := LeftPullOf(c, r, p)
+			if err != nil || left.Looks.IsZero() || why == TalkHold {
+				return errors.Join(err, fmt.Errorf("%w: the wait for the merge has ended", ErrRefused))
+			}
+			if err := c.event(runScope(&r), pullHeld, oneLine(why)); err != nil {
+				return err
+			}
+			reason := LeftChosen
+			if MayBeMerged(left.Reason) {
+				reason = LeftHeldUnsure
+			}
+			return c.event(runScope(&r), PullLeft, reason)
 		case p.Waits():
 			return fmt.Errorf("%w: you are asked about the merge: answer that", ErrRefused)
 		}

@@ -48,6 +48,8 @@ export interface Kept extends Pick<Doc, 'path' | 'id' | 'type' | 'title' | 'doma
 export interface Read {
     error: string
     stale: boolean
+    /** Origin is of no forge Reel knows: why the branch is stale. */
+    noForge: boolean
     why: string
     underWay: boolean
     level: Level

@@ -456,7 +456,9 @@ func (t *trees) gone() []string {
 type outbox struct {
 	mu     sync.Mutex
 	refuse error
-	asked  []string
+	// refuseOf is what a start from the commit is refused with.
+	refuseOf map[string]error
+	asked    []string
 	// levels are those Ready was asked for.
 	levels []reach.Level
 	// names are the checks seen on pull requests.
@@ -614,6 +616,8 @@ func (o *outbox) Conflict(_ context.Context, _, _ string, pull artifacts.PullReq
 		Branch: pull.Branch, Into: into, Commit: pull.Commit, Main: cmp.Or(o.tip, strings.Repeat("7", 40)),
 		Parted: strings.Repeat("5", 40), Number: pull.Number, URL: pull.URL,
 		Files: []artifacts.ConflictFile{{Path: "code.go", Kind: "contents"}},
+		// Edits that hold no word: whether one is lost is no matter of these tests.
+		Both: []artifacts.BothChanged{{Path: "code.go", Task: signs("(("), Main: signs("()")}},
 	}}, nil
 }
 
@@ -646,7 +650,7 @@ func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.asked, o.levels = append(o.asked, root+" "+account+" "+commit), append(o.levels, to)
-	return o.refuse
+	return cmp.Or(o.refuseOf[commit], o.refuse)
 }
 
 func (o *outbox) Preview(_ context.Context, req executors.Request) (forge.Preview, error) {
@@ -1081,4 +1085,8 @@ func (o *outbox) looked() int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.looks
+}
+
+func signs(to string) string {
+	return "diff --git a/code.go b/code.go\n--- a/code.go\n+++ b/code.go\n@@ -1 +1 @@\n-(\n+" + to + "\n"
 }

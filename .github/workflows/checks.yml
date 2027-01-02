@@ -18,7 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # The check of the documentation compares a pull request's merge commit with its first parent.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       # The interface's packages and the tests that run Jig need Node 24.15 or later; the runner's default is older.
       - uses: actions/setup-node@v7
         with:
@@ -44,7 +47,8 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: adapters/delivery/laravel
 
-  # Tags the merge that raised VERSION, with its notes. It alone may write, only on a push to main.
+  # Tags the merge that raised VERSION, with its notes, only on a push to main. It and "publish" alone
+  # may write.
   release:
     needs: checks
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -53,6 +57,10 @@ jobs:
     permissions:
       contents: write
       checks: read
+    # Set where this run sent the tag or met it, or runs on its commit: then the program is to be built.
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
     steps:
       # The whole history: the merge that raised the number may be older than the push.
       - uses: actions/checkout@v7
@@ -61,6 +69,62 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go run ./cmd/reel-build tag --checked "$GITHUB_SHA"
+          # The job checks, where the packages of npm run their code, fills the same cache.
+          cache: false
+      - id: tag
+        run: go run ./cmd/reel-build tag --checked "$GITHUB_SHA"
         env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Builds, packs and tries the program of the release. A release without its program is a red run.
+  program:
+    needs: release
+    if: needs.release.outputs.commit != ''
+    # Pinned to the oldest macOS that scripts/install.sh admits: what is packed is tried there.
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make program
+      # Anyone signed in to GitHub can download an artifact of an open repository.
+      - uses: actions/upload-artifact@v7
+        if: vars.REEL_TRIAL_RELEASES == 'on'
+        with:
+          name: program
+          path: bin/release
+          if-no-files-found: error
+          retention-days: 1
+
+  # Makes the GitHub release with the program, once a person set the repository's variable. It may write,
+  # so it runs no code of the repository or of its packages.
+  publish:
+    needs: [release, program]
+    if: vars.REEL_TRIAL_RELEASES == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program
+          path: program
+      # The files go in the command that makes the release: none appears without its program.
+      - run: >-
+          gh release create "v$VERSION" program/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease
+          --title "Reel $VERSION (trial)"
+          --notes "A trial build for a narrow circle, for Apple Silicon and macOS 26 or newer, tried on 27.
+          It is not signed by Apple and is not offered to everybody yet. What is new is in CHANGELOG.md."
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
           GH_TOKEN: ${{ github.token }}

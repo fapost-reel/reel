@@ -212,7 +212,8 @@ func (c *checks) rustModule(ctx context.Context, r *result, rows []row, s *scope
 					return "", true
 				}
 			}
-			m.lacking(label, component+" not installed")
+			// Its question may fail for another reason, so this is no proof that it is not there.
+			m.lacking(label, component+" not installed", false)
 			return "", false
 		}
 		return firstLine(a.done.Output), true

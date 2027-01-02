@@ -1,0 +1,6 @@
+# Pages of Reel that no page of the documentation describes yet. The list only gets shorter.
+adapters/delivery/laravel/resources/js/pages/Connect.vue
+adapters/delivery/laravel/resources/js/pages/Error.vue
+adapters/delivery/laravel/resources/js/pages/Machine.vue
+adapters/delivery/laravel/resources/js/pages/NewTask.vue
+adapters/delivery/laravel/resources/js/pages/Project.vue

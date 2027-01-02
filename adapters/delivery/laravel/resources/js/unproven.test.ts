@@ -136,6 +136,12 @@ describe('what waits for a check of the pull request', () => {
         expect(page.text()).toContain('AC-02: proven by the check checks')
     })
 
+    it('names what could not be proven here, and what could not run', () => {
+        const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, unproven: [{ what: 'AC-02: the sum', left: 'go: tests' }] } } })
+        expect(page.text()).toContain('Not proven here')
+        expect(page.text()).toContain('AC-02: the sum. By the agent’s word it rests on go: tests, which could not run here')
+    })
+
     it('names the tests for macOS alone, and claims nothing of CI', () => {
         const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, macOnly: ['example.com/x/cmd/bar: TestA'] } } })
         expect(page.text()).toContain('example.com/x/cmd/bar: TestA')

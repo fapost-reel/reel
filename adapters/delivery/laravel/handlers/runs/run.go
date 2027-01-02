@@ -2,6 +2,7 @@ package runs
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
@@ -159,10 +160,17 @@ type Asked struct {
 	MacOnly []string `json:"macOnly"`
 	// Proven are the criteria that only a check of the pull request proves.
 	Proven []Proven `json:"proven"`
+	// Unproven are the criteria that could not be proven here, each with what could not run.
+	Unproven []nodes.OpenRow `json:"unproven"`
 	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
 	// held is that the new one raises the version or may.
 	Updated bool `json:"updated"`
 	held    bool
+	// Conflict says that the run resolved a conflict with the default branch, and Kept what its last
+	// report says was kept of each file, empty when that cannot be read. change is that report's digest.
+	Conflict bool     `json:"conflict"`
+	Kept     []string `json:"kept"`
+	change   string
 }
 
 // Version is what a sent commit does to the version the project declares. File, Old and New are set
@@ -183,6 +191,10 @@ type Merge struct {
 	Left int64 `json:"left"`
 	// Next says that the run that resolved its conflict leads the pull request since.
 	Next bool `json:"next"`
+	// Task is what became of the task of a merged run: "waits" to be closed, "open" for good, "" when
+	// there is nothing to say; Why is why it is open.
+	Task string `json:"task"`
+	Why  string `json:"why"`
 }
 
 // Judged is the first class of a task that had none.
@@ -299,6 +311,20 @@ type loaded struct {
 	observations []journal.Observation
 }
 
+// lastChange is the digest of the change the run wrote last: a repair writes another.
+func lastChange(tx nodes.Tx, made []nodes.Node) (string, error) {
+	for _, n := range slices.Backward(made) {
+		if n.Output == "" {
+			continue
+		}
+		a, err := tx.Artifact(n.Output)
+		if err != nil || a.Kind == artifacts.Change {
+			return a.Digest, err
+		}
+	}
+	return "", nil
+}
+
 func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	l.BaseCommit, l.ReadAt, l.Reach = run.BaseCommit, now, string(run.Reach)
 	if l.Run.Run, err = frame.NewRun(tx, run); err != nil {
@@ -379,6 +405,20 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
 		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason,
 			Next: merge[0].Type == nodes.PullUnwatched && merge[0].Reason == nodes.HandedOver}
+		if l.Merge.Merged {
+			task, err := tx.RunEvents(nodes.EventFilter{Run: run.ID,
+				Types: []string{nodes.TaskToClose, nodes.TaskClosed, nodes.TaskLeftOpen}, Limit: 1})
+			if err != nil {
+				return l, err
+			}
+			switch {
+			case len(task) == 0:
+			case task[0].Type == nodes.TaskToClose:
+				l.Merge.Task = "waits"
+			case task[0].Type == nodes.TaskLeftOpen:
+				l.Merge.Task, l.Merge.Why = "open", strings.TrimPrefix(task[0].Reason, "refused: ")
+			}
+		}
 		// end is the one that left the pull request open, if any did.
 		var end []journal.Event
 		switch merge[0].Type {
@@ -443,7 +483,18 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
 			return l, err
 		}
+		if l.Asked.Conflict, err = nodes.Resolves(tx, run); err != nil {
+			return l, err
+		}
+		if l.Asked.Conflict {
+			if l.Asked.change, err = lastChange(tx, l.nodes); err != nil {
+				return l, err
+			}
+		}
 		if l.Asked.MacOnly, err = nodes.MacOnlyOf(tx, run.ID); err != nil {
+			return l, err
+		}
+		if l.Asked.Unproven, err = nodes.OpenOf(tx, run.ID); err != nil {
 			return l, err
 		}
 		named, err := nodes.NamedOf(tx, run.ID)

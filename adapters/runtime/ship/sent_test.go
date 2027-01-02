@@ -6,6 +6,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -196,5 +198,38 @@ func TestAskingChangesNothing(t *testing.T) {
 	}
 	if left, err := os.ReadDir(filepath.Join(w.ship.Data, "ship")); err != nil || len(left) != 0 {
 		t.Errorf("left %v %v", left, err)
+	}
+}
+
+// Reel repeats a sending that pushed and opened no pull request: the repeat pushes nothing and opens one.
+func TestARepeatOpensOnePullRequestAndPushesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	req := w.simple()
+	pushes := filepath.Join(t.TempDir(), "pushes")
+	hook := "#!/bin/sh\ncat >>'" + pushes + "'\n"
+	syscall.ForkLock.RLock()
+	err := errors.Join(os.MkdirAll(filepath.Join(w.origin, "hooks"), 0o755), os.WriteFile(filepath.Join(w.origin, "hooks", "post-receive"), []byte(hook), 0o755))
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.forge.open = func(context.Context) error { return errors.New("the network is down") }
+	first, _ := run(t, w.ship, req)
+	if first.Status == executors.Completed || len(w.forge.opened) != 0 {
+		t.Fatalf("%+v, opened %d", first, len(w.forge.opened))
+	}
+	w.forge.open = nil
+	req.Attempt = "attempt-2"
+	second, events := run(t, w.ship, req)
+	pr := completed(t, second)
+	sentOnce, err := os.ReadFile(pushes)
+	if err != nil || strings.Count(string(sentOnce), "\n") != 1 || len(w.forge.opened) != 1 || pr.Number != 1 {
+		t.Errorf("pushes %q %v, opened %d, %+v", sentOnce, err, len(w.forge.opened), pr)
+	}
+	for _, e := range events {
+		if e.Type == "pushed" {
+			t.Errorf("pushed again: %+v", e)
+		}
 	}
 }

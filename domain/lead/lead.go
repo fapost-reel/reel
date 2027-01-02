@@ -39,7 +39,8 @@ import (
 // Outbox is the way out of this machine beside the ship stage itself.
 type Outbox interface {
 	// Ready fails, saying what to do, when the work of the checkout at root, started from the commit,
-	// could not be taken as far as to as the account. Nothing of the forge is asked for reach.Commit.
+	// could not be taken as far as to as the account. Nothing of the forge is asked for reach.Commit. A
+	// commit that is not in the default branch is forge.ErrUnpushed.
 	Ready(ctx context.Context, root, account, commit string, to reach.Level) error
 	// Preview is what the ship stage would send for the request. It changes nothing.
 	Preview(ctx context.Context, req executors.Request) (forge.Preview, error)
@@ -109,7 +110,8 @@ type Bases interface {
 // namesWithin is how long an attempt waits for the forge's word on the names of its checks.
 const namesWithin = 30 * time.Second
 
-// waitLook is how long a run that waits for the provider goes without being looked at.
+// waitLook is how long a run that waits for the provider, or for a switch of builds, goes without
+// being looked at.
 const waitLook = 10 * time.Second
 
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
@@ -761,10 +763,13 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 		// this Mac slept counts, which Go's timers stand still for, and it is looked at again every 10 s. A
 		// pause goes to the claim at once, which honours it.
 		if left := time.Until(until); left > 0 && !paused {
-			select {
-			case <-stop.Done():
-			case <-time.After(min(left, waitLook)):
-			}
+			sleep(stop, min(left, waitLook))
+			continue
+		}
+		// No stage begins while Reel waits to switch. The run keeps its goroutine and looks by itself:
+		// a gate that opens writes no event. A pause goes to the claim here too.
+		if !paused && l.Engine.GateState() == nodes.GateDraining {
+			sleep(stop, waitLook)
 			continue
 		}
 		kind, goOn := l.step(ctx, stop, r, node)
@@ -773,10 +778,7 @@ func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
 		}
 		// The next attempt would only meet the same network or the same limit.
 		if (kind == executors.Network || kind == executors.ProviderLimit) && l.running(context.WithoutCancel(ctx), run) {
-			select {
-			case <-stop.Done():
-			case <-time.After(orElse(l.Pause, 30*time.Second)):
-			}
+			sleep(stop, orElse(l.Pause, 30*time.Second))
 		}
 	}
 	return seen
@@ -806,6 +808,11 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	a, sent, held, refused, err := l.claim(live, stop, run, node, stage)
 	// A pause was honoured instead, so the run waits.
 	if errors.Is(err, nodes.ErrHeld) {
+		return "", true
+	}
+	// The gate was shut after the look above, or is closed. The run is not let go, as above.
+	if errors.Is(err, nodes.ErrShut) {
+		sleep(stop, waitLook)
 		return "", true
 	}
 	if err != nil {
@@ -859,6 +866,16 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 			Kind: executors.Configuration, Message: "no runtime " + node.Executor.Runtime + " is set up",
 		}})
 	}
+	agent := node.Executor.Runtime != executors.Reel
+	if stage.Output == artifacts.Knowledge {
+		knowledge, err := l.Engine.KnowledgeOfResolution(live, run)
+		if err != nil {
+			return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("the result of the stage cannot be written: %w", err))
+		}
+		if knowledge != nil {
+			runtime, agent = settled{runtime, knowledge}, false
+		}
+	}
 	// Nothing of it has begun yet, so a stage that acts outside is not started either.
 	if stop.Err() != nil {
 		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Stopped, Usage: executors.Unused()})
@@ -868,8 +885,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	if stage.ActsOutside {
 		begin = context.WithoutCancel(stop)
 	}
-	// Reel's own stage is told nothing. What an agent is told is recorded before it runs.
-	if node.Executor.Runtime != executors.Reel {
+	// Where no agent runs nobody is told anything. What one is told is recorded before it runs.
+	if agent {
 		if err := l.Engine.Gave(live, a.ID, told); err != nil {
 			return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("what the stage is given cannot be recorded: %w", err))
 		}
@@ -905,6 +922,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	}
 	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
 	res.Framed = req.Checks != nil
+	res.Returned = res.Status == executors.Undetermined && run.Mode == nodes.AutopilotFree &&
+		stage.Name == process.Ship && node.Executor.Runtime == executors.Reel
 	return l.finish(live, run.ID, a.ID, res)
 }
 
@@ -1126,9 +1145,10 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		return req, told, err
 	}
 	req.Knowledge = told.Text
-	// A reader is told of a conflict with what the change kept of both sides, counted on all of it.
-	if stage.Output == artifacts.Review {
-		if err := forReader(req.Inputs); err != nil {
+	// A reader is told of a conflict with what the change kept of both sides, counted on all of it, and
+	// whoever verifies it how its criteria are read.
+	if stage.Output == artifacts.Review || stage.Output == artifacts.Verification {
+		if err := forReader(req.Inputs, stage.Output); err != nil {
 			return req, told, err
 		}
 	}
@@ -1144,8 +1164,8 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	return req, told, nil
 }
 
-// forReader puts in place of a conflict among the inputs what its reader is told of it.
-func forReader(inputs []executors.Input) error {
+// forReader puts in place of a conflict among the inputs what whoever writes output is told of it.
+func forReader(inputs []executors.Input, output artifacts.Kind) error {
 	told, changed := -1, -1
 	for i, in := range inputs {
 		switch in.Kind {
@@ -1161,6 +1181,10 @@ func forReader(inputs []executors.Input) error {
 	}
 	conflict, err := artifacts.ParseConflict(inputs[told].Content)
 	if err != nil {
+		return err
+	}
+	if output == artifacts.Verification {
+		inputs[told].Content, err = artifacts.ConflictForVerify(conflict)
 		return err
 	}
 	change, err := artifacts.ParseChange(inputs[changed].Content)

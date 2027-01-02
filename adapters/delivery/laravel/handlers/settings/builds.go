@@ -17,6 +17,9 @@ type Builds interface {
 	// when nothing is under way. Back does the same for the previous one.
 	Switch(ctx context.Context, commit string, wait bool) error
 	Back(ctx context.Context, wait bool) error
+	// MoveToMain does it for a build of main, and has this Mac follow main from then on; Releases ends that, and switches nothing.
+	MoveToMain(ctx context.Context, commit string, wait bool) error
+	Releases() error
 	// Cancel gives up a switch that is not begun, Dismiss closes what is said of a failed one.
 	Cancel() error
 	Dismiss() error
@@ -50,6 +53,26 @@ type Switching struct {
 	// Unreleased is the newest build of main where it is past the current one and no release, so
 	// that stable does not take it.
 	Unreleased *UnreleasedBuild `json:"unreleased"`
+	// OnMain says that this Mac follows main and a build of it runs: no release is offered then. Main is the newest build made to
+	// follow the one that runs, nil when there is none.
+	OnMain bool       `json:"onMain"`
+	Main   *MainBuild `json:"main"`
+	// GoBack is the command that brings back the release left for main, also when Reel does not come up.
+	GoBack string `json:"goBack"`
+	// Back is the command that goes back to the build before where there is no page to press on.
+	Back string `json:"back"`
+	// OldParent says that the parent is too old to go back by itself in every case where a newer one does.
+	OldParent bool `json:"oldParent"`
+}
+
+type MainBuild struct {
+	Commit string    `json:"commit"`
+	At     time.Time `json:"at"`
+	// Missing names what keeps it from being switched to; Untested says that the tests of this Mac did not run on it.
+	Missing  []string `json:"missing"`
+	Untested bool     `json:"untested"`
+	// Unfit is why Reel takes it no longer by itself, "" where it does.
+	Unfit string `json:"unfit"`
 }
 
 // Section is what the change log says of one release.
@@ -89,6 +112,8 @@ type FailedBuild struct {
 	Commit string    `json:"commit"`
 	Why    string    `json:"why"`
 	At     time.Time `json:"at"`
+	// Fell says that Reel went back from it by itself, after it fell over or did not start twice.
+	Fell bool `json:"fell"`
 }
 
 type told struct {
@@ -115,6 +140,8 @@ func (h *Handler) SwitchBuild(r *web.Request) *web.Response {
 	form, err := r.Bind[struct {
 		Commit string `json:"commit"`
 		Wait   bool   `json:"wait"`
+		// Main is the press that moves to a build of main, which is no release.
+		Main bool `json:"main"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
@@ -122,7 +149,18 @@ func (h *Handler) SwitchBuild(r *web.Request) *web.Response {
 	if h.Builds == nil {
 		return web.JSON(told{Message: notManaged})
 	}
+	if form.Main {
+		return said(h.Builds.MoveToMain(r, form.Commit, form.Wait))
+	}
 	return said(h.Builds.Switch(r, form.Commit, form.Wait))
+}
+
+// FollowReleases takes this Mac off main.
+func (h *Handler) FollowReleases(*web.Request) *web.Response {
+	if h.Builds == nil {
+		return web.JSON(told{Message: notManaged})
+	}
+	return said(h.Builds.Releases())
 }
 
 func (h *Handler) BackBuild(r *web.Request) *web.Response {

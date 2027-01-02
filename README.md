@@ -23,7 +23,8 @@ Reel grew out of [Jig](https://github.com/fapost-jig/jig) and reads the same tas
 Reel is at an early stage: much is missing, and what is there still changes. **For now, use it to work on Reel itself, not on
 your work projects.** Today:
 
-- It runs on macOS only, and you build it from the sources: there is no program to download.
+- It runs on macOS only, and you build it from the sources: there is no program to download yet.
+  CI builds an unsigned trial of one with each release; it is for a narrow circle and is not offered to everybody yet.
 - Its agents are Claude Code only, on **a Claude subscription of your own**. An API key is not taken yet.
 
 What it can and cannot do yet is in [CHANGELOG.md](CHANGELOG.md).

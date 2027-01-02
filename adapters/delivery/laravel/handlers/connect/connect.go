@@ -213,6 +213,24 @@ type answer struct {
 	Barred string `json:"barred"`
 	// Place is what Reel made in a tracker for the folder, or asked for; null for none.
 	Place *settings.PlaceShown `json:"place"`
+	// Limits are what will not work with what the folder holds, as its git says.
+	Limits []limit `json:"limits"`
+}
+
+// limit is one thing that will not work, why, and the way around it, "" for none. Unknown is one that nobody could tell.
+type limit struct {
+	What    string `json:"what"`
+	Why     string `json:"why"`
+	Way     string `json:"way"`
+	Unknown bool   `json:"unknown"`
+}
+
+func limits(all []attach.Limit) []limit {
+	out := []limit{}
+	for _, l := range all {
+		out = append(out, limit{l.What, visible([]byte(l.Why)), l.Way, l.Unknown})
+	}
+	return out
 }
 
 // Show is the page. What the folder holds comes after it: reading it starts git.
@@ -257,7 +275,7 @@ func (h *Handler) chosen(ctx context.Context, path, account string, t *tracker) 
 func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	ctx, cancel := context.WithTimeout(ctx, lookWithin)
 	defer cancel()
-	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}}
+	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}, Limits: []limit{}}
 	out.Project, out.Add = h.Acts.Listed(ctx, h.Home, path)
 	// Until a yes nothing of the folder is taken up: the page asks first.
 	if asked, err := h.Acts.Asked(ctx, h.Home, path); err == nil {
@@ -292,6 +310,13 @@ func (h *Handler) look(ctx context.Context, path string, t *tracker) answer {
 	// Nothing to add in a repository that has no commit.
 	if errors.Is(seen.Why, attach.ErrNoCommit) {
 		out.Add = false
+	}
+	// A folder without a plan may still be added as it is.
+	if seen.Why == nil || out.Add {
+		out.Limits = limits(seen.Facts.Limits())
+		if seen.Unread != nil {
+			out.Limits = append(out.Limits, limit{What: "What else this folder holds", Why: plain(seen.Unread), Unknown: true})
+		}
 	}
 	switch {
 	case seen.Why != nil:
@@ -594,6 +619,23 @@ func (h *Handler) Request(r *web.Request) *web.Response {
 		out.Accounts, out.Service = choose.Logins, choose.Service
 	case err != nil:
 		out.Error = plain(err)
+	}
+	return web.JSON(out)
+}
+
+type limited struct {
+	Limits []limit `json:"limits"`
+}
+
+// Limits answers with what the forge of the folder's origin does not allow. It is asked once the folder is shown.
+func (h *Handler) Limits(r *web.Request) *web.Response {
+	ctx, cancel := context.WithTimeout(r, lookWithin)
+	defer cancel()
+	query := r.URL.Query()
+	got, err := h.Acts.ConnectionLimits(ctx, h.Home, query.Get("path"), query.Get("account"))
+	out := limited{limits(got)}
+	if err != nil {
+		out.Limits = append(out.Limits, limit{What: "Sending the work", Why: plain(err), Unknown: true})
 	}
 	return web.JSON(out)
 }

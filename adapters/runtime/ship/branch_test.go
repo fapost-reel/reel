@@ -2,9 +2,12 @@ package ship
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 // The branch is chosen when a run starts and every try sends under it, so that a repeat finds what
@@ -46,6 +49,26 @@ func TestTheDefaultBranchIsTheForges(t *testing.T) {
 	}
 	w.forge.accounts = []string{"ada", "bob"}
 	if _, err := w.ship.DefaultBranch(context.Background(), w.person, ""); err == nil {
+		t.Error("answered with no account chosen")
+	}
+}
+
+// The default branch and the one that is named are asked about, each by itself.
+func TestWhetherCommitsHaveToBeSignedIsAskedOfTheForge(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for on, want := range map[string]forge.Signing{"main": {Into: true}, "reel/attach": {On: []string{"reel/attach"}}, "task/task": {On: []string{"task/task"}}} {
+		w.forge.signed, want.Base = []string{on}, "main"
+		got, err := w.ship.Signed(context.Background(), w.person, "", "task/task", "reel/attach")
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v %v", on, got, err)
+		}
+	}
+	if !slices.Contains(w.forge.outbox, "signed owner/name ada reel/attach") {
+		t.Errorf("asked %q", w.forge.outbox)
+	}
+	w.forge.accounts = []string{"ada", "bob"}
+	if _, err := w.ship.Signed(context.Background(), w.person, "", "reel/attach"); err == nil {
 		t.Error("answered with no account chosen")
 	}
 }

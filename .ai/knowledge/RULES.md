@@ -46,11 +46,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Missing data is never recorded as zero; every observation carries unit, source, availability and method
   version. Checked by journal tests.
 - An unknown outcome after a crash waits for a person. The one exception: autopilot without stops repeats the
-  attempt once, when the old process is known to be stopped, the tree is as the stage found it, the stage works only in its own
-  tree and no person asked to stop it. Where the tree differs, Reel first keeps the unfinished change in the records and then
+  attempt while the stage has attempts, when the old process is known to be stopped, the tree is as the stage found it, the stage works only in its own
+  tree and no person asked to stop it; with none left it closes the run, or goes on without the check of a plan, only where that tree is as it was. A sending is repeated, without stops alone, only after the forge has proved what of it arrived, or the person's repository where nothing goes to the forge. Where the tree differs, Reel first keeps the unfinished change in the records and then
   puts the files back, only in a tree it made; what cannot be kept is neither put back nor repeated.
-  Checked by `domain/nodes/recovery_test.go`, `domain/lead/recovery_test.go` and `adapters/runtime/claude-code/putback_darwin_test.go`.
-  (adr-20261222-a-project-autopilot-has-two-modes)
+  Checked by `domain/nodes/recovery_test.go`, `domain/lead/recovery_test.go`, `domain/lead/resend_test.go` and `adapters/runtime/claude-code/putback_darwin_test.go`.
+  (adr-20261222-a-project-autopilot-has-two-modes, adr-20270101-without-stops-a-sending-is-made-again-once-the-forge-shows-what-arrived)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
   environment. Reel writes the token of the person's Telegram bot, their own of Slack and those of trackers, which they type on the page: to the Keychain
@@ -160,8 +160,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
   checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`).
   A resolution of a conflict goes only into the open pull request it is of, while the branch holds the commit that was resolved, once another agent has read it in
-  its own run, in every class, and with no marker of the merge left. No text says that nothing was lost (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request,
-  checked by `adapters/runtime/ship/conflict_test.go`, `domain/nodes/conflict_test.go`, `domain/lead/conflict_test.go` and `cmd/reel/conflict_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
+  its own run, in every class, and with no marker of the merge left. An edit of either side that Reel's count is sure is lost holds it, whatever an agent says, until the edit
+  is back or a person dismisses the finding; one in doubt holds it until another agent has given its verdict. No text says that nothing was lost (adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request,
+  checked by `domain/artifacts/losses_test.go`, `domain/nodes/losses_test.go`, `adapters/runtime/ship/conflict_test.go`, `domain/nodes/conflict_test.go`, `domain/lead/conflict_test.go` and `cmd/reel/conflict_test.go`). A manual run sends and merges only after the person's yes, which at the level merge covers the resolution of a later conflict
+  in the same pull request and never its merge (adr-20270102-a-conflict-of-a-manual-run-is-resolved-too, checked by `domain/lead/conflict_test.go` and `domain/nodes/conflict_test.go`), a small fix after one yes to both for the commit that was shown
   (adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes, checked by `domain/lead/fix_test.go`),
   a release after one yes to its notes, given only while the forge says that the default branch holds nothing after what they tell, which is asked again right before
   the push and right before the merge, and whose branch is never brought up to date (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main,

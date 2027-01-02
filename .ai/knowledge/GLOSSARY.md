@@ -7,7 +7,8 @@ term in source code, database schema, APIs, documentation and commit messages.
 
 One compiled Reel, named by the commit it was made from, seven characters of it, and that commit's time. A build made from
 a tree with changes in no commit says so; one made outside a checkout names none. The builds a line can switch to stand in
-`builds/<commit>/` of its data folder, each with its program, its checks, its release where it is one, and what it said when it was last started.
+`builds/<commit>/` of its data folder, each with its program, its checks, its release where it is one, the build it was made to follow where
+`make main` made it, and what it said when it was last started.
 
 Informal synonyms: version (avoid: that of a journal event, or of a release).
 Use in: source code, documentation.
@@ -22,7 +23,8 @@ Use in: source code, schema, documentation.
 ## Release
 
 A commit of Reel's `main` with the tag `vX.Y.Z`, that number in `VERSION` and a section of `CHANGELOG.md` that says what is new.
-Stable takes nothing else. A build of a release has `release.json` beside it and is named by the number alone; `X.Y.Z+abc1234` is any
+Stable takes nothing else, but on the Mac Reel is developed on once a person moved it to `main`
+(adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press). A build of a release has `release.json` beside it and is named by the number alone; `X.Y.Z+abc1234` is any
 build, and does not claim to be that release. That a *project's* version is raised is another matter
 (adr-20261223-a-raised-version-waits-for-a-person).
 
@@ -31,7 +33,7 @@ Use in: source code, documentation.
 ## Line
 
 A Reel on a data folder and a port of its own: `stable`, which carries the work and moves to another build only when a
-person presses for it, and `next`, started with `reel serve --next` beside it for trying Reel itself. Next runs the newest
+person presses for it, or on a Mac that follows main back by itself from one that fell over (an *unfit* build, which Reel takes no more unasked), and `next`, started with `reel serve --next` beside it for trying Reel itself. Next runs the newest
 build of stable's folder, or under a *follower* (`make follow`) the tip of `main` that the follower built. It has records of its
 own, sends no message and takes no project of stable's. The word *channel* is taken by the channels of messages.
 
@@ -196,7 +198,7 @@ Use in: source code, documentation.
 
 ## Finding
 
-One thing a review found wrong, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
+One thing found wrong, by a review, by the count of a resolved conflict or by the check of the knowledge in it, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
 closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run. The page says in which review it was first
 found, `found in review 2`; reviews of the same change count as one.
 
@@ -214,8 +216,8 @@ Use in: source code, documentation.
 ## Repair
 
 A change sent back by Reel for a P0, a P1, a verification that did not pass, a script of the project that refused or a document
-that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself. A person
-sending a change back is a rework.
+that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself, but in a
+run that resolves a conflict its writer repairs it. A person sending a change back is a rework.
 
 Informal synonyms: fix round.
 Use in: source code, schema, documentation.
@@ -233,7 +235,8 @@ Use in: source code, schema, documentation.
 
 The result of a verification that found nothing broken and could not prove a criterion or a risk the task named on this Mac. Nothing is
 repaired. The run waits for a person and nothing is sent, unless all that is open is proven by a named check of the pull request: then the
-work is sent and merged only once that check passed.
+work is sent and merged only once that check passed. Without stops it is also sent where the criterion rests on a check whose program Reel itself says is
+missing here (`could not run here: …`), and merged with a record that names it.
 
 Informal synonyms: not checked, not proven here.
 Use in: source code, documentation.
@@ -344,8 +347,8 @@ Use in: source code, schema, API, documentation.
 
 A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
 small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
-So is the run that prepares a release, a manual run that was continued on a newer commit, and the run of a task
-that mends a breakage.
+So is the run that prepares a release, a manual run that was continued on a newer commit, the run of a task
+that mends a breakage, and the resolving run of a manual run.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
@@ -376,7 +379,7 @@ Use in: source code, documentation.
 
 ## Resolving run
 
-A run of the autopilot that takes up the conflict of a completed run's pull request with the default branch. It stands on the tip of that branch in a tree of
+A run that takes up the conflict of a completed run's pull request with the default branch, in the mode of that run. It stands on the tip of that branch in a tree of
 Reel's own, writes the **resolution**, has it read and sends it into the same pull request, which is its own from then on.
 
 Informal synonyms: conflict run, merge run (avoid).
@@ -414,7 +417,7 @@ Use in: source code, documentation.
 A place for one running autopilot run. A project has as many as its person sets, and the machine has a limit over all
 projects. A run that waits for a person holds none; one whose pull request waits to be merged keeps its place in the
 project from new tasks, and none of the machine. Without stops it gives that place up while a person is asked about
-the merge.
+the merge or Reel looks again by itself at a pull request it left.
 
 Informal synonyms: worker, parallel.
 Use in: source code, API, documentation.

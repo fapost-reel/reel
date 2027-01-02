@@ -1,0 +1,27 @@
+name: docs
+
+# The site of the documentation, apart from "checks": an outage of npm or of Mintlify must not hold every
+# pull request and the release.
+on:
+  pull_request:
+    paths: ["docs/**", ".github/workflows/docs.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DO_NOT_TRACK: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes --ignore-scripts mint@4.3.206 validate
+        working-directory: docs
+      - run: npx --yes --ignore-scripts mint@4.3.206 broken-links --check-anchors
+        if: ${{ !cancelled() }}
+        working-directory: docs

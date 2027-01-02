@@ -42,7 +42,7 @@ func (r *Runtime) Conflict(ctx context.Context, root, account string, pull artif
 	}
 	// A commit on top of the run's own leaves that one reachable, and what it holds nobody here read.
 	if f.held != pull.Commit {
-		return none, fmt.Errorf("%w: the branch holds another commit, %s", forge.ErrRefused, f.held)
+		return none, fmt.Errorf("%w: "+artifacts.ForeignCommit+", %s", forge.ErrRefused, f.held)
 	}
 	broken := func(err error) (artifacts.Joined, error) { return none, refuse(executors.Validation, "%w", err) }
 	_, err = f.bare.run(ctx, nil, "merge-base", "--is-ancestor", f.base, pull.Commit)
@@ -227,12 +227,16 @@ func (s *shipping) join(ctx context.Context, out sending, in inputs, defuse func
 	if lines := artifacts.ConflictLines(in.change.Summary); len(lines) > 0 {
 		said = "## Conflicts\n" + strings.Join(lines, "\n")
 	}
+	// The text of the request is of the run before, so what this one leaves unchecked stands in its commit.
+	if notes := s.request.Run.Notes; len(notes) > 0 {
+		said = strings.TrimPrefix(said+"\n\n## Notes\n"+bullets(notes), "\n\n")
+	}
 	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, out.tree, "Merge "+c.Into+" into "+c.Branch, said, defuse,
 		c.Commit, c.Main); err != nil {
 		return sending{}, err
 	}
 	if held != c.Commit && held != out.shown.Commit {
-		return no("the branch holds another commit, %s: nothing is sent now", held)
+		return no("%s, %s: nothing is sent now", artifacts.ForeignCommit, held)
 	}
 	out.shown.Branch, out.shown.Base, out.joins, out.arrived = c.Branch, out.base, &c, held == out.shown.Commit
 	out.shown.Digest = digest(out.level, out.base, out.shown)

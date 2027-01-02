@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -289,17 +290,13 @@ func (f *followed) kept() string {
 	return strings.Join(out, " ")
 }
 
+// keeps waits until exactly these builds are kept: the old ones are removed after next serves already.
 func (f *followed) keeps(commits ...string) {
 	f.t.Helper()
-	kept := f.kept()
-	for _, c := range commits {
-		if !strings.Contains(kept, c) {
-			f.t.Errorf("%s is not kept: %s", c, kept)
-		}
-	}
-	if len(strings.Fields(kept)) != len(commits) {
-		f.t.Errorf("kept %s, want %q", kept, commits)
-	}
+	f.until(fmt.Sprintf("kept %q alone", commits), func() bool {
+		kept := strings.Fields(f.kept())
+		return len(kept) == len(commits) && !slices.ContainsFunc(commits, func(c string) bool { return !slices.Contains(kept, c) })
+	})
 }
 
 // next is started from main and again when main moves; one that is busy is waited for, a newer

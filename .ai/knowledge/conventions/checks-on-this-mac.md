@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
@@ -35,6 +35,8 @@ reviewed_at: 2027-01-01
 - The heavy tests are `MAC` in the `Makefile`. Do not run them while working, but for the package you edit.
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
+- Documents, for `scripts/mac-passed`, are the `*.md` at the top and in the agents' folders, and in `docs/` the
+  `*.md`, `*.mdx`, `docs.json` and `undescribed.txt`: of the tests `internal/verifymap` alone reads those, and CI runs it.
 - `make mac` runs, of `MAC`, the packages the change against `origin/main` reaches, and of those only what CI cannot
   check: the tests Linux does not build, plus `MAC_TESTS` (tests Linux skips or takes another way). `BY_CI` are the
   packages whose every test CI runs. `MAC_READS` names a test that reads a package it does not import.
@@ -52,6 +54,10 @@ reviewed_at: 2027-01-01
 - `make mac ALL=1` runs every package of `MAC` whole; `make stable` does that. Run it once before a release is
   shipped too, on the code being released, since neither CI nor the ordinary `make mac` runs the tests the way
   `make stable` does.
+- **MUST run `make rehearse-release` on the release's branch before it is merged,** after `git fetch --tags`. On temporary
+  records it starts the last release, switches it to this tree as a person does, goes back and switches again, and says
+  what it did not try. Those who develop Reel live on main, so nobody else tries release → release.
+  The file `demo` in its data folder keeps it off the owner's Keychain and start at login.
 - Where only test files (`*_test.go`, `*.test.ts`) changed since `make mac` passed here, run `scripts/mac-passed tests`
   in place of it: it runs the changed tests and records the code they passed on. Of a package outside `MAC` it runs the
   whole package of each Go file, of one in `MAC` the tests of the changed files and its tests for the Mac.

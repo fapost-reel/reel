@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -22,9 +23,12 @@ const ReasonLimit = 1000
 // ErrMoved says that the run no longer stands where whoever asks saw it, so nothing was done.
 var ErrMoved = errors.New("the run has moved on since this was shown")
 
-// Machine is what starts and checks manual runs.
+// Machine is what starts runs, and checks those by hand.
 type Machine interface {
 	StartManual(ctx context.Context, project, task string) (nodes.Run, error)
+	// StartNew makes a task and starts a run of it in the checkout, StartAside one in a tree of Reel's own.
+	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
+	StartAside(ctx context.Context, project string, a lead.Aside) (nodes.Run, error)
 	// StartFix files a small fix and starts it in a tree of Reel's own. hold is taken around making
 	// the task and the run.
 	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
@@ -91,15 +95,6 @@ func (a *Acts) Edit(ctx context.Context, project, task string, edit nodes.BriefE
 // ChangeQueue edits the project's queue.
 func (a *Acts) ChangeQueue(ctx context.Context, project string, edit nodes.QueueChange) error {
 	return a.Engine.ChangeQueue(ctx, project, edit)
-}
-
-// Start starts a manual run of a task, as the Start button does.
-func (a *Acts) Start(ctx context.Context, project, task string) (nodes.Run, error) {
-	if a.Machine == nil {
-		return nodes.Run{}, fmt.Errorf("%w: %s", nodes.ErrRefused, a.noMachine())
-	}
-	defer a.Starting()()
-	return a.Machine.StartManual(ctx, project, task)
 }
 
 // Fix files a small fix and starts it in a tree of Reel's own; existing starts one that was filed

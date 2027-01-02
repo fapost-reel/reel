@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2027-01-01
+reviewed_at: 2027-01-02
 ---
 # Settings map: every setting has a row
 
@@ -37,6 +37,10 @@ same change.
 - The account of `gh` that `make stable` clones and asks GitHub as is a setting of the clone, `git config reel.account <login>`, kept in its git settings and shared by its
   worktrees. Without it the only account `gh` holds is taken; with several `make stable` refuses before it builds, and `make next` leaves the check of GitHub unknown.
   The active account is never taken. It is not in Reel's database: opening that brings stable's records up to date, and before the first stable build there is none.
+- Whether the program of a release is published is the variable `REEL_TRIAL_RELEASES` of Reel's repository on GitHub, which only the owner sets; `least` in
+  `scripts/install.sh` is the oldest macOS of that program (adr-20270102-a-trial-program-is-built-with-each-release-and-published-by-a-switch).
+- Whether a Mac follows Reel's own `main` is a person's press on "This Mac", kept in `main.json` of the data folder: not in the database, which may be put
+  back as it was, and not in `builds.json`, from which an older parent drops what it does not know (adr-20270101-the-mac-reel-is-developed-on-runs-main-by-a-press).
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
@@ -44,7 +48,8 @@ same change.
 
 A decision is one of:
 
-- **Changes**: Reel reads the key from `.ai/config.yaml` and changes it from the page.
+- **Changes**: Reel reads the key from `.ai/config.yaml` and changes it from the page, a key at a time: one the person left alone is not
+  sent. Where the change would hold runs or pull requests back at the project's level, the page says so before the yes.
 - **Reads**: Reel only reads it there.
 - **Own**: Reel keeps its own value in its database.
 - **Later**: the function itself is not there yet.
@@ -56,12 +61,12 @@ A decision is one of:
 |---|---|---|---|
 | `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
 | `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree, before those the profiles name in `carry`; a path git does not ignore stops the start |
-| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch, and for the board which pull request leads past staging |
-| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow. The queue's board shows its two places |
-| `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
-| `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
-| `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the section `board` a person set up, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
+| `git.base_branch` | Changes | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch, and for the board which pull request leads past staging |
+| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow. Shown on the page and not changed there: Jig ships nothing by `staging` without `git.staging_branch`, so one key alone would stop the whole team. The queue's board shows its two places |
+| `forge` | Changes | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
+| `hooks.ready` | Changes | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
+| `hooks.consolidate` | Changes | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
+| `hooks.ship` | Changes | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the section `board` a person set up, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow. Until then only the queue's board reads it, from the commit of the forge's default branch, to say which of the flow's places a task stands in |
 | `git.staging_land` | Later | — | With the staging flow |
@@ -76,7 +81,7 @@ A decision is one of:
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
-| `hooks.timeout` | Reads | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
+| `hooks.timeout` | Changes | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
 | `agent.git` | Own | `level` | The project's level |
 | `autopilot.git` | Own | `level` | The same level: Reel has one |
 | `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
@@ -99,7 +104,7 @@ A decision is one of:
 | `notify.telegram.chat_id` | Own | `telegram_chat` | The chat the messages go to, chosen on "This Mac" from those that wrote to the bot, or typed |
 | `notify.autopilot` | Own | `notify_autopilot` | Telegram tells of the runs of the autopilot; on unless turned off, for every project of the machine |
 | `notify.interactive` | Own | `notify_manual` | Telegram tells of the runs a person started; off unless turned on |
-| `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
+| `knowledge.require_frontmatter` | Changes | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
 | `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, `swift` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
@@ -172,7 +177,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `domain/lead/specedit.go` | A draft of a specification takes at most `specEditLimit` 50 edits and leaves each file at most `specFileLimit` 256 KB; the forge is asked within `forgeWithin` |
-| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
+| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change; the same for all the forge is asked of what will not work in a folder being connected |
 | `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
 | `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
 | `handlers/settings/programs.go` | `programsWithin` 15 s for all the versions and accounts "This Mac" asks of the programs Reel uses; the page keeps the answers for a minute |
@@ -187,11 +192,14 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
 | `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
-| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, an attempt that a power cut broke off included, but without stops one that met the provider's limit or no network |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted. With 1 nothing is repeated, but without stops the first attempt that Reel may have broken off, a power cut included, and one that met the provider's limit or no network |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/artifacts/conflict.go` | `bothLimit` 200 KiB of what the two sides did to the files both changed, a file that does not fit being named without it; its reader is shown `lostShown` 200 missing lines, `lostLine` 200 characters of each |
+| `domain/artifacts/losses.go` | `lossesShown` 3 lines are named for each file of a resolved conflict in which an edit is lost |
 | `domain/nodes/conflict.go` | `MaxResolutions` 2 conflicts of one pull request taken up by runs, counted anew after "Check again" |
-| `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" |
+| `domain/nodes/pull.go` | `MaxPullUpdates` 3 updates of a branch that fell behind, for a run, counted anew after "Check again" and after a look of Reel's own |
+| `domain/nodes/resend.go`, `domain/lead/resend.go`, `domain/nodes/suspend.go` | Without stops Reel repeats the sending of a run `resentAtMost` 3 times since a person's last word; one stop is looked at `resendLooks` 10 times, after 1, 3, 7, 15… minutes; while the project is suspended a run at ship is looked at `sendingLooks` 10 times |
+| `domain/nodes/pull.go` | `ownLooks` 3: how often Reel looks again by itself at a pull request it left, after 30 min, 1 h and 2 h, since a person last had it looked at |
 | `domain/nodes/sawchecks.go` | `checkNames` 20 names of red checks are kept of one look, `checkName` 100 characters of each; the rest are counted |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
 | `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
@@ -202,9 +210,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/disconnect.go` | `namedTasks` 3 tasks are named by the refusal to disconnect a project, the rest counted |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row; without stops a suspension is tried again after `firstTry` 30 min, doubled to `longestTry` 4 h; the same reason is not told twice within 24 h |
-| `domain/nodes/postpone.go` | Without stops a run that met the provider's limit or no network waits for the reset the provider named, where that is less than 8 days away, else `firstWait` 30 s, doubled to `longestWait` 30 min; `answeredForgiven` 5 such attempts of a stage in which the provider had answered do not count against `max_attempts` |
+| `domain/nodes/postpone.go` | Without stops a run that met the provider's limit or no network waits for the reset the provider named, where that is less than 8 days away, else `firstWait` 30 s, doubled to `longestWait` 30 min; `answeredForgiven` 5 such attempts of a stage in which the provider had answered do not count against `max_attempts`, and neither does the first attempt of a node that Reel may have broken off |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
-| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification; `waitLook` 10 s between two looks at a run that waits for the provider |
+| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification; `waitLook` 10 s between two looks at a run that waits for the provider or for a switch of builds |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
@@ -251,6 +259,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/scripts_darwin.go` | `drained` 5 s for the end of the output after a stop |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
+| `domain/nodes/busy.go` | `busyNamed` 2 changed files are named where a busy checkout is told beside the ways to start, the rest counted |
 | `adapters/trees/apfs/trees_darwin.go` | `mainNamedLimit` 5 files that stand in the way of a manual start are named, the rest counted |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
@@ -303,21 +312,24 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/tools/mcp/mcp.go` | `maxLine` 16 MiB of one message |
 | `cmd/reel/mcp.go` | The name a client gives itself is kept to 64 printable ASCII characters |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
-| `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
+| `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`); beside a parent on main a second `reel serve` says that it may be pausing once nobody has answered and no build has held the data folder for 3 s, looked at once a second (`pausedAfter`); a start at login waits the 2 min |
+| `domain/builds/fallen.go`, `cmd/reel/fallen.go` | On a Mac that follows main a build that fell is started again at once, and then after 1, 5 and 15 min and every hour (`Pauses`); one that lived 1 h is counted anew (`Steady`); the second cut off start makes a new build unfit |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
-| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release that is offered and the 3 newest stay (`kept`) |
-| `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
+| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release and the build of `main` that are offered and the 3 newest stay (`kept`) |
+| `cmd/reel-build/mainline.go` | `looksBack` 50 commits of `main` are asked about before `make main` says that none passed its check |
+| `adapters/builds/local/process.go` | The last 8 KB of what a build wrote to stderr are kept to say why it ended or did not start, and nothing of its stdout (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
 | `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`, which `make stable` and the tag of a release wait for; the tests of this Mac are `make mac ALL=1`, the whole list since a release's clone differs from `origin/main` in nothing, and every 30 s it says what they are at (`sayEvery`) |
-| `adapters/store/sqlite/backup.go` | `keptCopies` 5 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
+| `adapters/store/sqlite/backup.go` | `keptCopies` 20 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
 | `resources/js/pages/Machine.vue` | What a stop would cut off is asked for every 3 s, beside the live refresh |
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding and for the remark on an accepted criterion; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `domain/attach/reading.go` | of what an agent proposes for a folder: `answerLimit` 256 KiB in all, `documentLimit` 64 KiB for a document, `noteLimit` 1 KiB for each of at most `notesLimit` 100 notes; `listLimit` 500 lines in each list it is given |
-| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it or take it back |
-| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone |
+| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch or what it does not allow, `sendWithin` 10 min to send it or take it back |
+| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit, or a taking back, whose page is gone; `factsWithin` 20 s to read from the git of a folder what will not work in it, past which that is said to be not known |
+| `adapters/project/git/limits.go` | `longHistory` 2 GiB, from which on a person is told what the history of a project takes before it is connected; `countWithin` 8 s to count it, past which the size of the whole repository is told as the most it can be |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
 | `resources/js/pages/Reviews.vue` | `pause` 1 s between two refreshes of the page of the reviews and the board |

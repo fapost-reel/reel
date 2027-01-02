@@ -47,7 +47,7 @@ import (
 // Why a run is not ready.
 var (
 	ErrChooseAccount = errors.New("the account is not chosen")
-	ErrNoRepository  = errors.New("origin is no repository of the forge")
+	ErrNoRepository  = forge.ErrNoRepository
 	ErrNotOnForge    = errors.New("the base commit is not in the default branch on the forge")
 )
 
@@ -129,6 +129,11 @@ func (e *refusal) Fault() executors.Failure {
 func refuse(kind executors.ErrorKind, format string, args ...any) error {
 	return &refusal{kind, fmt.Errorf(format, args...)}
 }
+
+// notPushed is a refusal that is forge.ErrUnpushed too.
+type notPushed struct{ error }
+
+func (u notPushed) Unwrap() []error { return []error{u.error, forge.ErrUnpushed} }
 
 // kindOf is why an attempt that met the error failed.
 func kindOf(err error) executors.ErrorKind {
@@ -658,10 +663,11 @@ func (s *shipping) ship() executors.Result {
 	if err != nil {
 		return s.stopped(whole, err)
 	}
-	// The last lock: a criterion that waits for a check of a pull request goes nowhere without one.
+	// The last lock: a criterion that waits for a check of a pull request, or was not proven here, goes
+	// nowhere without one.
 	for _, i := range s.request.Inputs {
-		if i.Kind == artifacts.Verification && !opensPull(out.level) && len(artifacts.CIRows(i.Content)) > 0 {
-			return s.stopped(whole, refuse(executors.Validation, "a criterion is proven only by a check of a pull request, and the level opens none"))
+		if i.Kind == artifacts.Verification && !opensPull(out.level) && len(artifacts.CIRows(i.Content))+len(artifacts.UnprovenOf(i.Content)) > 0 {
+			return s.stopped(whole, refuse(executors.Validation, "a criterion is proven only by a check of a pull request or is not proven here, and the level opens none"))
 		}
 	}
 	if left := out.shown.LeftOut; len(left) > 0 {
@@ -1073,8 +1079,8 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return refuse(executors.Configuration, "%w: %s is not known to be in %s; push it, or fetch and start from that branch",
-		ErrNotOnForge, commit[:12], base)
+	return notPushed{refuse(executors.Configuration, "%w: %s is not known to be in %s; push it, or fetch and start from that branch",
+		ErrNotOnForge, commit[:12], base)}
 }
 
 // target is where a checkout's work goes: the repository of its origin, the account to act as and

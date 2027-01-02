@@ -14,6 +14,8 @@ var (
 	ErrAccount = errors.New("the account cannot be used for this repository")
 	// ErrUnknown reports a request whose outcome nobody knows: it may have taken effect.
 	ErrUnknown = errors.New("the outcome of the request is unknown")
+	// ErrNoRepository reports a checkout whose origin is on no forge that Reel works with.
+	ErrNoRepository = errors.New("origin is no repository of the forge")
 )
 
 // Repository is a repository on a forge. Owner may hold slashes, where the forge nests groups.
@@ -100,6 +102,10 @@ type Forge interface {
 	// own branches into base, NewestPulls of them at the most, sorted, each once. A skipped or neutral
 	// check is none, and so is a run of base itself. It changes nothing.
 	CheckNames(ctx context.Context, r Repository, account, base string) ([]string, error)
+	// Signed reports whether a rule takes only signed commits on the branch, which need not be there. What the account
+	// may not see is an error, never a no; a rule that is shown only to those who administer the repository may be
+	// missed on a branch that is not there. It changes nothing.
+	Signed(ctx context.Context, r Repository, account, branch string) (bool, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
@@ -137,6 +143,14 @@ type ChecksRun struct {
 	// says nothing.
 	Seen   bool
 	Looked int
+}
+
+// Signing is what the rules of a repository say of signed commits: whether its default branch, Base, takes only those
+// (Into), and which of the other branches that were asked about do (On).
+type Signing struct {
+	Base string
+	Into bool
+	On   []string
 }
 
 // Preview is what a run would send, word for word.
@@ -287,6 +301,9 @@ var ErrRefused = errors.New("the forge refused")
 // ErrMerging says that the forge is merging the pull request at this moment: how that ends is not
 // known yet, so it is neither open nor merged.
 var ErrMerging = errors.New("the forge is merging it now")
+
+// ErrUnpushed reports a commit that is not known to be in the default branch of the forge.
+var ErrUnpushed = errors.New("the commit is not in the default branch")
 
 // ErrConflict says that git cannot join a branch with its base by itself.
 var ErrConflict = errors.New("the branch conflicts with its base")

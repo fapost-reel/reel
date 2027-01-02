@@ -195,6 +195,36 @@ func TestAScriptRunsAfterAMergeAndOnce(t *testing.T) {
 	})
 }
 
+// While Reel waits to switch a script stays due, and it runs once the gate is open or in the next build.
+func TestAScriptWaitsWhileReelWaitsToSwitch(t *testing.T) {
+	for name, restarted := range map[string]bool{"reopened": false, "restarted": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newAfter(t)
+				l := a.scripting()
+				l.Engine.Drain(switching)
+				r := a.landed("a")
+				stop := sync.OnceFunc(run(a.world, l))
+				defer func() { stop() }()
+				settle()
+				if got := a.script(r.ID); got.State != nodes.ScriptDue || len(a.runner.starts()) != 0 {
+					t.Fatalf("started %d times: %+v", len(a.runner.starts()), got)
+				}
+				if restarted {
+					stop()
+					stop = a.serve()
+				} else {
+					l.Engine.Reopen()
+				}
+				settle()
+				if got := a.script(r.ID); got.State != nodes.ScriptDone || len(a.runner.starts()) != 1 {
+					t.Errorf("started %d times: %+v", len(a.runner.starts()), got)
+				}
+			})
+		})
+	}
+}
+
 // The text on the default branch is another than the one that was allowed.
 func TestAScriptWhoseTextChangedIsNotStarted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

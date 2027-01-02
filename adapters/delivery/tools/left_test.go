@@ -233,10 +233,11 @@ func TestTheToolsSayWhyAnOutcomeIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	// Without stops the second waits only where the tree holds work.
+	for i := range 2 {
 		claim(r.ID)
 		if err := f.engine.Recover(f.ctx, func(nodes.Run, nodes.Attempt) nodes.Proof {
-			return nodes.Proof{ProcessStopped: true, CleanTree: true, Why: "What the probe said."}
+			return nodes.Proof{ProcessStopped: true, CleanTree: i == 0, Why: "What the probe said."}
 		}); err != nil {
 			t.Fatal(err)
 		}

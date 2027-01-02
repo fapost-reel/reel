@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -243,8 +244,8 @@ func TestNoWorkBeginsAfterTheGateShut(t *testing.T) {
 	})
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.outbox.set(func(o *outbox) { o.state.Passed, o.state.Behind = 1, true })
-		w.auto("a", nodes.Free)
+		w.sentAndPending()
+		w.outbox.set(func(o *outbox) { o.state.Pending, o.state.Passed, o.state.Behind = 0, 1, true })
 		l := w.leader(w.store)
 		s := w.overheard(l)
 		l.Engine.Drain(switching)
@@ -318,4 +319,126 @@ func TestNoWorkBeginsAfterTheGateShut(t *testing.T) {
 			t.Error("the run was held for it")
 		}
 	})
+}
+
+// holding keeps the agent of a stage at work until it is released.
+func (w *world) holding(stage string) (release func()) {
+	let := make(chan struct{})
+	release = sync.OnceFunc(func() { close(let) })
+	w.agent.ended = func(req executors.Request) {
+		if req.Stage == stage {
+			<-let
+		}
+	}
+	w.agent.cancelled = func(executors.Request) { release() }
+	return release
+}
+
+// waiting is a run whose first stage ended while Reel waits to switch.
+func (w *world) waiting() (r nodes.Run, l *lead.Leader, stop func()) {
+	w.t.Helper()
+	release := w.holding("analyze")
+	r = w.auto("a", nodes.Free)
+	l = w.leader(w.store)
+	stop = sync.OnceFunc(run(w, l))
+	settle()
+	l.Engine.Drain(switching)
+	release()
+	settle()
+	return r, l, stop
+}
+
+// once fails unless the run went to its end with one attempt of each of its stages.
+func (w *world) once(run string) {
+	w.t.Helper()
+	made, tried := w.nodesOf(run), w.attempts(run)
+	if w.run(run).Status != nodes.RunCompleted || len(made) < 2 || len(tried) != len(made) {
+		w.t.Fatalf("%d attempts of %d nodes: %s", len(tried), len(made), w.state(run))
+	}
+	for _, a := range tried {
+		if a.Number != 1 {
+			w.t.Errorf("attempt %d", a.Number)
+		}
+	}
+}
+
+// between fails unless the run stands between its first stage and the next, in the way of nothing.
+func (w *world) between(run string, e *nodes.Engine) {
+	w.t.Helper()
+	made := w.nodesOf(run)
+	if w.run(run).Status != nodes.RunRunning || len(made) != 2 || made[0].Status != nodes.NodeCompleted ||
+		made[1].Status != nodes.NodePending || len(w.attempts(run)) != 1 {
+		w.t.Fatalf("%d attempts of %d nodes: %s", len(w.attempts(run)), len(made), w.state(run))
+	}
+	if got := w.inTheWay(e); len(got) != 0 {
+		w.t.Errorf("in the way: %+v", got)
+	}
+}
+
+// The stage under way ends and the next does not begin. A gate that opens again writes no event, and
+// the run goes on by itself, also where the switch had closed the gate.
+func TestARunWaitsBetweenStagesWhileReelWaitsToSwitch(t *testing.T) {
+	for name, closed := range map[string]bool{"draining": false, "closed": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				r, l, stop := w.waiting()
+				defer stop()
+				w.between(r.ID, l.Engine)
+				if closed {
+					w.shut(l.Engine)
+					settle()
+					w.between(r.ID, l.Engine)
+				}
+				l.Engine.Reopen()
+				settle()
+				w.once(r.ID)
+			})
+		})
+	}
+}
+
+// What a switch, or a power cut, leaves is a run with no unfinished attempt: the next build goes on
+// with its next stage.
+func TestARunHeldForASwitchGoesOnAfterARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r, l, stop := w.waiting()
+		defer func() { stop() }()
+		w.between(r.ID, l.Engine)
+		stop()
+		stop = w.daemon(w.store)
+		settle()
+		w.once(r.ID)
+	})
+}
+
+func TestACancelOrAPauseOfAHeldRunTakesEffect(t *testing.T) {
+	for name, c := range map[string]struct {
+		press  func(w *world, run string) error
+		status nodes.RunStatus
+		need   nodes.Need
+	}{
+		"cancel": {func(w *world, run string) error { return w.engine(w.store).Cancel(w.ctx, run, "") }, nodes.RunCancelled, ""},
+		"pause":  {func(w *world, run string) error { return w.engine(w.store).Pause(w.ctx, run, "") }, nodes.RunWaiting, nodes.NeedPaused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				r, l, stop := w.waiting()
+				defer stop()
+				w.between(r.ID, l.Engine)
+				w.must(c.press(w, r.ID))
+				settle()
+				if got := w.run(r.ID); got.Status != c.status || got.Need != c.need {
+					t.Fatal(w.state(r.ID))
+				}
+				l.Engine.Reopen()
+				settle()
+				if got := w.run(r.ID); got.Status != c.status || len(w.attempts(r.ID)) != 1 {
+					t.Error(w.state(r.ID))
+				}
+			})
+		})
+	}
 }

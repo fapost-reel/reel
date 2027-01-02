@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -57,6 +58,14 @@ func (m machine) StartFix(ctx context.Context, project string, task nodes.NewTas
 		return nodes.Run{}, err
 	}
 	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: p.Reach})
+}
+
+func (m machine) StartNew(context.Context, string, nodes.NewTask) (nodes.Run, error) {
+	return nodes.Run{}, nodes.ErrRefused
+}
+
+func (m machine) StartAside(context.Context, string, lead.Aside) (nodes.Run, error) {
+	return nodes.Run{}, nodes.ErrRefused
 }
 
 func (m machine) ContinueOnFresh(context.Context, string, func() func()) (nodes.Run, error) {

@@ -1,0 +1,240 @@
+#!/bin/bash
+# Rehearses the next release on temporary records: the last release starts, makes records with its demo,
+# switches to this tree as a person does on This Mac, goes back and switches again. "make rehearse-release" runs it.
+# KEEP=1 leaves the temporary folder, REHEARSE_IN says where it is made, REHEARSE_PORT the port.
+# OLD=<folder with reel and reel-demo> and NEW=<program> take programs already built.
+
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+# What is said at an end goes to the terminal, also while the output of a step goes to its log.
+exec 3>&2
+step=start said='' T='' job='' parent=''
+
+fail() {
+	said=1
+	echo "rehearse-release: $step: $(printf %s "$*" | tr '\n' ' ')" >&3
+	exit 1
+}
+# stop TARGET ends a process, or with -PID its whole group, and waits until the group is empty.
+stop() {
+	local i=0 group=${1#-}
+	kill -TERM -- "$1" 2>/dev/null || :
+	while kill -0 -- "-$group" 2>/dev/null && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
+	kill -KILL -- "-$group" 2>/dev/null || :
+	wait "$group" 2>/dev/null || :
+}
+cleanup() {
+	local code=$?
+	trap '' INT TERM HUP
+	[ -z "$job" ] || stop "-$job"
+	[ -z "$parent" ] || stop "$parent"
+	[ "$code" = 0 ] || [ -n "$said" ] || echo "rehearse-release: $step: stopped with code $code" >&3
+	if [ -n "${KEEP:-}" ]; then echo "rehearse-release: kept in $T" >&3; elif [ -n "$T" ]; then rm -rf "$T"; fi
+	exit "$code"
+}
+trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
+# A long step runs in a group of its own and is waited for, so that a signal is handled at once and
+# nothing of the step outlives this script.
+start() { set -m; "$@" </dev/null & job=$!; set +m; }
+run() { local code=0; start "$@"; wait "$job" || code=$?; job=''; return "$code"; }
+# Every Reel and reel-demo starts here. The file "demo" in the data folder is what keeps the Keychain
+# and launchd apart: a Reel with it makes no machine that carries runs out.
+boxed() {
+	[ -f "$T/data/demo" ] || fail "$T/data has no file demo, so no Reel is started"
+	exec env -i HOME="$T/home" TMPDIR="$T/tmp" LINK="$T/link" PATH="$T/bin:/usr/bin:/bin" "$sandbox" -f "$T/reel.sb" "$@"
+}
+tail_of() { tail -n 20 "$1" | sed 's/code=[^" ]*/code=…/g' >&3; }
+# Not -readonly: sqlite3 cannot open the records of a Reel that has closed them that way.
+sql() { /usr/bin/sqlite3 -cmd 'pragma query_only = 1' "$T/data/reel.db" "$1"; }
+# json FILE PATH prints one value of a JSON file, nothing where there is none.
+json() {
+	local value
+	value=$(/usr/bin/plutil -extract "$2" raw -o - "$1" 2>/dev/null) && printf '%s' "$value" || :
+}
+# signin PROGRAM takes a one-time link from the Reel that runs: osascript's stub catches it.
+signin() {
+	local i=0 url
+	rm -f "$T/link" "$T/cookies"
+	kill -0 "$parent" 2>/dev/null || { tail_of "$T/log"; fail "the parent Reel ended"; }
+	# Port 0: should the parent end now, this one must not take the usual port.
+	start boxed "$1" serve --data "$T/data" --port 0 >"$T/signin.log" 2>&1
+	while kill -0 "$job" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+	stop "-$job"; job=
+	url=$(sed -n 's/.*open location "\([^"]*\)".*/\1/p' "$T/link" 2>/dev/null) || url=
+	rm -f "$T/link"
+	[ -n "$url" ] || { tail_of "$T/signin.log"; fail "Reel gave no link to sign in with"; }
+	base=${url%%/enter*}
+	req -o /dev/null "$url" || fail "the link does not answer"
+	page /
+	csrf=$(sed -n 's/.*<meta name="csrf-token" content="\([^"]*\)".*/\1/p' "$T/page")
+}
+req() { curl -sS --max-time 10 -b "$T/cookies" -c "$T/cookies" "$@"; }
+page() {
+	local code to
+	read -r code to <<<"$(req -o "$T/page" -w '%{http_code} %{redirect_url}' "$base$1" || :)"
+	# A project's address leads to its newest run: followed there, and nowhere else.
+	case $to in "$base$1/runs/"*) page "${to#"$base"}" && return ;; esac
+	[ "$code" = 200 ] || fail "$1 answered ${code:-nothing}"
+}
+post() {
+	local code message
+	code=$(req -o "$T/answer" -w '%{http_code}' -H "Origin: $base" -H 'Accept: application/json' \
+		-H 'Content-Type: application/json' -H "X-CSRF-TOKEN: $csrf" -d "$2" "$base$1") || fail "POST $1 does not answer"
+	[ "$code" = 200 ] || fail "POST $1 answered $code"
+	message=$(json "$T/answer" message)
+	[ -z "$message" ] || fail "Reel refused: $message"
+}
+# snapshot FILE writes every row of the tables and columns there were at first.
+snapshot() {
+	local table columns
+	while IFS='|' read -r table columns; do
+		echo "== $table"
+		sql "select $columns from \"$table\" order by $columns"
+	done <"$T/tables" >"$1"
+}
+same() { snapshot "$T/now"; diff "$T/first" "$T/now" >"$T/diff" || { head -n 20 "$T/diff" | cut -c1-300 >&3; fail "the records are not what they were (first <, now >)"; }; }
+pages() {
+	local project run task
+	page /
+	page /report
+	for project in $(sql "select id from projects"); do page "/projects/$project"; done
+	sql "select project_id, id, task_id from runs" >"$T/runs"
+	while IFS='|' read -r project run task; do
+		page "/projects/$project/runs/$run"
+		grep -qF "$task" "$T/page" || fail "the page of run $run does not say its task $task"
+	done <"$T/runs"
+}
+served() { grep -c 'Reel serves' "$T/log" || :; }
+# await COMMIT TIMES waits until COMMIT is the current build and Reel has said TIMES that it serves.
+await() {
+	local end=$((SECONDS + 240)) why
+	while [ "$SECONDS" -lt "$end" ]; do
+		why=$(json "$T/data/builds.json" failed.why)
+		if [ -z "$why" ] && req -o "$T/reel.json" "$base/reel" 2>/dev/null; then why=$(json "$T/reel.json" problem); fi
+		if [ -n "$why" ]; then
+			[ ! -f "$T/data/builds/$1/start.log" ] || tail_of "$T/data/builds/$1/start.log"
+			fail "$why"
+		fi
+		kill -0 "$parent" 2>/dev/null || { tail_of "$T/log"; fail "the parent Reel ended"; }
+		[ "$(json "$T/data/builds.json" current)" != "$1" ] || [ "$(served)" -lt "$2" ] || return 0
+		sleep 0.5
+	done
+	tail_of "$T/log"
+	fail "no switch after 240 s"
+}
+step=versions
+tag=$(git -C "$root" tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | sed -n 1p)
+[ -n "$tag" ] || fail "no tag of a release"
+O=$(git -C "$root" rev-parse "$tag^{commit}")
+N=$(git -C "$root" rev-parse HEAD)
+[ "$O" != "$N" ] || fail "HEAD is $tag: there is nothing to rehearse"
+from=${tag#v} to=$(cat "$root/VERSION")
+later=$(printf '%s\n' "$from" "$to" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+if [ "$to" = "$from" ] || [ "$later" != "$to" ]; then
+	to=${from%.*}.$((${from##*.} + 1))
+	echo "VERSION is not past $tag: the new build is called $to here"
+fi
+[ -z "$(git -C "$root" status --porcelain)" ] || echo "The tree has uncommitted changes: the new program has them, its number is $N."
+sandbox=$(command -v sandbox-exec) || fail "no sandbox-exec"
+T=$(mktemp -d "${REHEARSE_IN:-/tmp}/reel-rehearsal.XXXXXX")
+T=$(cd "$T" && pwd -P)
+home=$(cd "$HOME" && pwd -P)
+mkdir -m 700 "$T/data" "$T/home" "$T/tmp" "$T/bin"
+touch "$T/data/demo"
+# shellcheck disable=SC2016 # the stub expands LINK, not this script
+printf '#!/bin/sh\ncat >"$LINK"\n' >"$T/bin/osascript"
+chmod +x "$T/bin/osascript"
+cat >"$T/reel.sb" <<EOF
+(version 1)
+(allow default)
+(deny file-write* (subpath "$home"))
+(deny file-read* (subpath "$home/Library/Application Support/Reel") (subpath "$home/Library/Application Support/Reel Next") (subpath "$home/Library/Keychains"))
+(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/security"))
+EOF
+built() { run "$@" >>"$T/build.log" 2>&1 || { tail_of "$T/build.log"; fail "the build failed"; }; }
+make_build() { built "$root/scripts/in-turn" env -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES make -C "$1" build; }
+old=${OLD:-} new=${NEW:-}
+[ -z "$old$new" ] || echo "Given, not built here, so perhaps of other code: $old $new"
+if [ -z "$old" ]; then
+	step="build of $tag"
+	echo "Building $tag."
+	built git clone --quiet --shared "$root" "$T/old"
+	built git -C "$T/old" checkout --quiet --detach "$O"
+	make_build "$T/old"
+	# Of the demo's scenes, four leave a run running, which nothing ends there and which keeps Reel from
+	# switching; agreedWhileRunning needs the run of one of them.
+	sed -i '' -e '/d\.leftRunning(shop)/d' -e '/d\.continuedOnFresh(bookshelf)/d' -e '/d\.classJudged(bookshelf)/d' \
+		-e '/d\.cards(bookshelf)/d' -e '/d\.agreedWhileRunning()/d' "$T/old/cmd/reel-demo/demo.go"
+	built go -C "$T/old" build -trimpath -o bin/reel-demo ./cmd/reel-demo
+	old=$T/old/bin
+fi
+if [ -z "$new" ]; then
+	step="build of this tree"
+	echo "Building this tree."
+	make_build "$root"
+	new=$root/bin/reel
+fi
+step=records
+run boxed "$old/reel-demo" --data "$T/data" --delay 0 >"$T/demo.log" 2>&1 || { tail_of "$T/demo.log"; fail "the demo of $tag failed: $(tail -n 1 "$T/demo.log")"; }
+running=$(sql "select task_id from runs where status = 'running'")
+[ -z "$running" ] || fail "the demo left runs running, of the tasks: $running"
+step=builds
+# put COMMIT PROGRAM NUMBER lays out a build as the builds of a data folder are.
+put() {
+	local dir=$T/data/builds/$1
+	mkdir -p "$dir"
+	cp "$2" "$dir/reel"
+	printf '{"commit":"%s","at":"%s","github":"passed","mac":"passed"}\n' "$1" "$(git -C "$root" show -s --format=%cI "$1")" >"$dir/build.json"
+	printf '{"version":"%s","news":[]}\n' "$3" >"$dir/release.json"
+}
+put "$O" "$old/reel" "$from"
+put "$N" "$new" "$to"
+printf '{"version":1,"current":"%s"}\n' "$O" >"$T/data/builds.json"
+step="start of $tag"
+start boxed "$old/reel" serve --data "$T/data" --port "${REHEARSE_PORT:-0}" --no-open >"$T/log" 2>&1
+parent=$job job='' i=0
+while [ "$(served)" = 0 ]; do
+	kill -0 "$parent" 2>/dev/null && [ "$i" -lt 900 ] || { tail_of "$T/log"; fail "Reel does not serve"; }
+	sleep 0.1; i=$((i + 1))
+done
+signin "$old/reel"
+sql "select m.name, group_concat('\"' || c.name || '\"') from sqlite_schema m, pragma_table_info(m.name) c
+	where m.type = 'table' and m.name not like 'sqlite_%' and m.name <> 'migrations' group by 1" >"$T/tables"
+snapshot "$T/first"
+pages
+migrations=$(sql "select count(*) from migrations")
+# move PATH BODY COMMIT PROGRAM presses a button of the page, and looks at the build that came and its records.
+move() {
+	local times
+	times=$(served)
+	post "$1" "$2"
+	await "$3" $((times + 1))
+	signin "$4"
+	same
+	pages
+}
+step="switch to this tree"
+move /reel/switch "{\"commit\":\"$N\"}" "$N" "$new"
+ran=$(($(sql "select count(*) from migrations") - migrations))
+echo "Switched from $from to $to. Migrations run: $ran."
+step="way back"
+page /reel
+[ "$(json "$T/page" previous.commit)" = "$O" ] || fail "the page offers no way back to $tag"
+why=$(json "$T/page" previous.why)
+[ -z "$why" ] || fail "no going back: $why"
+copy=$(json "$T/data/builds.json" back.copy)
+move /reel/back '{}' "$O" "$old/reel"
+how="on the same records, no migration ran"
+[ -z "$copy" ] || how="returned from the copy of before the migration"
+echo "Went back to $from: $how."
+step="switch to this tree again"
+move /reel/switch "{\"commit\":\"$N\"}" "$N" "$new"
+echo "Switched to $to again."
+records=$(sql "select (select count(*) from projects)||' projects, '||(select count(*) from tasks)||' tasks, '||(select count(*) from runs)||' runs, '||(select count(*) from events)||' events'")
+echo "Rehearsed $from → $to → $from → $to: each came up, the rows of the records stayed ($records),
+the pages of the projects and the runs answered."
+echo "NOT checked: the check in the sandbox, agents, the Keychain, GitHub, start at login, the other pages,"
+echo "\"reel back\" in a terminal, going back after new work."
+[ "$ran" != 0 ] || echo "No migration ran, so neither a migration nor the return from the copy was tried."
+echo "The tests of this Mac are not run here: make mac ALL=1."
+echo "Took $SECONDS s."

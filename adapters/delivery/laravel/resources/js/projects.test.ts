@@ -145,6 +145,7 @@ describe('disconnecting a project', () => {
         await card(page).find('button[aria-label="Disconnect app-p"]').trigger('click')
         expect(dialog(page).find('h2').text()).toBe('Disconnect app-p?')
         expect(dialog(page).text()).toContain('The folder and its files stay as they are.')
+        expect(dialog(page).text()).toContain('Connect the same folder again, and its tasks and runs are back. The autopilot is then off, Reel asks again whether you trust the project, and a board you allowed needs your yes again.')
         expect(router.post).not.toHaveBeenCalled()
     })
 

@@ -1,0 +1,99 @@
+---
+title: Flow
+description: Choose which model each stage of a project runs on.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Flow.vue
+  - adapters/delivery/laravel/resources/js/components/ModelChoice.vue
+  - adapters/delivery/laravel/resources/js/flow.ts
+  - adapters/delivery/laravel/handlers/flow/flow.go
+---
+
+## What this page is for
+
+A task goes through stages, such as analysis or review. Which stages depends on its class, from T0 (the
+least risk) to T4. Here you see these routes and choose the model of each stage.
+
+Your choices are for one project, on this Mac only. A change holds from the next stage that starts. A running
+stage finishes on its model. Each change is saved at once.
+
+## What you see
+
+At the top, next to **Flow**, are the tabs **Routes** and **Process**.
+
+### Routes
+
+First you choose the class: **T0** to **T4**, **No class** or **Release**. Only classes that have a route are
+there. The route follows as a row of blocks, one for each step.
+
+A stage block shows its name, its model and whose choice the model is:
+
+| Words | Whose model it is |
+| --- | --- |
+| **set by Reel** | The default of Reel |
+| **set by the project** | The project's process names it |
+| **your general model** | Your **General model** |
+| **your choice for every class** | Your choice for this stage |
+| **your choice for T2** (or another class, or a release) | Your choice for this stage in this route only |
+
+The other blocks have no model: **your yes** is a gate (the run stops for your approval), **by Reel itself** is
+Reel sending the work, and **outside Reel** is done elsewhere.
+
+The stage **re-review** says **reads the repairs**.
+
+## What you can do
+
+### Choose the model of a stage
+
+Press the name of the stage. Below the route you get two choices (under **No class** only one, which holds in
+every route that has the stage):
+
+- **Only in T2** (the class shown) or **Only in a release**: for this route.
+- **In every class**: for this stage everywhere. A line says which classes have a choice of their own.
+
+Each choice is two lists: the first is the **Provider**, the second the **Model**. Reel saves when you choose the
+model; a provider alone saves nothing. For a model that is not listed, choose **Other model…**, type its **Name of the model** and press
+**Use**. A note under a model in the list warns where it may be billed apart from your subscription.
+
+**Use the template** takes that choice back. The next one in the order below then holds.
+
+The order of choices, strongest first: this class or release, every class, your general model, the project,
+Reel.
+
+**Also chosen for …, not in the route shown** lists choices for stages this route leaves out now. Each has
+**Use the template**.
+
+### Process
+
+| Setting | What it does |
+| --- | --- |
+| **General model** | For every stage with no choice of its own. It beats a model the project names |
+| **Conversations model** | For talks about the project and about a new task. Empty: as for classifying |
+| **Route depth** | **Full** or **Lean**. Lean leaves out the plan of a T2 task |
+| **Conversations** | What the agent you talk with remembers |
+
+**Conversations** has two values. **One for the whole task**: the talk about the new task, the design and
+later stages go on as one, and Reel keeps what was said until the task is over. **A new one every time**: the
+agent knows only what you agreed on before, and nothing said is kept.
+
+A model of the two first rows has its own **Use the template**. A talk about a step stays on the model of that
+step.
+
+**Take back all my models** removes every model you chose for this project: general, conversations, stages and
+classes. Reel does not ask and you cannot undo it. **Route depth** and **Conversations** stay.
+
+## States
+
+An empty **General model** says **Each stage’s own**. An empty **Conversations model** says **As classify:**
+and the model that classifies tasks. Where the process of the project cannot be read, it says
+**Choose a model**.
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **The process of the project cannot be read** | Read the cause after it, mend it and reload. **Process** still shows |
+| **… cannot be the name of a model** | Type the model's name as the provider writes it |
+| A message at the top of the page | A model was not saved, or your choices cannot be read. It says why |
+| A reason under **Route depth** or **Conversations** | The value was not saved |
+
+More on each setting: [Settings reference](/reference/settings).

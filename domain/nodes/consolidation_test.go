@@ -32,6 +32,8 @@ type keeper struct {
 	// deadline is how long the last judging was given, judged how often there was one.
 	deadline time.Duration
 	judged   int
+	// edits are those of the last judging.
+	edits knowledge.Edits
 }
 
 func (k *keeper) Left(context.Context, string, artifacts.ChangeContent) (knowledge.Base, error) {
@@ -46,6 +48,7 @@ func (k *keeper) Settle(ctx context.Context, _, _ string, _, written artifacts.C
 	}
 	time.Sleep(k.sleep)
 	edits, err := judge(k.after, k.outside)
+	k.edits = edits
 	if err != nil || len(edits) == 0 {
 		return written, true, err
 	}

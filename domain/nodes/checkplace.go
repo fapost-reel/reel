@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/journal"
-
+	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -104,6 +104,20 @@ func (e *Engine) HoldGit(ctx context.Context, repository string, files []string)
 		all = slices.Compact(all)
 		if strings.Join(all, "\n") == p.Tampered {
 			return nil
+		}
+		// What Reel was to look at again becomes the person's, who is told of each: a new end promises no look.
+		// One that cannot be read must not keep the change from being recorded.
+		runs, err := c.Runs(RunFilter{Project: p.ID, Status: RunCompleted, Reach: reach.Merge})
+		if err != nil {
+			return err
+		}
+		for _, r := range runs {
+			pull, _ := PullOf(c, r.ID)
+			if left, _, err := LeftPullOf(c, r, pull); err != nil || left.Looks.IsZero() {
+				continue
+			} else if err := c.event(runScope(&r), PullLeft, left.Reason); err != nil {
+				return err
+			}
 		}
 		p.Tampered = strings.Join(all, "\n")
 		// A reason that passes by itself gives way to this one, which does not.

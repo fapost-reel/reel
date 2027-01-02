@@ -43,8 +43,8 @@ const frame = {
 const team = (more: Partial<Team> = {}): Team => ({
     state: 'read', reason: '', commit: '0123456789abcdef', holds: '', askBase: false,
     rows: [
-        { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
-        { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
+        { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true, kind: '', now: [], choices: [] },
+        { key: 'git.flow', value: 'direct', means: 'Flow.', set: false, kind: '', now: [], choices: [] },
     ],
     template: 'task/{id}', carry: ['node_modules'], fullRun: 'local', found: [], editable: false, why: '',
     ...more,
@@ -278,6 +278,24 @@ describe('the two tabs of the settings', () => {
         const page = mount(Settings, { props: { ...frame, own, team: team() } })
         await flushPromises()
         expect(panels(page)).toEqual([false, true])
+    })
+
+    it('follow the address of the open page, and stop listening once it is left', async () => {
+        const removed = vi.spyOn(window, 'removeEventListener')
+        const page = mount(Settings, { props: { ...frame, own, team: team() } })
+        await flushPromises()
+        expect(panels(page)).toEqual([true, false])
+        location.hash = '#team'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        await flushPromises()
+        expect(panels(page)).toEqual([false, true])
+        location.hash = '#autopilot'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        await flushPromises()
+        expect(panels(page)).toEqual([true, false])
+        page.unmount()
+        expect(removed.mock.calls.map(([name]) => name)).toContain('hashchange')
+        removed.mockRestore()
     })
 
     it('say on the team’s that something there holds the work back', async () => {

@@ -1,0 +1,109 @@
+---
+title: Knowledge
+description: Read what your agents are given as rules, and approve or reject what is proposed.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Knowledge.vue
+  - adapters/delivery/laravel/resources/js/components/KnowledgeDocument.vue
+  - adapters/delivery/laravel/resources/js/components/KnowledgeInForce.vue
+  - adapters/delivery/laravel/resources/js/components/SentDecisions.vue
+  - adapters/delivery/laravel/resources/js/knowledge.ts
+  - adapters/delivery/laravel/handlers/knowledge/knowledge.go
+---
+
+## What this page is for
+
+Knowledge is the documents that tell agents how your project works: decisions, conventions, features and rules. A
+stage (one step of a run, such as review) is given the documents that cover the files it works on. A document
+counts only after you approve it and that is merged. Reel reads it from your main branch.
+
+## What you see
+
+Two tabs at the top. The browser remembers which one you used.
+
+**In force** is what the stages are given now:
+
+- **Find in the knowledge** finds the documents that hold all your words. Press a result to open it;
+- a tree: documents of the whole project, then **Decisions**, **Conventions**, **Features** and **Domains**;
+- the chosen document, drawn for reading. Open the line **A stage that works on** … to see which files it covers: each
+  pattern with its first files and how many more there are. A file can stand under several patterns.
+  A link inside leads to another document in force or to the web.
+
+**To approve**, with a count, is what waits for you: proposed documents by domain (a part of your project) or
+under **Whole project**, and **Linked files that changed**. A linked file is a file that a document hands to the
+stages.
+
+The open document shows its whole text, what it covers (**If you accept it, it binds** …), and for a changed
+linked file **What changed in** it since it was approved. **The whole file as it is now** unfolds all of it, and
+**more** unfolds a long list of covered files. Runs that start now already get the new text of such a file.
+
+## What you can do
+
+Mark a verdict on each document you have read, then send all of them at once. The buttons stand in the row of the
+open document. In a narrow window they stand in the bar at the bottom, with **Back to the list** above the
+document.
+
+| Button | What it means once merged |
+| --- | --- |
+| **Accept** | The document is in force for every run that starts after that |
+| **Reject** | No stage is given it. The file stays, marked as rejected, so nobody proposes it again |
+| **Not this domain** | Stands in place of **Reject** for a domain overview, glossary or rules. See the warning |
+| **Keep** (**Keep the link**) | The new text of the linked file is the approved one |
+| **Drop** (**Drop the link**) | No stage is given the file any more. The file stays |
+
+<Warning>
+**Not this domain** says that the domain needs no such document at all. There is one place for it, and no other
+can be proposed later. If the draft is nearly right, leave it undecided and have it changed.
+</Warning>
+
+Press the same button again to take the verdict off. **Nothing is written until you send.**
+
+- **Next undecided** opens the next document without a verdict.
+- **Send … decisions** sends all verdicts. Reel does not ask again, and the page cannot undo it.
+- **Decide again** appears on a document whose earlier change is not merged and that Reel is no longer sending. It
+  lets you choose anew. A link or a branch name shows where that change is.
+- **Decide on it**, in **In force**, opens **To approve** for a linked file nobody approved.
+
+How far the verdicts go depends on the level of the project (how far Reel takes work on its own, see
+[Settings](/pages/settings)): a commit, a branch, a pull request, or one merged when its checks pass. The line
+beside the button says which.
+
+Your verdicts stay in this browser tab until you send them.
+
+### Approve a proposed document
+
+1. Press **To approve** and open a document.
+2. Read it whole, and look at the files it covers.
+3. Press **Accept**.
+4. Press **Send 1 decision**. Merge the pull request if the level leaves that to you.
+
+A document that says it replaces another does not retire it: both stay in force.
+
+## States
+
+| The page shows | Meaning |
+| --- | --- |
+| **Accepted, not merged** (also **Rejected**, **Kept**, **Dropped**) | An earlier change has your verdict |
+| **Read it again** | The text changed since you saw it |
+| **No knowledge in force** | Nothing is approved and merged yet |
+| **Nothing waits for your decision** | Nothing proposed is on the main branch |
+| **Nothing holds these words.** | The search found nothing |
+
+A notice at the top of the page tells where your last decisions are, for example
+**1 decision is waiting to be merged**. Where Reel kept the branch on your Mac, **Copy** copies the command that
+merges it.
+
+Some documents offer fewer buttons, and a note in the document says why.
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **did not answer** | Nothing can be sent, and your verdicts are kept. Where the page opened without an answer, the buttons for a verdict are missing too. Mend the reason, if one is given, and press **Try again** |
+| **Reel works with GitHub and GitLab, and does not recognize origin as either.** | `origin` is not at GitHub or GitLab, or is a GitLab of your own you are not signed in to. You can read, not send. For your own GitLab, sign in with the command the message shows. Else set **Level** to **Commit** in [Settings](/pages/settings) |
+| **was changed by somebody else** | **Open it**, read the new text and decide again |
+| **decided in an earlier set** | Press **Decide again** to pass that set over |
+| **Your decisions were not written.** | Read the reason, then send again |
+| **Your choice on** a file **was taken off** | The document changed or is gone. Decide again |
+| **The text was changed while it stood open.** | Press **Read it again** |
+| **This is another document.** | The one you had open needs no decision now. Press **Read it** |
+| **You can send more once** … | Wait: Reel is still sending or merging the earlier decisions |

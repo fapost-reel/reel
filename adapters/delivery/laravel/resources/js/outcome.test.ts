@@ -141,6 +141,19 @@ describe('an unknown outcome', () => {
         expect(page.text()).not.toContain('GitHub')
     })
 
+    it('says what to check and what to press where nothing of a sending is out there', async () => {
+        const page = await dock([sent({ local: 'none', remote: 'none', pull: 'none', number: 0, url: '' })], { stage: 'ship', reason: 'Reel itself stopped while ship was under way.' })
+        expect(page.text()).toContain('a git push may still be going on for about two minutes. Then press Ask again, and if the branch is still missing, press Repeat.')
+        expect(buttons(page)).toEqual(['Repeat', 'Cancel the run', 'Ask again'])
+    })
+
+    it('says that a repeat sends what is missing, and where to look when nobody answers', async () => {
+        const half = await dock([sent({ pull: 'none', number: 0, url: '' })], { stage: 'ship' })
+        expect(half.text()).toContain('Repeat is safe: it uses this branch and sends only what is missing.')
+        const silent = await dock([sent({ remote: 'unknown', pull: 'unknown', number: 0, url: '' })], { stage: 'ship' })
+        expect(silent.text()).toContain('Look on GitHub for the branch and its pull request first.')
+    })
+
     it('that was to be cancelled can only be cancelled: Reel refuses a repeat', async () => {
         const page = await dock([step], { cancel: { by: 'you', at, why: 'no longer needed' } })
         expect(page.text()).toContain('You asked to cancel this run, and nobody knows how its last attempt ended.')

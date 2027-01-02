@@ -1,0 +1,107 @@
+---
+title: Specs
+description: Follow the roadmaps of your specifications, and file, link or check their items.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Specs.vue
+  - adapters/delivery/laravel/resources/js/components/RoadmapItem.vue
+  - adapters/delivery/laravel/resources/js/components/FileItemForm.vue
+  - adapters/delivery/laravel/resources/js/components/SentRoadmap.vue
+  - adapters/delivery/laravel/resources/js/components/SentSpec.vue
+  - adapters/delivery/laravel/resources/js/components/SpecDraft.vue
+  - adapters/delivery/laravel/resources/js/specs.ts
+  - adapters/delivery/laravel/handlers/specs/specs.go
+---
+
+## What this page is for
+
+A specification (spec) is a written plan with a roadmap: a list of items by phase. The page shows how far each one
+is built, as the default branch (your main branch on the forge, such as GitHub) has it.
+
+## What you see
+
+In a narrow window the list and the spec take turns; **Back to the list** returns. On the left, the list
+**Specifications**, with how many items of each are done. On the right, the open one:
+
+- its title, a bar, and the counts **done**, **filed**, **not filed** and **fog** (an item not yet clear enough to
+  be a task). **merged, not checked** counts finished tasks whose item is still open;
+- the tabs **Roadmap** and **Specification** (the text);
+- **Next in the plan**, with **Go to phase** or **Show it**, when something can be filed or started now;
+- the phases. Click a phase name to fold it. **Show … done items** unfolds finished ones.
+
+A wave is a group of items that may go on together once the waves before it are merged. Each item shows its title,
+goal (click to see it whole), task id with a copy button, wave, a word for its state and why it stands there.
+
+## What you can do
+
+Reel changes a roadmap only when you press **Send**. Until then your choices stay in this browser tab.
+
+- **File a task**: opens a form for an item that has no task.
+  - **New task**: **Title**, **Task id**, **What and why**, **Priority** (0 goes first, 4 is preset). All text
+    fields must be filled.
+  - **One that is there**: link a task that exists by its **Task id**. Tasks filed for this roadmap that no item
+    names are offered first. A linked task gets a line that names the spec, and goes into the queue where it can.
+  - **Waits for, as the roadmap says** shows what the [queue](/pages/queue) can hold the task back for.
+- **Add to the changes** keeps your choice, and the item shows **Chosen**. Press it to open the form again.
+  **Add to the changes** writes nothing yet. **Leave it** drops it. **Close** shuts the form.
+- **Check it**: marks the item of a finished task as done in the roadmap. Press **Chosen** to take this choice
+  off.
+- **Send … changes** (at the bottom): sends the choices of the open spec. Reel does not ask again.
+
+Tasks you file go into the queue at once. The roadmap change goes as far as the level of the project allows (how
+far Reel takes work on its own, see [Settings](/pages/settings)): a commit, a branch, a pull request, or a merged
+one. The line above the button says which. The page has no undo.
+
+**File a task** and **Check it** are not there while the page is old, an earlier change is under way, or Reel
+cannot send for this spec. A line says why.
+
+### File a task from an item
+
+1. Open a spec and press **File a task** on an item.
+2. Check **Title**, **Task id** and **What and why**, and choose a **Priority**.
+3. Press **Add to the changes**.
+4. Read the line at the bottom, then press **Send 1 change**.
+
+### A draft from an agent
+
+When an agent has drafted an edit of a spec, **An agent asks for your yes** shows it with the old and new text.
+**Send as one pull request** sends it; **Dismiss** declines it. Neither asks again, and neither can be undone
+here. The send button is off when the spec changed since the draft, or the edit is on the branch already.
+
+## States
+
+| Word on an item | Meaning |
+| --- | --- |
+| **Done** | Checked in the roadmap |
+| **Merged, not checked** | The task is finished, the item is still open |
+| **Not merged yet**, **Under way** | Work is going on, or waits for its merge |
+| **Filed, not started**, **Paused**, **Abandoned**, **Archived** | What the task says |
+| **Filed, no task here** | The item names a task this project does not have |
+| **Filed, not in the roadmap yet** | A task was filed and the roadmap change is not merged |
+| **Not filed**, **Fog** | No task yet |
+| **Cannot be read** | The task or the spec cannot be read |
+
+In the list, **on its epic** means the roadmap is built on a branch of its own (an epic), so nothing is counted
+here. An item held by an earlier change links to its pull request or branch.
+
+A notice at the top of the page, with a link to the pull request, tells where your last changes are, for example
+**1 change is waiting to be merged** or **The branch is pushed**. Where Reel kept the branch on your Mac, **Copy**
+copies the command that merges it. **The last edit sent of this specification.** does the same for an edit of its
+text.
+
+With no specs the page says **No specifications yet**. They are written with the `jig-idea` skill under
+`.ai/specs/` and show once merged into the main branch.
+
+## If something does not work
+
+| Reel says | What to do |
+| --- | --- |
+| **did not answer** | The page is old and nothing can be sent. Mend the reason, if one is given, and press **Try again** |
+| **Reel works with GitHub and GitLab, and does not recognize origin as either.** | `origin` is not at GitHub or GitLab, or is a GitLab of your own you are not signed in to. You can read, not send. For your own GitLab, sign in with the command the message shows. Else set **Level** to **Commit** in [Settings](/pages/settings) |
+| **Jig has roadmap edits waiting on** a branch | Ship or drop them in Jig, the tool these specs are written with |
+| **Nothing was sent:** an item **changed since you read** it | Read the item again and choose anew |
+| **was changed in an earlier set that is not done with** | Wait until that change is merged or closed |
+| **The tasks are filed, the roadmap was not sent.** | Link each task to its item with **One that is there**, send again |
+| **The last changes are still under way.** | Wait until they are merged or left open, then send more |
+| **Your choice on** an item **was taken off** | The item changed. Choose again if you still want it |
+| **cannot be shown** | Fix the spec on the main branch. **Read spec.md** shows its text |
+| **This roadmap has no waves.** or a **Wave** entry that **names no item** | Fix the wave list in the roadmap |

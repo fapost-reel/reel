@@ -1,0 +1,89 @@
+#!/bin/sh
+# Packs the program of this tree, as "make build" left it in bin/reel, into bin/release/: the archive
+# that scripts/install.sh downloads, and its checksum. "make program" runs both.
+
+set -eu
+cd "$(dirname "$0")/.."
+
+fail() {
+	echo "pack-program: $1" >&2
+	exit 1
+}
+
+out=bin/release
+rm -rf "$out"
+
+[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || fail "only a Mac with Apple Silicon makes this program"
+for file in adapters/desktop/macos/built/Reel adapters/desktop/macos/built/Reel.icns adapters/delivery/laravel/dist/manifest.json; do
+	[ -s "$file" ] || fail "$file is not there: make build makes it"
+done
+version=$(cat VERSION)
+commit=$(git rev-parse HEAD)
+want=$version+$(printf %.7s "$commit")
+said=$(bin/reel version) || fail "bin/reel does not run: make build makes it"
+[ "$said" = "$want" ] || fail "bin/reel says it is $said, not $want: commit what changed, then make program"
+
+# The installer admits macOS "least" and newer, so neither program may ask for a later one.
+least=$(sed -n 's/^least=\([0-9][0-9]*\)$/\1/p' scripts/install.sh)
+[ -n "$least" ] || fail "scripts/install.sh has no line least=N"
+for file in bin/reel adapters/desktop/macos/built/Reel; do
+	built=$(vtool -show-build "$file")
+	minos=$(printf '%s\n' "$built" | awk '$1 == "minos" { print $2 }')
+	[ -n "$minos" ] || fail "$file does not say the oldest macOS it runs on"
+	newer=$(printf '%s\n' "$least.0" "$minos" | sort -t. -k1,1n -k2,2n | tail -n 1)
+	[ "$newer" = "$least.0" ] || fail "$file asks for macOS $minos, and scripts/install.sh admits $least: make program builds it for that"
+done
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/reel-pack.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+mkdir "$work/pack" "$work/proof" "$work/home"
+licences=$work/pack/LICENCES.txt
+
+# texts NAME DIR adds the licence files of one dependency under its name (THIRD-PARTY.md asks for them).
+texts() {
+	found=
+	for file in "$2"/*; do
+		[ -f "$file" ] || continue
+		case $(basename "$file" | tr '[:upper:]' '[:lower:]') in
+		license* | licence* | notice* | copying* | unlicense*) ;;
+		*) continue ;;
+		esac
+		[ -n "$found" ] || printf '\n==== %s ====\n' "$1"
+		found=yes
+		printf '\n'
+		cat "$file"
+	done >>"$licences"
+	[ -n "$found" ] || fail "$1 has no licence file in $2: its text has to go with the program"
+}
+
+# Each list is written to a file first, so that a failure of the command that makes it is not lost.
+texts Go "$(go env GOROOT)"
+own=$(go list -m)
+go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}}{{end}}' ./cmd/reel >"$work/modules"
+sort -u "$work/modules" >"$work/sorted"
+while read -r module dir; do
+	[ -z "$module" ] || [ "$module" = "$own" ] || texts "$module" "$dir"
+done <"$work/sorted"
+(cd adapters/delivery/laravel && npm ls --omit=dev --all --parseable) >"$work/packages"
+sort -u "$work/packages" >"$work/sorted"
+while read -r dir; do
+	# The line without node_modules is the interface itself.
+	case $dir in
+	*/node_modules/*) texts "${dir##*/node_modules/}" "$dir" ;;
+	esac
+done <"$work/sorted"
+
+cp bin/reel LICENSE THIRD-PARTY.md "$work/pack/"
+chmod 755 "$work/pack/reel"
+name=reel-$version-macos-arm64.tar.gz
+mkdir -p "$out"
+# Without this the archive of macOS's tar holds a second file for each file's attributes.
+COPYFILE_DISABLE=1 tar -czf "$out/$name" -C "$work/pack" reel LICENSE THIRD-PARTY.md LICENCES.txt
+(cd "$out" && shasum -a 256 "$name" >"$name.sha256")
+
+# The proof: the program as it was packed runs with nothing of this Mac's tools or settings.
+tar -xzf "$out/$name" -C "$work/proof"
+said=$(cd "$work/proof" && env -i HOME="$work/home" PATH=/usr/bin:/bin ./reel version)
+[ "$said" = "$want" ] || fail "the packed program says it is $said, not $want"
+echo "$out/$name"

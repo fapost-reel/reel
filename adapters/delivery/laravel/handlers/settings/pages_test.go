@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -138,8 +139,9 @@ type shownTeam struct {
 	FullRun                      string
 	AskBase                      bool
 	Rows                         []struct {
-		Key, Value, Means string
-		Set               bool
+		Key, Value, Means, Kind string
+		Set                     bool
+		Now, Choices            []string
 	}
 }
 
@@ -175,6 +177,26 @@ func TestTheTeamsPart(t *testing.T) {
 			values["knowledge.require_frontmatter"] != "true false" || len(got.Rows) != 11 ||
 			values["verify.full_run"] != "local false" || got.Rows[2].Key != "verify.full_run" || got.FullRun != "local" {
 			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("how each key is changed", func(t *testing.T) {
+		got, _, _ := show(t, file, rules.Team{HooksReady: []string{"a.sh", "b.sh"}, FrontmatterOptional: true}, nil, reach.Merge)
+		fields := map[string]string{}
+		for _, r := range got.Rows {
+			fields[r.Key] = fmt.Sprintf("%s %q %q", r.Kind, r.Now, r.Choices)
+		}
+		if want := map[string]string{
+			"git.branch_template": ` [] []`, "worktree.carry": ` [] []`, "verify.full_run": ` [] []`, "git.flow": ` [] []`,
+			"git.base_branch": `text [""] []`, "forge": `choice ["auto"] ["auto" "github" "gitlab" "none"]`, "hooks.timeout": `text ["5m"] []`,
+			"hooks.ready": `list ["a.sh" "b.sh"] []`, "hooks.consolidate": `list [] []`, "hooks.ship": `list [] []`,
+			"knowledge.require_frontmatter": `choice ["false"] ["true" "false"]`,
+		}; !maps.Equal(fields, want) {
+			t.Errorf("%q", fields)
+		}
+		for _, r := range got.Rows {
+			if r.Key == "git.flow" && !strings.Contains(r.Means, "git.staging_branch") {
+				t.Errorf("git.flow does not say why it is not changed here: %q", r.Means)
+			}
 		}
 	})
 	t.Run("where the full set runs", func(t *testing.T) {

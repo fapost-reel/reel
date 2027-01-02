@@ -93,6 +93,9 @@ func (m moving) run(ctx context.Context) error {
 		return err
 	}
 	m.show(move, open)
+	if !m.detach {
+		m.limits(ctx, move)
+	}
 	answers := bufio.NewReader(m.in)
 	yes := map[string]bool{}
 	for _, q := range move.Questions {
@@ -250,6 +253,21 @@ func (m moving) show(move git.Move, open []string) {
 	m.list("These files still name Jig's scripts, which will be gone", move.Mentions)
 	if git.OwnHooks(m.folder) {
 		m.say("Your own %s calls Jig's scripts too: take that out yourself after the merge.\n", git.OwnSettings)
+	}
+}
+
+// limits says what will not work with Reel once the move is merged, as far as the folder's git knows.
+func (m moving) limits(ctx context.Context, move git.Move) {
+	facts, err := git.FactsOf(ctx, m.folder, move.Base, &move.Plan)
+	all := facts.Limits()
+	if len(all) > 0 || err != nil {
+		m.say("\nWill not work here:\n")
+	}
+	for _, l := range all {
+		m.say("  %s. %s %s\n", l.What, l.Why, l.Way)
+	}
+	if err != nil {
+		m.say("  What else is not known: %v\n", err)
 	}
 }
 

@@ -119,6 +119,25 @@ describe('the specs page', () => {
         expect(asked().at(-1)).toBe('/projects/p/specs/documents')
     })
 
+    it.each(['on the first reading', 'after a fresh one'])('says an origin of no forge, %s, with the way out and nothing to try', async (when) => {
+        const why = 'Origin is no repository of the forge: point origin of /shop at one.'
+        if (when === 'on the first reading') answer = { ...answer, stale: true, noForge: true, why }
+        const page = await show()
+        answer = { ...answer, stale: true, noForge: true, why }
+        server.connection.value = 'reconnecting'
+        await nextTick()
+        server.connection.value = 'live'
+        await flushPromises()
+        const banner = page.find('.banner.quiet')
+        expect(banner.text()).toContain('Reel works with GitHub and GitLab, and does not recognize origin as either.')
+        expect(banner.text()).toContain('This is the main branch as this Mac has it. Without them, choose the level Commit in Settings: your roadmap edits then stay in your repository. ' + why)
+        expect(banner.find('a[href="/projects/p/settings"]').text()).toBe('Settings')
+        expect(page.text()).not.toContain('did not answer')
+        expect(button(page, 'Try again')).toBeUndefined()
+        await page.findAll('.know-item')[2]!.trigger('click')
+        expect(bar(page).text()).toContain('Nothing can be sent now.')
+    })
+
     it('takes the news of the tasks from a reading the forge was silent for', async () => {
         const page = await show()
         await page.findAll('.know-item')[2]!.trigger('click')

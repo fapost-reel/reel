@@ -14,7 +14,7 @@ import Icon from './Icon.vue'
  * the way out where it cannot.
  */
 const props = defineProps<{ look: Look; adding: boolean; refusal: string }>()
-const emit = defineEmits<{ again: []; add: []; taken: [] }>()
+const emit = defineEmits<{ again: []; add: []; taken: []; chosen: [account: string] }>()
 
 const forge = computed(() => forgeWords(props.look.forge ?? undefined))
 const state = computed(() => props.look.state)
@@ -81,10 +81,16 @@ async function send(account = '') {
 // A project of the list is sent as its own account, so the choice is made its account first.
 const account = useAction()
 function choose(login: string) {
-    if (!props.look.project) return void send(login)
+    if (!props.look.project) {
+        emit('chosen', login)
+        return void send(login)
+    }
     account.post('/projects/' + props.look.project + '/account', { login }, {
         // After the request that chose has ended.
-        onSuccess: () => void setTimeout(() => void send()),
+        onSuccess: () => {
+            emit('chosen', login)
+            setTimeout(() => void send())
+        },
     })
 }
 
@@ -140,6 +146,7 @@ async function forget() {
                 <p class="c2">Its knowledge and settings come from the project. Your tasks, your queue and how far Reel may go are yours, on this Mac.</p>
             </template>
         </div>
+        <slot />
         <template v-if="waiting">
             <section aria-label="Or by hand">
                 <h2 class="queue-head">{{ canOpen || link ? 'Or by hand' : 'By hand' }}</h2>

@@ -1,0 +1,151 @@
+---
+title: What Reel is
+description: What Reel does, who it is for, and where a person decides.
+covers:
+  - domain/process/defaults/process.yaml
+  - domain/nodes/autopilot.go
+  - domain/lead/merge.go
+  - domain/reach/reach.go
+  - domain/nodes/send.go
+  - domain/nodes/conflict.go
+  - domain/nodes/trust.go
+  - domain/nodes/findings.go
+---
+
+## What it is for
+
+Reel takes a task from its description to a merged change in your repository. It does this in stages, and for
+each stage of an agent's work it starts a new Claude Code agent. Reel itself does the last step, sending the
+change, without a model. You lead it from a page in your browser, which Reel serves on your own Mac.
+
+Reel is at an early stage: for now, use it to work on Reel itself, not on your work projects.
+
+It is for a developer who works on a Mac and has a Claude subscription of their own. Reel runs the `claude`
+program that is installed on that Mac. Reel does not ship one.
+
+A stage runs Claude Code without its interactive screen (`claude -p`), and so does the reading of an
+issue from your tracker. When you talk with an agent on a page of Reel, that is the ordinary interactive Claude
+Code in a terminal.
+
+The agents work inside a macOS sandbox. [Sandbox and token](/how-it-works/sandbox-and-token) says what that
+closes and what it does not.
+
+## From a task to a merge
+
+You describe a task. One pass of Reel over a task is called a **run**. Before any run, Reel asks you once for
+each project whether you trust it. Without your yes nothing starts.
+
+Reel gives each task a **risk class**, from T0 (trivial) to T4 (critical). If a task has no class yet, a
+short stage judges it first. In a run that you start, Reel then waits for you, unless you had given the
+class yourself. The class decides which steps the task goes through. These are the default steps:
+
+| Class | Steps |
+| --- | --- |
+| T0 | Write the change, run checks, record what is worth keeping, send |
+| T1 | Analyze, write the change, run checks, record, send |
+| T2 | Analyze, plan, check the plan, write the change, two reviews, run checks, record, send |
+| T3 | Study the problem, design, check the design, **approval of the design**, write the change, architecture review, run checks, record, send |
+| T4 | Study the problem, write what must be true, compare ways, design, check the design, **approval of what must be true, the ways and the design**, write the change, two reviews, run checks, record, send |
+
+You may choose a shorter route for T2 tasks, without the separate plan and its check. An urgent fix also leaves
+out the reviews.
+
+- **Checks.** Reel runs the project's checks itself. It does not take the agent's word. It runs only the
+  checks the project has set up. A project that has set up none has nothing checked in this way.
+- **Reviews.** A review is done by another agent that did not write the change, not by a person. T0 and T1
+  have none. When a review finds something serious, the change goes back for repair. Reel does this at most
+  two times. Then it waits for a person, whatever the mode.
+- **Send.** Reel makes the commit. Depending on your setting, it then pushes the branch, opens a pull request,
+  or also merges it.
+
+## Where a person decides
+
+You choose for each project how far Reel goes, its **level**: show me first, commit, branch, pull request, or
+merge. **The default is merge.**
+
+There are two ways to work. You start a run yourself. Or you turn on the **autopilot**: Reel then takes tasks
+from its queue by itself. The autopilot is off by default. It works **with stops** or **without stops**.
+
+| At this point | A run you start | Autopilot with stops | Autopilot without stops |
+| --- | --- | --- | --- |
+| Design of a T3 or T4 task | You approve it | Waits for you | **Reel approves it itself** |
+| An agent asks a question | You answer | Waits for you | **Reel takes the recommended answer** |
+| The class of a task changes | Waits for you | Waits for you | Goes on by itself |
+| Before the change is pushed | Reel asks you | Goes on, up to your level | Goes on, up to your level |
+| Before the merge, at level merge | Reel asks you again | Merges by itself, but asks in some cases | Merges by itself when the checks on the pull request pass |
+
+- At the level "show me first", Reel shows what it would send and waits for your yes before it pushes the
+  branch and opens a pull request, in every mode.
+- At the level "commit", nothing is pushed.
+- At the levels "commit" and "branch", work that still has a check to run in CI waits for your yes.
+- In a run you start, at level merge, one yes can cover both the push and the merge of a small fix (T0) or of
+  a release, if Reel ran all the checks itself. Otherwise, and when a fix raises the version, Reel asks again
+  before the merge.
+- At the level merge, if the pull request then conflicts with the default branch, an agent resolves the conflict and
+  another agent reads the result. Reel pushes it into the same pull request without asking you, in every mode, at most
+  twice in a row. In a run you start, Reel asks you before the merge and names the conflict, even if you said yes to
+  the merge before. This is not done for a release.
+- The autopilot with stops asks before a merge when Reel could not check all of the work itself, and when the
+  change raises the version or Reel cannot tell whether it does.
+- A lower class that an agent asks for without a reason is not followed, and nobody is asked about it.
+- A pull request with no check on it is not merged by a run.
+- After the merge, by Reel or by you, Reel closes the task and takes it out of the queue, in every mode. If it cannot,
+  the page of the run says why the task stays open. If Reel cannot tell that the merge holds the work of the run, for
+  example after a rebase, the task stays open, and the page says only that it may have been merged.
+
+Some things wait for a person in every mode. For example:
+
+- the yes to trust a project;
+- a change that still has a serious review finding after two repairs;
+- a merge that raises the version, or one where Reel cannot tell whether it does (a release
+  whose notes you already approved is an exception);
+- a run that you paused or stopped.
+
+**With the autopilot on, in either mode, a change can be merged without any person having looked at it.** With
+stops, a T0, T1 or T2 task in which no question comes up can go from the queue to the merge by itself. To prevent
+this, set a level below merge.
+
+### Without stops, Reel works unattended
+
+Read this before you turn it on. Without stops, Reel works through one task after another with nobody
+watching. It approves designs itself. It answers an agent's question with the recommended answer. At the
+level merge, it merges a pull request when the checks on it pass. This includes work that Reel could not fully
+check itself, and some work with a requirement that could not be proven on your Mac. Reel does not ask you
+then. It writes down what was not checked, and merges. Reel records these decisions as its own, not as yours.
+
+If Reel left a pull request open for a reason that may pass, such as checks that took too long, it looks again after
+30 minutes, then after 1 hour and 2 hours, and merges by the same rules. After a failed check it waits for you.
+
+When it reaches a limit of your Claude subscription, it waits and then goes on. This is not yet tried on a
+real refusal.
+
+Some runs without stops end as failed, and some still wait for you.
+
+By default one autopilot run works at a time in a project, and at most 16 over the whole Mac. You can change
+these numbers.
+
+## What is sent, and where
+
+**To Anthropic** goes what an agent reads: the description of the task, your code, the project's notes for
+agents, the output of the checks, and your conversation with the agent. The requests go from Claude Code on
+your Mac to Anthropic, through a small local proxy on the same Mac that does not decrypt them. Each person
+uses a token of their own, kept in the Keychain of their Mac. Claude Code signs in to Anthropic with it, and
+Reel sends it to nobody else. [How the agent signs in](/how-it-works/sandbox-and-token#how-the-agent-signs-in-to-claude)
+has the details.
+
+**Elsewhere**, Reel connects to GitHub or GitLab, and, if you set them up, to your task tracker, Slack and
+Telegram. Reel has no server of its own and sends nothing about its use to anybody. Checks in a container
+and scripts after a merge, if you allow them, run your project's own code outside the sandbox. They can
+connect to other addresses.
+
+## What it costs
+
+Reel is free and open source under the [MIT licence](https://github.com/fapost-reel/reel/blob/main/LICENSE).
+It sells no access to Claude. Reel is not a product of Anthropic.
+
+## Limits today
+
+- Much is missing, and what is there still changes.
+- It runs on macOS only.
+- You build it from the sources. There is no program to download.
+- Its agents are Claude Code only, on a Claude subscription of your own. An API key is not accepted yet.

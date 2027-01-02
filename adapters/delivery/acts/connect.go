@@ -28,6 +28,7 @@ type Sender interface {
 	ConnectionBarred(ctx context.Context, path string) error
 	SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
+	ConnectionLimits(ctx context.Context, path, account string) ([]attach.Limit, error)
 	TakeBackConnection(ctx context.Context, path, account string, taken forge.Taken) error
 }
 
@@ -117,6 +118,10 @@ type Looked struct {
 	Barred   error
 	// Plan is set where a commit can be made.
 	Plan *attach.Proposal
+	// Facts are what Reel does not carry of what the folder holds, or will with the plan or the waiting branch, and
+	// Unread why they are not all known.
+	Facts  attach.Facts
+	Unread error
 	// Reading is what an agent proposed for it, with the documents this plan would take.
 	Reading *attach.Reading
 	// Why none can be made, where nothing else says it: an attach.ErrNoJig among others.
@@ -135,6 +140,9 @@ type Connecting struct {
 
 // readWithin bounds the reading of one folder for the list of those being connected.
 const readWithin = 3 * time.Second
+
+// factsWithin bounds the reading of what Reel does not carry: the rest of the look waits for it.
+const factsWithin = 20 * time.Second
 
 // connectWithin bounds a commit and a taking back, which a gone page no longer ends: what hangs would
 // hold every adding of a folder and every switch of builds.
@@ -316,6 +324,29 @@ func (a *Acts) noted(ctx context.Context, path string) (nodes.Connection, error)
 // Look says what connecting the folder would do, with the board of a tracker where one was chosen. It writes nothing.
 // What stands in the way is in the result; an error is a folder that cannot be looked at.
 func (a *Acts) Look(ctx context.Context, home, path string, with *attach.Tracker) (Looked, error) {
+	out, err := a.look(ctx, home, path, with)
+	if err != nil || out.Branch.State == "" {
+		return out, err
+	}
+	commit, plan := out.Branch.Tip, (*attach.Plan)(nil)
+	switch out.Branch.State {
+	case attach.BranchWaits, attach.BranchBehind:
+		commit = out.Branch.Commit
+	case attach.Pull:
+		commit = out.Branch.Origin
+	}
+	if out.Plan != nil {
+		plan = &out.Plan.Plan
+	}
+	ctx, cancel := context.WithTimeout(ctx, factsWithin)
+	defer cancel()
+	if out.Facts, out.Unread = a.Folder.Facts(ctx, out.Path, commit, plan); out.Unread != nil && ctx.Err() != nil {
+		out.Unread = ctx.Err()
+	}
+	return out, nil
+}
+
+func (a *Acts) look(ctx context.Context, home, path string, with *attach.Tracker) (Looked, error) {
 	path, known, err := a.opened(ctx, home, path)
 	if err != nil {
 		return Looked{}, err
@@ -558,6 +589,15 @@ func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string
 		return forge.Sent{}, err
 	}
 	return a.Sender.ConnectionRequest(ctx, path, account)
+}
+
+// ConnectionLimits are what the forge of the folder's origin does not allow, or did not say.
+func (a *Acts) ConnectionLimits(ctx context.Context, home, path, account string) ([]attach.Limit, error) {
+	path, err := a.sendable(ctx, home, path)
+	if err != nil {
+		return nil, err
+	}
+	return a.Sender.ConnectionLimits(ctx, path, account)
 }
 
 // TakeBack gives up the connection of the folder, whose branch was shown to hold taken.Commit: the

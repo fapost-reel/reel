@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next follow stable mac tools
+.PHONY: build program demo rehearse-release next main follow stable mac tools
 
 build: tools
 	npm --prefix $(UI) ci
@@ -9,15 +9,26 @@ build: tools
 	$(if $(filter Darwin,$(shell uname)),$(MAKE) notices)
 	go build -trimpath -o bin/reel ./cmd/reel
 
+# What CI makes of a release, in bin/release/: the program of "build" with the licences, its checksum,
+# and a try of the archive. Nothing is published by it. Both programs are built for the oldest macOS that
+# scripts/install.sh admits, not for the one of this Mac.
+LEAST := $(shell sed -n 's/^least=//p' scripts/install.sh)
+program: export MACOSX_DEPLOYMENT_TARGET := $(LEAST).0
+# Go links and compiles C anew for another oldest macOS only where these flags say it.
+program: export CGO_CFLAGS := -O2 -g -mmacosx-version-min=$(LEAST).0
+program: export CGO_LDFLAGS := -O2 -g -mmacosx-version-min=$(LEAST).0
+program: build
+	scripts/pack-program
+
 # What a build needs, named all at once before npm or swiftc fail in their own words.
 tools:
 	@scripts/build-tools
 
 # The program that shows macOS notifications, and its icon, which go build takes into reel. It is
-# signed where it is installed. Without it Reel says on its page that it was built without it.
+# signed where it is installed. swiftc does not read MACOSX_DEPLOYMENT_TARGET by itself. Without it Reel says on its page that it was built without it.
 .PHONY: notices
 notices:
-	swiftc -O -o $(NOTICES)/built/Reel $(NOTICES)/program/main.swift $(NOTICES)/program/address.swift
+	swiftc $${MACOSX_DEPLOYMENT_TARGET:+-target arm64-apple-macosx$$MACOSX_DEPLOYMENT_TARGET} -O -o $(NOTICES)/built/Reel $(NOTICES)/program/main.swift $(NOTICES)/program/address.swift
 	mkdir -p bin
 	swift $(NOTICES)/icon/icon.swift bin/Reel.iconset
 	iconutil -c icns -o $(NOTICES)/built/Reel.icns bin/Reel.iconset
@@ -36,6 +47,11 @@ demo: build
 	sleep 1; kill -0 $$pid || exit 1; \
 	go run ./cmd/reel-demo --data "$$dir" --delay $(DELAY) && wait $$pid
 
+# The next release tried on temporary records before it is merged: the last one starts, switches to this
+# tree, goes back and switches again. KEEP=1 leaves the folder; OLD= and NEW= take programs already built.
+rehearse-release:
+	@scripts/rehearse-release
+
 # A build made in a clone of its own and put among the builds of the data folder. "next" takes origin's
 # main, which "reel serve --next" runs, and runs no tests. "stable" takes the newest release and checks
 # it: the first one is what "reel serve" runs from then on, a later one is offered on This Mac. DATA names
@@ -47,6 +63,10 @@ next: tools
 
 stable: tools
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
+
+# The newest commit of main that passed its check on GitHub, for the Mac Reel is developed on: a person switches to it on This Mac.
+main: tools
+	go run ./cmd/reel-build main $(if $(DATA),--data "$(DATA)")
 
 # Keeps next running on origin's main: builds what it moved to and restarts next once nothing is under
 # way there. Ctrl+C stops both. To try it on temporary folders: DATA is next's data folder here, BESIDE

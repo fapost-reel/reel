@@ -16,8 +16,9 @@ paths:
   - adapters/delivery/laravel/resources/js/components/FileItemForm.vue
   - adapters/delivery/laravel/resources/js/components/SentRoadmap.vue
   - adapters/delivery/laravel/resources/js/components/SentSpec.vue
+  - adapters/delivery/laravel/resources/js/components/SpecDraft.vue
 summary: "What the specs page shows and promises: the default branch's roadmaps counted as Jig counts them, task states from the working folder, and the roadmap edits a person sends from it with one press."
-reviewed_at: 2026-12-27
+reviewed_at: 2027-01-02
 ---
 # The specs page
 
@@ -38,6 +39,8 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
 
 - The specifications and roadmaps are the default branch's, as fetched (`Source.Specs`), never the working folder's: an edit
   nobody merged is not the plan. A silent forge leaves the branch as last seen, and the page says so.
+- An `origin` of no forge Reel knows is not a silent forge: the page says so, points at the level Commit and offers nothing
+  to try again. Its reading is the checkout's branch, even after a fetched one.
 - A forge that falls silent leaves what it gave last, said to be old; where it never answered, the checkout's default branch.
 - The task states are the working folder's and Reel's own records (`Tasks.Standing`, `Engine.Specs`). A task Reel merged counts
   at once, before Jig's files say so, so Reel's "done" can be ahead of `jig spec list` until housekeeping has run.
