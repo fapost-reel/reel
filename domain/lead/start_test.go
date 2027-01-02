@@ -177,9 +177,11 @@ func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
 		is     error
 		says   string
 	}{
-		"a checkout with changes": {damage: func(w *world) { w.trees.main = workspace.ErrBusy }, is: workspace.ErrBusy, says: "then run again"},
-		"an account":              {damage: func(w *world) { w.outbox.refuse = errors.New("no account") }, is: nodes.ErrRefused, says: "no account"},
-		"no route":                {damage: func(*world) {}, class: process.T2, is: nodes.ErrRefused, says: "queue"},
+		"a checkout with changes": {damage: func(w *world) {
+			w.trees.main = &workspace.Changed{Files: []string{"a.go"}, Err: workspace.ErrBusy}
+		}, is: workspace.ErrBusy, says: "then run again"},
+		"an account": {damage: func(w *world) { w.outbox.refuse = errors.New("no account") }, is: nodes.ErrRefused, says: "no account"},
+		"no route":   {damage: func(*world) {}, class: process.T2, is: nodes.ErrRefused, says: "queue"},
 		"a route that would write without a yes": {
 			damage: func(w *world) { w.source.Proc = processtest.Classes() }, class: process.T3, is: nodes.ErrRefused, says: "design",
 		},
@@ -195,7 +197,7 @@ func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
 				w.manual("other")
 				w.trees.main = workspace.ErrBusy
 			},
-			taken: true, is: nodes.ErrRefused, says: "the manual run of other works in the checkout",
+			taken: true, is: nodes.ErrRefused, says: "the run of other works in your checkout",
 		},
 	} {
 		w := newWorld(t)
@@ -209,7 +211,8 @@ func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
 		if !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if taken := errors.Is(err, nodes.ErrCheckoutTaken); taken != c.taken {
+		var busy *nodes.CheckoutBusy
+		if taken := errors.As(err, &busy) && busy.ByRun(); taken != c.taken {
 			t.Errorf("%s: taken %v: %v", name, taken, err)
 		}
 		if w.exists("a") || len(w.runs()) != before || errors.Is(err, nodes.ErrTaskSaved) {

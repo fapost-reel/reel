@@ -17,8 +17,20 @@ import (
 // What `jig task start` refuses, a start by hand refuses too, and what a live session of Jig
 // holds: Reel would work beside it on the same task or in the same checkout.
 
-// MayStart says why a person may not start a run of the task.
+// MayStart says why a person may not start a run of the task in the checkout.
 func (a Tasks) MayStart(root, id string) error {
+	if err := a.MayStartAside(root, id); err != nil {
+		return err
+	}
+	ttl, err := busyTTL(root)
+	if err != nil {
+		return err
+	}
+	return a.checkoutFree(root, id, ttl)
+}
+
+// MayStartAside says why no run of the task may be started, whatever works in the checkout.
+func (a Tasks) MayStartAside(root, id string) error {
 	dir, err := filed(root, id)
 	if err != nil {
 		return err
@@ -51,10 +63,7 @@ func (a Tasks) MayStart(root, id string) error {
 	case (class == process.T3 || class == process.T4) && !hasGoal(text):
 		return fmt.Errorf("%w: %s is %s and has no goal: write it under ## Goal in its task.md, then run again", nodes.ErrRefused, id, class)
 	}
-	if err := onNoEpic(root, text, "start the task in Jig with `jig task start "+id+"`"); err != nil {
-		return err
-	}
-	return a.checkoutFree(root, id, ttl)
+	return onNoEpic(root, text, "start the task in Jig with `jig task start "+id+"`")
 }
 
 // errRelease refuses a run of a release's task: Reel prepares a release on a page of its own.
@@ -171,7 +180,7 @@ func (a Tasks) checkoutFree(root, id string, ttl time.Duration) error {
 			continue
 		}
 		if value(state, "branch") == branch {
-			return fmt.Errorf("%w: a session of Jig works in the checkout on %s, on its branch %s: wait until it has finished, or finish that work, then run again", nodes.ErrRefused, name, branch)
+			return &nodes.CheckoutBusy{Kind: nodes.BusySession, Task: name}
 		}
 	}
 	return nil

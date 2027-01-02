@@ -499,8 +499,8 @@ attempt alone.
 - MUST say in `MayStart` and `MayStartNew` what Jig's files hold against a manual run (`ErrRefused`), with what to do, and
   write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
   without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
-  a live session of Jig works on another task. `MayFix` says the same of a small fix, which works in a tree of Reel's own: the
-  epic of its specification, or a `Spec:` line that leads nowhere, alone.
+  a live session of Jig works on another task, which alone is `CheckoutBusy`. `MayStartAside` is `MayStart` without the checkout,
+  and `MayFix` `MayStartNew` without it, for a run in a tree of Reel's own.
 - MUST read `IssuePattern` from the checkout as `jig task new` does; write in `Create` the issue it finds in the id, none when the
   pattern cannot be read; and refuse in `Check` an id without the issue that the task's specification says its items share.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id

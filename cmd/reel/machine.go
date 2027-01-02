@@ -171,12 +171,16 @@ func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTa
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartNew(ctx, project, task) })
 }
 
+func (s *starter) StartAside(ctx context.Context, project string, a lead.Aside) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.StartAside(ctx, project, a) })
+}
+
 func (s *starter) TaskStarts(ctx context.Context, project string, tasks []string) ([]lead.TaskStart, error) {
 	if s.lost.Load() {
 		// Every press would meet this, so it is said of each task.
 		out := make([]lead.TaskStart, len(tasks))
 		for i, task := range tasks {
-			out[i] = lead.TaskStart{Task: task, Err: errLost}
+			out[i] = lead.TaskStart{Task: task, Err: errLost, Now: errLost}
 		}
 		return out, nil
 	}

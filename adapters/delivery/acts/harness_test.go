@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -53,6 +54,14 @@ func (m *machine) StartFix(ctx context.Context, project string, task nodes.NewTa
 		return nodes.Run{}, err
 	}
 	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: reach.Merge})
+}
+
+func (m *machine) StartNew(context.Context, string, nodes.NewTask) (nodes.Run, error) {
+	return nodes.Run{}, nil
+}
+
+func (m *machine) StartAside(context.Context, string, lead.Aside) (nodes.Run, error) {
+	return nodes.Run{}, nil
 }
 
 func (m *machine) ContinueOnFresh(context.Context, string, func() func()) (nodes.Run, error) {

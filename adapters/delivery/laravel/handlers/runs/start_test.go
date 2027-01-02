@@ -166,3 +166,38 @@ func TestAStartLeadsToTheRunOrStays(t *testing.T) {
 		t.Errorf("%d runs", got)
 	}
 }
+
+// The press says the way, and what it was shown of the autopilot: under anything else nothing begins. "Queue" gives
+// a task that had a run back to the autopilot and leads to the queue.
+func TestAStartGoesTheWayThatWasChosen(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		body, says string
+		mode       nodes.Mode
+	}{
+		"now":                   {body: `"how":"now","seen":"free merge"`, mode: nodes.AutopilotFree},
+		"now, shown otherwise":  {body: `"how":"now","seen":"stops merge"`, says: "changed since this was shown"},
+		"now, and not what was": {body: `"how":"now"`, says: "changed since this was shown"},
+		"copy":                  {body: `"how":"copy"`, mode: nodes.Manual},
+		"queue":                 {body: `"how":"queue"`},
+		"no way Reel knows":     {body: `"how":"later"`, says: "no way to start"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := reeltest.New(t)
+			before := e.Start("a")
+			e.Must(e.Engine.Cancel(e.Ctx, before.ID, ""))
+			e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
+			serveWith(e, &machine{e: e})
+			at := "/projects/" + e.Project.ID
+			page := e.Post(at, at+"/runs", `{"task":"a",`+c.body+`}`)
+			said, list := refusal(e, page, "start"), allRuns(e)
+			if (said == "") != (c.says == "") || !strings.Contains(said, c.says) || (len(list) == 2) != (c.mode != "") || (len(queue(e)) == 1) != (name == "queue") {
+				t.Fatalf("%q, %d runs, %d queued", said, len(list), len(queue(e)))
+			}
+			if c.mode != "" && (list[1].Mode != c.mode || list[1].InCheckout()) || name == "queue" && page.URL != at+"/queue" {
+				t.Errorf("%+v at %q", list[len(list)-1], page.URL)
+			}
+		})
+	}
+}

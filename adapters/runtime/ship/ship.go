@@ -130,6 +130,11 @@ func refuse(kind executors.ErrorKind, format string, args ...any) error {
 	return &refusal{kind, fmt.Errorf(format, args...)}
 }
 
+// notPushed is a refusal that is forge.ErrUnpushed too.
+type notPushed struct{ error }
+
+func (u notPushed) Unwrap() []error { return []error{u.error, forge.ErrUnpushed} }
+
 // kindOf is why an attempt that met the error failed.
 func kindOf(err error) executors.ErrorKind {
 	var known interface{ Fault() executors.Failure }
@@ -1074,8 +1079,8 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return refuse(executors.Configuration, "%w: %s is not known to be in %s; push it, or fetch and start from that branch",
-		ErrNotOnForge, commit[:12], base)
+	return notPushed{refuse(executors.Configuration, "%w: %s is not known to be in %s; push it, or fetch and start from that branch",
+		ErrNotOnForge, commit[:12], base)}
 }
 
 // target is where a checkout's work goes: the repository of its origin, the account to act as and

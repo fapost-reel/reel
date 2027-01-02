@@ -164,8 +164,7 @@ func TestReelDoesNotLookAgainWhereItMayNot(t *testing.T) {
 			w.agent.mu.Lock()
 			w.agent.do = func(executors.Request) turn { return turn{hold: true} }
 			w.agent.mu.Unlock()
-			w.must(w.engine(w.store).ReturnToAutopilot(w.ctx, w.project, "a", "again"))
-			_, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "a", head, "/work/trees/a")
+			_, err := w.engine(w.store).StartManual(w.ctx, w.project, "a", head)
 			w.must(err)
 		}},
 		"taken out and back": {mode: nodes.Free, after: func(w *world, _ string) {

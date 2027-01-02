@@ -173,16 +173,21 @@ func TestAResolutionIsRefused(t *testing.T) {
 		begun nodes.Begun
 	}
 	for name, change := range map[string]func(*made){
-		"the level is lowered":         func(m *made) { m.h.must(m.h.engine.SetReach(m.h.ctx, m.h.project, reach.PullRequest)) },
-		"the level was another":        func(m *made) { m.begun.Level = reach.PullRequest },
-		"the autopilot is off":         func(m *made) { m.h.must(m.h.engine.SetAutopilot(m.h.ctx, m.h.project, nodes.Off)) },
-		"the autopilot is suspended":   func(m *made) { m.h.suspend() },
-		"the merge is held":            func(m *made) { m.h.must(m.h.engine.HoldMerge(m.h.ctx, m.run.ID, "wait")) },
-		"the merge is left open":       func(m *made) { m.h.must(m.h.engine.Pull(m.h.ctx, m.run.ID, false, "a check failed")) },
-		"the pull request is merged":   func(m *made) { m.h.must(m.h.engine.Landed(m.h.ctx, m.run.ID, m.h.engine.Now())) },
-		"the branch was brought up":    func(m *made) { m.h.updates(m.run.ID, "c1", "c2") },
-		"a conversation is open":       func(m *made) { m.h.talking(m.run.ID) },
-		"the task was given back":      func(m *made) { m.h.must(m.h.engine.ReturnToAutopilot(m.h.ctx, m.h.project, "a", "again")) },
+		"the level is lowered":       func(m *made) { m.h.must(m.h.engine.SetReach(m.h.ctx, m.h.project, reach.PullRequest)) },
+		"the level was another":      func(m *made) { m.begun.Level = reach.PullRequest },
+		"the autopilot is off":       func(m *made) { m.h.must(m.h.engine.SetAutopilot(m.h.ctx, m.h.project, nodes.Off)) },
+		"the autopilot is suspended": func(m *made) { m.h.suspend() },
+		"the merge is held":          func(m *made) { m.h.must(m.h.engine.HoldMerge(m.h.ctx, m.run.ID, "wait")) },
+		"the merge is left open":     func(m *made) { m.h.must(m.h.engine.Pull(m.h.ctx, m.run.ID, false, "a check failed")) },
+		"the pull request is merged": func(m *made) { m.h.must(m.h.engine.Landed(m.h.ctx, m.run.ID, m.h.engine.Now())) },
+		"the branch was brought up":  func(m *made) { m.h.updates(m.run.ID, "c1", "c2") },
+		"a conversation is open":     func(m *made) { m.h.talking(m.run.ID) },
+		// As an earlier Reel let it be while the pull request waits.
+		"the task was given back": func(m *made) {
+			m.h.must(m.h.store.Write(m.h.ctx, func(tx nodes.Tx) error {
+				return tx.AppendDecision(nodes.Decision{Scope: journal.Scope{Project: m.h.project, Task: "a", Run: m.run.ID}, Kind: "return", Choice: "again"})
+			}))
+		},
 		"the task has a later run":     func(m *made) { m.h.later(m.run) },
 		"the project is disconnected":  func(m *made) { m.h.disconnected() },
 		"the run has not completed":    func(m *made) { m.h.stands(m.run, func(r *nodes.Run) { r.Status = nodes.RunRunning }) },

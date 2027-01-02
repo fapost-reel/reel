@@ -17,6 +17,13 @@ type held struct {
 		Task string `json:"task"`
 		Why  string `json:"why"`
 		Run  string `json:"run"`
+		Now  struct {
+			Why string `json:"why"`
+		} `json:"now"`
+		Checkout struct {
+			Why, Run string
+			Copy     bool
+		} `json:"checkout"`
 	} `json:"tasks"`
 }
 
@@ -26,7 +33,7 @@ func TestWhatHoldsTheStartsIsAnswered(t *testing.T) {
 	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e, holds: map[string]lead.TaskStart{
-		"a": {Err: fmt.Errorf("%w: the manual run of z works in the checkout: finish or cancel it, then run again", nodes.ErrCheckoutTaken), Run: "r1"},
+		"a": {Err: &nodes.CheckoutBusy{Kind: nodes.BusyRun, Task: "z", Run: "r1", Copy: true}, Run: "r1", Now: fmt.Errorf("%w: it waits for b", nodes.ErrRefused)},
 		"b": {Err: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Err: errors.New("choose an account")}},
 	}}
 	d := e.Deps()
@@ -40,8 +47,11 @@ func TestWhatHoldsTheStartsIsAnswered(t *testing.T) {
 		t.Fatalf("%+v, looked %q", got.Tasks, m.looked)
 	}
 	a, b, c := got.Tasks[0], got.Tasks[1], got.Tasks[2]
-	if a.Task != "a" || a.Run != "r1" || a.Why != "The manual run of z works in the checkout: finish or cancel it, then run again." {
+	if a.Task != "a" || a.Run != "r1" || a.Why != "The run of z works in your checkout: finish or cancel it, then run again." {
 		t.Errorf("a held task: %+v", a)
+	}
+	if a.Now.Why != "It waits for b." || a.Checkout.Why != "The run of z works in your checkout." || a.Checkout.Run != "r1" || !a.Checkout.Copy {
+		t.Errorf("by its ways: %+v", a)
 	}
 	if b.Why != "" || b.Run != "" || c.Why != "" || c.Task != "c" {
 		t.Errorf("tasks nothing holds: %+v %+v", b, c)
@@ -71,7 +81,7 @@ func TestAReelThatStartsNothingSaysSoOfEachTask(t *testing.T) {
 	url := e.Serve(e.Deps())
 	var got held
 	getJSON(e, url+"/projects/"+e.Project.ID+"/starts?task=a", &got)
-	if len(got.Tasks) != 1 || got.Tasks[0].Why != "This Reel starts no runs." {
+	if len(got.Tasks) != 1 || got.Tasks[0].Why != "This Reel starts no runs." || got.Tasks[0].Now.Why != got.Tasks[0].Why {
 		t.Errorf("%+v", got.Tasks)
 	}
 }

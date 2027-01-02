@@ -34,7 +34,7 @@ func (m *machine) StartNew(ctx context.Context, project string, task nodes.NewTa
 	}
 	for _, r := range allRuns(m.e) {
 		if !r.Status.Finished() && r.Mode == nodes.Manual {
-			return nodes.Run{}, fmt.Errorf("%w: the manual run of %s works in the checkout", nodes.ErrCheckoutTaken, r.Task)
+			return nodes.Run{}, &nodes.CheckoutBusy{Kind: nodes.BusyRun, Task: r.Task, Run: r.ID, Copy: true}
 		}
 	}
 	time.Sleep(m.takes)
@@ -51,6 +51,8 @@ type form struct {
 	Priority *int   `json:"priority,omitempty"`
 	Depth    string `json:"depth,omitempty"`
 	Start    bool   `json:"start"`
+	How      string `json:"how,omitempty"`
+	Seen     string `json:"seen,omitempty"`
 }
 
 func filled(id string, start bool) form {
@@ -223,12 +225,43 @@ func TestATakenCheckoutFilesTheTask(t *testing.T) {
 	}
 }
 
+// Each way does what it says, with the task made once. A checkout that was chosen and is busy is no longer
+// traded for the queue, from which the autopilot would take and merge the task: it says that a copy starts.
+func TestANewTaskStartsTheWayThatWasChosen(t *testing.T) {
+	t.Parallel()
+	for how, mode := range map[string]nodes.Mode{"queue": "", "now": nodes.AutopilotFree, "copy": nodes.Manual, "checkout": ""} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			e := reeltest.New(t)
+			e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
+			e.Start("busy")
+			serveWith(e, &machine{e: e})
+			f := form{ID: "a", Title: "A change", Goal: "It changes.", How: how, Seen: "free merge"}
+			if how == "queue" {
+				f.Priority = new(int)
+			}
+			page := submit(e, f)
+			errs, list := fields(e, page), allRuns(e)
+			if made(e, "a") != (how == "queue" || mode != "") || (len(queue(e)) == 1) != (how == "queue") || (len(list) == 2) != (mode != "") {
+				t.Fatalf("made %v, %d queued, %d runs, %v", made(e, "a"), len(queue(e)), len(list), errs)
+			}
+			if mode != "" && (list[1].Mode != mode || list[1].InCheckout() || page.URL != path(e, list[1])) {
+				t.Errorf("%+v at %q", list[1], page.URL)
+			}
+			if how == "checkout" && (errs["start"] != "The run of busy works in your checkout." || !strings.Contains(errs["copy"], "starts from the newest main")) {
+				t.Errorf("%v", errs)
+			}
+		})
+	}
+}
+
 // Whatever else refuses a start, such as changes in the checkout, is shown and files nothing: the
 // autopilot would take the task a person meant to lead.
 func TestARefusedStartFilesNothing(t *testing.T) {
 	t.Parallel()
 	for name, refused := range map[string]error{
-		"changes": errors.New("the checkout /x is not clean: busy: commit or stash the changes, then run again"),
+		"changes":          &nodes.CheckoutBusy{Kind: nodes.BusyChanges, Files: []string{"a.go"}, Copy: true},
+		"a session of Jig": &nodes.CheckoutBusy{Kind: nodes.BusySession, Task: "b", Copy: true},
 		// The leader wraps a kind and its cause, which is one reason and no list of them.
 		"a rule": fmt.Errorf("%w: the work could not be sent: %w", nodes.ErrRefused, errors.New("no account")),
 		// Longer than the session cookie, which would lose it.

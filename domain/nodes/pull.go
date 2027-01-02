@@ -348,6 +348,10 @@ func againRefused(tx Tx, r Run, reason string, runs []Run) (string, error) {
 	if last, err := LastCounted(tx, runs); err != nil || last.ID != r.ID {
 		return "the task has a later run", err
 	}
+	// The autopilot would take the task anew, and both pull requests would be merged.
+	if given, err := (&change{Tx: tx}).returned(runs); err != nil || given {
+		return "the task was given back to the autopilot", err
+	}
 	return "", nil
 }
 

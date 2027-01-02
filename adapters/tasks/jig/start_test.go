@@ -44,7 +44,7 @@ const goal = "# It\n\n## Goal\n\nIt changes.\n"
 // refusedWith tells a refusal a person can act on from any other error.
 func refusedWith(t *testing.T, err error, says string) {
 	t.Helper()
-	if !errors.Is(err, nodes.ErrRefused) || errors.Is(err, nodes.ErrCheckoutTaken) || !strings.Contains(err.Error(), says) {
+	if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), says) {
 		t.Errorf("%v, want a refusal that says %q", err, says)
 	}
 }
@@ -84,6 +84,8 @@ func TestMayStartRefuses(t *testing.T) {
 				lay(t, root, path, text, time.Minute)
 			}
 			refusedWith(t, tasks.MayStart(root, "it"), c.says)
+			// Nor is there a run of such a task in a copy.
+			refusedWith(t, tasks.MayStartAside(root, "it"), c.says)
 		})
 	}
 	t.Run("no such task", func(t *testing.T) {
@@ -118,7 +120,15 @@ func TestACheckoutInUseRefusesTheStart(t *testing.T) {
 	for name, err := range map[string]error{"a task": tasks.MayStart(root, "it"), "a new task": tasks.MayStartNew(root, task)} {
 		t.Run(name, func(t *testing.T) {
 			refusedWith(t, err, "theirs")
+			var busy *nodes.CheckoutBusy
+			if !errors.As(err, &busy) || busy.Kind != nodes.BusySession || busy.Task != "theirs" {
+				t.Errorf("%+v", busy)
+			}
 		})
+	}
+	// A run in a copy works beside that session.
+	if err := tasks.MayStartAside(root, "it"); err != nil {
+		t.Error(err)
 	}
 	// As long as the project says, and no longer.
 	lay(t, root, ".ai/config.yaml", "checkout.busy_ttl: 1h\n", 0)

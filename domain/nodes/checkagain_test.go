@@ -95,6 +95,8 @@ func TestWhatCheckAgainRefuses(t *testing.T) {
 
 	h, r = leftOpen(t)
 	h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, "a", "again"))
+	// The autopilot would merge a second pull request of the task.
+	refuses("given back", h, r.ID, h.lastLeft(), "given back")
 	_, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a2")
 	h.must(err)
 	refuses("a later run", h, r.ID, h.lastLeft(), "later run")

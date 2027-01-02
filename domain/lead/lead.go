@@ -39,7 +39,8 @@ import (
 // Outbox is the way out of this machine beside the ship stage itself.
 type Outbox interface {
 	// Ready fails, saying what to do, when the work of the checkout at root, started from the commit,
-	// could not be taken as far as to as the account. Nothing of the forge is asked for reach.Commit.
+	// could not be taken as far as to as the account. Nothing of the forge is asked for reach.Commit. A
+	// commit that is not in the default branch is forge.ErrUnpushed.
 	Ready(ctx context.Context, root, account, commit string, to reach.Level) error
 	// Preview is what the ship stage would send for the request. It changes nothing.
 	Preview(ctx context.Context, req executors.Request) (forge.Preview, error)
