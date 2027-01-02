@@ -436,30 +436,37 @@ func (r *Runtime) Open(ctx context.Context, root, account string, p forge.NewPul
 // BranchOnForge reports whether the repository the checkout's work goes to has a branch of the name,
 // or branches below it.
 func (r *Runtime) BranchOnForge(ctx context.Context, root, account, name string) (bool, error) {
+	tips, err := r.BranchTipsOnForge(ctx, root, account, name)
+	return len(tips) > 0, err
+}
+
+// BranchTipsOnForge are those branches, as the forge has them now, with the commits at their tips.
+func (r *Runtime) BranchTipsOnForge(ctx context.Context, root, account, name string) ([]nodes.Tip, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	repository, account, err := r.forgeOf(ctx, root, account)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	git, err := opened(root)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	there := r.remote(git, "/", repository, account)
 	wanted := "refs/heads/" + name
 	listing, args := there.git("ls-remote", there.address, wanted, wanted+"/*")
 	out, err := listing.run(ctx, nil, args...)
 	if err != nil {
-		return false, there.explained(err)
+		return nil, there.explained(err)
 	}
+	var tips []nodes.Tip
 	for line := range strings.SplitSeq(string(out), "\n") {
 		// A pattern matches the ends of longer names too.
-		if _, ref, _ := strings.Cut(line, "\t"); ref == wanted || strings.HasPrefix(ref, wanted+"/") {
-			return true, nil
+		if commit, ref, _ := strings.Cut(line, "\t"); ref == wanted || strings.HasPrefix(ref, wanted+"/") {
+			tips = append(tips, nodes.Tip{Name: strings.TrimPrefix(ref, "refs/heads/"), Commit: commit})
 		}
 	}
-	return false, nil
+	return tips, nil
 }
 
 // MergeUnchecked merges the pull request of a change the person saw in full, also where no check runs.
@@ -474,6 +481,20 @@ func (r *Runtime) MergeUnchecked(ctx context.Context, root, account string, pull
 // Ended is the pull request of the branch with the commit that is over: merged before closed. None
 // is said to be while one of the branch is open, which Open then returns.
 func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string) (forge.PullRequest, bool, bool, error) {
+	return r.ended(ctx, root, account, head, commit, "")
+}
+
+// MergedInto reports whether a pull request of the branch with the commit was merged into base.
+func (r *Runtime) MergedInto(ctx context.Context, root, account, head, commit, base string) (bool, error) {
+	if base == "" {
+		return false, nil
+	}
+	_, merged, _, err := r.ended(ctx, root, account, head, commit, base)
+	return merged, err
+}
+
+// ended is Ended, where a merge counts only into the branch into, any for "".
+func (r *Runtime) ended(ctx context.Context, root, account, head, commit, into string) (forge.PullRequest, bool, bool, error) {
 	var none, closed forge.PullRequest
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -501,7 +522,7 @@ func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string)
 		case !state.Merged && !state.Closed:
 			return none, false, false, nil
 		case state.Head != commit:
-		case state.Merged:
+		case state.Merged && (into == "" || state.Base == into):
 			merged = pr
 		default:
 			closed = pr

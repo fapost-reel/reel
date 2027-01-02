@@ -61,7 +61,7 @@ func (l *Leader) DraftSpec(ctx context.Context, project, spec string, edits []no
 	if err != nil {
 		return none, err
 	}
-	why, err := l.blocked(ctx, c.project, c.to, main)
+	why, err := l.blocked(ctx, c.project, c.to, main, c.base)
 	if err != nil {
 		return refuse("%w", err)
 	}
@@ -205,7 +205,7 @@ func (l *Leader) SpecStanding(ctx context.Context, project string, d nodes.SpecD
 		return out, nil
 	}
 	out.Moved, out.Already = compare(d, main)
-	if out.Blocked, err = l.blocked(forge, c.project, c.to, main); err != nil {
+	if out.Blocked, err = l.blocked(forge, c.project, c.to, main, c.base); err != nil {
 		out.Blocked = err.Error()
 	}
 	return out, nil
@@ -248,7 +248,7 @@ func (l *Leader) SendSpec(ctx context.Context, project string, d nodes.SpecDraft
 	if !ok {
 		return none, &nodes.SpecMovedError{Files: d.Paths()}
 	}
-	why, err := l.blocked(read, c.project, c.to, main)
+	why, err := l.blocked(read, c.project, c.to, main, c.base)
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
@@ -344,7 +344,7 @@ func (l *Leader) unseenSpec(ctx context.Context, p nodes.Project, c nodes.FileCh
 		// Somebody merged it since the last look.
 		return "", true
 	}
-	why, err := l.blocked(ctx, p, reach.Merge, main)
+	why, err := l.blocked(ctx, p, reach.Merge, main, tip)
 	if err != nil {
 		return unread(err)
 	}

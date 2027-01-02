@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
 	"github.com/fapost-reel/reel/domain/verify"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // Team is what the team's file sets at a commit. A commit without the file sets nothing.
@@ -117,20 +120,75 @@ func (s Source) committed(ctx context.Context, root, commit, name string, invali
 // BranchTaken reports whether the repository has a branch of that name, its own or one fetched
 // from origin, or branches below the name, which leave no room for it. A name git would not take
 // for a branch is settings.ErrInvalid: it comes from the team's template.
-func (Source) BranchTaken(ctx context.Context, root, name string) (bool, error) {
+func (s Source) BranchTaken(ctx context.Context, root, name string) (bool, error) {
+	tips, err := s.BranchTips(ctx, root, name)
+	return len(tips) > 0, err
+}
+
+// BranchTips are those branches with the commits at their tips.
+func (Source) BranchTips(ctx context.Context, root, name string) ([]nodes.Tip, error) {
 	invalid := fmt.Errorf("%w: %s: git.branch_template makes %q, which git takes for no branch name", settings.ErrInvalid, settings.TeamFile, name)
 	// "--branch" reads "@{-1}" as the name of another branch.
 	if strings.Contains(name, "@{") {
-		return false, invalid
+		return nil, invalid
 	}
 	_, err := git(ctx, root, nil, "check-ref-format", "--branch", name)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && ctx.Err() == nil {
-		return false, invalid
+		return nil, invalid
 	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := git(ctx, root, nil, "for-each-ref", "--format=%(objectname) %(refname) %(worktreepath)", "refs/heads/"+name, "refs/remotes/origin/"+name)
+	if err != nil {
+		return nil, err
+	}
+	// %(worktreepath) misses the main checkout, as git's stand-in has no HEAD: it is asked itself.
+	main := root
+	if at, err := foldergit.Find(root); err == nil && filepath.Base(at.Common) == ".git" {
+		main = filepath.Dir(at.Common)
+	}
+	head, err := git(ctx, main, nil, "branch", "--show-current")
+	if err != nil {
+		return nil, err
+	}
+	var tips []nodes.Tip
+	for line := range strings.Lines(string(out)) {
+		commit, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		ref, folder, _ := strings.Cut(rest, " ")
+		branch, own := strings.CutPrefix(ref, "refs/heads/")
+		if !own {
+			branch = strings.TrimPrefix(ref, "refs/remotes/origin/")
+		}
+		tips = append(tips, nodes.Tip{Name: branch, Commit: commit, Fetched: !own, CheckedOut: own && (folder != "" || branch == strings.TrimSpace(string(head)))})
+	}
+	return tips, nil
+}
+
+// Contains reports whether the history of commit holds tip. It asks the repository that holds the
+// commit, the project's or Reel's copy: one that lacks the tip has no commit that holds it.
+func (s Source) Contains(ctx context.Context, root, commit, tip string) (bool, error) {
+	dir, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return false, err
 	}
-	out, err := git(ctx, root, nil, "for-each-ref", "--format=%(refname)", "refs/heads/"+name, "refs/remotes/origin/"+name)
-	return len(out) > 0, err
+	// git says 1 for an object that is not there, and for a commit that is not held.
+	no := func(err error) bool {
+		var exit *exec.ExitError
+		return errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil
+	}
+	if _, err := git(ctx, dir, nil, "cat-file", "-e", tip); err != nil {
+		if no(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	if _, err := git(ctx, dir, nil, "merge-base", "--is-ancestor", tip, sha); err != nil {
+		if no(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }

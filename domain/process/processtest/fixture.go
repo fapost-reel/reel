@@ -10,6 +10,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/knowledge"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
@@ -276,6 +277,12 @@ func (s *Source) Derived(context.Context, string, string, []string) (settings.De
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {
 	return slices.Contains(s.Branches, name), s.BranchErr
 }
+
+func (s *Source) BranchTips(context.Context, string, string) ([]nodes.Tip, error) {
+	return nil, nil
+}
+
+func (s *Source) Contains(context.Context, string, string, string) (bool, error) { return false, nil }
 
 func (s *Source) Specs(context.Context, string, string) ([]jigformat.SpecFiles, error) {
 	return nil, nil

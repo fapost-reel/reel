@@ -37,9 +37,16 @@ type publisher struct {
 	kept, pushed map[string]string
 	pulls        map[string]forge.PullRequest
 	// ended are the branches whose pull request is over, with whether it was merged.
-	ended  map[string]bool
-	built  []nodes.Commit
-	opened []forge.NewPullRequest
+	ended map[string]bool
+	// merged are the commits the default branch holds; endedAt is the commit the pull request of a
+	// branch ended with, any where there is none.
+	merged  map[string]bool
+	endedAt map[string]string
+	// into is the branch the merged pull request of a branch went into, not known where unset.
+	into       map[string]string
+	checkedOut string
+	built      []nodes.Commit
+	opened     []forge.NewPullRequest
 	// merge is the merge of the outbox that takes a commit with no check.
 	merge func(artifacts.PullRequestContent, bool) error
 	// did names each step that took effect.
@@ -52,7 +59,7 @@ type publisher struct {
 
 func newPublisher() *publisher {
 	return &publisher{files: map[string]string{}, origin: true, repository: forge.Repository{Host: "github.com", Owner: "acme", Name: "shop"}, kept: map[string]string{}, pushed: map[string]string{},
-		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, fails: map[string]error{},
+		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, merged: map[string]bool{}, endedAt: map[string]string{}, into: map[string]string{}, fails: map[string]error{},
 		docs: map[string]map[string]string{}, blobs: map[string]string{}}
 }
 
@@ -176,14 +183,24 @@ func (p *publisher) Open(_ context.Context, _, _ string, n forge.NewPullRequest,
 	return p.pulls[n.Head], err
 }
 
-func (p *publisher) Ended(_ context.Context, _, _, head, _ string) (forge.PullRequest, bool, bool, error) {
+func (p *publisher) Ended(_ context.Context, _, _, head, commit string) (forge.PullRequest, bool, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	merged, over := p.ended[head]
+	if at := p.endedAt[head]; at != "" && at != commit {
+		over = false
+	}
 	if err := p.fails["ended"]; err != nil || !over {
 		return forge.PullRequest{}, false, false, err
 	}
 	return forge.PullRequest{URL: "https://example.invalid/pull/7", Number: 7}, merged, true, nil
+}
+
+func (p *publisher) MergedInto(ctx context.Context, root, account, head, commit, base string) (bool, error) {
+	_, merged, found, err := p.Ended(ctx, root, account, head, commit)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return merged && found && p.into[head] == base, err
 }
 
 func (p *publisher) MergeUnchecked(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {

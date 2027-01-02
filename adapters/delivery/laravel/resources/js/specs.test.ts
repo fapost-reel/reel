@@ -245,7 +245,7 @@ describe('editing a roadmap on the specs page', () => {
         for (const [give, says] of [
             [() => Object.assign(answer, { stale: true, why: 'no network' }), 'did not answer'],
             [() => Object.assign(answer, { unsendable: 'The team runs scripts before a pull request.' }), 'The team runs scripts before a pull request.'],
-            [() => change2({ blocked: 'Jig has roadmap edits waiting on spec/reel.' }), 'Jig has roadmap edits waiting on spec/reel.'],
+            [() => change2({ blocked: 'the branch spec/reel on the forge has commits that the default branch lacks' }), 'the branch spec/reel on the forge has commits that the default branch lacks'],
         ] as const) {
             answer = fixture()
             give()

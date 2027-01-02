@@ -218,6 +218,7 @@ type Leader struct {
 	led map[string]context.CancelFunc
 	// roadmapping holds, by project, one sending of roadmap edits at a time.
 	roadmapping map[string]*sync.Mutex
+	seenMerged  map[string]bool // spec/<id> tips known to be merged
 	// stops are the attempts at work, each with what stops it alone.
 	stops map[string]context.CancelFunc
 	// broken are runs where not even a failure could be written. This process leaves them alone.

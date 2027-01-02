@@ -48,18 +48,22 @@ func (l *Leader) ReadSpecs(ctx context.Context, project string) (Specs, error) {
 		return out, err
 	}
 	// A stale branch is sent from by nobody, so the forge is not asked more of it.
-	to := c.to
+	to, base := c.to, ""
 	if stale {
 		to = reach.Commit
-	} else if _, err := l.ruledSet(forge, c); err != nil {
+	} else if ruled, err := l.ruledSet(forge, c); err != nil {
 		out.Unsendable = err.Error()
+	} else {
+		base = ruled.baseBranch
 	}
+	// One listing serves every specification: their branches are all below "spec".
+	asked := l.branchesBelow(forge, c.project, to, "spec", base)
 	out.Blocked = map[string]string{}
 	for _, f := range out.Files {
 		if f.Roadmap == nil {
 			continue
 		}
-		switch why, err := l.blocked(forge, c.project, to, f); {
+		switch why, err := l.blockedAmong(forge, c.project, to, f, c.base, asked); {
 		case err != nil:
 			out.Blocked[f.ID] = err.Error()
 		case why != "":

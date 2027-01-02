@@ -46,6 +46,14 @@ func (s specSource) Specs(_ context.Context, _, commit string) (out []jigformat.
 	return out, nil
 }
 
+func (s specSource) BranchTips(ctx context.Context, root, name string) ([]nodes.Tip, error) {
+	return mapping{s.Source, s.w}.BranchTips(ctx, root, name)
+}
+
+func (s specSource) Contains(ctx context.Context, root, commit, tip string) (bool, error) {
+	return mapping{s.Source, s.w}.Contains(ctx, root, commit, tip)
+}
+
 func (s specSource) BranchTaken(ctx context.Context, root, name string) (bool, error) {
 	return mapping{s.Source, s.w}.BranchTaken(ctx, root, name)
 }

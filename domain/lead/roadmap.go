@@ -108,24 +108,105 @@ func (l *Leader) roadmapSets(ctx context.Context, project string) (out []nodes.F
 }
 
 // blocked says why the roadmap of a specification is not Reel's to edit now, "" when it is: an open
-// epic holds it, or Jig has edits of it waiting on its branch. The forge is asked beyond the level
-// commit.
-func (l *Leader) blocked(ctx context.Context, p nodes.Project, to reach.Level, spec jigformat.SpecFiles) (string, error) {
+// epic holds it, or its branch spec/<id> has work that main, the commit of the default branch the
+// specification was read from, lacks. The forge is asked beyond the level commit.
+func (l *Leader) blocked(ctx context.Context, p nodes.Project, to reach.Level, spec jigformat.SpecFiles, main string) (string, error) {
+	return l.blockedAmong(ctx, p, to, spec, main, l.branchesBelow(ctx, p, to, "spec/"+spec.ID, ""))
+}
+
+// specBranches is what a reading asks about branches spec/<id>, each thing once and only when needed.
+type specBranches struct {
+	here, there func() ([]nodes.Tip, error)
+	base        func() (string, error)
+}
+
+// branchesBelow asks about the branches of name and below; base is the default branch's, if known.
+func (l *Leader) branchesBelow(ctx context.Context, p nodes.Project, to reach.Level, name, base string) specBranches {
+	return specBranches{
+		here: sync.OnceValues(func() ([]nodes.Tip, error) { return l.Engine.Source.BranchTips(ctx, p.Path, name) }),
+		there: sync.OnceValues(func() ([]nodes.Tip, error) {
+			if to == reach.Commit || l.Engine.Forge == nil {
+				return nil, nil
+			}
+			return l.Engine.Forge.BranchTipsOnForge(ctx, p.Path, p.Account, name)
+		}),
+		base: sync.OnceValues(func() (string, error) {
+			if base != "" {
+				return base, nil
+			}
+			return l.Outbox.DefaultBranch(ctx, p.Path, p.Account)
+		}),
+	}
+}
+
+func (l *Leader) blockedAmong(ctx context.Context, p nodes.Project, to reach.Level, spec jigformat.SpecFiles, main string, asked specBranches) (string, error) {
 	if state, conflict := jigformat.Epic(spec.Roadmap); state == "open" || conflict {
 		return "an open epic holds the roadmap of " + spec.ID + ": its progress is on the epic's branch", nil
 	}
 	branch := "spec/" + spec.ID
-	taken, err := l.Engine.Source.BranchTaken(ctx, p.Path, branch)
-	if err == nil && !taken && to != reach.Commit && l.Engine.Forge != nil {
-		taken, err = l.Engine.Forge.BranchOnForge(ctx, p.Path, p.Account, branch)
+	cannot := func(err error) (string, error) {
+		return "", fmt.Errorf("whether edits wait on the branch %s cannot be asked: %w", branch, err)
 	}
-	switch {
-	case err != nil:
-		return "", fmt.Errorf("whether Jig has roadmap edits waiting on %s cannot be asked: %w", branch, err)
-	case taken:
-		return "Jig has roadmap edits waiting on " + branch + ": ship or drop them in Jig first", nil
+	here, err := asked.here()
+	if err != nil {
+		return cannot(err)
+	}
+	// A branch that is merged here may have gone on at the forge.
+	there, err := asked.there()
+	if err != nil {
+		return cannot(err)
+	}
+	for i, tip := range append(slices.Clone(there), here...) {
+		if tip.Name != branch && !strings.HasPrefix(tip.Name, branch+"/") {
+			continue
+		}
+		// Merged or not: edits nobody committed may wait in the folder that stands on it.
+		if tip.CheckedOut {
+			return "the branch " + tip.Name + " is checked out on this Mac, where edits of it may wait: commit and merge them if there are any, then switch to another branch", nil
+		}
+		in, err := l.Engine.Source.Contains(ctx, p.Path, main, tip.Commit)
+		// A squash or a rebase leaves no commit of the branch behind: its pull request says it then.
+		if err == nil && !in && to != reach.Commit && l.Publisher != nil && l.Outbox != nil {
+			in, err = l.mergedAway(ctx, p, tip, asked.base)
+		}
+		switch {
+		case err != nil:
+			return cannot(err)
+		case in:
+		case i < len(there):
+			return "the branch " + tip.Name + " on the forge has commits that the default branch lacks: merge it or delete it there", nil
+		case tip.Fetched:
+			return "the branch origin/" + tip.Name + " on this Mac has commits that the default branch lacks: if its work is merged, delete it on GitHub or GitLab, then run git fetch --prune", nil
+		default:
+			return "the branch " + tip.Name + " on this Mac has commits that the default branch lacks: merge it into the default branch, or delete it here if its work is there already", nil
+		}
 	}
 	return "", nil
+}
+
+// mergedAway asks whether the tip was merged into the default branch, and keeps a yes alone.
+func (l *Leader) mergedAway(ctx context.Context, p nodes.Project, tip nodes.Tip, base func() (string, error)) (bool, error) {
+	into, err := base()
+	if err != nil {
+		return false, err
+	}
+	key := strings.Join([]string{p.ID, tip.Name, tip.Commit, into}, "\x00")
+	l.mu.Lock()
+	known := l.seenMerged[key]
+	l.mu.Unlock()
+	if known {
+		return true, nil
+	}
+	merged, err := l.Publisher.MergedInto(ctx, p.Path, p.Account, tip.Name, tip.Commit, into)
+	if err == nil && merged {
+		l.mu.Lock()
+		if l.seenMerged == nil {
+			l.seenMerged = map[string]bool{}
+		}
+		l.seenMerged[key] = true
+		l.mu.Unlock()
+	}
+	return merged, err
 }
 
 // specOf is a specification with a roadmap among those of a commit.
@@ -404,7 +485,7 @@ func (l *Leader) SendRoadmap(ctx context.Context, project string, s RoadmapSet) 
 	if !ok {
 		return none, fmt.Errorf("%w: the default branch holds no roadmap of %s that can be read", nodes.ErrRefused, s.Spec)
 	}
-	why, err := l.blocked(ctx, c.project, c.to, spec)
+	why, err := l.blocked(ctx, c.project, c.to, spec, c.base)
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
@@ -515,7 +596,7 @@ func (l *Leader) unseenRoadmap(ctx context.Context, p nodes.Project, c nodes.Fil
 	if there || bytes.Equal(spec.Roadmap, c.Files[0].After) {
 		return "", true
 	}
-	why, err := l.blocked(ctx, p, reach.Merge, spec)
+	why, err := l.blocked(ctx, p, reach.Merge, spec, tip)
 	if err != nil {
 		return unread(err)
 	}

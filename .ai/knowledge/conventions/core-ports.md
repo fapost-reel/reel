@@ -142,12 +142,17 @@ only grows too.
 - MUST read `Specs` from the commit alone, one entry for each folder of `.ai/specs` by Jig's id grammar, in order of id: a
   file it does not hold is nil, what cannot be read is said on its own entry, and a link in place of `.ai` or `.ai/specs` is refused.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
-  with those below the name. It asks no forge; `Branches` does.
+  with those below the name. It asks no forge; `Branches` does. `BranchTips` are the same branches with their commits,
+  each marked where it is what was fetched of origin, or a branch of its own that a working folder has checked out.
+- MUST have `Contains` ask the repository that holds the commit, the project's or Reel's copy: a tip it lacks is not in it,
+  and any other failure is an error.
+- MUST have `Publisher.MergedInto` say yes only for a pull request of the branch merged with exactly that commit into the
+  branch asked about, none for "" or while one of the branch is open; `State.Base` is filled for a pull request that is over.
 
 **Branches** (`domain/nodes`)
 
 - MUST say whether the repository the work goes to has a branch of the name or below it, fetched or not, or fail; it
-  writes nothing.
+  writes nothing. `BranchTipsOnForge` gives those branches with the commits the forge has them at.
 
 **Content** (`domain/nodes`)
 
