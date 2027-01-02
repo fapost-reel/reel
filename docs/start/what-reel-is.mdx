@@ -90,7 +90,8 @@ from its queue by itself. The autopilot is off by default. It works **with stops
 - A lower class that an agent asks for without a reason is not followed, and nobody is asked about it.
 - A pull request with no check on it is not merged by a run.
 - After the merge, by Reel or by you, Reel closes the task and takes it out of the queue, in every mode. If it cannot,
-  the page of the run says why the task stays open.
+  the page of the run says why the task stays open. If Reel cannot tell that the merge holds the work of the run, for
+  example after a rebase, the task stays open, and the page says only that it may have been merged.
 
 Some things wait for a person in every mode. For example:
 
@@ -111,6 +112,9 @@ watching. It approves designs itself. It answers an agent's question with the re
 level merge, it merges a pull request when the checks on it pass. This includes work that Reel could not fully
 check itself, and some work with a requirement that could not be proven on your Mac. Reel does not ask you
 then. It writes down what was not checked, and merges. Reel records these decisions as its own, not as yours.
+
+If Reel left a pull request open for a reason that may pass, such as checks that took too long, it looks again after
+30 minutes, then after 1 hour and 2 hours, and merges by the same rules. After a failed check it waits for you.
 
 When it reaches a limit of your Claude subscription, it waits and then goes on. This is not yet tried on a
 real refusal.
