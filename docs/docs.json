@@ -19,7 +19,17 @@
       },
       {
         "group": "Pages",
-        "pages": ["pages/queue"]
+        "pages": [
+          "pages/all-projects",
+          "pages/conversations",
+          "pages/queue",
+          "pages/flow",
+          "pages/reviews",
+          "pages/release",
+          "pages/specs",
+          "pages/knowledge",
+          "pages/settings"
+        ]
       },
       {
         "group": "Reference",

@@ -1,0 +1,95 @@
+---
+title: Reviews and board
+description: Reviews asked of you, the open pull requests of your runs, and the cards of your tasks on the team's board.
+covers:
+  - adapters/delivery/laravel/resources/js/pages/Reviews.vue
+  - adapters/delivery/laravel/resources/js/components/AskedReviews.vue
+  - adapters/delivery/laravel/resources/js/components/CardBoard.vue
+  - adapters/delivery/laravel/resources/js/components/OpenPulls.vue
+  - adapters/delivery/laravel/handlers/reviews/reviews.go
+---
+
+## What this page is for
+
+It shows what goes on with people outside Reel. You decide nothing here: a link takes you to the pull request, or
+to the page of a run (a run is Reel's work on one task). The page changes nothing.
+
+In a project on GitLab the page says "merge request" for "pull request". Reel does not read reviews on GitLab yet.
+
+## What you see
+
+Three parts. Reel reads them from your pull requests, your team's channel and your team's board.
+
+### Reviews asked of you
+
+Pull requests of others that you were asked to review, by whose turn it is. The longest wait is first.
+
+| Group | What it holds |
+| --- | --- |
+| **To review** | Your turn. **follow-up** marks a pull request that came back to you |
+| **With the author** | You reviewed, and the author has the turn |
+| **Not known** | Reel cannot tell whose turn it is |
+| **Done** | Reviews that are over. Click the name to open the group. It shows the last 20 |
+
+Each row has the number and title, the author, and how long it has waited. Point at the time to see since when.
+**from the channel** marks a request found in a message in the team's channel.
+
+### Your pull requests
+
+The open pull requests of the project's runs, the newest first. A GitLab project shows **Your merge requests**.
+
+Each one shows the task, a button that copies its id and the link to the pull request. Once Reel has read the
+review, it adds the number of review rounds, who is to review and since when, and **fixes awaited** when the
+reviewers wait for changes. A project can have steps that are done outside Reel, such as a team's own test: a line
+names such a step, says that it **waits outside** and for how long. Both waits can go on at once.
+
+A table below then has one row for each round of each reviewer: **Reviewer**, **State**,
+**Round**, **Said**, **Wait for the review** and **Wait for the fixes**. Bots are listed, but Reel does not wait
+for them.
+
+### Your cards
+
+The cards of the issues that your runs work on, in the columns of the team's board. A board is a tracker's or a
+forge's set of columns. Reel shows it only after you allow it in the project's [Settings](/pages/settings).
+
+Each card shows the issue, the task, when it was moved (**moved by Reel** says who moved it) and what holds it.
+Columns **Not read yet** and **Not followed yet** hold cards that have no column. Finished cards are only counted.
+
+## What you can do
+
+- Click the title of a review request, or a pull request link, to open it in a new tab.
+- Click a task id to open its run.
+- Click the copy button beside a task id to copy the id. If the browser refuses, Reel selects the id: press ⌘C.
+- Click **Answer** on a card to open the run that asks the question.
+- Click **Settings** in a notice to open the settings of the project.
+
+### To see what waits for your review
+
+1. Press **Reviews**, one of the icons on the left. Point at an icon to see its name.
+2. Look at **To review**. The top row has waited longest.
+3. Click its title. Review the pull request on the forge (GitHub or GitLab).
+
+A row moves to another group after Reel reads the forge again.
+
+## States
+
+| The page says | What it means |
+| --- | --- |
+| **Not read yet** | Reel has not read this from the forge yet |
+| **Nobody waits for your review** | The forge was read and no request waits for you |
+| **No pull request of a run is open** | None of your runs has an open pull request |
+| **Reel follows no board in this project.** | Allow a board in **Settings** |
+| **No run carries an issue of the board** | The board is allowed and no card is there to show |
+
+## If something does not work
+
+| The page says | What to do |
+| --- | --- |
+| A source **has not been read since** a time | Read the reason after it. The last known data stays |
+| A source **has not been read yet** | Reel cannot say whether somebody waits for you. Mend the reason after it |
+| **origin is no repository of the forge** | The git remote `origin` of the project does not point at GitHub or GitLab. Nothing is read until it does |
+| **Reel holds git in this project** | A check changed files. Look at them through **Settings** |
+| **The default branch describes no board** | Open **Settings**. Reel reads no card until the board is fixed |
+| **The board you allowed is not on the default branch yet** | Merge the pull request the notice names |
+| **The board on the default branch is not the one you allowed** | Allow it again in **Settings** |
+| **The cards cannot be shown.** | Mend the cause that follows, then reload the page |
