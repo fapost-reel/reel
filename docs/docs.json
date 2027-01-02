@@ -10,6 +10,14 @@
   "navigation": {
     "groups": [
       {
+        "group": "Start here",
+        "pages": ["start/what-reel-is"]
+      },
+      {
+        "group": "How it works",
+        "pages": ["how-it-works/sandbox-and-token"]
+      },
+      {
         "group": "Pages",
         "pages": ["pages/queue"]
       },
