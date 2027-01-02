@@ -98,7 +98,8 @@ contract only grows and each side ignores what it does not know.
   version of the build.
 - From version 2 the first line the parent writes, before the start, is the token of the page (`key`), empty for a trial. A build MUST wait for it only where `REEL_PARENT`
   says 2 or more, and makes a key of its own where it got none; a build of version 1 passes the line over. No message with a key is ever printed.
-- From version 3 the parent goes back by itself. A build under an older one MUST say so on the page and not promise it.
+- From version 3 the parent goes back by itself, from version 4 over a migration too. A build under one older than 4 MUST say so on the page and not promise it. In "ready" of a switch a
+  build MUST give `settled`, the fingerprint of the records beside the journal (`sqlite.Settled`), taken before "work"; without it nothing goes back over its migration by itself.
 - A build MUST say "ready" only after the migration, the page and the check of the sandbox, and until the parent says "work" touch
   nothing but the database: no recovery, no leader, no message, nothing written that is sent or kept in a project. It MUST stop
   when the parent is gone.
@@ -107,9 +108,10 @@ contract only grows and each side ignores what it does not know.
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named; where the Mac follows main, a missing
   program is a build that does not start.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of the checks of a pull request, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
   the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
-- After the confirmation there is no automatic way back where the records were changed, or on a Mac that keeps to releases. On one that follows main the parent MUST go back
+- After the confirmation there is no automatic way back on a Mac that keeps to releases, nor where the records were changed and something was done since or that is not known: the parent MUST ask
+  `LastWork` and `Settled` first (adr-20270102-a-build-that-changed-the-records-gives-way-where-nothing-was-done). What Reel notes with no event and nobody acting, and makes again, MUST be left out of `Settled`, and of the rest only what is written beside an event. On one that follows main the parent MUST go back
   by itself from a build of main that fell twice within an hour of life, and MUST NOT leave over a build or over what it cannot write.
 - The parent MUST name a build unfit only once another got ready, its start was cut off twice, or a person went back from it, and MUST NOT let that keep the current build from being started.
 - A build of `main` (`from-main.json` beside it) MUST be switched to only by the press that says so, but for a way back to it, and only after the build it names as the one it holds. Where a

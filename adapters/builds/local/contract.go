@@ -23,17 +23,20 @@ import (
 //
 // From version 3 the parent goes back to the build before by itself when one falls over, which a
 // build says to the person where its parent is older.
+//
+// From version 4 it goes back over a migration too where nothing was done since; the build gives the fingerprint of the records in
+// "ready".
 const (
 	// ParentVar holds the version of the contract where the process was started by a parent.
 	ParentVar = "REEL_PARENT"
 	// SwitchVar is "1" where the start is a switch that is not confirmed: the copy made before a
 	// migration is kept for the parent to put back.
 	SwitchVar = "REEL_SWITCH"
-	contract  = 3
+	contract  = 4
 	// KeyContract is the first version with the key of the page.
 	KeyContract = 2
-	// BackContract is the first version of a parent that goes back by itself.
-	BackContract = 3
+	// BackContract is the first version of a parent that goes back by itself also over a migration, where nothing was done since.
+	BackContract = 4
 	fromFD       = 3
 	toFD         = 4
 )
@@ -41,7 +44,7 @@ const (
 // What is said.
 const (
 	// SayReady: the build has migrated, serves and was checked. It does nothing more before SayWork.
-	// Event is the number of the last event of its journal, Unfit why it cannot work.
+	// Event is the number of the last event of its journal, Unfit why it cannot work, Settled what ReturnsByItself compares.
 	SayReady = "ready"
 	// SaySwitch asks for a switch to Commit, back to the previous build when Back.
 	SaySwitch = "switch"
@@ -69,6 +72,8 @@ type Message struct {
 	Why    string `json:"why,omitempty"`
 	Event  int64  `json:"event,omitempty"`
 	Unfit  string `json:"unfit,omitempty"`
+	// Settled, in "ready" of a switch, is the fingerprint of the records before any work, "" where it is not known.
+	Settled string `json:"settled,omitempty"`
 	// Key lets a browser in: a message that has it is never printed.
 	Key string `json:"key,omitempty"`
 }

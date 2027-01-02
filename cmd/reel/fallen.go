@@ -41,32 +41,112 @@ func (p *parent) onMain() bool {
 }
 
 // fell answers the end of the current build, which lived that long; how says whether it fell over or did not start: it is started again at once the first time, then the build
-// before is tried where that may be done by itself, and else it is started again after a pause.
-func (p *parent) fell(ctx context.Context, commit, how, why string, lived time.Duration) {
+// before is tried where that may be done by itself, and else it is started again after a pause. An error says that the records may
+// be between two states, which keep mends.
+func (p *parent) fell(ctx context.Context, commit, how, why string, lived time.Duration) error {
 	p.quiet = true
 	fmt.Fprintf(p.stderr, "reel: the build %s %s: %s\n", short(commit), how, why)
+	if lived >= builds.Steady {
+		// What kept the build before from starting, as a port that was taken, may be gone.
+		p.tried = ""
+	}
 	if p.falls.Fell(lived) {
-		return
+		return nil
 	}
 	current, err := p.folder.Read(commit)
 	list, listed := p.folder.List()
 	if err = errors.Join(err, listed); err == nil {
 		if previous, ok := builds.FallBack(p.state, current, list); ok {
-			var next builds.State
-			if next, err = p.state.Try(previous, true); err == nil {
-				err = p.folder.Save(next)
-			}
-			// A way back that is not written down is not taken.
-			if err == nil {
-				p.state = next
-				p.fallen = &builds.Failure{Commit: commit, Why: "it " + how + ", and it was started twice: " + why, At: time.Now().UTC(), Fell: true}
-				fmt.Fprintf(p.stderr, "reel: going back to %s\n", short(previous))
-				return
+			var took bool
+			if took, err = p.fallBack(ctx, commit, previous, how, why); took {
+				return err
 			}
 		}
 	}
 	p.report(err)
 	p.pause(ctx, commit, why)
+	return nil
+}
+
+// fallBack begins the way back by itself; took is false where it is not taken, and then the parent pauses. With a copy of the records
+// to put back it first asks, reading only, whether nothing would be lost.
+func (p *parent) fallBack(ctx context.Context, commit, previous, how, why string) (took bool, err error) {
+	copied := p.state.Back.Copy
+	refused := func(why any) (bool, error) {
+		// A parent that is asked to leave says nothing more.
+		if ctx.Err() != nil {
+			return true, nil
+		}
+		fmt.Fprintf(p.stderr, "reel: Reel does not go back by itself: %v\n", why)
+		return false, nil
+	}
+	if copied != "" {
+		if err := p.mayReturnByItself(ctx, previous); err != nil {
+			return refused(err)
+		}
+	}
+	failed := p.state.Failed
+	next, err := p.state.Try(previous, true)
+	if err == nil {
+		err = p.folder.Save(next)
+	}
+	// A way back that is not written down is not taken.
+	if err != nil {
+		return false, err
+	}
+	parentAt("trying")
+	p.state = next
+	reason := "it " + how + ", and it was started twice"
+	said := reason + ": " + why
+	if copied != "" {
+		// Asks the journal again, and changes the records so that a kill returns them.
+		_, err := p.prepare(ctx)
+		// Also where the parent was asked to leave meanwhile: no build was tried, so none is said to have failed.
+		if p.state.Trying == nil {
+			gave := p.state.Failed.Why
+			p.state.Failed = failed
+			p.save()
+			return refused(gave)
+		}
+		// The switch stands: a parent that leaves marks it, and the next start returns the records.
+		if ctx.Err() != nil {
+			return true, nil
+		}
+		if err != nil {
+			return true, err
+		}
+		// The page of the build before says this, as one sentence with a dot after it.
+		reason += ", and the records are as they were before that build changed them"
+	}
+	p.fellWhy = said
+	p.fallen = &builds.Failure{Commit: commit, Why: reason + ": " + why, At: time.Now().UTC(), Fell: true}
+	fmt.Fprintf(p.stderr, "reel: going back to %s\n", short(previous))
+	return true, nil
+}
+
+// mayReturnByItself says why the copy of the records may not be put back with nobody asked. It changes nothing.
+func (p *parent) mayReturnByItself(ctx context.Context, previous string) error {
+	if p.state.Back.Copy == p.tried {
+		return errors.New("The build before did not start on the copy of the records.")
+	}
+	if err := p.free(ctx); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(sqlite.BackupsDir(p.o.data), p.state.Back.Copy)); err != nil {
+		return fmt.Errorf("the copy to put back: %w", err)
+	}
+	if _, err := p.folder.Program(previous); err != nil {
+		return err
+	}
+	last, err := sqlite.LastWork(ctx, p.o.data)
+	if err != nil {
+		return err
+	}
+	settled, err := sqlite.Settled(ctx, p.o.data)
+	if err != nil {
+		return err
+	}
+	return p.state.ReturnsByItself(last, settled)
 }
 
 // keep runs the builds. Where this Mac follows main, what the parent cannot do, as writing on a full disk, is done again after a
@@ -102,6 +182,9 @@ func (p *parent) pause(ctx context.Context, commit, why string) {
 	} else {
 		fmt.Fprintf(p.stderr, "To go back to the build before yourself, stop Reel with Ctrl+C or `reel login stop`, then:\n    %s\n",
 			backCommand(p.o.data, p.o.port))
+		if p.state.Back.Copy != "" {
+			fmt.Fprintln(p.stderr, "It puts the records back as they were before this build changed them, with no folder connected since.")
+		}
 	}
 	fmt.Fprint(p.stderr, p.leftRelease())
 	timer := time.NewTimer(wait)

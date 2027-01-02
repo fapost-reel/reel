@@ -66,6 +66,8 @@ type State struct {
 type Back struct {
 	Copy  string `json:"copy,omitempty"`
 	Event int64  `json:"event,omitempty"`
+	// Settled is the fingerprint of the records as the new build found them, before it did any work.
+	Settled string `json:"settled,omitempty"`
 }
 
 // Trying is a switch that is not confirmed.
@@ -265,13 +267,14 @@ func (s State) Try(commit string, back bool) (State, error) {
 }
 
 // Confirm makes the build that was tried the current one. copied is the copy made before its
-// migrations, "" for none, and event the last one of its journal. After going back there is nothing
+// migrations, "" for none, event the last one of its journal, and settled the fingerprint of the
+// records, "" where it is not known. After going back there is nothing
 // further to go back to: the newer build is offered again.
-func (s State) Confirm(copied string, event int64) State {
+func (s State) Confirm(copied string, event int64, settled string) State {
 	if s.Trying == nil {
 		return s
 	}
-	previous, back := s.Current, Back{Copy: copied, Event: event}
+	previous, back := s.Current, Back{Copy: copied, Event: event, Settled: settled}
 	if s.Trying.Back {
 		previous, back = "", Back{}
 	}

@@ -86,10 +86,17 @@ describe('This Mac with builds', () => {
         expect(posted).toEqual([['/reel/switch', { commit: main.commit, wait: false, main: true }]])
     })
 
+    it('says that Reel puts the records back with the build before where nothing was done since', async () => {
+        const page = await itself({ onMain: true })
+        expect(said(page)).toContain('Reel puts the records back with the build before if nothing was done since')
+        expect(said(page)).toContain('otherwise it tries the same build again and again')
+    })
+
     it('asks for a newer starter where the one there does not go back', async () => {
         const page = await itself({ onMain: true, oldParent: true })
         expect(said(page)).toContain('Run reel login on')
-        expect(said(page)).not.toContain('goes back to the build before. Your records')
+        expect(said(page)).toContain('may not go back by itself')
+        expect(said(page)).not.toContain('Reel puts the records back')
         expect(said(page)).not.toContain('starts it once more')
     })
 
@@ -223,11 +230,11 @@ describe('The bar over every page', () => {
     })
 
     it('says that Reel went back from a build that did not work, and that nothing is lost', async () => {
-        answer = { ...state, failed: { commit: main.commit, why: 'it fell over', at: '2026-12-25T16:02:00Z', fell: true } }
+        answer = { ...state, failed: { commit: main.commit, why: 'it fell over, and the records are as they were before that build changed them', at: '2026-12-25T16:02:00Z', fell: true } }
         const page = mount(SwitchBar, link)
         await flushPromises()
         expect(said(page)).toContain('abc1234 did not work, so Reel went back to 930049d.')
-        expect(said(page)).toContain('the work done since are kept')
+        expect(said(page)).toContain('No work was lost.')
         expect(said(page)).not.toContain('did not start')
     })
 

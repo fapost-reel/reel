@@ -120,7 +120,7 @@ func child(t *testing.T, mode string, switching bool) *Child {
 // The lines and names that cross from a parent to a build of another commit. A change that fails
 // here would leave a newer build unable to start under an older parent.
 func TestTheContractIsPinned(t *testing.T) {
-	if ParentVar != "REEL_PARENT" || SwitchVar != "REEL_SWITCH" || fromFD != 3 || toFD != 4 || contract != 3 || KeyContract != 2 || BackContract != 3 || SayKey != "key" {
+	if ParentVar != "REEL_PARENT" || SwitchVar != "REEL_SWITCH" || fromFD != 3 || toFD != 4 || contract != 4 || KeyContract != 2 || BackContract != 4 || SayKey != "key" {
 		t.Error(ParentVar, SwitchVar, fromFD, toFD, contract, KeyContract, BackContract, SayKey)
 	}
 	want := []string{"serve", "--data", "/d", "--port", "4747", "--assets", "/a", "--no-open"}
@@ -129,6 +129,7 @@ func TestTheContractIsPinned(t *testing.T) {
 	}
 	for line, m := range map[string]Message{
 		`{"v":1,"say":"ready","event":7,"unfit":"why"}`:     {V: 1, Say: SayReady, Event: 7, Unfit: "why"},
+		`{"v":4,"say":"ready","settled":"f1"}`:              {V: 4, Say: SayReady, Settled: "f1"},
 		`{"v":1,"say":"switch","commit":"abc","back":true}`: {V: 1, Say: SaySwitch, Commit: "abc", Back: true},
 		`{"v":1,"say":"failed","commit":"abc","why":"it"}`:  {V: 1, Say: SayFailed, Commit: "abc", Why: "it"},
 		`{"v":1,"say":"dismiss"}`:                           {V: 1, Say: SayDismiss},
@@ -227,7 +228,7 @@ func TestTheBuildGetsTheKeyOfItsParent(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "start.log")
 	var out bytes.Buffer
 	m, c := keyedBuild(t, "keyed", Start{Key: key, Log: log, Stdout: &out, Stderr: &out})
-	if m.Why != key || m.Unfit != "" || m.V != 3 {
+	if m.Why != key || m.Unfit != "" || m.V != 4 {
 		t.Error(m.Why == key, m.Unfit, m.V)
 	}
 	c.Stop(time.Minute)

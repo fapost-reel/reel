@@ -64,14 +64,17 @@ const move = () => emit('press', '/reel/switch', { commit: offer.value!.commit, 
                 </p>
             </template>
             <p v-if="managed.oldParent">
-                <b>What starts Reel on this Mac is older than this build,</b> and does not go back by itself. Run <code>reel login on</code> where Reel starts at login, then stop Reel and start it again.
+                <b>What starts Reel on this Mac is older than this build,</b> and may not go back by itself. Run <code>reel login on</code> where Reel starts at login, then stop Reel and start it again.
             </p>
             <p>
-                <b>If main starts and falls over later,</b> <template v-if="managed.oldParent">Reel stops, or where it starts at login tries the same build again a few times</template><template v-else>Reel starts it once more, and the second time within an hour goes back to the build before. Your records and work are kept. Where
-                main has changed how the records are kept, Reel does not go back by itself: it tries the same build again and again</template>. Where this page does not open, stop Reel and type on this Mac, in Terminal:
+                <b>If main starts and falls over later,</b> <template v-if="managed.oldParent">Reel may go back by itself only where main left the records as they were kept, and otherwise stops or tries the same build again</template><template v-else>Reel starts it once more, and the second time within an hour goes back to the build before. Your work is kept. Where
+                main has changed how the records are kept, Reel puts the records back with the build before if nothing was done since; otherwise it tries the same build again and again</template>. Where this page does not open, stop Reel and type on this Mac, in Terminal:
             </p>
             <pre class="script-text"><code>{{ managed.back }}</code></pre>
-            <p>It goes back to the build before and loses nothing. It refuses where main changed the records and has worked since. Then only this is left:</p>
+            <p>
+                It goes back to the build before and loses no work. Where main changed the records it puts them back as they were: a folder you connected since has to be connected again.
+                It refuses where main has worked since. Then only this is left:
+            </p>
             <pre class="script-text"><code>{{ managed.goBack }}</code></pre>
             <p>
                 Keep both lines outside Reel<template v-if="!managed.onMain">; the press writes what they start</template>. The second brings back {{ number && !managed.onMain ? number : 'the release this Mac left' }}

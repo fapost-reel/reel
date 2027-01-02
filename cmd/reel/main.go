@@ -439,6 +439,13 @@ func underParent(ctx context.Context, o options, said <-chan local.Message, swit
 			ready.Unfit = "the sandbox does not work: " + err.Error()
 		}
 	}
+	// Taken before "work", so nothing of the person's is in it. Without it the parent only does not go back by itself.
+	if o.parent.Switching {
+		var err error
+		if ready.Settled, err = sqlite.Settled(ctx, o.data); err != nil {
+			fmt.Fprintf(stderr, "reel: the records cannot be compared later, so Reel does not put them back by itself: %v\n", err)
+		}
+	}
 	if err := o.parent.Send(ready); err != nil {
 		fmt.Fprintf(stderr, "reel: the parent cannot be told: %v\n", err)
 	}

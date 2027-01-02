@@ -34,7 +34,7 @@ const { switching, busy, refusal, press } = useSwitching()
                 <b v-if="switching.failed.fell">{{ called(switching.failed.commit, switching.versions) }} did not work, so Reel went back to {{ called(switching.current, switching.versions) }}.</b>
                 <b v-else>{{ called(switching.failed.commit, switching.versions) }} did not start, so {{ called(switching.current, switching.versions) }} goes on.</b>
                 {{ moment(switching.failed.at) }}: {{ switching.failed.why.replace(/\.$/, '') }}.
-                {{ switching.failed.fell ? 'Your records and the work done since are kept. Reel does not take that build again by itself.' : 'Your records are as they were before the switch.' }}
+                {{ switching.failed.fell ? 'No work was lost. Reel does not take that build again by itself.' : 'Your records are as they were before the switch.' }}
             </span>
             <button type="button" class="btn" :disabled="busy" @click="press('/reel/dismiss')">Close</button>
         </div>

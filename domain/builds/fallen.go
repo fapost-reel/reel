@@ -1,6 +1,9 @@
 package builds
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Unfit is a build of main that fell over or did not start while another one worked, was cut off twice as it started, or that a person went back from. Reel no longer takes it by itself; a person may.
 type Unfit struct {
@@ -36,12 +39,31 @@ func (f *Falls) Pause() time.Duration {
 	return pause
 }
 
-// FallBack is the build to go back to by itself from the current one, a build of main. Records that a newer build changed are put
-// back by a person alone, since that takes what they hold since.
+// FallBack is the build to go back to by itself from the current one, a build of main. Where that build changed the records, ReturnsByItself
+// says besides whether the copy of them may be put back.
 func FallBack(s State, current Build, list []Build) (string, bool) {
 	previous, ok := find(list, s.Previous)
-	if s.Trying != nil || current.Main == nil || current.Release != nil || s.Back.Copy != "" || !ok || previous.Unfit != "" {
+	if s.Trying != nil || current.Main == nil || current.Release != nil || !ok || previous.Unfit != "" {
 		return "", false
 	}
 	return previous.Commit, true
+}
+
+// ReturnsByItself says why Reel may not put the copy of the records back by itself, with nobody asked; nil also where there is no copy.
+// last is as of MayReturn, and settled the fingerprint of the records now, which must be the one they had before the build that made the
+// copy did any work: what has no event, such as a connection or the claim of a message, would be lost or done twice.
+func (s State) ReturnsByItself(last int64, settled string) error {
+	if s.Back.Copy == "" {
+		return nil
+	}
+	if err := s.MayReturn(last); err != nil {
+		return err
+	}
+	switch {
+	case s.Back.Settled == "":
+		return errors.New("It is not known whether something was done since this build changed how the records are kept.")
+	case s.Back.Settled != settled:
+		return errors.New("Settings or Reel's notes changed since this build changed how the records are kept, and going back would lose that.")
+	}
+	return nil
 }

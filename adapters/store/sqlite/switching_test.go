@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -220,5 +221,79 @@ func TestARequestForAReviewIsNoWorkToLose(t *testing.T) {
 	}
 	if got := last(); before == 0 || got != before || told != 1 {
 		t.Errorf("after a request the last is %d, it was %d; %d told", got, before, told)
+	}
+}
+
+// What was done with no event is seen in the fingerprint, and what Reel writes by itself is not.
+func TestSettledSeesWhatNoEventSays(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.manual("a")
+	d, err := sql.Open("sqlite", filepath.Join(f.dir, File)+"?_pragma=busy_timeout(5000)")
+	f.must(err)
+	t.Cleanup(func() { f.must(d.Close()) })
+	settled := func() string {
+		s, err := Settled(f.ctx, f.dir)
+		f.must(err)
+		if len(s) != 64 {
+			t.Fatalf("%q", s)
+		}
+		return s
+	}
+	do := func(statement string) {
+		_, err := d.Exec(statement)
+		f.must(err)
+	}
+	first := settled()
+	again, err := Open(f.ctx, f.dir)
+	f.must(err)
+	f.must(again.Close())
+	if got := settled(); got != first {
+		t.Error("opened again")
+	}
+	for name, statement := range map[string]string{
+		"an event": `insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
+			values ('', '', '', '', '', 'x', 'person', '', 'v', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`,
+		"a silence":      `insert into silences (what, since, looks) values ('w', '2026-12-25T00:00:00Z', 1)`,
+		"reel's columns": `update machine set notices_after = notices_after + 1, shared_folder = '/x'`,
+	} {
+		do(statement)
+		if got := settled(); got != first {
+			t.Error("changed by", name)
+		}
+	}
+	for _, c := range []struct{ name, statement string }{
+		{"a connection", `insert into connections (path, account, at) values ('/p', 'me', '2026-12-25T00:00:00Z')`},
+		{"a project setting", `update projects set autopilot = 'stops'`},
+		{"a claimed message", `insert into notices (event_seq, channel, project_id, task_id, run_id, kind, state, note, at, updated_at)
+			values (1, 'mac', '', '', '', 'k', 'sending', '', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`},
+		{"a new table", `create table newer (x integer)`},
+		{"its row", `insert into newer values (1)`},
+	} {
+		before := settled()
+		do(c.statement)
+		if settled() == before {
+			t.Error("not changed by", c.name)
+		}
+	}
+	if _, err := Settled(f.ctx, t.TempDir()); err == nil {
+		t.Error("no records, and a fingerprint")
+	}
+}
+
+// What the checks of a pull request say is read again.
+func TestAReadingOfChecksIsNoWorkToLose(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.manual("a")
+	before, err := LastWork(f.ctx, f.dir)
+	f.must(err)
+	d, err := sql.Open("sqlite", filepath.Join(f.dir, File)+"?_pragma=busy_timeout(5000)")
+	f.must(err)
+	_, err = d.Exec(`insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
+		values ('', '', '', '', '', ?, 'reel', '', 'v', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`, nodes.PullChecks)
+	f.must(errors.Join(err, d.Close()))
+	if got, err := LastWork(f.ctx, f.dir); err != nil || got != before {
+		t.Error(got, before, err)
 	}
 }

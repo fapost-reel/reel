@@ -2,12 +2,15 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/db"
@@ -107,8 +110,50 @@ func Keep(ctx context.Context, dir string) (name string, err error) {
 	return filepath.Base(path), nil
 }
 
+// Settled is a fingerprint of what the records hold beside the journal, by which a switch tells whether something was done that no
+// event says, as a folder connected or a message claimed to be sent. Every table and column counts, so that a new one does by itself,
+// but for: events, which LastWork judges; observations, written beside an event; silences, sqlite_sequence and two columns of
+// machine, Reel's own notes, written with nobody acting and made again. It is compared between a parent and a build of maybe another
+// commit: where they count otherwise, it differs, and nothing is done by itself. An error is never taken for a fingerprint. The
+// records may be open meanwhile.
+func Settled(ctx context.Context, dir string) (sum string, err error) {
+	d, err := readOnly(filepath.Join(dir, File))
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, d.Close()) }()
+	// One transaction, so that every table is read as of one moment.
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	tables, err := texts(ctx, tx, "select name from sqlite_schema where type = 'table' and name not in ('events', 'observations', 'silences', 'sqlite_sequence') order by name")
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	for _, name := range tables {
+		var skip []string
+		if name == "machine" {
+			skip = []string{"notices_after", "shared_folder"}
+		}
+		quoted := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+		columns, err := texts(ctx, tx, "select name from pragma_table_info('"+strings.ReplaceAll(name, "'", "''")+"')")
+		if err != nil {
+			return "", err
+		}
+		columns = slices.DeleteFunc(columns, func(c string) bool { return slices.Contains(skip, c) })
+		fmt.Fprintf(h, "table %q %q\n", name, columns)
+		if err := rowsInto(ctx, h, tx, "select * from "+quoted+" order by rowid", skip...); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // LastWork is the number of the last event of the journal that going back would lose. A reading of the
-// reviews, of a card, of the team's channel or of who asks for a review is none: it is read again, and so is the person
+// reviews or checks of a pull request, of a card, of the team's channel or of who asks for a review is none: it is read again, and so is the person
 // asked about a message. The records may be open meanwhile.
 func LastWork(ctx context.Context, dir string) (last int64, err error) {
 	d, err := readOnly(filepath.Join(dir, File))
@@ -116,8 +161,8 @@ func LastWork(ctx context.Context, dir string) (last int64, err error) {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
-	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		nodes.PullReviews, nodes.PullReviewsUnread, external.CardFound, external.CardUnread,
+	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		nodes.PullReviews, nodes.PullReviewsUnread, nodes.PullChecks, external.CardFound, external.CardUnread,
 		external.MessageAsks, external.ChannelHeard, external.ChannelUnread,
 		external.IncomingRequest, external.IncomingRead, external.IncomingUnread, external.IncomingTold).Scan(&last)
 	return last, err
