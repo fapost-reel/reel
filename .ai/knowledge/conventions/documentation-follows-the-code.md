@@ -32,6 +32,7 @@ paths:
   - domain/nodes/send.go
   - domain/nodes/trust.go
   - domain/nodes/findings.go
+  - domain/nodes/conflict.go
 summary: "docs/ changes with the code: the three checks, how to rebuild the reference and give a reason, what review still has to see."
 reviewed_at: 2027-01-02
 ---

@@ -33,7 +33,7 @@ func (c *change) yes(run string) (digest string, err error) {
 
 // Sending says how far a run may be taken now, never reach.Ask, and the digest of the person's last
 // yes when what is sent has to be shown first, as for a manual run it has whenever anything leaves the
-// machine; "" when nothing has to be, or no yes was given.
+// machine, but for the resolution of a conflict at the level Merge; "" when nothing has to be, or no yes was given.
 func (e *Engine) Sending(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		r, err := tx.Run(run)
@@ -70,7 +70,17 @@ func (c *change) sending(r Run) (to reach.Level, show bool, yes string, err erro
 	to, show = reach.Effective(r.Reach, p.Reach)
 	// A run a person started is theirs to send: it is shown before anything leaves the machine.
 	// An autopilot run goes to the level by itself, so only the level asks for it.
-	show = show || !r.Mode.Autopilot() && to != reach.Commit
+	// A resolution is of work they sent already, into the request that is open, and its merge is asked
+	// about all the same. Below the level Merge nothing asks there, so it is shown again.
+	byHand := !r.Mode.Autopilot() && to != reach.Commit
+	if byHand && to == reach.Merge {
+		resolves, err := Resolves(c, r)
+		if err != nil {
+			return "", false, "", err
+		}
+		byHand = !resolves
+	}
+	show = show || byHand
 	// CI runs on a pull request. Work with a check left to it goes no other way without the person.
 	if to == reach.Commit || to == reach.Branch {
 		left, err := LeftOf(c, r.ID)
@@ -294,6 +304,10 @@ func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err 
 func (c *change) mergesOnYes(r Run) (bool, error) {
 	if !r.Release && (!r.Fix || r.Class != process.T0) {
 		return false, nil
+	}
+	// The merge of a resolution is asked about, by a question that names the conflict.
+	if resolves, err := Resolves(c, r); err != nil || resolves {
+		return false, err
 	}
 	p, err := c.Project(r.Project)
 	if err != nil {

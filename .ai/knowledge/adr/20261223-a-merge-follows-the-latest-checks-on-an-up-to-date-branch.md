@@ -48,7 +48,7 @@ place is where a red commit once could be merged, so what is not known holds.
   that was shown: a manual run, and a change that raises the version, asks again.
 - **At most three updates for a run**, all within the one limit of the wait. A conflict, a commit of somebody else, a push the
   forge refuses or a fourth time leaves the pull request open with the reason, and the branch as it is. Since adr-20270101-a-run-of-its-own-resolves-a-conflict-of-the-pull-request
-  a conflict of an autopilot's run is taken up by another run.
+  a conflict of a run is taken up by another run, except that of a release.
 - **An update runs none of the project's `hooks.ship`**: they judged the work before it was sent, and the update adds only what is in the
   default branch already.
 - **A person may have a pull request that was left open looked at again** ("Check again" on the page, the event `pull.again`). The wait begins

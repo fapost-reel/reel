@@ -11,7 +11,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "adapters/forge/**"
   - domain/artifacts/losses.go
-summary: An autopilot run whose pull request conflicts is followed by a run that stands on the fresh default branch, resolves it, is read in every class and sends a two-parent commit into the same pull request; at most two in a row.
+summary: A run whose pull request conflicts is followed by a run that stands on the fresh default branch, resolves it, is read in every class and sends a two-parent commit into the same pull request; at most two in a row.
 ---
 # A conflict of a pull request with the default branch is resolved by a run of its own
 
@@ -29,8 +29,8 @@ move over either"), and accepted the design by a retelling of it.
   change. The run before stays completed. Its decision `conflict`, which holds the two commits, alone says what the next run is for.
 - **An ordinary update is tried first.** Only what git cannot join calls an agent. A conflict first seen in the merge call is taken up
   at the next look.
-- **Only for runs of the autopilot** that are led to the merge. Not for a release, whose notes are written again, nor for a manual run, a change
-  of a shared file, or a route with no reader of repairs. None begins while the autopilot is off or suspended: Reel looks
+- **Only for runs that are led to the merge**, those started by hand since adr-20270102-a-conflict-of-a-manual-run-is-resolved-too. Not for a release, whose notes are written again, nor for a change
+  of a shared file, or a route with no reader of repairs. For a run of the autopilot none begins while that is off or suspended: Reel looks
   again until the limit of the wait, then the pull request is the person's. One that began goes on to its end.
 - **The writer gets the artifact `conflict`**: the files, what each side did to them and what was merged meanwhile. Its report answers for each file, and a
   change with a marker left or a file not answered for is refused.

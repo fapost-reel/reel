@@ -347,8 +347,8 @@ Use in: source code, schema, API, documentation.
 
 A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
 small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
-So is the run that prepares a release, a manual run that was continued on a newer commit, and the run of a task
-that mends a breakage.
+So is the run that prepares a release, a manual run that was continued on a newer commit, the run of a task
+that mends a breakage, and the resolving run of a manual run.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
@@ -379,7 +379,7 @@ Use in: source code, documentation.
 
 ## Resolving run
 
-A run of the autopilot that takes up the conflict of a completed run's pull request with the default branch. It stands on the tip of that branch in a tree of
+A run that takes up the conflict of a completed run's pull request with the default branch, in the mode of that run. It stands on the tip of that branch in a tree of
 Reel's own, writes the **resolution**, has it read and sends it into the same pull request, which is its own from then on.
 
 Informal synonyms: conflict run, merge run (avoid).

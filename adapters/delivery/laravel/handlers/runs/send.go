@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // preview is what a run would send, word for word, or why that cannot be said.
@@ -31,6 +32,10 @@ type preview struct {
 	To string `json:"to"`
 	// Merges says that a yes is to the merge too, once the checks pass (nodes.Engine.MergesOnYes).
 	Merges bool `json:"merges"`
+	// Resolves says that Reel would have a conflict of the request resolved by a run, Resolving that this
+	// run is such a one, whose commit goes into the request that is open already.
+	Resolves  bool `json:"resolves"`
+	Resolving bool `json:"resolving"`
 	// Words are what a person edits of the title and the body, Own names Reel's own text, which the
 	// edit is written over, and Reworded says that what is shown is a person's (forge.Preview).
 	Words    words  `json:"words"`
@@ -84,6 +89,18 @@ func (h *Handler) preview(r *web.Request, id string) *web.Response {
 	}
 	out.To = string(to)
 	if out.Merges, err = h.Engine.MergesOnYes(r, id); err != nil {
+		return frame.Fail(err)
+	}
+	if err := h.Store.Read(r, func(tx nodes.Tx) error {
+		run, err := tx.Run(id)
+		if err != nil {
+			return err
+		}
+		out.Resolving, err = nodes.Resolves(tx, run)
+		// An autopilot run may be merged with no question, so nothing is promised of it.
+		out.Resolves = !out.Resolving && !run.Mode.Autopilot() && to == reach.Merge && nodes.Resolvable(run)
+		return err
+	}); err != nil {
 		return frame.Fail(err)
 	}
 	p, err := h.Machine.Preview(r, id)

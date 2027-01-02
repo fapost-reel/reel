@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -214,6 +215,40 @@ func TestALeftPullRequestGoesByItself(t *testing.T) {
 	f.must(f.engine.Unwatch(f.ctx, closed.ID, "the pull request was closed"))
 	if item, there := f.leftOf(closed); there {
 		t.Errorf("closed: %+v", item)
+	}
+}
+
+// "Check again" has the conflict of a manual run resolved and sent, so that is what the advice says.
+func TestTheAdviceOfAConflictSaysWhatCheckAgainDoes(t *testing.T) {
+	const resolves = `Press "Check again": Reel has an agent resolve the conflict, sends the result into the same pull request and asks you before the merge. Or resolve and merge it yourself, or close it.`
+	const plain = `Once the reason is gone, press "Check again": Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
+	f := newFixture(t)
+	for name, c := range map[string]struct{ reason, reader, want string }{
+		"used":      {nodes.LeftResolvedOften([]string{"a.go"}), process.ReReview, resolves},
+		"taken":     {nodes.LeftConflict([]string{"a.go"}), process.ReReview, resolves},
+		"before":    {nodes.ConflictIn(nil), process.ReReview, resolves},
+		"no-reader": {nodes.ConflictIn(nil), "", plain},
+		// No run could begin: that is to be mended first.
+		"refused": {nodes.ConflictIn([]string{"a.go"}) + ": the account may not push", process.ReReview, plain},
+	} {
+		run := f.sent(name, leftURL)
+		f.leave(run, c.reason)
+		f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+			r, err := tx.Run(run.ID)
+			if err != nil {
+				return err
+			}
+			r.Route.ReReview.Name = c.reader
+			p, err := nodes.PullOf(tx, r.ID)
+			if err != nil {
+				return err
+			}
+			left, err := acts.ReadLeft(tx, r, p)
+			if err == nil && left.Here != c.want {
+				t.Errorf("%s: %q", name, left.Here)
+			}
+			return err
+		}))
 	}
 }
 

@@ -59,6 +59,10 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 	here := do
 	if again {
 		do, here = checkAgain(" on the page of its run"), checkAgain("")
+		// What one of the autopilot comes to is told as before: it may be merged with no question.
+		if nodes.LeftForConflict(left.Reason) && !r.Mode.Autopilot() && nodes.Resolvable(r) {
+			do, here = resolveAgain(" on the page of its run"), resolveAgain("")
+		}
 	}
 	switch {
 	// Another look ends the same way, and a merge by hand would publish notes that leave something out.
@@ -83,6 +87,11 @@ func ReadLeft(tx nodes.Tx, r nodes.Run, p nodes.PullStanding) (*Left, error) {
 // checkAgain advises the press of "Check again". where says which page has it, "" to whoever is there.
 func checkAgain(where string) string {
 	return `Once the reason is gone, press "Check again"` + where + `: Reel merges it while its branch holds the commit Reel sent or made. Or merge it yourself, or close it.`
+}
+
+// resolveAgain is checkAgain for a conflict that the press has resolved.
+func resolveAgain(where string) string {
+	return `Press "Check again"` + where + `: Reel has an agent resolve the conflict, sends the result into the same pull request and asks you before the merge. Or resolve and merge it yourself, or close it.`
 }
 
 // OffersAgain says whether "Check again" is offered for a pull request left open for the reason: Reel
