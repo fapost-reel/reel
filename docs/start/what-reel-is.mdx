@@ -7,6 +7,7 @@ covers:
   - domain/lead/merge.go
   - domain/reach/reach.go
   - domain/nodes/send.go
+  - domain/nodes/conflict.go
   - domain/nodes/trust.go
   - domain/nodes/findings.go
 ---
@@ -80,6 +81,10 @@ from its queue by itself. The autopilot is off by default. It works **with stops
 - In a run you start, at level merge, one yes can cover both the push and the merge of a small fix (T0) or of
   a release, if Reel ran all the checks itself. Otherwise, and when a fix raises the version, Reel asks again
   before the merge.
+- At the level merge, if the pull request then conflicts with the default branch, an agent resolves the conflict and
+  another agent reads the result. Reel pushes it into the same pull request without asking you, in every mode, at most
+  twice in a row. In a run you start, Reel asks you before the merge and names the conflict, even if you said yes to
+  the merge before. This is not done for a release.
 - The autopilot with stops asks before a merge when Reel could not check all of the work itself, and when the
   change raises the version or Reel cannot tell whether it does.
 - A lower class that an agent asks for without a reason is not followed, and nobody is asked about it.

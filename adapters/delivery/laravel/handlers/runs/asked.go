@@ -20,6 +20,7 @@ func ReadAsked(tx nodes.Tx, run nodes.Run, now time.Time) (*Asked, string, error
 // version. They are in what the run sent, a file read after the snapshot. A question without it
 // still says which commit it is about, and leaves the version as not known.
 func FillAsked(ctx context.Context, content nodes.Content, log *slog.Logger, run string, asked *Asked, sent string) {
+	fillKept(ctx, content, log, run, asked)
 	if sent == "" {
 		return
 	}
@@ -36,4 +37,20 @@ func FillAsked(ctx context.Context, content nodes.Content, log *slog.Logger, run
 	if asked.held && !pull.Version.Holds() {
 		asked.Version = Version{}
 	}
+}
+
+// fillKept adds what a resolution kept. The question says that there was a conflict without it.
+func fillKept(ctx context.Context, content nodes.Content, log *slog.Logger, run string, asked *Asked) {
+	if asked.change == "" {
+		return
+	}
+	text, err := content.Get(ctx, asked.change)
+	var change artifacts.ChangeContent
+	if err == nil {
+		change, err = artifacts.ParseChange(text)
+	}
+	if err != nil {
+		log.Warn("what a resolution kept cannot be read", "run", run, "error", err)
+	}
+	asked.Kept = artifacts.ConflictLines(change.Summary)
 }

@@ -254,38 +254,203 @@ func (p *parted) sendWhenAsked(r nodes.Run) {
 	settle()
 }
 
-func TestAConflictOfAManualRunIsLeftToThePerson(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		p := newResolving(t)
-		p.outbox.set(func(o *outbox) { o.conflict, o.state.Conflict, o.state.Pending = true, true, 0 })
-		p.task("a")
-		r, err := p.engine(p.store).StartManual(p.ctx, p.project, "a", head)
-		p.must(err)
-		stop := p.daemon(p.store)
-		defer stop()
-		p.sendWhenAsked(r)
-		p.one()
-		p.ends(r.ID, "it conflicts with its base branch")
-		if p.collected() != 0 || len(p.outbox.updates) != 0 {
-			t.Errorf("read %d, updated %q", p.collected(), p.outbox.updates)
-		}
-	})
+// byHand is a run started by hand whose pull request the person sent and which waits for its checks, and
+// a daemon over it.
+func (p *parted) byHand() (nodes.Run, func()) {
+	p.t.Helper()
+	p.task("a")
+	r, err := p.engine(p.store).StartManual(p.ctx, p.project, "a", head)
+	p.must(err)
+	stop := p.daemon(p.store)
+	p.sendWhenAsked(r)
+	return p.run(r.ID), stop
 }
 
-func TestAManualRunBehindWithAConflictIsLeft(t *testing.T) {
+// green lets the checks of what is sent pass.
+func (p *parted) green() {
+	p.outbox.set(func(o *outbox) { o.state.Pending, o.state.Passed = 0, 1 })
+}
+
+// askedOf is the commit the person is asked to merge in the run, which nobody merged.
+func (p *parted) askedOf(run string) string {
+	p.t.Helper()
+	got := p.events(run, nodes.PullReady)
+	if len(got) != 1 || len(p.events(run, lead.PullMerged)) != 0 || len(p.outbox.merged) != 0 {
+		p.t.Fatalf("asked %v, merged %q: %s", got, p.outbox.merged, p.state(run))
+	}
+	return got[0].Reason
+}
+
+// unpressed is the run that resolved the conflict of old: it waited for nothing on the way to the pull
+// request that is there.
+func (p *parted) unpressed(old nodes.Run) nodes.Run {
+	p.t.Helper()
+	next := p.resolving(old)
+	if next.Status != nodes.RunCompleted || next.Mode != nodes.Manual || !next.OwnTree || len(p.runs()) != 2 ||
+		len(p.events(next.ID, "run.waiting")) != 0 || p.collected() != 1 {
+		p.t.Fatalf("%s, %d runs, read %d, waited %v", p.state(next.ID), len(p.runs()), p.collected(), p.events(next.ID, "run.waiting"))
+	}
+	return next
+}
+
+func TestAConflictOfAManualRunIsResolvedAndAskedAbout(t *testing.T) {
+	for name, set := range map[string]func(*parted){
+		"the autopilot is off": func(*parted) {},
+		"the autopilot is suspended": func(p *parted) {
+			p.must(p.engine(p.store).SetAutopilot(p.ctx, p.project, nodes.Stops))
+			p.must(p.engine(p.store).SuspendAutopilot(p.ctx, p.project, "a fault"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newResolving(t)
+				r, stop := p.byHand()
+				defer stop()
+				set(p)
+				p.conflicts()
+				settle()
+				next := p.unpressed(r)
+				p.ends(r.ID, nodes.LeftConflict([]string{"code.go"}))
+				commit := p.askedOf(next.ID)
+				p.must(p.engine(p.store).AllowMerge(p.ctx, next.ID, commit))
+				settle()
+				if len(p.events(next.ID, lead.PullMerged)) != 1 {
+					t.Errorf("%s, %v", p.state(next.ID), p.events(next.ID, "pull."))
+				}
+			})
+		})
+	}
+}
+
+func TestAManualRunBehindWithAConflictIsResolved(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := newResolving(t)
 		p.behind()
+		r, stop := p.byHand()
+		defer stop()
+		p.askedOf(p.unpressed(r).ID)
+		p.ends(r.ID, nodes.LeftConflict([]string{"code.go"}))
+	})
+}
+
+// The yes was to the commit that was shown: a conflict found after it leads to another one, which is
+// asked about.
+func TestAYesBeforeAConflictMergesNothingNew(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		r, stop := p.byHand()
+		defer stop()
+		p.green()
+		settle()
+		commit := p.askedOf(r.ID)
+		p.conflicts()
+		p.must(p.engine(p.store).AllowMerge(p.ctx, r.ID, commit))
+		settle()
+		p.askedOf(p.unpressed(r).ID)
+	})
+}
+
+// "Send and merge" was said of the commit that was shown too.
+func TestAResolvedSmallFixIsAskedAbout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		p.fixes()
+		// A route as Reel builds it reads the repairs of what it writes.
+		route := p.source.Proc.Routes[process.T0]
+		route.ReReview = p.source.Proc.Routes[process.T1].ReReview
+		p.source.Proc.Routes[process.T0] = route
+		r := p.fix("a")
+		stop := p.daemon(p.store)
+		defer stop()
+		p.waitingToSend(r)
+		p.must(p.engine(p.store).Send(p.ctx, r.ID, p.outbox.digest, true))
+		settle()
+		p.conflicts()
+		settle()
+		p.askedOf(p.unpressed(r).ID)
+	})
+}
+
+func TestAThirdConflictOfAManualRunIsThePersons(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		p.stays = true
+		r, stop := p.byHand()
+		defer stop()
+		p.conflicts()
+		settle()
+		runs := p.runs()
+		if len(runs) != 3 || runs[1].Previous != r.ID || runs[2].Previous != runs[1].ID {
+			t.Fatalf("%d runs: %v", len(runs), p.events(r.ID, "pull."))
+		}
+		p.ends(runs[2].ID, nodes.LeftResolvedOften([]string{"code.go"}))
+	})
+}
+
+// A no, a hold and a commit of somebody else in the branch begin no run.
+func TestNoRunResolvesAManualConflictThatIsNotReels(t *testing.T) {
+	for name, c := range map[string]struct {
+		set  func(*parted, nodes.Run)
+		says string
+	}{
+		"left open": {func(p *parted, r nodes.Run) {
+			p.green()
+			settle()
+			commit := p.askedOf(r.ID)
+			p.conflicts()
+			p.must(p.engine(p.store).LeaveOpen(p.ctx, r.ID, commit))
+		}, ""},
+		"held": {func(p *parted, r nodes.Run) {
+			p.must(p.engine(p.store).HoldMerge(p.ctx, r.ID, ""))
+			p.conflicts()
+		}, nodes.LeftHeld},
+		"another commit": {func(p *parted, _ nodes.Run) {
+			p.conflicts()
+			p.outbox.set(func(o *outbox) { o.state.Head = strings.Repeat("5", 40) })
+		}, "commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newResolving(t)
+				r, stop := p.byHand()
+				defer stop()
+				c.set(p, r)
+				settle()
+				p.one()
+				p.ends(r.ID, c.says)
+				if p.collected() != 0 {
+					t.Errorf("read %d", p.collected())
+				}
+			})
+		})
+	}
+}
+
+// After a daemon that died in the middle of it the run waits for the person, as any run by hand, and no
+// second one resolves.
+func TestAManualResolutionCutByAStopWaitsForThePerson(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newResolving(t)
+		p.holds = true
 		p.task("a")
 		r, err := p.engine(p.store).StartManual(p.ctx, p.project, "a", head)
 		p.must(err)
-		stop := p.daemon(p.store)
-		defer stop()
+		first := &mortal{Store: p.store}
+		stop := p.daemon(first)
 		p.sendWhenAsked(r)
-		p.one()
-		p.ends(r.ID, "it conflicts with its base branch")
-		if p.collected() != 0 || len(p.outbox.updates) != 1 {
-			t.Errorf("read %d, updated %q", p.collected(), p.outbox.updates)
+		p.conflicts()
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		next := p.resolving(r)
+		first.kill()
+		stop()
+		p.holds = false
+		p.half()
+		stop = p.daemon(p.store)
+		defer stop()
+		settle()
+		if got := p.run(next.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedUnknown || len(p.runs()) != 2 {
+			t.Errorf("%s, %d runs", p.state(next.ID), len(p.runs()))
 		}
 	})
 }

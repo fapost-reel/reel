@@ -4,6 +4,7 @@ import { useForge } from '../forge'
 import { lack } from '../levels'
 import type { OwnChecks, Run } from '../types'
 import Icon from './Icon.vue'
+import NoData from './NoData.vue'
 
 /**
  * A finished run whose checks passed: whether its pull request is merged is the person's to say. An
@@ -36,6 +37,14 @@ function answer(merge: boolean) {
         <p v-if="asked.updated">
             The branch had fallen behind, so Reel merged the default branch into it. The checks passed on this commit.
         </p>
+        <template v-if="asked.conflict">
+            <p>This {{ forge.request }} conflicted with the default branch, and an agent resolved it. Another agent read the result.</p>
+            <p v-if="asked.kept?.length">What is left in each file, first of the default branch, then of this task:</p>
+            <p v-else>What is left in each file: <NoData why="The report of the resolution cannot be read" /></p>
+            <ul v-if="asked.kept?.length">
+                <li v-for="(line, i) in asked.kept" :key="i">{{ line.slice(2) }}</li>
+            </ul>
+        </template>
         <dl class="pairs">
             <dt>{{ forge.Request }}</dt>
             <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on {{ forge.service }}</a></dd>

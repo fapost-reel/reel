@@ -963,9 +963,17 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			if err != nil {
 				return err
 			}
-			m.Body = "The checks passed. Merge?"
+			resolved, err := Resolves(tx, r)
+			if err != nil {
+				return err
+			}
+			after := ""
+			if resolved {
+				after = " after a conflict with the default branch was resolved"
+			}
+			m.Body = "The checks passed" + after + ". Merge?"
 			if lack := own.Lack(); lack != "" {
-				m.Body = "The checks of the pull request passed, but " + lack + ". Merge?"
+				m.Body = "The checks of the pull request passed" + after + ", but " + lack + ". Merge?"
 			}
 		case noticeLeft:
 			m.Body = "The pull request was left open"

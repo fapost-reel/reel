@@ -406,7 +406,7 @@ export interface Run extends RunEntry {
     /** What did not run here of a run without stops that was merged, or is about to be. */
     unchecked?: string[] | null
     /** What the person is asked about merging; null while they are not. */
-    asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null; macOnly?: string[] | null; proven?: { what: string; check: string }[] | null; unproven?: { what: string; left: string }[] | null } | null
+    asked: { commit: string; number: number; url: string; version: Version; updated: boolean; conflict?: boolean; kept?: string[] | null; left?: string[] | null; macOnly?: string[] | null; proven?: { what: string; check: string }[] | null; unproven?: { what: string; left: string }[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open,
      *  next that the run that resolved its conflict leads it since. */
     merge: { merged: boolean; reason: string; left: number; next?: boolean } | null
@@ -454,6 +454,10 @@ export interface Preview {
     to: Level
     /** Whether a yes to this is to the merge too, once the checks pass. */
     merges?: boolean
+    /** Whether Reel would have a conflict of the request resolved by a run. */
+    resolves?: boolean
+    /** Whether this run is such a one: its commit goes into the request that is open already. */
+    resolving?: boolean
     /** What a person edits of the title and the body. */
     words?: { title: string; text: string }
     /** Names Reel's own text, which an edit is written over. */

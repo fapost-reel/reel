@@ -276,9 +276,8 @@ func (d due) required() (out []string) {
 	return out
 }
 
-// resolves reports whether a conflict of the run's pull request is taken up by another run, which a
-// route with no reader for the resolution never is.
-func (d due) resolves() bool { return !d.manual && !d.run.Release && d.run.Route.HasReReview() }
+// resolves reports whether a conflict of the run's pull request is taken up by another run.
+func (d due) resolves() bool { return nodes.Resolvable(d.run) }
 
 // notProven is why a pull request is left open whose named check did not pass.
 func notProven(check string, named []artifacts.CIRow) string {

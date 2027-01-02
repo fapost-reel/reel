@@ -165,6 +165,11 @@ type Asked struct {
 	// held is that the new one raises the version or may.
 	Updated bool `json:"updated"`
 	held    bool
+	// Conflict says that the run resolved a conflict with the default branch, and Kept what its last
+	// report says was kept of each file, empty when that cannot be read. change is that report's digest.
+	Conflict bool     `json:"conflict"`
+	Kept     []string `json:"kept"`
+	change   string
 }
 
 // Version is what a sent commit does to the version the project declares. File, Old and New are set
@@ -299,6 +304,20 @@ type loaded struct {
 	criteria     string
 	attempts     map[string][]nodes.Attempt
 	observations []journal.Observation
+}
+
+// lastChange is the digest of the change the run wrote last: a repair writes another.
+func lastChange(tx nodes.Tx, made []nodes.Node) (string, error) {
+	for _, n := range slices.Backward(made) {
+		if n.Output == "" {
+			continue
+		}
+		a, err := tx.Artifact(n.Output)
+		if err != nil || a.Kind == artifacts.Change {
+			return a.Digest, err
+		}
+	}
+	return "", nil
 }
 
 func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
@@ -444,6 +463,14 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		}
 		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
 			return l, err
+		}
+		if l.Asked.Conflict, err = nodes.Resolves(tx, run); err != nil {
+			return l, err
+		}
+		if l.Asked.Conflict {
+			if l.Asked.change, err = lastChange(tx, l.nodes); err != nil {
+				return l, err
+			}
 		}
 		if l.Asked.MacOnly, err = nodes.MacOnlyOf(tx, run.ID); err != nil {
 			return l, err
