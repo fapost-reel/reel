@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build program demo next main follow stable mac tools
+.PHONY: build program demo rehearse-release next main follow stable mac tools
 
 build: tools
 	npm --prefix $(UI) ci
@@ -46,6 +46,11 @@ demo: build
 	trap 'kill $$pid 2>/dev/null' EXIT; \
 	sleep 1; kill -0 $$pid || exit 1; \
 	go run ./cmd/reel-demo --data "$$dir" --delay $(DELAY) && wait $$pid
+
+# The next release tried on temporary records before it is merged: the last one starts, switches to this
+# tree, goes back and switches again. KEEP=1 leaves the folder; OLD= and NEW= take programs already built.
+rehearse-release:
+	@scripts/rehearse-release
 
 # A build made in a clone of its own and put among the builds of the data folder. "next" takes origin's
 # main, which "reel serve --next" runs, and runs no tests. "stable" takes the newest release and checks
