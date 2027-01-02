@@ -16,7 +16,7 @@
 }
 /* What an event does is a sentence, longer than the names of .pairs. */
 .board-pairs { grid-template-columns: minmax(104px, 220px) minmax(0, 1fr); margin-bottom: 8px; }
-.set-table + .board-pairs { margin-top: 12px; }
+.set-table + :is(.board-pairs, section) { margin-top: 12px; }
 .script-warning { max-width: 68ch; margin-top: 8px; }
 .scripts > ul + .btn, .script-warning + .btn { margin-top: 8px; }
 .after-merge { padding: 12px 18px; border-bottom: 1px solid var(--line); }

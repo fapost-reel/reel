@@ -95,6 +95,7 @@ func TestAProfileReelDoesNotRunIsNamed(t *testing.T) {
 		unchecked bool
 		unrun     []string
 		broken    []string
+		maps      []string
 	}{
 		"none": {unchecked: true, files: map[string]string{"a": "a"}},
 		"generic alone": {unchecked: true, files: map[string]string{
@@ -110,9 +111,20 @@ func TestAProfileReelDoesNotRunIsNamed(t *testing.T) {
 			".ai/config.yaml": "profiles: [ours]\n", ".ai/profiles/ours/profile.yaml": "extends: go\n"}},
 		"one whose table is wrong": {broken: []string{"go"}, unrun: []string{"dart"}, files: map[string]string{
 			".ai/config.yaml": "profiles: [go, dart]\n", ".ai/profiles/go/profile.yaml": "checks: [tests]\nchecks.nothing.covers: go\n", ".ai/profiles/dart/profile.yaml": "checks: [tests]\n"}},
+		"a map that cannot be read": {maps: []string{".ai/verify/go.map"}, files: map[string]string{
+			".ai/config.yaml": "profiles: [go]\nverify.full_run: ci\n", ".ai/profiles/go/profile.yaml": "checks: [tests]\n", ".ai/verify/go.map": "a.go ./...\nb.go\n"}},
+		"the map of a layer": {maps: []string{".ai/verify/ours.map"}, files: map[string]string{
+			".ai/config.yaml": "profiles: [ours]\nverify.full_run: ci\n", ".ai/profiles/ours/profile.yaml": "extends: go\n", ".ai/profiles/go/profile.yaml": "checks: [tests]\n",
+			".ai/verify/go.map": "* ALL\n", ".ai/verify/ours.map": "a.go - ALL\n"}},
+		// No run reads these.
+		"a map where all runs here": {files: map[string]string{
+			".ai/config.yaml": "profiles: [go]\n", ".ai/profiles/go/profile.yaml": "checks: [tests]\n", ".ai/verify/go.map": "b.go\n"}},
+		"a map of a script that takes none": {files: map[string]string{
+			".ai/config.yaml": "profiles: [own]\nverify.full_run: ci\n", ".ai/profiles/own/profile.yaml": "checks: [tests]\nscope: [changed]\n",
+			".ai/profiles/own/verify.sh": "exit 0\n", ".ai/verify/own.map": "b.go\n"}},
 	} {
 		r, commit := newRepo(t, c.files)
-		if got, err := FactsOf(ctx, r.root, commit, nil); err != nil || got.Unchecked != c.unchecked || !reflect.DeepEqual(got.Unrun, c.unrun) || !reflect.DeepEqual(got.Broken, c.broken) {
+		if got, err := FactsOf(ctx, r.root, commit, nil); err != nil || got.Unchecked != c.unchecked || !reflect.DeepEqual(got.Unrun, c.unrun) || !reflect.DeepEqual(got.Broken, c.broken) || !reflect.DeepEqual(got.Maps, c.maps) {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}

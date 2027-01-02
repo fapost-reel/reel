@@ -121,4 +121,13 @@ func TestTheLinesOfAScriptAreBounded(t *testing.T) {
 	if n := len(lines); report.Verdict != verify.Failed || n > 1002 || lines[n-1] != "own: types: fail" || !strings.HasPrefix(lines[n-2], "own: tests: left to CI") {
 		t.Errorf("%s, %d lines, the last %q", report.Verdict, n, lines[max(0, n-2):])
 	}
+	// Nor is a fault lost behind as many checks that were refused.
+	p.answer = func(string) verify.Done {
+		return ended(1, strings.Repeat(saidNo+"own: tests: fail\n", 1500)+saidFault+"own: types: fail\n")
+	}
+	report = p.run(t, verify.Request{Profiles: []string{"own"}, FullRun: "local", Access: "closed", ToCI: true})
+	lines = report.Lines()
+	if n := len(lines); report.Verdict != verify.Failed || n != 1001 || lines[n-1] != "own: types: fail" {
+		t.Errorf("after the refused: %s, %d lines, the last %q", report.Verdict, n, lines[max(0, n-1):])
+	}
 }

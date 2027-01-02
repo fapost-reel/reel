@@ -18,15 +18,17 @@ enableAutoUnmount(afterEach)
 
 const asked: { path: string; body: unknown }[] = []
 let look: Partial<Look>
+let limits: () => Promise<unknown>
 beforeEach(() => {
     asked.length = 0
+    limits = async () => ({ limits: [{ what: 'Submodules', why: 'Empty in place of lib.', way: 'Start it yourself.', unknown: false }] })
     look = {
         state: 'trust', trust: '', address: 'https://example.invalid/their/repo', error: '', path: '/work/their', name: 'their',
         project: '', add: true, noted: false, noRepository: false, plan: null, branch: null, unpushed: [], barred: '', moved: false,
     }
     vi.stubGlobal('fetch', vi.fn(async (path: string, init?: { body?: string }) => {
         asked.push({ path, body: init?.body && JSON.parse(init.body) })
-        const got = path.startsWith('/trust') ? { error: '' } : look
+        const got = path.startsWith('/trust') ? { error: '' } : path.startsWith('/connect/limits') ? await limits() : look
         return new Response(JSON.stringify(got), { headers: { 'Content-Type': 'application/json' } })
     }))
 })
@@ -94,5 +96,50 @@ describe('the question about trust', () => {
         await row.findAll('button').find((b) => b.text() === 'Stop trusting')!.trigger('click')
         await flushPromises()
         expect(asked[0]!.body).toEqual({ project: 'p1', yes: false })
+    })
+
+    it('says after a yes in the settings what will not work here', async () => {
+        let done: (got: unknown) => void = () => {}
+        const answer = limits
+        limits = () => new Promise((to) => (done = to))
+        const row = mount(TrustSettings, { props: { project: project('') } })
+        const press = async (name: string) => {
+            await row.findAll('button').find((b) => b.text() === name)!.trigger('click')
+            await flushPromises()
+        }
+        await press('No')
+        expect(asked.map((a) => a.path)).toEqual(['/trust'])
+        await press('Yes, I trust it')
+        expect(asked.at(-1)!.path).toBe('/connect/limits?path=%2Fwork%2Ftheir&account=&folder=yes')
+        await row.setProps({ project: project('yes') })
+        expect(row.text()).toContain('Asking GitHub')
+        done(await answer())
+        await flushPromises()
+        expect(row.text()).toContain('Will not work here')
+        expect(row.text()).toContain('Empty in place of lib.')
+        // It is of the yes: with the yes taken back it goes.
+        await press('Stop trusting')
+        expect(row.text()).not.toContain('Empty in place of lib.')
+        // A yes that nobody answers about says so.
+        await row.setProps({ project: project('no') })
+        limits = async () => { throw new Error('gone') }
+        await press('Yes, I trust it')
+        expect(row.text()).toContain('Reel does not answer')
+    })
+
+    it('shows no limits that come after the yes was taken back', async () => {
+        let done: (got: unknown) => void = () => {}
+        const answer = limits
+        limits = () => new Promise((to) => (done = to))
+        const row = mount(TrustSettings, { props: { project: project('') } })
+        await row.findAll('button').find((b) => b.text() === 'Yes, I trust it')!.trigger('click')
+        await flushPromises()
+        await row.setProps({ project: project('yes') })
+        await row.findAll('button').find((b) => b.text() === 'Stop trusting')!.trigger('click')
+        await flushPromises()
+        done(await answer())
+        await flushPromises()
+        expect(row.text()).not.toContain('Empty in place of lib.')
+        expect(row.text()).not.toContain('Asking')
     })
 })

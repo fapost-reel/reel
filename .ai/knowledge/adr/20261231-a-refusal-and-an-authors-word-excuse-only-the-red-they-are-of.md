@@ -12,7 +12,7 @@ paths:
   - domain/artifacts/checks.go
   - domain/artifacts/failednames.go
 summary: In the output of a project's verify.sh a refusal or a busy port excuses only the check it was printed for, and an author's word that there is nothing to repair only the red they were sent back with; any other red is repaired, and a stop says what is red now.
-reviewed_at: 2026-12-31
+reviewed_at: 2027-01-02
 ---
 # A refusal and an author's word excuse only the red they are of
 
@@ -31,7 +31,7 @@ the author had said that there was nothing to repair, which was true of the red 
 - **Where the order does not tell, no check is taken for a fault**, as before: a refusal after the last line, a script that writes its line ahead of the output, which is told by a check whose line
   has nothing before it and by words after the last line, a refusal no line shows. So it is for a run begun before the mark `Access`.
 - **The lines of the checks are those the script wrote, not those that were kept.** Of a long output the middle is left out, and a red line there was lost. The first
-  1000 of each state are kept.
+  1000 of each state are kept, those that met a refusal or a busy port counted apart, so that a fault is not lost behind them.
 - **The word "nothing to repair" counts for the red its author was sent back with.** Another red goes to be repaired, within the same limit of two: a line of a failed check that was not there, compared whole with its note and its numbers, a package
   or a file that its output calls failed and did not before (`artifacts.FailedOrAside`, which reads go, jest, vitest and pytest), a red that Reel cannot read, or a criterion the agent judged broken. An output that is cut now and was not then is another red too.
 - **Each test and what it wrote are not compared**, but for pytest, whose line names the test with the file. Another test that fails in the same package or file, or in the same check of a runner whose names Reel does not read, waits for the person as the same red. The reason says that it may be another one, and they send it back.

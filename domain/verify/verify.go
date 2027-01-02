@@ -431,21 +431,13 @@ func (c *checks) profile(ctx context.Context, r *result) error {
 		}
 		s = &scope{ci: c.toCI, files: c.req.Changed}
 		if !p.script || slices.Contains(p.list("scope"), "map") {
-			// The maps of the layers whose tests run here go first.
-			var texts []string
-			for _, owner := range c.mapOwners(r.profile) {
-				name := ".ai/verify/" + owner + ".map"
-				text, err := c.read(name)
-				if err != nil {
-					return err
-				}
-				if bad := checkMap(text); bad != "" {
-					r.line("map", "fail", "map "+name+":"+bad)
-					return nil
-				}
-				if _, ok := c.files[name]; ok {
-					texts = append(texts, text)
-				}
+			texts, broken, bad, err := c.maps(r.profile)
+			if err != nil {
+				return err
+			}
+			if bad != "" {
+				r.line("map", "fail", "map "+broken+":"+bad)
+				return nil
 			}
 			if len(texts) > 0 {
 				s.text = strings.Join(texts, "\n")
@@ -464,6 +456,25 @@ func (c *checks) profile(ctx context.Context, r *result) error {
 		return c.explainScript(ctx, r, p, rows, s, dir+"/verify.sh")
 	}
 	return c.script(ctx, r, p.profile, rows, s, dir+"/verify.sh")
+}
+
+// maps are the maps a narrowed run of the profile goes by, those of the layers whose tests run here first. bad is
+// what is wrong with broken, the first that cannot be read as one, and "" where each can.
+func (c *checks) maps(profile string) (texts []string, broken, bad string, err error) {
+	for _, owner := range c.mapOwners(profile) {
+		name := ".ai/verify/" + owner + ".map"
+		text, err := c.read(name)
+		if err != nil {
+			return nil, "", "", err
+		}
+		if bad := checkMap(text); bad != "" {
+			return nil, name, bad, nil
+		}
+		if _, ok := c.files[name]; ok {
+			texts = append(texts, text)
+		}
+	}
+	return texts, "", "", nil
 }
 
 // table is the table a profile is run by, with what the layers above it change.
@@ -603,7 +614,7 @@ func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s
 	var heard *scriptRun
 	if c.refusable() {
 		heard = &scriptRun{profile: r.profile}
-		cmd.See = heard.see
+		cmd.See = func(line []byte, refused, busy bool) { heard.see(line, refused, busy && c.portsOpen()) }
 	}
 	done, err := c.run.Run(ctx, cmd)
 	if err != nil {

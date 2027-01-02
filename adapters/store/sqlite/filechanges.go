@@ -61,7 +61,6 @@ type storedDecision struct {
 	ID      string `json:"id"`
 	Path    string `json:"path"`
 	Shown   string `json:"shown"`
-	Again   bool   `json:"again,omitempty"`
 }
 
 type storedFiles struct {
@@ -100,7 +99,7 @@ func decodeFiles(column string) (out []nodes.WrittenFile, err error) {
 func encodeDecisions(decisions []knowledge.Decision) string {
 	out := storedDecisions{Schema: storedSchema}
 	for _, d := range decisions {
-		out.Decisions = append(out.Decisions, storedDecision{string(d.Verdict), d.ID, d.Path, d.Shown, d.Again})
+		out.Decisions = append(out.Decisions, storedDecision{string(d.Verdict), d.ID, d.Path, d.Shown})
 	}
 	return encode(out)
 }
@@ -114,7 +113,7 @@ func decodeDecisions(column string) (out []knowledge.Decision, err error) {
 		return nil, err
 	}
 	for _, d := range stored.Decisions {
-		out = append(out, knowledge.Decision{Verdict: knowledge.Verdict(d.Verdict), ID: d.ID, Path: d.Path, Shown: d.Shown, Again: d.Again})
+		out = append(out, knowledge.Decision{Verdict: knowledge.Verdict(d.Verdict), ID: d.ID, Path: d.Path, Shown: d.Shown})
 	}
 	return out, nil
 }

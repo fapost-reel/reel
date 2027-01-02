@@ -43,7 +43,7 @@ func TestASecondPressMakesNoSecondSet(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.must(h.set("one", nodes.Anew{}, decision("a", "1")))
 	again := decision("a", "1")
-	again.Again = true
+	again.Again = "one"
 	if err := h.set("two", nodes.Anew{}, again); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("while the first is under way: %v", err)
 	}
@@ -96,10 +96,32 @@ func TestDecideAgainFreesThatDocumentAlone(t *testing.T) {
 	h.must(h.set("one", nodes.Anew{}, decision("a", "1"), decision("b", "1")))
 	h.endSet("one", nodes.ChangeOpened)
 	a := decision("a", "1")
-	a.Again = true
+	a.Again = "one"
 	if err := h.set("two", nodes.Anew{}, a, decision("b", "1")); !slices.Equal(heldOf(err), []string{"b"}) {
 		t.Errorf("%v", err)
 	}
+	h.must(h.set("three", nodes.Anew{}, a))
+}
+
+// What is passed over is the set the person saw and those before it. One made since holds the document, so that a
+// page that is behind opens no second pull request.
+func TestDecideAgainPassesOverWhatWasSeen(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	a := decision("a", "1")
+	for i, id := range []string{"one", "two"} {
+		h.must(h.set(id, nodes.Anew{}, a))
+		h.endSet(id, nodes.ChangeOpened)
+		if i == 0 {
+			a.Again = "one"
+		}
+	}
+	for _, seen := range []string{"one", "", "unknown"} {
+		a.Again = seen
+		if err := h.set("three", nodes.Anew{}, a); !slices.Equal(heldOf(err), []string{"a"}) {
+			t.Errorf("seen %q: %v", seen, err)
+		}
+	}
+	a.Again = "two"
 	h.must(h.set("three", nodes.Anew{}, a))
 }
 

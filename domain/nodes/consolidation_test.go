@@ -34,6 +34,8 @@ type keeper struct {
 	judged   int
 	// edits are those of the last judging.
 	edits knowledge.Edits
+	// leaving, where set, is called while a document is left out.
+	leaving func()
 }
 
 func (k *keeper) Left(context.Context, string, artifacts.ChangeContent) (knowledge.Base, error) {
@@ -60,6 +62,9 @@ func (k *keeper) Settle(ctx context.Context, _, _ string, _, written artifacts.C
 // LeaveOut refuses what the real one does (adapters/runtime/ship/lookbefore_test.go).
 func (k *keeper) LeaveOut(_ context.Context, _, _ string, change, written artifacts.ChangeContent, documents []string,
 	judge func(knowledge.Base) error) (artifacts.ChangeContent, error) {
+	if k.leaving != nil {
+		k.leaving()
+	}
 	verified, wrote := artifacts.ChangedPaths(change.Patch), artifacts.ChangedPaths(written.Patch)
 	if k.stale || len(documents) == 0 || slices.ContainsFunc(documents, func(p string) bool {
 		return !strings.HasPrefix(p, ".ai/knowledge/") || slices.Contains(verified, p) || !slices.Contains(wrote, p)

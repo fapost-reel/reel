@@ -536,7 +536,7 @@ func TestAFailedSetHoldsItsDocuments(t *testing.T) {
 			t.Errorf("%v, %d sets", err, len(w.sets()))
 		}
 		again := w.shown("accept a", "accept b")
-		again[0].Again = true
+		again[0].Again = sent.ID
 		if _, err := w.leader().SendDecisions(w.ctx, w.project, again); err != nil {
 			t.Errorf("anew: %v", err)
 		}

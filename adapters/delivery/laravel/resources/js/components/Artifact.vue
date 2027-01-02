@@ -22,7 +22,7 @@ const answers = computed(() => (props.artifact.kind === 'answers' ? answersIn(pr
         <p v-else-if="artifact.binary" class="c2">The content is not UTF-8 text ({{ artifact.size }} bytes).</p>
         <dl v-else-if="artifact.pull" class="pairs">
             <dt>{{ forge.Request }}</dt>
-            <dd v-if="artifact.pull.number"><a :href="artifact.pull.url" target="_blank" rel="noopener">#{{ artifact.pull.number }} on {{ forge.service }}</a></dd>
+            <dd v-if="artifact.pull.number"><a :href="artifact.pull.url" target="_blank" rel="noopener">{{ forge.sigil }}{{ artifact.pull.number }} on {{ forge.service }}</a></dd>
             <dd v-else-if="artifact.pull.local">Nothing was sent. The branch is in the project's repository.</dd>
             <dd v-else>No {{ forge.request }} was opened. The branch is on {{ forge.service }}.</dd>
             <dt>Branch</dt>

@@ -55,11 +55,13 @@ the page follows from that.
   and is offered no approval.
 - The verdicts on offer are those `Decide` takes for the document alone, so the page holds no second copy of the rules. `Decide` approves no link
   that YAML and the line reader read differently: the page would not have shown the file a stage is given.
-- "Decide again" passes over the one set it was pressed on; a set made later holds the document again.
+- "Decide again" and "Edit again" pass over the set they were pressed on and those before it, by its id, which the page sends. A set made later holds the document again, also where the page has
+  not read it yet: the engine refuses (`nodes.HoldsStill`), so that a page that is behind opens no second pull request.
 - A document an earlier set holds has no buttons until "Decide again" is pressed; one of a set under way has none at all.
 - The text of an edit is kept in the browser's tab too, until the default branch holds it or the person discards it, and not only until it is sent: a sending may fail long after
   the press. One rule, `stands`, says whether it can be sent: the document is gone or takes no edit, an earlier set holds it, its text is another by now, or none of these.
-- An edit over a text that somebody changed meanwhile is sent only after "Compare with the text of now". What the edit would take away of theirs stands there as removed lines.
+- An edit over a text that somebody changed meanwhile is sent only after "Compare with the text of now". What the edit would take away of theirs stands there as removed lines,
+  however long the text is: where the lines that differ are too many to compare, all that went stands before all that came (`diff.ts`).
 - The handler gives the front matter as a text (`head`), not as a length: Go counts bytes and the page does not, so a length would cut elsewhere where it holds Cyrillic.
 - `bootstrap` takes `decisions.*.text` out of the framework's trimming of posted text, which took the last line break of a document without a word. A new field that carries a document
   has to be taken out too.

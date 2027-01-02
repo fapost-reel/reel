@@ -153,7 +153,7 @@ type decided struct {
 	Verdict knowledge.Verdict `json:"verdict"`
 	Shown   string            `json:"shown"`
 	// Again and Text, the new text of an edit, are sent by the page alone.
-	Again bool   `json:"again,omitempty"`
+	Again string `json:"again,omitempty"`
 	Text  string `json:"text,omitempty"`
 }
 

@@ -70,8 +70,8 @@ const ago = computed(() => {
         <p><b>{{ titles[set.state] }}</b> <span class="c3"> · {{ ago }}</span></p>
         <p>
             {{ said }}
-            <a v-if="link(set.url)" :href="link(set.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ set.number }}</a>
-            <template v-else-if="set.number">{{ forge.Request }} #{{ set.number }}</template>
+            <a v-if="link(set.url)" :href="link(set.url)" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ set.number }}</a>
+            <template v-else-if="set.number">{{ forge.Request }} {{ forge.sigil }}{{ set.number }}</template>
         </p>
         <p v-if="set.state === 'kept' || set.state === 'pushed'" class="c3"><code>{{ set.branch }}</code></p>
         <Command v-if="set.command" :text="set.command" />

@@ -104,6 +104,7 @@ describe('Reel itself', () => {
                 under({ kind: 'dialog', task: '', run: '' }),
                 under({ kind: 'dialog', task: 'add-tax', run: 'r4', stage: '' }),
                 under({ kind: 'send', task: '', run: '', what: 'the team’s settings', since: '2026-12-25T13:59:50Z' }),
+                under({ kind: 'leave', task: 'drop-it', run: 'r5', stage: '' }),
             ],
         })
         const said = page.text().replace(/\s+/g, ' ')
@@ -114,8 +115,9 @@ describe('Reel itself', () => {
         expect(said).toContain('A dialog about a new task is open in app for 12 min.')
         expect(said).toContain('A conversation about a step of add-tax is open for 12 min.')
         expect(said).toContain('A change of the team’s settings is being sent in app for less than a minute.')
+        expect(said).toContain('A document is being left out of what drop-it sends for 12 min.')
         expect(said).toContain('A stop now cuts the stage off.')
-        expect(page.findAll('a').map((a) => a.attributes('href'))).toEqual(['/projects/p/runs/r1', '/projects/q/runs/r2', '/projects/p/runs/r3', '/projects/p/runs/r4'])
+        expect(page.findAll('a').map((a) => a.attributes('href'))).toEqual(['/projects/p/runs/r1', '/projects/q/runs/r2', '/projects/p/runs/r3', '/projects/p/runs/r4', '/projects/p/runs/r5'])
     })
 
     it('says of work that is no stage only that a stop breaks it off', () => {

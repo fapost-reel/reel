@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { ask, tell } from '../actions'
 import { useForge } from '../forge'
+import { causeChoices } from '../history'
 import type { Preview } from '../types'
 import CancelAsk from './CancelAsk.vue'
 import Dropdown from './Dropdown.vue'
@@ -10,11 +11,13 @@ import TeamDiff from './TeamDiff.vue'
 /** What would go out, word for word and line by line, the person's yes to exactly that, and what they change of it first. */
 // node and stop name the stop that shows it, which an edit of the text names too.
 const props = defineProps<{ address: string; busy: boolean; node?: string; stop?: number }>()
-const emit = defineEmits<{ send: [digest: string, merge: boolean]; cancel: [data: Record<string, unknown>]; leave: [documents: string[]]; back: [kind: string, words: string] }>()
+const emit = defineEmits<{ send: [digest: string, merge: boolean]; cancel: [data: Record<string, unknown>]; leave: [documents: string[]]; back: [kind: string, words: string, cause: string] }>()
 
 const shown = ref<Preview>()
 const failed = ref('')
 const loading = ref(false)
+/** Whether it is a release, which is never sent back; not known before the answer. */
+const release = ref<boolean>()
 const forge = useForge()
 
 // Reel asks git and the forge for it, which takes seconds, so it is a request of its own.
@@ -25,6 +28,7 @@ async function load() {
     shown.value = undefined
     try {
         const got = await ask<Preview>(props.address + '/preview')
+        release.value = !!got.release
         if (got.error) failed.value = got.error
         else {
             shown.value = got
@@ -49,11 +53,11 @@ const groups = computed(() =>
 /** The files whose lines were asked for: a long change is not drawn before. */
 const opened = ref(new Set<string>())
 
-/** What is sent back and the person's words, while they write them. */
-const back = ref<{ kind: 'change' | 'knowledge'; words: string }>()
+/** What is sent back, why, and the person's words, while they write them. */
+const back = ref<{ kind: 'change' | 'knowledge'; words: string; cause: string }>()
 const wanted = ref<HTMLTextAreaElement>()
 async function writeBack() {
-    back.value = { kind: 'change', words: '' }
+    back.value = { kind: 'change', words: '', cause: '' }
     await nextTick()
     wanted.value?.focus()
 }
@@ -182,17 +186,18 @@ async function save(words: Record<string, unknown>) {
     <p v-if="shown?.resolves" class="c2">If the {{ forge.request }} conflicts with the default branch, Reel has an agent resolve it and sends the result into the same {{ forge.request }}, at most twice in a row. It asks you before the merge of it.</p>
     <div v-if="back" class="send-back">
         <Dropdown v-model="back.kind" :options="kinds" label="What is done again" :disabled="busy" />
+        <Dropdown v-model="back.cause" :options="causeChoices()" label="Why it is sent back" placeholder="Why is it sent back?" :disabled="busy" />
         <textarea ref="wanted" v-model="back.words" class="field" rows="4" maxlength="4000" aria-label="What is to be changed" placeholder="What is to be changed" :disabled="busy"></textarea>
         <p class="c2">{{ back.kind === 'change' ? 'The agent changes the code by your words. The checks, the review and the knowledge follow again, then you are asked here.' : 'The agent writes the knowledge again by your words. The code stays as it is, then you are asked here.' }}</p>
     </div>
     <div v-if="back" class="actions stay">
-        <button type="button" class="btn primary" :disabled="busy || !back.words.trim()" @click="emit('back', back.kind, back.words.trim())">{{ back.kind === 'change' ? 'Send back the code' : 'Send back the knowledge' }}</button>
+        <button type="button" class="btn primary" :disabled="busy || !back.cause || !back.words.trim()" @click="emit('back', back.kind, back.words.trim(), back.cause)">{{ back.kind === 'change' ? 'Send back the code' : 'Send back the knowledge' }}</button>
         <button type="button" class="btn ghost" :disabled="busy" @click="back = undefined">Keep it</button>
     </div>
     <div v-else class="actions stay">
         <button type="button" class="btn primary" :disabled="busy || !shown || saving || !!editing" @click="emit('send', shown!.digest, !!shown!.merges)">{{ shown?.merges ? 'Send and merge' : 'Send' }}</button>
         <button v-if="failed" type="button" class="btn" :disabled="busy" @click="load">Try again</button>
-        <button type="button" class="btn" :disabled="busy || saving || !!editing" @click="writeBack">Send back</button>
+        <button v-if="release === false" type="button" class="btn" :disabled="busy || saving || !!editing" @click="writeBack">Send back</button>
         <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
     </div>
 </template>

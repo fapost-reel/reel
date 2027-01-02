@@ -30,7 +30,7 @@ func TestTheWorkGoesBackWithThePersonsWords(t *testing.T) {
 			l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
 			former := l.latest(l.run, c.stage)
 			walked := len(l.walked())
-			l.must(l.engine.SendBack(l.ctx, l.run, c.kind, words))
+			l.must(l.engine.SendBack(l.ctx, l.run, c.kind, nodes.WrongResult, words))
 			l.is(l.run, nodes.RunRunning, "")
 			n := l.node(l.run)
 			if n.Stage != c.stage || n.From == "" || !l.hasAgreement(n, "The sum is wrong") {
@@ -74,7 +74,7 @@ func TestTheRepairsAreCountedAnewAfterAPerson(t *testing.T) {
 	l := lookingAt(t, nodes.Stops, seenBase, seenAfter, noteReport)
 	again := func(words string) {
 		t.Helper()
-		l.must(l.engine.SendBack(l.ctx, l.run, artifacts.Change, words))
+		l.must(l.engine.SendBack(l.ctx, l.run, artifacts.Change, nodes.WrongResult, words))
 		l.goesOn()
 		l.send(changing(2, ""))
 	}
@@ -115,7 +115,7 @@ func TestEveryStageAfterIsToldWhatWasLeftOutWhateverThePersonSays(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
 			l.must(l.engine.LeaveOut(l.ctx, l.run, []string{doc}))
-			l.must(l.engine.SendBack(l.ctx, l.run, c.kind, c.words))
+			l.must(l.engine.SendBack(l.ctx, l.run, c.kind, nodes.WrongResult, c.words))
 			for l.stage() != "consolidate" {
 				if l.stage() == "implement" && !l.hasAgreement(l.node(l.run), "left this document out") {
 					t.Error("implement is not told of it")
@@ -147,10 +147,10 @@ func TestAStageReadsThePersonsWordsInTheirOrder(t *testing.T) {
 	for name, kind := range map[string]artifacts.Kind{"to the code": artifacts.Change, "to the knowledge": artifacts.Knowledge} {
 		t.Run(name, func(t *testing.T) {
 			l := lookingAt(t, nodes.Off, seenBase, seenAfter, noteReport)
-			l.must(l.engine.SendBack(l.ctx, l.run, artifacts.Knowledge, asked))
+			l.must(l.engine.SendBack(l.ctx, l.run, artifacts.Knowledge, nodes.WrongResult, asked))
 			l.untilSeen("", seenAfter)
 			l.must(l.engine.LeaveOut(l.ctx, l.run, []string{doc}))
-			l.must(l.engine.SendBack(l.ctx, l.run, kind, last))
+			l.must(l.engine.SendBack(l.ctx, l.run, kind, nodes.WrongResult, last))
 			for l.stage() != "consolidate" {
 				s, _ := l.last().Route.Stage(l.stage())
 				l.send(output(s.Output))
@@ -190,7 +190,7 @@ func TestWhereNothingIsSentBack(t *testing.T) {
 				c.spoil(l)
 			}
 			before := l.still()
-			if err := l.engine.SendBack(l.ctx, l.run, c.kind, c.words); !refused(err) {
+			if err := l.engine.SendBack(l.ctx, l.run, c.kind, nodes.WrongResult, c.words); !refused(err) {
 				t.Errorf("said %v", err)
 			}
 			if l.still() != before {

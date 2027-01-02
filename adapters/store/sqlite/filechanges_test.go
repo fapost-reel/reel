@@ -74,7 +74,7 @@ func TestASetAndASettingsChangeStandBesideEachOther(t *testing.T) {
 		ID: "set", Kind: nodes.KnowledgeDecisions, Project: f.project.ID, Branch: "task/knowledge-1", Base: "base", BaseBranch: "main",
 		Level: reach.Merge, Commit: "sha", At: at, State: nodes.ChangeSending,
 		Files: []nodes.WrittenFile{{Path: ".ai/knowledge/a.md", Before: []byte("a\xffb\r\n"), After: []byte("c\xffd\x00")}},
-		Decisions: []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00", Again: true},
+		Decisions: []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00"},
 			{Verdict: knowledge.Looked, ID: "b", Path: ".ai/knowledge/b.md", Shown: "ba5"}},
 	}
 	f.must(f.engine.RecordFileChange(f.ctx, team, nodes.Anew{}))
@@ -111,6 +111,14 @@ func TestASetAndASettingsChangeStandBesideEachOther(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+// A set recorded while "again" was kept with its decisions is read as any other.
+func TestASetThatKeptAgainIsRead(t *testing.T) {
+	got, err := decodeDecisions(`{"schema":1,"decisions":[{"verdict":"` + string(knowledge.Rejected) + `","id":"a","path":".ai/knowledge/a.md","shown":"f00","again":true}]}`)
+	if want := []knowledge.Decision{{Verdict: knowledge.Rejected, ID: "a", Path: ".ai/knowledge/a.md", Shown: "f00"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
 }
 
 // The new text of an edit is kept once, in the file it made.

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { tooLong } from '../diff'
 import { files, kind, type Doc } from '../knowledge'
 import NoData from './NoData.vue'
 import TeamDiff from './TeamDiff.vue'
@@ -15,10 +14,8 @@ defineEmits<{ back: [] }>()
 const few = 4
 
 const changed = computed(() => props.doc.link && props.doc.state === 'changed' && props.doc.hadOld)
-const long = computed(() => changed.value && tooLong(props.doc.old, props.doc.linked))
 
 const whole = computed(() => {
-    if (long.value) return 'Too long to compare line by line, so here is the whole file as it is now.'
     if (props.doc.state === 'unrecorded') return 'Nobody has approved a text of this file yet, so here is the whole file. Runs that start now are already given this text.'
     return 'git keeps the approved text no more, so here is the whole file. Runs that start now are already given this text.'
 })
@@ -64,7 +61,7 @@ const whole = computed(() => {
                 <h3>{{ doc.source }}</h3>
                 <p class="know-note">The file is not there any more.</p>
             </template>
-            <template v-else-if="changed && !long">
+            <template v-else-if="changed">
                 <h3>What changed in {{ doc.source }} since it was approved</h3>
                 <p class="c2 know-note">Runs that start now are already given the new text.</p>
                 <TeamDiff :old="doc.old" :new="doc.linked" />

@@ -130,6 +130,7 @@ var underWay = map[WorkKind]string{
 	WorkBoard:   "its team's board is being read: let that end first",
 	WorkMessage: "a message to its team is being sent: let that end first",
 	WorkPlace:   "a project is being created in the tracker: let it end first",
+	WorkLeave:   "a document is being left out of what a run sends: let that end first",
 }
 
 // connectedRuns are the runs without those of a disconnected project, whose files Reel leaves alone.

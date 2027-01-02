@@ -23,6 +23,7 @@ const (
 // The defaults and ranges of the settings that have them. A wait is in minutes.
 const (
 	DefaultBranchTemplate = "task/{id}"
+	DefaultHooksTimeout   = "5m"
 
 	DefaultParallel = 1
 	MaxParallel     = 64
@@ -59,13 +60,13 @@ func All() []Setting {
 			About: "The name of the branch a run works on, where {id} stands for the task's id; change it on Settings, tab Team."},
 		{Name: "carry", Owner: OfTeam, Keys: []string{"worktree.carry"},
 			About: "Files and folders git ignores that are copied into the tree a run works in; change them on Settings, tab Team."},
-		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: "local",
+		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: choices["verify.full_run"][0],
 			About: "Where all of the project's checks run: On this Mac (`local`), or In CI (`ci`), where Reel checks only what changed and leaves the rest to CI; change it on Settings, tab Team."},
 		{Name: "base_branch", Owner: OfTeam, Keys: []string{"git.base_branch"},
 			About: "The branch the team's work goes into; if it is not the default branch on GitHub or GitLab, Reel opens no pull request. Set it in .ai/config.yaml."},
-		{Name: "flow", Owner: OfTeam, Keys: []string{"git.flow"}, Default: "direct",
+		{Name: "flow", Owner: OfTeam, Keys: []string{"git.flow"}, Default: choices["git.flow"][0],
 			About: "How the team's changes reach its main branch; with staging Reel starts no run. Set it in .ai/config.yaml."},
-		{Name: "forge", Owner: OfTeam, Keys: []string{"forge"}, Default: "auto",
+		{Name: "forge", Owner: OfTeam, Keys: []string{"forge"}, Default: choices["forge"][0],
 			About: "With none, Reel opens no pull request; any other value changes nothing, because the address of the repository chooses GitHub or GitLab. Set it in .ai/config.yaml."},
 		{Name: "hooks_ready", Owner: OfTeam, Keys: []string{"hooks.ready"},
 			About: "The project's own scripts that must pass after the checks, before a change counts as verified. Set them in .ai/config.yaml."},
@@ -73,11 +74,11 @@ func All() []Setting {
 			About: "The project's own scripts that must pass after the run has written down what it learned. Set them in .ai/config.yaml."},
 		{Name: "hooks_ship", Owner: OfTeam, Keys: []string{"hooks.ship"},
 			About: "The project's own scripts that must pass before anything is committed or sent. Set them in .ai/config.yaml."},
-		{Name: "hooks_timeout", Owner: OfTeam, Keys: []string{"hooks.timeout"}, Default: "5m",
+		{Name: "hooks_timeout", Owner: OfTeam, Keys: []string{"hooks.timeout"}, Default: DefaultHooksTimeout,
 			About: "How long each of the project's scripts may run, where 0 means no limit. Set it in .ai/config.yaml."},
 		{Name: "profiles", Owner: OfTeam, Keys: []string{"profiles"}, Default: "generic",
 			About: "Which sets of checks Reel runs on a change, such as go or node; generic alone checks nothing. Set it in .ai/config.yaml."},
-		{Name: "require_frontmatter", Owner: OfTeam, Keys: []string{"knowledge.require_frontmatter"}, Default: "true",
+		{Name: "require_frontmatter", Owner: OfTeam, Keys: []string{"knowledge.require_frontmatter"}, Default: choices["knowledge.require_frontmatter"][0],
 			About: "Whether every knowledge document a run writes has to begin with a block of fields that describes it. Set it in .ai/config.yaml."},
 		// Read from the checkout, where Jig's sessions read it, and not from a commit.
 		{Name: "busy_ttl", Owner: OfTeam, Keys: []string{"checkout.busy_ttl"}, Default: "12h",

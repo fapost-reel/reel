@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,19 +40,16 @@ func (t Team) AllScripts() []string {
 	return all
 }
 
-// hookLimit is what bounds one script when hooks.timeout sets nothing, as in Jig.
-const hookLimit = 5 * time.Minute
-
-// HookTimeout is what bounds one script, 0 for no limit, as hooks.timeout writes it. note says that
-// the value was not read.
+// HookTimeout is what bounds one script, 0 for no limit, as hooks.timeout writes it, and as Jig has it where it
+// sets nothing. note says that the value was not read.
 func (t Team) HookTimeout() (limit time.Duration, shown, note string) {
-	if t.HooksTimeout == "" {
-		return hookLimit, "5m", ""
+	shown = cmp.Or(t.HooksTimeout, DefaultHooksTimeout)
+	limit, ok := jigformat.Duration(shown)
+	if !ok {
+		shown, note = DefaultHooksTimeout, "hooks.timeout "+shown+" is not a duration; using "+DefaultHooksTimeout
+		limit, _ = jigformat.Duration(shown)
 	}
-	if d, ok := jigformat.Duration(t.HooksTimeout); ok {
-		return d, t.HooksTimeout, ""
-	}
-	return hookLimit, "5m", "hooks.timeout " + t.HooksTimeout + " is not a duration; using 5m"
+	return limit, shown, note
 }
 
 var drive = regexp.MustCompile(`^[A-Za-z]:`)

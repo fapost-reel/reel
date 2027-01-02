@@ -1,0 +1,1 @@
+- pages/specs: the page calls a request by its name and not by the sign before its number, which alone is another on GitLab now.

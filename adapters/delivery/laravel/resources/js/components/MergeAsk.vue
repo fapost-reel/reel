@@ -47,7 +47,7 @@ function answer(merge: boolean) {
         </template>
         <dl class="pairs">
             <dt>{{ forge.Request }}</dt>
-            <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on {{ forge.service }}</a></dd>
+            <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">{{ forge.sigil }}{{ asked.number }} on {{ forge.service }}</a></dd>
             <dd v-else>Its address cannot be read.</dd>
             <template v-if="asked.version.file">
                 <dt>Version</dt>

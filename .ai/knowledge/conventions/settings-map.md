@@ -81,7 +81,7 @@ A decision is one of:
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
-| `hooks.timeout` | Changes | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
+| `hooks.timeout` | Changes | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m. The page takes no bare number but 0, which Jig reads as days |
 | `agent.git` | Own | `level` | The project's level |
 | `autopilot.git` | Own | `level` | The same level: Reel has one |
 | `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
@@ -174,7 +174,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/starts.ts` | `freshFor` 30 s before the window's focus asks again what holds a start |
 | `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more" |
-| `resources/js/diff.ts` | `tooLong` 4 million, lines of the one text times lines of the other, above which no difference of a proposal or an edit is shown |
+| `resources/js/diff.ts` | `pairs` 4 million, lines of the one text times lines of the other, between the first and the last that differ: above it what went and what came are shown whole, one after the other |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `domain/lead/specedit.go` | A draft of a specification takes at most `specEditLimit` 50 edits and leaves each file at most `specFileLimit` 256 KB; the forge is asked within `forgeWithin` |
@@ -266,7 +266,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
 | `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version, before a run starts and on "This Mac" |
-| `domain/verify/report.go` | `linesKept` 1000 lines of a project's script are kept of each state, the first of them |
+| `domain/verify/report.go` | `linesKept` 1000 lines of a project's script are kept of each state and of what the check met, a refusal or a busy port, the first of them |
 | `domain/verify/programs.go` | `wantsLimit` 60 characters of the version a project asks for are shown |
 | `domain/verify/before.go` | `testsRead` 256 KB of the lines of failed Go tests that are compared; past it none is called old. `testsNamed` 3 old tests a line names |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
@@ -277,7 +277,6 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/snapshot.go` | `scanLimit` 50 MiB |
 | `adapters/runtime/claude-code/stream.go` | `short` cuts a message for the journal at 300 characters |
 | `adapters/runtime/claude-code/hooks.go` | 1000 characters of what a passed or set aside script said go into the journal; git over the tree of a gate gets 10 min |
-| `domain/settings/hooks.go` | `hooks.timeout` when the file sets none: 5 minutes |
 | `adapters/runtime/claude-code/issue.go` | Reading an issue ends after 4 min, under the 5 after which a browser gives up; the server gets 30 s to start and 60 s for a call |
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |

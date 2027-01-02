@@ -17,6 +17,7 @@ func TestALimitIsSaidWhereThereIsOne(t *testing.T) {
 		"a profile": {facts: Facts{Unrun: []string{"dart", "jvm", "own"}}, says: []string{"Reel does not run the checks of dart, jvm and 1 more."}, not: "no checks"},
 		// Where a run never gets to its merge, nothing is said of that.
 		"one missing": {facts: Facts{Broken: []string{"go"}, Unrun: []string{"dart"}}, says: []string{"Runs that change code: Such a run stops at its checks: what .ai/profiles should hold for go is missing"}, not: "merge"},
+		"a map":       {facts: Facts{Maps: []string{".ai/verify/go.map"}, Unrun: []string{"dart"}}, says: []string{"Runs that change code: Such a run stops at its checks: Reel cannot read .ai/verify/go.map"}, not: "merge"},
 		"a clone":     {facts: Facts{Lacking: true}, says: []string{"Runs of the autopilot: This folder was cloned with --filter"}},
 		"submodules":  {facts: Facts{Modules: []string{"a", "b"}}, says: []string{"Submodules: A run of the autopilot finds an empty folder in place of a and b."}},
 		"LFS":         {facts: Facts{Large: []string{"one\ntwo\x1b[2J.bin"}}, says: []string{`in place of "one\ntwo\x1b[2J.bin".`}, not: "\x1b"},

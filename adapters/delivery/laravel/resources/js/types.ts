@@ -464,6 +464,8 @@ export interface Preview {
     own?: string
     /** Whether what is shown is a person's text. */
     reworded?: boolean
+    /** Whether it is a release, which is changed through its notes and never sent back. */
+    release?: boolean
 }
 
 export interface Artifact {

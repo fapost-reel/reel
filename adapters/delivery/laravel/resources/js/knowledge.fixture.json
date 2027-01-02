@@ -215,8 +215,7 @@
                 "id": "adr-basket",
                 "path": ".ai/knowledge/adr/basket.md",
                 "verdict": "accept",
-                "shown": "c4237235ca30a05b14caabc29d98ba4ac280439d491eb85f0f1ff2b32998767f",
-                "again": false
+                "shown": "c4237235ca30a05b14caabc29d98ba4ac280439d491eb85f0f1ff2b32998767f"
             }
         ]
     }

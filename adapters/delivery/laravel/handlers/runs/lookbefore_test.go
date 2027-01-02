@@ -50,6 +50,7 @@ func TestTheLinesAreShownAndWhatMayBeLeftOut(t *testing.T) {
 	}
 	ask := func() (shown struct {
 		Error   string
+		Release bool
 		Changes []change
 	}) {
 		t.Helper()
@@ -73,10 +74,28 @@ func TestTheLinesAreShownAndWhatMayBeLeftOut(t *testing.T) {
 	source := e.Engine.Source.(*processtest.Source)
 	source.Settings = settings.Team{HooksConsolidate: []string{"note.sh"}}
 	offered(false)
+	source.Settings = settings.Team{}
+	offered(true)
 	m.noPreview = errors.New("the network is down")
 	if got := ask(); got.Error == "" || len(got.Changes) != 0 {
 		t.Errorf("%+v", got)
 	}
+	m.noPreview = nil
+	// A release is changed through its notes, so neither way back is offered for it.
+	e.Must(e.Engine.Cancel(e.Ctx, r.ID, "no"))
+	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+		release, err := tx.Run(r.ID)
+		if err != nil {
+			return err
+		}
+		release.ID, release.Release, release.Status, release.Need = "release", true, nodes.RunWaiting, nodes.NeedSend
+		return tx.InsertRun(release)
+	}))
+	address = "/projects/" + e.Project.ID + "/runs/release"
+	if !ask().Release {
+		t.Error("the page is not told that it is a release")
+	}
+	offered(false)
 }
 
 // Both words are a person's, on the stop their page showed and in the checkout the run began in.
@@ -91,10 +110,12 @@ func TestThePersonChangesWhatTheyWereShown(t *testing.T) {
 		status nodes.RunStatus
 	}{
 		"leave out": {"/leave-out", "leave_out", map[string]any{"documents": []string{note}}, map[string]any{"documents": []string{"a.go"}}, "ship", nodes.RunWaiting},
-		"the change": {"/send-back", "rework", map[string]any{"kind": "change", "words": "The sum is wrong."},
-			map[string]any{"kind": "change", "words": " "}, "implement", nodes.RunRunning},
-		"the knowledge": {"/send-back", "rework", map[string]any{"kind": "knowledge", "words": "Say less."},
-			map[string]any{"kind": "verification", "words": "Say less."}, "consolidate", nodes.RunRunning},
+		"the change": {"/send-back", "rework", map[string]any{"kind": "change", "words": "The sum is wrong.", "cause": "wrong_result"},
+			map[string]any{"kind": "change", "words": " ", "cause": "wrong_result"}, "implement", nodes.RunRunning},
+		"the knowledge": {"/send-back", "rework", map[string]any{"kind": "knowledge", "words": "Say less.", "cause": "other"},
+			map[string]any{"kind": "verification", "words": "Say less.", "cause": "other"}, "consolidate", nodes.RunRunning},
+		"why is not said": {"/send-back", "rework", map[string]any{"kind": "knowledge", "words": "Say less.", "cause": "other"},
+			map[string]any{"kind": "knowledge", "words": "Say less."}, "consolidate", nodes.RunRunning},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

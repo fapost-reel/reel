@@ -237,7 +237,7 @@ const refused = computed(() => {
 
 function send() {
     if (off.value) return
-    const sent = chosen.value.map((d) => ({ id: d.id, path: d.path, verdict: marks.value[d.path]!.verdict, shown: marks.value[d.path]!.shown, again: !!marks.value[d.path]!.again }))
+    const sent = chosen.value.map((d) => ({ id: d.id, path: d.path, verdict: marks.value[d.path]!.verdict, shown: marks.value[d.path]!.shown, again: marks.value[d.path]!.again }))
     const from = current.value
     refusing.value = null
     fallen.value = []
@@ -304,11 +304,13 @@ function sendEdit(d: Kept) {
     const draft = drafts.value[d.path]
     if (!draft || busy.value || hindered.value || stand(d) !== 'ready') return
     unsent.value = { path: '', words: '' }
-    post(address.value + '/decisions', { decisions: [{ id: d.id, path: d.path, verdict: 'edit', shown: draft.shown, again: !!draft.again, text: draft.text }] }, {
+    post(address.value + '/decisions', { decisions: [{ id: d.id, path: d.path, verdict: 'edit', shown: draft.shown, again: draft.again, text: draft.text }] }, {
         // The text is kept until the main branch has it: the sending may still fail.
         onSuccess: async () => {
-            editing.value = ''
             again.value.delete(d.path)
+            // The person may have opened another document meanwhile.
+            if (editing.value !== d.path) return
+            editing.value = ''
             await nextTick()
             document.querySelector<HTMLElement>('.know-head h2')?.focus({ preventScroll: true })
         },
@@ -436,7 +438,7 @@ const shownSet = computed(() => {
                     <template v-else>
                         <p class="c2">
                             An earlier set decided this one, and it is not merged. {{ held!.reason }}
-                            <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ held!.number }}</a>
+                            <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} {{ forge.sigil }}{{ held!.number }}</a>
                             <code v-else>{{ held!.branch }}</code>
                         </p>
                         <button v-if="!read!.stale && !forbidden" type="button" class="btn know-offer" @click="decideAgain(doc, $event)">Decide again</button>

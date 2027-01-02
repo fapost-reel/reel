@@ -23,6 +23,7 @@ const (
 	WorkMerge  WorkKind = "merge"  // a merge itself; the wait for CI is not it
 	WorkUpdate WorkKind = "update" // a branch that fell behind being brought up to date
 	WorkSend   WorkKind = "send"   // a change of the team's file or decisions on knowledge on their way out
+	WorkLeave  WorkKind = "leave"  // a document being taken out of what the run would send, which writes its tree
 	// WorkConnect is the commit that connects a folder, and the sending of its branch: a press that
 	// begins something new, unlike a send of what was decided already.
 	WorkConnect WorkKind = "connect"
@@ -71,7 +72,8 @@ const (
 	// GateDraining lets in what finishes work under way: merges, updates of branches and sends.
 	// Everything else is refused: new runs, the next stage of a run, scripts after a merge, dialogs,
 	// readings of issues, looks at a board, messages to the team, places made in a tracker, connecting a
-	// folder and whatever would set a waiting manual run going. A run that runs may always be replaced.
+	// folder, taking a document out of what is sent and whatever would set a waiting manual run going. A
+	// run that runs may always be replaced.
 	GateDraining
 	// GateClosed lets nothing in.
 	GateClosed
