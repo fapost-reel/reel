@@ -82,7 +82,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
-    one back when a new one does not start; the build that runs carries out a switch a person asked for;
+    one back when a new one does not start, and on a Mac that follows main also when one falls over (`cmd/reel/fallen.go`), with growing pauses where none works; `reel back` does it
+    by a person's word, over the socket or as the parent; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock, the child processes and what a follower and its next say to
     each other; no framework;
   - `cmd/reel-build` — `make next`, `make main` and `make stable`: a build of origin's main, of its newest commit that passed the check, or of its newest release, in a clone of its own, for stable its

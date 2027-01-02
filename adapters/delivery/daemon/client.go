@@ -86,6 +86,9 @@ var errUnknownCommand = errors.New("daemon: no such command:")
 // ErrNoStop says that the daemon does not know the follower's question.
 var ErrNoStop = errors.New("daemon: this Reel does not answer to stop")
 
+// ErrNoBack says that the daemon does not know "reel back".
+var ErrNoBack = errors.New("daemon: this Reel does not answer to back")
+
 // Client gives commands to the daemon of a data directory.
 type Client struct {
 	dir  string
@@ -152,4 +155,13 @@ func (c *Client) StopIfIdle(ctx context.Context) (underWay []string, err error) 
 		err = ErrNoStop
 	}
 	return out.UnderWay, err
+}
+
+// Back asks a Reel that a parent runs to go back to the build before.
+func (c *Client) Back(ctx context.Context) error {
+	err := c.post(ctx, backPath, nil, nil)
+	if errors.Is(err, errUnknownCommand) {
+		return ErrNoBack
+	}
+	return err
 }

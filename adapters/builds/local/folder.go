@@ -109,6 +109,15 @@ func (f Folder) Read(commit string) (b builds.Build, err error) {
 	if err == nil {
 		b.Main, err = readMain(f.Dir(commit))
 	}
+	if err == nil {
+		// A file that cannot be read keeps no build from being read: the page says it.
+		list, _ := f.Unfit()
+		for _, u := range list {
+			if u.Commit == commit {
+				b.Unfit = u.Why
+			}
+		}
+	}
 	return b, err
 }
 

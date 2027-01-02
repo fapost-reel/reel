@@ -107,12 +107,22 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		token = o.follower.Token
 		stopping = func(ctx context.Context) ([]string, error) { return stopIfIdle(ctx) }
 	}
+	// What "reel back" does, where a parent started this build: a press of "Go back".
+	var goBack func(context.Context) error
 	// Empty for a trial and under an older parent, and then the daemon makes its own.
 	if o.parent != nil {
 		token = o.parent.Key
+		goBack = func(ctx context.Context) error {
+			select {
+			case <-work:
+				return switching.Back(ctx, false)
+			default:
+				return errors.New("Reel is starting: try again in a moment")
+			}
+		}
 	}
 	return daemon.Serve(ctx, daemon.Options{
-		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping,
+		Dir: o.data, Port: o.port, Log: log, Token: token, Stop: stopping, Back: goBack,
 		Tools: func() http.Handler { return forTools },
 		About: func(ctx context.Context) (daemon.About, error) { return about(ctx) },
 		// The database is opened here, where the daemon holds its lock.
@@ -199,7 +209,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			if o.parent != nil {
 				made.Way = &nodes.WorkGate{}
 				made.Shut(startingGate)
-				switching = newSwitcher(ctx, o.data, o.assets, made, o.parent, log)
+				switching = newSwitcher(ctx, o.data, o.assets, o.port, made, o.parent, log)
 				deps.Builds = switching
 			}
 			var leading *starter

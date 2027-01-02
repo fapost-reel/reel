@@ -29,6 +29,7 @@ reviewed_at: 2027-01-02
   the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
   next then takes no project, and stable adds one as with no next. The checks of stable run closed while a next that runs does not
   say its ports.
+- `/back` is "reel back", the press "Go back": a Reel with a parent MUST know it, refuse while it starts or something is under way, and say why.
 - `/stop` is no question of the other line but the follower's: only a next that runs under `make follow` MUST know it, and it MUST end only with
   nothing under way, the gate shut before the look (adr-20261230-a-follower-keeps-next-on-main).
 - MUST NOT write anything into the other line's folder, or make it: it only dials the socket and reads its builds.

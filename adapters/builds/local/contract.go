@@ -20,17 +20,22 @@ import (
 // From version 2 the first line the parent writes is the key of the page, so that an open tab stays
 // signed in through a switch; it is empty for a trial. The v of "ready" tells the parent the build's
 // version.
+//
+// From version 3 the parent goes back to the build before by itself when one falls over, which a
+// build says to the person where its parent is older.
 const (
 	// ParentVar holds the version of the contract where the process was started by a parent.
 	ParentVar = "REEL_PARENT"
 	// SwitchVar is "1" where the start is a switch that is not confirmed: the copy made before a
 	// migration is kept for the parent to put back.
 	SwitchVar = "REEL_SWITCH"
-	contract  = 2
+	contract  = 3
 	// KeyContract is the first version with the key of the page.
 	KeyContract = 2
-	fromFD      = 3
-	toFD        = 4
+	// BackContract is the first version of a parent that goes back by itself.
+	BackContract = 3
+	fromFD       = 3
+	toFD         = 4
 )
 
 // What is said.
@@ -124,6 +129,8 @@ type Parent struct {
 	Switching bool
 	// Key is that of the page, the same for each build of this parent; empty, the build makes one.
 	Key string
+	// Version is that of the contract the parent speaks.
+	Version int
 }
 
 // Send says something to the parent.
@@ -142,7 +149,7 @@ func FromParent() (p *Parent, ok bool) {
 	_ = os.Unsetenv(SwitchVar)
 	syscall.CloseOnExec(fromFD)
 	syscall.CloseOnExec(toFD)
-	p = &Parent{Switching: switching, Said: receive(os.NewFile(fromFD, "from the parent"))}
+	p = &Parent{Switching: switching, Version: version, Said: receive(os.NewFile(fromFD, "from the parent"))}
 	p.to = os.NewFile(toFD, "to the parent")
 	if version >= KeyContract {
 		first := <-p.Said

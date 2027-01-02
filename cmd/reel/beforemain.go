@@ -21,7 +21,7 @@ import (
 const beforeMainDir = "before-main"
 
 // goBackName is the script that brings back what was copied last. It needs no Reel that works: the page is gone when a build of main
-// falls over, and no build before it is taken by itself.
+// falls over, and after a migration no build before it is taken by itself.
 const goBackName = "go-back.sh"
 
 const goBack = `#!/bin/sh

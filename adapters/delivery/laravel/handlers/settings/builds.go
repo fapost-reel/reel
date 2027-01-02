@@ -59,6 +59,10 @@ type Switching struct {
 	Main   *MainBuild `json:"main"`
 	// GoBack is the command that brings back the release left for main, also when Reel does not come up.
 	GoBack string `json:"goBack"`
+	// Back is the command that goes back to the build before where there is no page to press on.
+	Back string `json:"back"`
+	// OldParent says that the parent is too old to go back by itself.
+	OldParent bool `json:"oldParent"`
 }
 
 type MainBuild struct {
@@ -67,6 +71,8 @@ type MainBuild struct {
 	// Missing names what keeps it from being switched to; Untested says that the tests of this Mac did not run on it.
 	Missing  []string `json:"missing"`
 	Untested bool     `json:"untested"`
+	// Unfit is why Reel takes it no longer by itself, "" where it does.
+	Unfit string `json:"unfit"`
 }
 
 // Section is what the change log says of one release.
@@ -106,6 +112,8 @@ type FailedBuild struct {
 	Commit string    `json:"commit"`
 	Why    string    `json:"why"`
 	At     time.Time `json:"at"`
+	// Fell says that it had started, and that Reel went back from it after it fell over.
+	Fell bool `json:"fell"`
 }
 
 type told struct {

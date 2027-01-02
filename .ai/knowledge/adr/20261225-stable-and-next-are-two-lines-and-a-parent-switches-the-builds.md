@@ -72,4 +72,5 @@ as a check starts, are closed to stable's open checks.
 - A second clone of one repository is another project to both lines.
 - Nothing tests that a change of what is written came with a migration; the review looks for it (convention-core-ports).
 - A build that ends after it was confirmed stops Reel, and it does not fall back: something may have been sent already.
+  *Not on a Mac that follows main: adr-20270102-a-bad-build-of-main-gives-way.*
 - Starting at login is a task of its own (`reel-at-login`): launchd will run `reel serve`, and that the current build.

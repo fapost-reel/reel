@@ -150,6 +150,9 @@ func (c *Child) Ready(ctx context.Context, within time.Duration) (Message, error
 	}
 }
 
+// Why is why a build that is Done ended, in words for the person.
+func (c *Child) Why() string { return c.ended() }
+
 // ended is why a build ended, from what it wrote.
 func (c *Child) ended() string {
 	how := "it ended"
@@ -229,7 +232,9 @@ func (o *output) reason() string {
 	for line := range strings.Lines(string(o.last)) {
 		line = strings.TrimSpace(line)
 		switch {
-		case strings.HasPrefix(line, "panic: "):
+		case strings.Contains(line, "/enter?code="):
+			// A link that lets a browser in is said nowhere else.
+		case strings.HasPrefix(line, "panic: "), strings.HasPrefix(line, "fatal error: "):
 			return line
 		case strings.HasPrefix(line, "reel: "):
 			own = strings.TrimPrefix(line, "reel: ")

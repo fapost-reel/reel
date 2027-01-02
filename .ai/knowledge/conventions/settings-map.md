@@ -311,6 +311,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `cmd/reel/mcp.go` | The name a client gives itself is kept to 64 printable ASCII characters |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
 | `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
+| `domain/builds/fallen.go`, `cmd/reel/fallen.go` | On a Mac that follows main a build that fell is started again at once, and then after 1, 5 and 15 min and every hour (`Pauses`); one that lived 1 h is counted anew (`Steady`); the second cut off start makes a new build unfit |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
 | `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release and the build of `main` that are offered and the 3 newest stay (`kept`) |
 | `cmd/reel-build/mainline.go` | `looksBack` 50 commits of `main` are asked about before `make main` says that none passed its check |
